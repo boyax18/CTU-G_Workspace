@@ -1,6 +1,6 @@
 /** WF-03.02 role-permission matrix. All action hints are server-computed;
  * the server performs the actual authorization again inside guarded writes. */
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Modal from '../../components/common/Modal.tsx';
 import { ApiError } from '../../api/client.ts';
 import { getRoleChoices, getRolePermissions, setRolePermission } from './rolePermissionApi.ts';
@@ -35,25 +35,29 @@ export default function RolePermissionsPanel({ permissions }: { permissions: rea
   const [query, setQuery] = useState('');
   const [pending, setPending] = useState<Pending | null>(null);
 
-  useEffect(() => {
-    let live = true;
-    getRoleChoices().then(items => {
-      if (!live) return;
-      setRoles(items);
-      setSelectedId(items.length ? items[0].role_id : null);
-      setLoadingRoles(false);
-    }).catch(err => { if (live) { setError(message(err)); setLoadingRoles(false); } });
-    return () => { live = false; };
-  }, [rolesRetry]);
-
-  useEffect(() => {
-    if (selectedId === null) return;
-    let live = true;
+  const selectRole = useCallback((roleId: number) => {
+    setSelectedId(roleId);
     setLoadingPermissions(true);
     setDirectory(null);
     setError('');
     setNotice('');
     setLocked(false);
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    getRoleChoices().then(items => {
+      if (!live) return;
+      setRoles(items);
+      if (items.length) selectRole(items[0].role_id);
+      setLoadingRoles(false);
+    }).catch(err => { if (live) { setError(message(err)); setLoadingRoles(false); } });
+    return () => { live = false; };
+  }, [rolesRetry, selectRole]);
+
+  useEffect(() => {
+    if (selectedId === null) return;
+    let live = true;
     getRolePermissions(selectedId).then(data => {
       if (live) { setDirectory(data); setLoadingPermissions(false); }
     }).catch(err => { if (live) { setError(message(err)); setLoadingPermissions(false); } });
@@ -111,7 +115,10 @@ export default function RolePermissionsPanel({ permissions }: { permissions: rea
             {roles.map(role => <button key={role.role_id} type="button" disabled={busy || loadingPermissions}
               aria-pressed={selectedId === role.role_id}
               className={`${button} ${selectedId === role.role_id ? 'dashboard-heading font-bold' : 'dashboard-muted'}`}
-              onClick={() => { setQuery(''); setSelectedId(role.role_id); }}>
+              onClick={() => {
+                setQuery('');
+                if (role.role_id !== selectedId) selectRole(role.role_id);
+              }}>
               {role.role_name}{!role.is_active ? ' · Inactive' : ''}{role.protected ? ' · Protected' : ''}
             </button>)}
           </div>

@@ -65,7 +65,7 @@ test('role switch waits for confirmed session and leaves protected pages', () =>
   assert.match(page, /if \(!canOpenDashboardView\(view, permissions\)\) return <AccessDenied/);
   const session = src('features/auth/session.ts');
   assert.match(session, /active_role_id !== roleId/);
-  assert.match(src('components/dashboard/RoleContextSwitcher.tsx'), /if \(error\) setSelection\(context\.active_role_id/);
+  assert.match(src('components/dashboard/RoleContextSwitcher.tsx'), /\(switching && !error \? requestedRole : null\) \?\? context\.active_role_id/);
 });
 
 test('all six API clients use expected roots and have server-backed reads', () => {

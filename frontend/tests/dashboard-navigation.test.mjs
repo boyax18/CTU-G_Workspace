@@ -32,11 +32,28 @@ const bindings = (role) => catalogue.default_bindings.filter((binding) => bindin
 const ids = (permissions) => getVisibleDashboardItems(permissions).map((item) => item.id);
 const groups = (permissions, placement) => getVisibleNavGroups(permissions, placement).map((group) => group.id);
 const READ = 'accounts.registration_requests.read';
+// WF-03.01 D-110/D-112 defines these two staged codes outside the pinned catalogue.
+const APPOINTMENT_CODES = ['access_control.appointments.record', 'access_control.appointments.verify'];
 
-test('every permission code in the registry exists in the implemented catalogue (none invented)', () => {
+test('every navigation permission is in the catalogue or the D-112 appointment policy', () => {
   for (const item of DASHBOARD_NAV_ITEMS) {
+    if (item.id === 'appointment-evidence') {
+      assert.deepEqual(item.requiredAny, APPOINTMENT_CODES);
+      continue;
+    }
     for (const code of item.requiredAny ?? []) assert.ok(catalogueCodes.has(code), `${item.id}: ${code}`);
   }
+});
+
+test('staged appointment navigation requires an exact appointment permission and remains planned', () => {
+  const view = 'appointment-evidence';
+  assert.equal(getDashboardItem(view).integration, 'planned');
+  assert.equal(getDashboardGroup(view).id, 'account-operations');
+  for (const code of APPOINTMENT_CODES) assert.ok(canOpenDashboardView(view, [code]));
+  for (const role of ['Admin', 'Technical Super Admin', 'Instructor', 'Treasurer', 'Student']) {
+    assert.equal(canOpenDashboardView(view, bindings(role)), false, role);
+  }
+  assert.equal(canOpenDashboardView(view, APPOINTMENT_CODES.map(code => `Deny:${code}`)), false);
 });
 
 test('ids are unique and every item belongs to a known group', () => {

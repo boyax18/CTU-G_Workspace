@@ -1,5 +1,5 @@
 /** D-117 role switching applies immediately on selection; server confirms the context. */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { WorkspaceRoleContext } from '../../features/auth/session';
 
 interface Props {
@@ -12,12 +12,9 @@ interface Props {
 const roleLabel = (name: string) => name === 'Admin' ? 'School Admin' : name;
 
 export default function RoleContextSwitcher({ context, switching, error, onSwitch }: Props) {
-  const [selection, setSelection] = useState(context.active_role_id ?? 0);
-  useEffect(() => setSelection(context.active_role_id ?? 0), [context.active_role_id]);
-  // A rejected POST must not leave an unconfirmed role looking selected.
-  useEffect(() => {
-    if (error) setSelection(context.active_role_id ?? 0);
-  }, [error, context.active_role_id]);
+  const [requestedRole, setRequestedRole] = useState<number | null>(null);
+  // Display the pending choice only while the server is confirming it.
+  const selection = (switching && !error ? requestedRole : null) ?? context.active_role_id ?? 0;
   const active = context.choices.find((role) => role.role_id === context.active_role_id);
 
   return (
@@ -26,8 +23,10 @@ export default function RoleContextSwitcher({ context, switching, error, onSwitc
       <select id="workspace-role-context" value={selection} disabled={switching}
         onChange={(event) => {
           const nextId = Number(event.target.value);
-          setSelection(nextId);
-          if (Number.isSafeInteger(nextId) && nextId > 0 && nextId !== context.active_role_id) onSwitch(nextId);
+          if (Number.isSafeInteger(nextId) && nextId > 0 && nextId !== context.active_role_id) {
+            setRequestedRole(nextId);
+            onSwitch(nextId);
+          }
         }}
         aria-describedby="workspace-role-context-status"
         className="dashboard-glass dashboard-heading mt-2 w-full min-w-0 rounded-lg border px-2 py-2 text-sm">

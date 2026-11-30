@@ -1,8 +1,9 @@
 # Academic Configuration revision and onboarding provenance: migration runbook
 
 Prepared 30 November 2026 for `academic.0005_configuration_revision_and_onboarding_provenance` and
-`academic.0006_offering_mis_code_semester_unique`. **Neither migration has been applied to
-`ctug_workspace`.** Applying them is a separate owner decision with its own maintenance window.
+`academic.0006_offering_mis_code_semester_unique`. Both migrations were applied to local `ctug_workspace`
+on 30 November 2026 under the owner's authorization. The backup, rehearsal, verification and current
+activation evidence are recorded in the [Migration Log](../database/MIGRATION_LOG.md#local-academic-migration-and-loopback-activation).
 
 ## 1. What the migrations change
 
@@ -15,7 +16,7 @@ Prepared 30 November 2026 for `academic.0005_configuration_revision_and_onboardi
 | 0005 | `academic_subject_offerings` | New nullable `mis_code` varchar(20) with a not-blank CHECK. Existing offerings keep NULL: no MIS code is invented, and such offerings can never be used for new onboarding. |
 | 0005 | `academic_semester_onboardings` | New nullable `section_id` FK; every `PendingVerification` row returns to an editable Draft (`course_confirmed` and `subjects_confirmed` cleared, version advanced; nothing else created); the status ENUM drops `PendingVerification`. |
 | 0005 | `academic_semester_participations` | New `verification_basis` ENUM (existing rows `verified_evidence`: each has evidence), `evidence_id` nullable, new nullable `section_id` FK, CHECK `academic_participation_basis_consistent`. |
-| 0006 | `academic_subject_offerings` | UNIQUE (`semester_id`, `mis_code`). **Proposed policy, not confirmed institutional policy.** |
+| 0006 | `academic_subject_offerings` | UNIQUE (`semester_id`, `mis_code`). Workspace policy approved provisionally for local development. Institutional confirmation remains pending. |
 
 ## 2. Preflight (read-only)
 
@@ -38,18 +39,15 @@ deliberately through the Curriculum interface).
 Read-only result on `ctug_workspace`, 30 November 2026 (schema `pre_0005`): **no blocking conflict**;
 `curriculum_plans_missing_a_semester`: one plan (curriculum 1, year 1);
 `pending_verification_onboardings` 0; `offerings_without_mis_code` 1; `draft_curricula` 1;
-`subjects_with_classification` 1. The one legacy offering needs a School Admin to enter its official MIS
-code (Subject offerings → Edit) before Students can use it; the Draft curriculum can be published or
-deleted from the Curriculum list.
+`subjects_with_classification` 1. Ordinary MIS correction is available on eligible Draft or Active offerings.
+The actual legacy offering was subsequently verified as Archived. The referenced Published curriculum needs
+an authorized replacement based on official information. [Legacy findings](../database/MIGRATION_LOG.md#legacy-academic-reconciliation)
 
-## 3. Owner decisions required before applying
+## 3. Local owner authorization
 
-1. Authorize applying 0005 to `ctug_workspace` (maintenance window, named operator).
-2. Confirm or replace the MIS-code uniqueness rule before 0006. If CTU uses another scope (for example
-   unique per school year, or globally), do **not** apply 0006; a replacement migration is needed and
-   the service check in `apps.academic.configuration._create_offerings` must change with it.
-3. Keep the launcher's academic features off for Students until both are done: the current code expects
-   the 0005 columns, and pages answer "unavailable" (HTTP 503) against a 0004 database.
+The owner authorized both exact migration targets in a local maintenance window and accepted semester-scoped
+MIS uniqueness for development. CTU still needs to confirm the institutional convention before a release.
+Keep the application's academic writers stopped while applying and verifying these migrations.
 
 ## 4. Backup and restoration
 
@@ -57,20 +55,21 @@ MySQL DDL is not transactional: a failure part-way through 0005 can leave some o
 The preflight runs first precisely so that the known data conflicts stop the migration before any DDL.
 
 1. Stop the application, worker and administration writers.
-2. Take a full backup and verify it restores before touching the live database:
-   ```powershell
-   mysqldump --single-transaction --routines --triggers --events --set-gtid-purged=OFF -u <operator> -p ctug_workspace > ctug_workspace-pre-0005.sql
-   ```
-   Restore it into a separate, disposable instance and compare table counts and row hashes (as in the
-   26 November runbook). Store the dump encrypted in the owner-protected vault, never in the repository.
+2. Use `mysqldump` with a consistent InnoDB snapshot, routines, triggers, events and `--hex-blob`.
+   Capture the dump in memory, encrypt it with Windows CurrentUser DPAPI and retain its ciphertext SHA-256
+   in the owner-protected vault. Verify the server UUID, data directory and named pipe of a separate
+   disposable MySQL instance with networking and events off. Restore the decrypted stream with the MySQL
+   client to that instance's empty `ctug_workspace` schema. Compare table counts, row hashes, schema and
+   migration history. The actual restoration used this procedure. [Backup evidence](../database/MIGRATION_LOG.md#local-academic-migration-and-loopback-activation)
 3. Rehearse on a restored copy: `manage.py migrate academic 0005` then `manage.py migrate academic 0006`
    (if approved), each with `--plan` first; compare the resulting schema with
    `apps.academic.test_schema_reconciliation` expectations.
 4. Apply on the live database in the same order, one target at a time, and verify with
    `manage.py showmigrations academic` and the preflight (schema `post_0005`).
-5. If a step fails, do not retry blindly: restore the verified backup into the live database
-   (`mysql -u <operator> -p ctug_workspace < ctug_workspace-pre-0005.sql` after dropping and recreating
-   the schema in the maintenance window), confirm the ledger shows 0004, and investigate on a copy.
+5. If a step fails, keep writers stopped and inspect the actual schema and ledger. Restore the verified
+   backup into an empty database of the same name on a separate server and compare it with the protected
+   baseline. Confirm the pre-change ledger ends at academic.0004 before an owner-authorized recovery or
+   cutover. [Partial-failure recovery](WF11_Migration_and_Activation_Runbook_2026-11-26.md#5-partial-failure-recovery)
 
 Reverse migration (`migrate academic 0004`) is possible only while no row uses the new columns in a
 way the 0004 schema cannot hold (a NULL section name, a student-confirmed participation without
@@ -104,5 +103,6 @@ belongs to the actual offering. Isolated MySQL verified the nullable `varchar(20
 variants as equivalent and ignores trailing ASCII spaces for equality. New input rejects accented and full-width
 letters and digits. Legacy NULLs are retained, and authorized correction remains available for eligible offerings.
 
-The institutional format and uniqueness scope still need confirmation from CTU. The development migration still needs
-separate authorization. See [maintenance verification](../testing/TEST_RESULTS.md#30-november-2026--maintenance-tasks-26).
+The institutional format and uniqueness scope still need confirmation from CTU. See the
+[isolated maintenance verification](../testing/TEST_RESULTS.md#30-november-2026--maintenance-tasks-26) and
+[authorized local execution](../database/MIGRATION_LOG.md#local-academic-migration-and-loopback-activation).

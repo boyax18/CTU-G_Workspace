@@ -110,7 +110,7 @@ launcher and operational acceptance gates. Existing phase-specific policy decisi
 ## Academic Configuration revision and onboarding provenance, 30 November 2026
 
 Branch `ronald` from `466da16`. Implementation commit: `53a9a65a93bffbcf3d70900d0448e9104ce2e094`. Forward-only, hand-written
-migrations (no applied migration was edited). **Not applied to `ctug_workspace`**: the only contact
+migrations (no applied migration was edited). **Staged status at this checkpoint.** The only contact
 with that database was the read-only `academic_legacy_preflight` (READ ONLY transaction, rolled back),
 which reported `schema: pre_0005` and no blocking conflict.
 
@@ -136,7 +136,7 @@ database; the academic switches stay as provisioned and production activation is
 
 Branch `ronald` from `3a77a45`. Correction commit: `93e7e63`. **No new migration**: the corrections fit the
 existing columns and constraints (`academic.0005`/`0006` are established history and were not edited).
-**`ctug_workspace` remains unmigrated** (still `schema: pre_0005`); its only contact was the read-only
+At this correction checkpoint, `ctug_workspace` still reported `schema: pre_0005`. Its only contact was the read-only
 `academic_legacy_preflight` (READ ONLY transaction, rolled back) and a read-only `information_schema` query.
 
 | Area | Database effect | Legacy implication |
@@ -152,3 +152,89 @@ Isolated MySQL 8.4 verification: full backend regression on disposable MySQL 8.4
 `apps.academic.test_schema_reconciliation` unchanged and passing, so `full_schema.dbml` needs no change. Restoration:
 unchanged from the [migration runbook](../operations/WF11_Academic_Configuration_Revision_Migration_Runbook_2026-11-30.md)
 (the corrections add no DDL).
+
+## Local academic migration and loopback activation
+
+30 November 2026, Asia/Manila. Owner-authorized local maintenance ran from clean `ronald` at
+`e1c626fb14c634bfa8697ce8ec994d9ebfad979b`. Django's `config.settings` connected over TLS to
+`ctug_workspace` at `127.0.0.1:3306`, MySQL Community Server 8.4.13, server UUID
+`572f22ac-f59d-11f0-9fed-47ab84955e15`. All 46 tables used InnoDB and the database default was
+`utf8mb4_unicode_ci`. Read-only preflight found exactly the two authorized forward targets, no
+blocking legacy conflicts, no open InnoDB transactions, and sufficient free storage. Django, Vite,
+and the existing outbox worker were stopped before taking the snapshot. No other database client
+was connected during the maintenance checks.
+
+| Evidence | Actual result |
+| --- | --- |
+| Encrypted full backup | `.local/wf11-inventory-private/wf11-academic-revision-20261130-164159-0a6af92c.sql.dpapi`, created at 16:41:59, 157,238 bytes. Ciphertext SHA-256 `923244a474d1e2a6e92a1ab559d1576f95ec2b240d8fe82aa8af80d64e0b7bab`. |
+| Consistency and protection | `mysqldump` ran with `--single-transaction`, triggers, routines, events and binary-safe data options. The source snapshot and write counters matched before and after. The owner-only vault stores the archive under Windows CurrentUser DPAPI. No plaintext dump was written. |
+| Actual restoration | Decrypted and restored the archive through the MySQL client to the empty schema on independent instance `0dad5ef5-ec9a-11f1-aef0-36d6d7d82b35`. Named pipe, with TCP, MySQL X and events disabled. All 46 tables, complete migration history, column and key metadata, and every table's row count and canonical data hash matched. 35 redundant column character-set spellings were normalized in the DDL text comparison. |
+| Rehearsal | Both reviewed migrations applied in order on the restored data. Legacy rows and relationships were preserved. Rolled-back probes verified mixed case and leading zeros in storage, same-semester case-equivalent duplicate refusal, reuse in another semester, blank MIS refusal and the lecture/lab mutual exclusion check. The isolated server shut down and its data directory was removed. |
+| Live migration | `academic.0005_configuration_revision_and_onboarding_provenance` at 21:14:00, then `academic.0006_offering_mis_code_semester_unique` at 21:14:01. For each target, Django's plan contained exactly that forward step and its `sqlmigrate` output matched the rehearsal. |
+| Live schema and integrity | 46 tables and 40 migration entries. The seven affected tables agree with Full Schema and the 24 Academic, Clearance and Finance tables agree with the Django models. 103 foreign-key checks, 95 unique-index checks and 78 enforced CHECK constraints, with zero violations and zero MIS duplicate groups. `showmigrations`, `check` and `makemigrations --check --dry-run` passed. No pending migration or model drift remained. |
+| Difference investigated before restart | One existing `semester_id` index appeared in a different position in the `SHOW CREATE TABLE` output for `academic_semester_participations`. A read-only recheck confirmed identical index and foreign-key metadata and identical remaining DDL. The live schema and preserved row hashes were verified at 21:15:49. |
+
+The section retained its original name and acquired its canonical letter. Subject units remained nullable
+`DECIMAL(3,1)` with their stored values and the mutual exclusion check. Legacy curricula stayed course-wide,
+offering 1 kept its NULL code, and the two provenance options and nullable section/evidence references are
+now present. The MIS index is unique on `(semester_id, mis_code)` under `utf8mb4_unicode_ci`, with a nullable
+`varchar(20)` field. There were zero PendingVerification rows to convert and zero historical participation
+rows to backfill. Table row counts and the original values of all business rows matched the backup. The
+ledger gained only the two authorized entries. [Verified recovery procedure](../operations/WF11_Academic_Configuration_Revision_Migration_Runbook_2026-11-30.md#4-backup-and-restoration)
+
+| Record counts at the migration boundary | Before | After |
+| --- | ---: | ---: |
+| Database tables / migration entries | 46 / 38 | 46 / 40 |
+| Accounts / role assignments / role permissions / account overrides | 6 / 7 / 26 / 0 | 6 / 7 / 26 / 0 |
+| Courses / subjects / sections | 2 / 1 / 1 | 2 / 1 / 1 |
+| Curriculum versions / entries | 2 / 1 | 2 / 1 |
+| Offerings / teaching assignments / NULL MIS codes | 1 / 1 / 1 | 1 / 1 / 1 |
+| School years / semesters / enrollment evidence | 1 / 2 / 1 | 1 / 2 / 1 |
+| Onboarding states / participations / participation subjects | 0 / 0 / 0 | 0 / 0 / 0 |
+| Semester clearances / clearance requirements / fee obligations | 0 / 0 / 0 | 0 / 0 / 0 |
+| Fee schedules / fee revisions / access audit rows | 2 / 2 / 94 | 2 / 2 / 94 |
+
+### Loopback smoke and access
+
+The existing `Start-CTUG-LAN.ps1 -Local` launcher started Django at `http://127.0.0.1:8000` and Vite
+at `http://127.0.0.1:5173` using `config.review_decision_local_settings`. Session and CSRF returned
+HTTP 200 through Vite. The CSRF response included the expected token and local cookie. Anonymous
+configuration, readiness, lifecycle, fee and onboarding requests returned 401. The Instructor class-list
+endpoint returned 503. Listeners were loopback only. This launch uses in-memory mail with the delivery worker
+off through process-local settings. The `.env` file and production and LAN settings were preserved.
+
+The table shows existing local switch values before and after restart. The matching Vite names add `VITE_`
+to the listed backend names. Authorized reads were exercised in a read-only transaction using exact stored
+permissions and existing role contexts. Interactive sign-in, role switching and authenticated UI navigation
+remain unverified. Windows Computer Use stopped when it could not verify the browser URL.
+
+| Feature | Backend switch | Before → after | Access evidence |
+| --- | --- | --- | --- |
+| Academic Settings, courses, subjects, sections and readiness | `WORKSPACE_ACADEMIC_CONFIGURATION_ENABLED` | On → On | School Admin and authorized Technical Super Admin service reads passed. |
+| Curriculum | `WORKSPACE_ACADEMIC_CURRICULUM_WRITES_ENABLED` | On → On | Two existing versions loaded by authorized service. |
+| Subject offerings | `WORKSPACE_ACADEMIC_OFFERING_WRITES_ENABLED` | On → On | The archived offering loaded and its legacy NULL was retained. |
+| Instructor assignments | `WORKSPACE_ACADEMIC_TEACHING_ASSIGNMENTS_ENABLED` | On → On | Authorized workload read passed. |
+| School years and semesters | `WORKSPACE_ACADEMIC_PERIODS_ENABLED` | On → On | One school year and two semesters loaded. |
+| Semester lifecycle and corrections | `WORKSPACE_ACADEMIC_PERIOD_TRANSITIONS_ENABLED`, `WORKSPACE_ACADEMIC_PERIOD_CORRECTIONS_ENABLED` | On → On | Draft activation preview passed. |
+| Fee configuration and approval | `WORKSPACE_SEMESTER_FEE_CONFIGURATION_ENABLED`, `WORKSPACE_SEMESTER_FEE_APPROVAL_ENABLED` | On → On | Authorized fee read passed. |
+| Current period | `WORKSPACE_ACADEMIC_CATALOGUE_ENABLED` | On → On | Authorized role metadata includes `academic.catalogue.read`. |
+| Student Semester Onboarding | `WORKSPACE_STUDENT_ONBOARDING_ENABLED` | On → On | Both eligible Student contexts returned `no_active_semester`. First semester is Archived and Second semester is Draft. |
+| Finalization, clearance creation and fee-obligation creation | `WORKSPACE_STUDENT_ONBOARDING_FINALIZATION_ENABLED` | On → On | These share the finalization gate. No Student was eligible to reach finalization in development. |
+| Instructor class lists | `WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED` | Off → Off | The local registry still excludes this feature. Both `clearance.assignments.self.read` and `clearance.requests.assigned.read` are missing as stored definitions and Instructor bindings. |
+
+Both eligible School Admins had the required exact academic codes. The Technical Super Admin inherited
+those codes through its stored Admin assignment. Instructor and Student contexts were refused academic
+configuration reads. Readiness returned zero assessed active sections, and page 2 resolved to page 1 with
+the same totals. The larger pagination and atomic onboarding tests are from the previous disposable run.
+No academic write, semester activation, real clearance, fee obligation or permission change was performed
+for smoke testing. [Previous isolated verification](../testing/TEST_RESULTS.md#30-november-2026--maintenance-tasks-26)
+
+### Legacy academic reconciliation
+
+| Record | Observed state | Authorized resolution | Status |
+| --- | --- | --- | --- |
+| Curriculum 1, BSIT year 1, `2026 Revised` | Published course-wide legacy version. The First semester contains `CC-212` Computer Programming. The Second semester has no entries. Offering 1 references the existing version. | Obtain the campus-approved BSIT year 1 Second semester list for the applicable revision, with official subject codes, titles and units. Create a properly scoped replacement curriculum through Curriculum with both approved semester plans, preserving the referenced version. | BLOCKED |
+| Offering 1, BSIT - 1A, `CC-212` Computer Programming | First semester of S.Y. 2026–2027, semester 1 is Archived. MIS is NULL. Teaching assignment 1 is recorded as Active. No onboarding, participation or clearance requirement references. | Obtain the official MIS code for that section, subject and semester. The ordinary MIS correction service only accepts Draft or Active semesters. The archive needs an approved historical handling decision to correct this record. | BLOCKED |
+
+No authoritative curriculum or offering identifier was found in the available project and campus references.
+Both records, their relationships and assignment history remain intact. [CTU Ginatilan Registrar](https://www.ctu.edu.ph/ginatilan/student-life/registrar/)

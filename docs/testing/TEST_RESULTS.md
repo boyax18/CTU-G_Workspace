@@ -3,6 +3,21 @@
 **As of:** November 24, 2026
 **Evidence source:** Current runtime inspection and isolated WF-02 verification below; earlier sections retain their dated historical evidence. Results must be revalidated whenever relevant code, schema, or configuration changes.
 
+## 30 November 2026 — four stale account tests corrected (test-only)
+
+The four `apps.accounts` failures reported since 24 November (and reproduced at `466da16`) were stale test
+expectations, not product defects. Only the three test files changed; no application, API or permission code.
+
+| Test | Cause | Correction |
+| --- | --- | --- |
+| `test_wf0201_pending_list` `test_authorized_admin_lists_with_exact_envelope_and_no_store`, `test_response_never_contains_email_secrets_or_reviewer_data`; `test_wf0202_applicant_detail` `test_no_secrets_reviewer_or_session_data_in_the_body` | Commit `bac9967` (owner-amended D-32) deliberately added the applicant's `email` on file to each pending-list item; these tests still expected it never to appear | Exact item keys now include `email`; each applicant's own address is checked (null when none is recorded); envelope, values and `no-store` assertions kept; verification-evidence address, password hash, reset/OTP token, rejection reason, session/CSRF and reviewer data still refused |
+| `test_registration_review_p3c_authenticated_boundary` `test_valid_admin_approval_is_atomic_and_audited_in_test_database` | Since WF-02.03 an approval needs the durable outbox (`approval_notification_ready`); the class disables it, so approval answered 503 `review_unavailable` | Only this test enables the outbox with a fresh random test key; it also checks that exactly one `registration.approved` notice is queued Pending with an encrypted recipient. The class keeps the outbox off for its refusal tests |
+
+| Check | Result |
+| --- | --- |
+| The three modules | 63/63 OK |
+| Full backend regression | 146 explicit modules on disposable `test_ctug_registration_688f50b3ba30dfe6`: 2488 run, 2488 passed, 0 failed, 0 errors, 0 skipped; exit 0. Academic 220, access_control 1488, accounts 700, finance 24, config 56 |
+
 ## 30 November 2026 — post-implementation corrections AC-R01–AC-R06
 
 Branch `ronald` after `3a77a45`; correction commit `93e7e63` (local, not pushed). Requirement-level

@@ -1,7 +1,7 @@
 # Academic configuration and onboarding corrections (AC-R01–AC-R06): traceability
 
 Independent post-implementation review findings of 30 November 2026, corrected on branch `ronald` after
-`3a77a45` (correction commit recorded in `docs/database/MIGRATION_LOG.md`). **PASS** means the named test ran in
+`3a77a45` (correction commit `93e7e63`, local, not pushed). **PASS** means the named test ran in
 this pass and passed. Isolated runs only: disposable MySQL `test_ctug_registration_<16 hex>` databases created and
 destroyed by `config.test_runner.IsolatedMySQLRunner`; mocked-API browser tests; and one real-stack run (real Django
 live server + real Vite + headless Edge + disposable MySQL, `backend/scripts/verify_academic_onboarding_live.py`).

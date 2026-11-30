@@ -134,7 +134,7 @@ database; the academic switches stay as provisioned and production activation is
 
 ## Academic configuration and onboarding corrections (AC-R01–AC-R06), 30 November 2026
 
-Branch `ronald` from `3a77a45`. Correction commit: [[FIX_SHA]]. **No new migration**: the corrections fit the
+Branch `ronald` from `3a77a45`. Correction commit: `93e7e63`. **No new migration**: the corrections fit the
 existing columns and constraints (`academic.0005`/`0006` are established history and were not edited).
 **`ctug_workspace` remains unmigrated** (still `schema: pre_0005`); its only contact was the read-only
 `academic_legacy_preflight` (READ ONLY transaction, rolled back) and a read-only `information_schema` query.

@@ -5,7 +5,7 @@
 
 ## 30 November 2026 — post-implementation corrections AC-R01–AC-R06
 
-Branch `ronald` after `3a77a45`; correction commit recorded in `docs/database/MIGRATION_LOG.md`. Requirement-level
+Branch `ronald` after `3a77a45`; correction commit `93e7e63` (local, not pushed). Requirement-level
 traceability: `docs/traceability/AC-R01-R06_Correction_Traceability_2026-11-30.md`. Screenshots:
 `docs/testing/evidence/2026-11-30-academic-corrections/` (`real-stack/`, `mocked-ui/`).
 

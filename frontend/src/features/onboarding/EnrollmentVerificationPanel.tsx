@@ -307,7 +307,7 @@ function StudentRecord({ student }: { student: StudentRef }) {
                     : row.gap ? <span className="dashboard-heading">Verified not enrolled</span> : <span className="dashboard-muted">Not verified</span>}</td>
                   <td className="dashboard-muted px-2 py-3">{row.participation
                     ? `Participation (${row.participation.source === 'onboarding' ? 'onboarding' : 'historical correction'}) · Clearance ${row.clearance_status ?? '—'} · Fee ${row.fee ? `${peso(row.fee.amount)} ${row.fee.status}` : '—'}`
-                    : row.onboarding_status ? `Onboarding ${row.onboarding_status === 'PendingVerification' ? 'pending verification' : row.onboarding_status.toLowerCase()}` : 'None'}</td>
+                    : row.onboarding_status ? `Setup ${row.onboarding_status.toLowerCase()}` : 'None'}</td>
                   <td className="px-2 py-3"><div className="flex flex-wrap gap-2">
                     {!row.participation && !row.gap && <button type="button" className={compactButton} onClick={() => setDialog({ kind: 'evidence', row })}>
                       {row.evidence ? 'Replace verification' : 'Record verification'}</button>}

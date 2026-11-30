@@ -1,302 +1,286 @@
-/** Semester subject offerings and their instructor assignments.
- * An offering is an actual subject offered to one section in one semester (not the curriculum plan).
- * Offering writes and instructor assignments each need their own server switch and build flag. */
+/** Subject offerings (academic.periods.manage + offering write switch): actual MIS-coded classes of a
+ * semester, generated from one applicable curriculum per section. The whole batch is validated and
+ * created atomically by the server; any invalid row refuses the batch. */
 import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
-import Modal from '../../../components/common/Modal.tsx';
 import { ACADEMIC_OFFERING_WRITES_ENABLED, ACADEMIC_TEACHING_ASSIGNMENTS_ENABLED } from '../academicConfigurationConfig.ts';
 import {
-  assignInstructor, assignmentHistory, configErrorText, createOffering, endAssignment, listCandidates, listOfferings,
-  listSections, listSemesters, removeOffering, searchInstructors,
+  applicableCurricula, configErrorText, formatUnits, generateOfferings, generationPreview, listOfferings, removeOffering,
+  updateOffering,
 } from '../academicConfigurationApi.ts';
-import type { Assignment, Candidate, Features, Instructor, Offering, Section, SemesterRef } from '../academicConfigurationApi.ts';
-import { compactButton, fieldClass, formatDateTime, primaryButton, secondaryButton } from '../academicStyles.ts';
-import { ConfirmDialog, LoadFailure, NoticeBlock, StatusBadge } from './configUi.tsx';
+import type { Curriculum, GenerationPreview, Offering, Section } from '../academicConfigurationApi.ts';
+import { compactButton, fieldClass, primaryButton, secondaryButton } from '../academicStyles.ts';
+import {
+  ConfirmDialog, DataTable, DetailsDialog, FailureText, FormDialog, LoadFailure, NoticeBlock, Pager, SearchableSelect,
+  StatusBadge,
+} from './configUi.tsx';
 import type { Notice } from './configUi.tsx';
+import { MIS_CODE_RULE, fieldErrors, instructorName, normalizeMis, offeringLabel } from './configHelpers.ts';
+import { useAllSections, useDebounced, usePeriodSelection } from './configHooks.ts';
+import { HistoryDialog, PeriodPicker, ReassignDialog, RevokeDialog } from './periodAndAssignments.tsx';
 
-type Listing = { status: 'idle' } | { status: 'loading' } | { status: 'failed'; error: unknown }
-  | { status: 'ready'; results: Offering[]; validCount: number; semester: SemesterRef; features: Features };
-type Dialog = { kind: 'assign' | 'end' | 'remove' | 'history'; offering: Offering } | null;
+const units = (o: { lecture_units: string | null; lab_units: string | null }) => (o.lecture_units ? `${formatUnits(o.lecture_units)} lec`
+  : o.lab_units ? `${formatUnits(o.lab_units)} lab` : '—');
 
-const END_REASONS = [
-  { value: 'instructor_unavailable', label: 'Instructor unavailable' },
-  { value: 'schedule_change', label: 'Schedule change' },
-  { value: 'assignment_error', label: 'Assignment entered in error' },
-];
-const name = (i: Instructor) => `${i.full_name ?? 'Name not recorded'} (CTU-G ID ${i.ctug_id})`;
+type Row = { include: boolean; mis: string };
 
-function InstructorDialog({ offering, onClose, onDone }: { offering: Offering; onClose: () => void; onDone: (o: Offering) => void }) {
+function Generator({ semesterId, sections, open, onGenerated }: { semesterId: number; sections: Section[]; open: boolean;
+  onGenerated: (text: string) => void }) {
   const ids = useId();
-  const [q, setQ] = useState('');
-  const [results, setResults] = useState<Instructor[] | null>(null);
-  const [choice, setChoice] = useState<number | null>(null);
+  const [sectionId, setSectionIdRaw] = useState('');
+  const [curriculaState, setCurriculaState] = useState<{ section: string; list: Curriculum[] } | null>(null);
+  const [curriculumId, setCurriculumId] = useState('');
+  const [previewState, setPreviewState] = useState<{ key: string; data: GenerationPreview } | null>(null);
+  const [rows, setRows] = useState<Record<number, Row>>({});
+  const [errors, setErrors] = useState<Record<number, string>>({});
+  const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState('');
+  const [version, setVersion] = useState(0);
 
-  async function search(event?: FormEvent<HTMLFormElement>) {
-    event?.preventDefault();
-    setFailure('');
-    try { setResults(await searchInstructors(q)); } catch (error: unknown) { setFailure(configErrorText(error)); }
-  }
+  const curricula = curriculaState && curriculaState.section === sectionId ? curriculaState.list : null;
+  const previewKey = `${semesterId}|${sectionId}|${curriculumId}|${version}`;
+  const preview = previewState && previewState.key === previewKey ? previewState.data : null;
+  function setSectionId(value: string) { setSectionIdRaw(value); setCurriculumId(''); setErrors({}); setFailure(''); }
+
   useEffect(() => {
+    if (!sectionId) return undefined;
     let cancelled = false;
-    searchInstructors('').then((r) => { if (!cancelled) setResults(r); })
-      .catch((error: unknown) => { if (!cancelled) setFailure(configErrorText(error)); });
+    applicableCurricula(Number(sectionId)).then((r) => {
+      if (cancelled) return;
+      setCurriculaState({ section: sectionId, list: r });
+      if (r.length === 1) setCurriculumId(String(r[0].curriculum_id));
+    }).catch((e: unknown) => { if (!cancelled) setFailure(configErrorText(e)); });
     return () => { cancelled = true; };
-  }, []);
+  }, [sectionId]);
 
-  async function confirm() {
-    if (choice === null) return;
-    setBusy(true); setFailure('');
-    try { onDone(await assignInstructor(offering.offering_id, choice, offering.assignment?.assignment_id ?? null)); }
-    catch (error: unknown) { setFailure(configErrorText(error)); } finally { setBusy(false); }
+  useEffect(() => {
+    if (!sectionId || !curriculumId) return undefined;
+    let cancelled = false;
+    generationPreview(semesterId, Number(sectionId), Number(curriculumId)).then((p) => {
+      if (cancelled) return;
+      setPreviewState({ key: previewKey, data: p });
+      setRows(Object.fromEntries(p.rows.filter((r) => !r.existing_offering).map((r) => [r.curriculum_subject_id, { include: true, mis: '' }])));
+    }).catch((e: unknown) => { if (!cancelled) setFailure(configErrorText(e)); });
+    return () => { cancelled = true; };
+  }, [semesterId, sectionId, curriculumId, previewKey]);
+
+  const pending = preview ? preview.rows.filter((r) => !r.existing_offering) : [];
+  const included = pending.filter((r) => rows[r.curriculum_subject_id]?.include);
+
+  async function generate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!preview) return;
+    const local: Record<number, string> = {};
+    const seen = new Set<string>();
+    for (const r of included) {
+      const code = normalizeMis(rows[r.curriculum_subject_id]?.mis ?? '');
+      if (!code) local[r.curriculum_subject_id] = 'Enter the official MIS code.';
+      else if (!MIS_CODE_RULE.test(code)) local[r.curriculum_subject_id] = 'Use 1 to 20 letters, digits or hyphens.';
+      else if (seen.has(code)) local[r.curriculum_subject_id] = 'Each offering needs a different MIS code.';
+      seen.add(code);
+    }
+    setErrors(local); setFailure('');
+    if (Object.keys(local).length) { document.getElementById(`${ids}-mis-${Object.keys(local)[0]}`)?.focus(); return; }
+    setBusy(true);
+    try {
+      const result = await generateOfferings({ semester_id: semesterId, section_id: Number(sectionId), curriculum_id: Number(curriculumId),
+        rows: included.map((r) => ({ curriculum_subject_id: r.curriculum_subject_id, mis_code: normalizeMis(rows[r.curriculum_subject_id].mis) })) });
+      onGenerated(`${result.created} offering${result.created === 1 ? '' : 's'} were created for ${preview.section.name}. This change is audited.`);
+      setVersion((v) => v + 1);
+    } catch (error: unknown) {
+      const found = fieldErrors(error);
+      const rowErrors: Record<number, string> = {};
+      for (const [name, text] of Object.entries(found)) {
+        const match = /^rows\.(\d+)\.mis_code$/.exec(name);
+        if (match && included[Number(match[1])]) rowErrors[included[Number(match[1])].curriculum_subject_id] = text;
+      }
+      setErrors(rowErrors);
+      setFailure(Object.keys(rowErrors).length ? 'Nothing was created. Correct the highlighted MIS codes.' : `Nothing was created. ${configErrorText(error)}`);
+    } finally { setBusy(false); }
   }
 
   return (
-    <Modal open title={offering.assignment ? 'Change the instructor?' : 'Assign an instructor?'} busy={busy} onClose={onClose}
-      actions={<>
-        <button type="button" className={secondaryButton} disabled={busy} onClick={onClose}>Cancel</button>
-        <button type="button" className={primaryButton} disabled={busy || choice === null} onClick={() => void confirm()}>
-          {busy ? 'Saving…' : 'Assign instructor'}</button>
-      </>}>
-      <p className="dashboard-heading font-semibold">{offering.subject.code} · {offering.section.course_code} {offering.section.name}</p>
-      {offering.assignment && <p className="dashboard-muted">Current: {name(offering.assignment.instructor)}. The current
-        assignment is ended and kept in history.</p>}
-      <form role="search" aria-label="Eligible instructors" onSubmit={(e) => void search(e)} className="flex flex-wrap items-end gap-2">
-        <label className="dashboard-muted flex flex-1 flex-col gap-1 text-xs font-medium">Search CTU-G ID or name
-          <input type="search" value={q} maxLength={50} onChange={(e) => setQ(e.target.value)} className={fieldClass} /></label>
-        <button type="submit" className={secondaryButton}>Search</button>
-      </form>
-      {results === null && !failure && <p role="status" className="dashboard-muted">Loading eligible instructors…</p>}
-      {results && results.length === 0 && <p className="dashboard-muted">No eligible instructor matches.</p>}
-      {results && results.length > 0 && (
-        <fieldset className="space-y-1">
-          <legend className="dashboard-muted text-xs font-medium">Eligible instructors</legend>
-          {results.map((i) => (
-            <label key={i.account_id} className="flex min-h-11 items-center gap-2">
-              <input type="radio" name={`${ids}-instructor`} checked={choice === i.account_id} onChange={() => setChoice(i.account_id)} className="h-4 w-4" />
-              <span className="dashboard-heading">{name(i)}</span>
-            </label>
-          ))}
-        </fieldset>
-      )}
-      <p className="dashboard-muted text-xs">Only approved accounts with a current Instructor role are listed. This is a
-        subject teaching assignment, not a section adviser appointment. It is audited.</p>
-      {failure && <p role="alert" className="dashboard-error-block rounded-xl border p-3"><span aria-hidden="true" className="mr-2 font-bold">!</span>{failure}</p>}
-    </Modal>
+    <section className="dashboard-panel rounded-2xl border p-4 sm:p-5" aria-labelledby={`${ids}-title`}>
+      <h3 id={`${ids}-title`} className="dashboard-heading text-base font-semibold">Generate offerings from a curriculum</h3>
+      <p className="dashboard-muted mt-1 text-xs">The prescribed subjects for the section's year level and this semester are listed.
+        Enter each official MIS code. Untick a subject to leave it out of this batch.</p>
+      {!open ? <p role="status" className="dashboard-warning mt-3 rounded-xl border p-3 text-sm"><span aria-hidden="true" className="mr-2 font-bold">!</span>
+        Closed and Archived semesters cannot receive new offerings.</p> : (
+        <form noValidate onSubmit={(e) => void generate(e)} className="mt-3 space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <SearchableSelect id={`${ids}-section`} label="Section" value={sectionId} disabled={busy}
+              options={sections.map((s) => ({ value: String(s.section_id), label: s.name }))} onChange={setSectionId} />
+            <div><label htmlFor={`${ids}-curriculum`} className="dashboard-muted mb-1 block text-xs font-medium">Applicable curriculum version</label>
+              <select id={`${ids}-curriculum`} value={curriculumId} disabled={busy || !curricula}
+                onChange={(e) => { setCurriculumId(e.target.value); setErrors({}); setFailure(''); }} className={fieldClass}>
+                <option value="">{!sectionId ? 'Choose a section first' : curricula && curricula.length === 0 ? 'No applicable published curriculum' : 'Choose…'}</option>
+                {(curricula ?? []).map((c) => <option key={c.curriculum_id} value={c.curriculum_id}>{c.label} ({c.course.code} year {c.year_level ?? 'all'})</option>)}
+              </select></div>
+          </div>
+          {preview && preview.blockers.includes('version_mixing') && (
+            <p role="alert" className="dashboard-error-block rounded-xl border p-3 text-sm">This section already has offerings from another curriculum version this semester. Versions are never mixed.</p>)}
+          {preview && preview.rows.length > 0 && (
+            <div className="relative overflow-x-auto">
+              <table className="w-full min-w-[580px] text-left text-sm">
+                <caption className="sr-only">Prescribed subjects to generate</caption>
+                <thead><tr className="dashboard-muted border-b text-xs uppercase tracking-wide">
+                  <th scope="col" className="px-2 py-3">Include</th><th scope="col" className="px-2 py-3">Subject</th>
+                  <th scope="col" className="px-2 py-3">Description</th><th scope="col" className="px-2 py-3">Units</th>
+                  <th scope="col" className="px-2 py-3">MIS code</th></tr></thead>
+                <tbody>{preview.rows.map((r) => {
+                  const row = rows[r.curriculum_subject_id];
+                  const inputId = `${ids}-mis-${r.curriculum_subject_id}`;
+                  return (
+                    <tr key={r.curriculum_subject_id} className="border-b align-top last:border-0">
+                      <td className="px-2 py-3">{r.existing_offering ? <span className="dashboard-muted text-xs">Already offered</span> : (
+                        <input type="checkbox" className="h-4 w-4" aria-label={`Include ${r.subject.code}`} checked={row?.include ?? false}
+                          disabled={busy} onChange={(e) => setRows((v) => ({ ...v, [r.curriculum_subject_id]: { ...v[r.curriculum_subject_id], include: e.target.checked } }))} />)}</td>
+                      <td className="dashboard-heading px-2 py-3 font-semibold">{r.subject.code}</td>
+                      <td className="dashboard-muted px-2 py-3">{r.subject.title}</td>
+                      <td className="dashboard-muted px-2 py-3">{units(r.subject)}</td>
+                      <td className="px-2 py-3">{r.existing_offering ? <span className="dashboard-muted tabular-nums">{r.existing_offering.mis_code ?? '—'}</span> : (<>
+                        <input id={inputId} aria-label={`MIS code for ${r.subject.code}`} value={row?.mis ?? ''} maxLength={20} inputMode="text"
+                          disabled={busy || !row?.include} autoComplete="off" aria-invalid={errors[r.curriculum_subject_id] ? true : undefined}
+                          aria-describedby={errors[r.curriculum_subject_id] ? `${inputId}-error` : undefined}
+                          onChange={(e) => { setRows((v) => ({ ...v, [r.curriculum_subject_id]: { ...v[r.curriculum_subject_id], mis: e.target.value } }));
+                            setErrors((x) => ({ ...x, [r.curriculum_subject_id]: '' })); }} className={`${fieldClass} sm:w-40`} />
+                        {errors[r.curriculum_subject_id] && <p id={`${inputId}-error`} className="dashboard-error mt-1 text-xs">{errors[r.curriculum_subject_id]}</p>}
+                      </>)}</td>
+                    </tr>);
+                })}</tbody>
+              </table>
+            </div>)}
+          {preview && preview.rows.length === 0 && <p className="dashboard-muted text-sm">This curriculum has no subjects for this semester.</p>}
+          <FailureText text={failure} />
+          {preview && (
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" className={secondaryButton} disabled={busy} onClick={() => setSectionId('')}>Clear</button>
+              <button type="submit" className={primaryButton} disabled={busy || included.length === 0 || !preview.can_generate}>
+                {busy ? 'Generating…' : `Generate ${included.length} offering${included.length === 1 ? '' : 's'}`}</button>
+            </div>)}
+        </form>)}
+    </section>
   );
 }
 
-function EndDialog({ offering, onClose, onDone }: { offering: Offering; onClose: () => void; onDone: (o: Offering) => void }) {
-  const [reason, setReason] = useState('');
-  const ids = useId();
-  const assignment = offering.assignment as Assignment;
-  return (
-    <ConfirmDialog title="End this instructor assignment?" confirmLabel="End assignment" busyLabel="Saving…" destructive
-      confirmDisabled={!reason} onClose={onClose}
-      confirm={async () => {
-        onDone(await endAssignment(offering.offering_id, assignment.assignment_id, reason));
-      }}
-      onDone={() => undefined}
-      body={<>
-        <p>{name(assignment.instructor)} will no longer teach {offering.subject.code}. The assignment stays in history,
-          and students cannot confirm this subject until a new instructor is assigned. This action is audited.</p>
-        <label htmlFor={`${ids}-reason`} className="dashboard-muted mb-1 block text-xs font-medium">Reason</label>
-        <select id={`${ids}-reason`} value={reason} onChange={(e) => setReason(e.target.value)} className={fieldClass}>
-          <option value="">Choose a reason</option>
-          {END_REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-        </select>
-      </>} />
-  );
-}
-
-function HistoryDialog({ offering, onClose }: { offering: Offering; onClose: () => void }) {
-  const [rows, setRows] = useState<Assignment[] | null>(null);
-  const [failure, setFailure] = useState('');
-  useEffect(() => {
-    let cancelled = false;
-    assignmentHistory(offering.offering_id).then((r) => { if (!cancelled) setRows(r); })
-      .catch((error: unknown) => { if (!cancelled) setFailure(configErrorText(error)); });
-    return () => { cancelled = true; };
-  }, [offering.offering_id]);
-  return (
-    <Modal open title="Instructor history" onClose={onClose}
-      actions={<button type="button" className={secondaryButton} onClick={onClose}>Close</button>}>
-      <p className="dashboard-heading font-semibold">{offering.subject.code} · {offering.section.course_code} {offering.section.name}</p>
-      {rows === null && !failure && <p role="status" className="dashboard-muted">Loading history…</p>}
-      {failure && <p role="alert" className="dashboard-error-block rounded-xl border p-3">{failure}</p>}
-      {rows && rows.length === 0 && <p className="dashboard-muted">No instructor has been assigned yet.</p>}
-      {rows && rows.length > 0 && (
-        <ol className="space-y-2">{rows.map((a) => (
-          <li key={a.assignment_id} className="rounded-xl border p-2">
-            <p className="dashboard-heading">{name(a.instructor)}</p>
-            <p className="dashboard-muted text-xs">{a.status} · assigned {a.assigned_at ? formatDateTime(a.assigned_at) : 'not recorded'}
-              {a.ended_at ? ` · ended ${formatDateTime(a.ended_at)}` : ''}{a.end_reason ? ` (${a.end_reason.replace(/_/g, ' ')})` : ''}</p>
-          </li>))}
-        </ol>
-      )}
-    </Modal>
-  );
-}
+type Dialog = { kind: 'view' | 'edit' | 'cancel' | 'reassign' | 'revoke' | 'history'; offering: Offering } | null;
 
 export default function OfferingsTab({ canWriteOfferings, canAssign }: { canWriteOfferings: boolean; canAssign: boolean }) {
   const ids = useId();
-  const [semesters, setSemesters] = useState<SemesterRef[] | null>(null);
-  const [lookupFailure, setLookupFailure] = useState<unknown>(null);
-  const [semesterId, setSemesterId] = useState('');
-  const [sections, setSections] = useState<Section[]>([]);
-  const [listing, setListing] = useState<Listing>({ status: 'idle' });
+  const period = usePeriodSelection();
+  const sections = useAllSections();
+  const [query, setQuery] = useState('');
+  const q = useDebounced(query.trim());
+  const [sectionFilter, setSectionFilter] = useState('');
+  const [assignment, setAssignment] = useState('');
+  const [page, setPage] = useState(1);
   const [version, setVersion] = useState(0);
-  const [sectionId, setSectionId] = useState('');
-  const [candidates, setCandidates] = useState<Candidate[]>([]);
-  const [entryId, setEntryId] = useState('');
-  const [adding, setAdding] = useState(false);
+  const [listing, setListing] = useState<{ status: 'loading' } | { status: 'failed'; error: unknown }
+    | { status: 'ready'; data: Awaited<ReturnType<typeof listOfferings>> }>({ status: 'loading' });
   const [notice, setNotice] = useState<Notice>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const semesterId = period.semesterId;
 
   useEffect(() => {
+    if (!semesterId) return undefined;
     let cancelled = false;
-    listSemesters().then((r) => { if (!cancelled) { setSemesters(r.results); if (r.results[0]) setSemesterId(String(r.results[0].semester_id)); } })
-      .catch((error: unknown) => { if (!cancelled) setLookupFailure(error); });
-    listSections({ status: 'Active' }).then((p) => { if (!cancelled) setSections(p.results); }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => {
-    if (!semesterId) return;
-    let cancelled = false;
-    listOfferings(Number(semesterId))
-      .then((r) => { if (!cancelled) setListing({ status: 'ready', results: r.results, validCount: r.valid_offering_count, semester: r.semester, features: r.features }); })
+    listOfferings({ semester_id: Number(semesterId), q: q || undefined, page, section_id: sectionFilter ? Number(sectionFilter) : undefined,
+      assignment: assignment === 'assigned' || assignment === 'unassigned' ? assignment : undefined })
+      .then((data) => { if (!cancelled) setListing({ status: 'ready', data }); })
       .catch((error: unknown) => { if (!cancelled) setListing({ status: 'failed', error }); });
     return () => { cancelled = true; };
-  }, [semesterId, version]);
+  }, [semesterId, q, page, sectionFilter, assignment, version]);
 
-  useEffect(() => {
-    if (!semesterId || !sectionId) return;
-    let cancelled = false;
-    listCandidates(Number(semesterId), Number(sectionId)).then((r) => { if (!cancelled) setCandidates(r); }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, [semesterId, sectionId, version]);
-
-  function reload() { setListing({ status: 'loading' }); setVersion((v) => v + 1); }
-
-  const ready = listing.status === 'ready' ? listing : null;
-  const open = ready ? ready.semester.status === 'Draft' || ready.semester.status === 'Active' : false;
-  const offeringWrites = canWriteOfferings && Boolean(ready?.features.offering_writes) && ACADEMIC_OFFERING_WRITES_ENABLED;
-  const assignWrites = canAssign && Boolean(ready?.features.teaching_assignments) && ACADEMIC_TEACHING_ASSIGNMENTS_ENABLED;
-
-  async function add(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!entryId || !sectionId) { setNotice({ kind: 'error', text: 'Choose a section and a curriculum subject.' }); return; }
-    setAdding(true); setNotice(null);
-    try {
-      const created = await createOffering({ semester_id: Number(semesterId), section_id: Number(sectionId), curriculum_subject_id: Number(entryId) });
-      setEntryId('');
-      setNotice({ kind: 'success', text: `${created.subject.code} is now offered to ${created.section.course_code} ${created.section.name}.` });
-      reload();
-    } catch (error: unknown) { setNotice({ kind: 'error', text: configErrorText(error) }); } finally { setAdding(false); }
-  }
-
-  if (lookupFailure) return <LoadFailure error={lookupFailure} onRetry={() => window.location.reload()} />;
-  if (semesters === null) return <p role="status" className="dashboard-muted text-sm">Loading semesters…</p>;
-  if (semesters.length === 0) {
-    return <p className="dashboard-muted rounded-xl border border-dashed p-4 text-center text-sm">No school years exist yet. Create one in School years &amp; semesters first.</p>;
-  }
+  const ready = listing.status === 'ready' ? listing.data : null;
+  const open = period.semester ? period.semester.status === 'Draft' || period.semester.status === 'Active' : false;
+  const offeringWrites = canWriteOfferings && Boolean(period.features?.offering_writes) && ACADEMIC_OFFERING_WRITES_ENABLED;
+  const assignWrites = canAssign && Boolean(period.features?.teaching_assignments) && ACADEMIC_TEACHING_ASSIGNMENTS_ENABLED;
+  function reload() { setVersion((v) => v + 1); }
+  const done = (text: string) => { setDialog(null); setNotice({ kind: 'success', text }); reload(); };
 
   return (
     <div className="space-y-4">
-      <section className="dashboard-panel rounded-2xl border p-4 sm:p-5" aria-labelledby={`${ids}-title`} aria-busy={listing.status === 'loading'}>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h3 id={`${ids}-title`} className="dashboard-heading text-base font-semibold">Semester subject offerings</h3>
-            <p className="dashboard-muted mt-1 text-xs">Offerings are actual subjects for a section in one semester. They do not prove any student’s CTU enrollment.</p>
-          </div>
-          <label className="dashboard-muted flex flex-col gap-1 text-xs font-medium">Semester
-            <select value={semesterId} onChange={(e) => { setSemesterId(e.target.value); setListing({ status: 'loading' }); }} className={`${fieldClass} sm:w-72`}>
-              {semesters.map((s) => <option key={s.semester_id} value={s.semester_id}>S.Y. {s.school_year_label} · {s.label} ({s.status})</option>)}
-            </select>
-          </label>
-        </div>
-        {ready && (
-          <p className="dashboard-muted mt-3 text-xs">
-            <strong className="dashboard-heading">{ready.validCount}</strong> valid offering{ready.validCount === 1 ? '' : 's'} count toward
-            this semester’s activation prerequisites. Activation also requires an approved semester fee, which is not available yet.
-          </p>
-        )}
-        {ready && !offeringWrites && (
-          <p role="status" className="dashboard-warning mt-3 rounded-xl border p-3 text-sm">
-            <span aria-hidden="true" className="mr-2 font-bold">!</span>Adding or removing offerings is not enabled. Its permission mapping is awaiting access-control review.
-          </p>
-        )}
-        {ready && offeringWrites && open && (
-          <form noValidate onSubmit={(e) => void add(e)} className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end" aria-label="Add an offering">
-            <label className="dashboard-muted flex min-w-0 flex-col gap-1 text-xs font-medium">Section
-              <select value={sectionId} onChange={(e) => { setSectionId(e.target.value); setEntryId(''); setCandidates([]); }} className={fieldClass}>
-                <option value="">Choose…</option>
-                {sections.map((s) => <option key={s.section_id} value={s.section_id}>{s.course.code} {s.name} (Year {s.year_level})</option>)}
-              </select></label>
-            <label className="dashboard-muted flex min-w-0 flex-col gap-1 text-xs font-medium">Curriculum subject
-              <select value={entryId} onChange={(e) => setEntryId(e.target.value)} className={fieldClass} disabled={!sectionId}>
-                <option value="">{sectionId && candidates.length === 0 ? 'No matching published subject' : 'Choose…'}</option>
-                {candidates.map((c) => <option key={c.curriculum_subject_id} value={c.curriculum_subject_id}>{c.subject.code} · {c.subject.title} ({c.curriculum.label})</option>)}
-              </select></label>
-            <button type="submit" className={primaryButton} disabled={adding}>{adding ? 'Adding…' : 'Add offering'}</button>
-          </form>
-        )}
-        <NoticeBlock notice={notice} />
-        {listing.status === 'loading' && <p role="status" className="dashboard-muted mt-4 text-sm">Loading offerings…</p>}
-        {listing.status === 'failed' && <LoadFailure error={listing.error} onRetry={reload} />}
-        {ready && ready.results.length === 0 && (
-          <p className="dashboard-muted mt-4 rounded-xl border border-dashed p-4 text-center text-sm">No offerings for this semester yet.</p>)}
-        {ready && ready.results.length > 0 && (
-          <ul aria-label="Offerings" className="mt-4 divide-y">
-            {ready.results.map((o) => (
-              <li key={o.offering_id} className="flex flex-wrap items-start justify-between gap-3 py-3">
-                <div className="min-w-0 flex-1 text-sm">
-                  <p className="dashboard-heading font-semibold">{o.subject.code} <span className="font-normal">· {o.subject.title}</span></p>
-                  <p className="dashboard-muted text-xs">{o.section.course_code} {o.section.name} · Year {o.section.year_level} · {o.curriculum.label}</p>
-                  <p className="mt-1 text-xs">
-                    <span className="dashboard-muted">Instructor: </span>
-                    <span className="dashboard-heading">{o.assignment ? name(o.assignment.instructor) : 'Not assigned'}</span>
-                    {o.assignment && !o.assignment.eligible && <span className="dashboard-error font-semibold"> · Not eligible now</span>}
-                  </p>
-                  <p className="dashboard-muted text-xs">
-                    <span aria-hidden="true">{o.ready_for_confirmation ? '✓ ' : '○ '}</span>
-                    {o.ready_for_confirmation ? 'Ready for student subject confirmation' : 'Students cannot confirm this subject until an eligible instructor is assigned'}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {assignWrites && open && (
-                    <button type="button" className={compactButton} onClick={() => setDialog({ kind: 'assign', offering: o })}>
-                      {o.assignment ? 'Change instructor' : 'Assign instructor'}<span className="sr-only"> for {o.subject.code} {o.section.name}</span></button>)}
-                  {assignWrites && open && o.assignment && (
-                    <button type="button" className={compactButton} onClick={() => setDialog({ kind: 'end', offering: o })}>
-                      End assignment<span className="sr-only"> for {o.subject.code} {o.section.name}</span></button>)}
-                  <button type="button" className={compactButton} onClick={() => setDialog({ kind: 'history', offering: o })}>
-                    Instructor history<span className="sr-only"> for {o.subject.code} {o.section.name}</span></button>
-                  {offeringWrites && o.can_remove && (
-                    <button type="button" className={compactButton} onClick={() => setDialog({ kind: 'remove', offering: o })}>
-                      Remove<span className="sr-only"> {o.subject.code} {o.section.name}</span></button>)}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        {ready && <p className="dashboard-muted mt-3 text-xs">Semester status: <StatusBadge status={ready.semester.status} /></p>}
+      <section className="dashboard-panel rounded-2xl border p-4 sm:p-5" aria-labelledby={`${ids}-period`}>
+        <h3 id={`${ids}-period`} className="dashboard-heading text-base font-semibold">Academic period</h3>
+        <p className="dashboard-muted mt-1 mb-3 text-xs">Offerings are actual MIS-coded classes for one semester. They do not prove any student's CTU enrollment.</p>
+        <PeriodPicker period={period} />
       </section>
-      {dialog?.kind === 'assign' && (
-        <InstructorDialog offering={dialog.offering} onClose={() => setDialog(null)}
-          onDone={(o) => { setDialog(null); setNotice({ kind: 'success', text: `${o.subject.code}: the instructor assignment was saved.` }); reload(); }} />)}
-      {dialog?.kind === 'end' && (
-        <EndDialog offering={dialog.offering} onClose={() => setDialog(null)}
-          onDone={(o) => { setDialog(null); setNotice({ kind: 'success', text: `${o.subject.code}: the instructor assignment was ended.` }); reload(); }} />)}
+      {period.semester && offeringWrites && (
+        <Generator key={semesterId} semesterId={Number(semesterId)} sections={sections} open={open}
+          onGenerated={(text) => { setNotice({ kind: 'success', text }); setPage(1); reload(); }} />)}
+      {period.semester && !offeringWrites && (
+        <p role="status" className="dashboard-warning rounded-xl border p-3 text-sm"><span aria-hidden="true" className="mr-2 font-bold">!</span>
+          Generating or changing offerings is not enabled in this session.</p>)}
+      <NoticeBlock notice={notice} />
+      {period.semester && (
+        <section className="dashboard-panel rounded-2xl border p-4 sm:p-5" aria-labelledby={`${ids}-list`}>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h3 id={`${ids}-list`} className="dashboard-heading text-base font-semibold">Subject offerings · {period.semester.label}, S.Y. {period.semester.school_year_label}</h3>
+              {ready && <p className="dashboard-muted mt-1 text-xs" aria-live="polite">
+                <strong className="dashboard-heading">{ready.counts.total}</strong> total · <strong className="dashboard-heading">{ready.counts.assigned}</strong> assigned ·
+                {' '}<strong className="dashboard-heading">{ready.counts.unassigned}</strong> unassigned. Unassigned offerings cannot be used by students yet.</p>}
+            </div>
+            <div role="search" aria-label="Subject offerings" className="flex flex-wrap items-end gap-3">
+              <label className="dashboard-muted flex flex-col gap-1 text-xs font-medium">Search MIS code, subject, section or instructor
+                <input type="search" value={query} maxLength={50} onChange={(e) => { setQuery(e.target.value); setPage(1); }} className={`${fieldClass} sm:w-60`} /></label>
+              <label className="dashboard-muted flex flex-col gap-1 text-xs font-medium">Section
+                <select value={sectionFilter} onChange={(e) => { setSectionFilter(e.target.value); setPage(1); }} className={`${fieldClass} sm:w-36`}>
+                  <option value="">All</option>{sections.map((s) => <option key={s.section_id} value={s.section_id}>{s.name}</option>)}</select></label>
+              <label className="dashboard-muted flex flex-col gap-1 text-xs font-medium">Assignment
+                <select value={assignment} onChange={(e) => { setAssignment(e.target.value); setPage(1); }} className={`${fieldClass} sm:w-36`}>
+                  <option value="">All</option><option value="assigned">Assigned</option><option value="unassigned">Unassigned</option></select></label>
+            </div>
+          </div>
+          {listing.status === 'loading' && <p role="status" className="dashboard-muted mt-4 text-sm">Loading offerings…</p>}
+          {listing.status === 'failed' && <LoadFailure error={listing.error} onRetry={reload} />}
+          {ready && ready.results.length === 0 && (
+            <p className="dashboard-muted mt-4 rounded-xl border border-dashed p-4 text-center text-sm">{q || sectionFilter || assignment ? 'Nothing matches this search.' : 'No offerings for this semester yet.'}</p>)}
+          {ready && ready.results.length > 0 && (
+            <DataTable caption="Subject offerings" rows={ready.results} keyOf={(o) => o.offering_id}
+              columns={[{ header: 'MIS code', key: true, cell: (o) => <span className="tabular-nums">{o.mis_code ?? '— (legacy, not usable)'}</span> },
+                { header: 'Subject', cell: (o) => <><span className="dashboard-heading font-semibold">{o.subject.code}</span><span className="block text-xs">{o.subject.title}</span></> },
+                { header: 'Section', cell: (o) => o.section.name },
+                { header: 'Assigned instructor', cell: (o) => (o.assignment ? instructorName(o.assignment.instructor) : 'Not assigned') },
+                { header: 'Assignment status', cell: (o) => <StatusBadge status={o.assignment_status} /> }]}
+              actions={(o) => (<>
+                <button type="button" className={compactButton} onClick={() => setDialog({ kind: 'view', offering: o })}>View<span className="sr-only"> {offeringLabel(o)}</span></button>
+                {offeringWrites && o.can_edit && <button type="button" className={compactButton} onClick={() => setDialog({ kind: 'edit', offering: o })}>Edit<span className="sr-only"> {offeringLabel(o)}</span></button>}
+                {assignWrites && open && <button type="button" className={compactButton} onClick={() => setDialog({ kind: 'reassign', offering: o })}>{o.assignment ? 'Reassign' : 'Assign'}<span className="sr-only"> {offeringLabel(o)}</span></button>}
+                {assignWrites && open && o.assignment && <button type="button" className={compactButton} onClick={() => setDialog({ kind: 'revoke', offering: o })}>Revoke<span className="sr-only"> {offeringLabel(o)}</span></button>}
+                <button type="button" className={compactButton} onClick={() => setDialog({ kind: 'history', offering: o })}>History<span className="sr-only"> {offeringLabel(o)}</span></button>
+                {offeringWrites && o.can_remove && <button type="button" className={compactButton} onClick={() => setDialog({ kind: 'cancel', offering: o })}>Cancel offering<span className="sr-only"> {offeringLabel(o)}</span></button>}
+              </>)} />)}
+          {ready && <Pager label="Subject offerings" page={page} hasNext={ready.has_next} total={ready.total} onPage={setPage} />}
+        </section>)}
+      {dialog?.kind === 'view' && (
+        <DetailsDialog title={offeringLabel(dialog.offering)} onClose={() => setDialog(null)}
+          rows={[{ label: 'MIS code', value: dialog.offering.mis_code ?? 'Not recorded (legacy offering; not usable for onboarding)' },
+            { label: 'Subject', value: `${dialog.offering.subject.code} · ${dialog.offering.subject.title}` },
+            { label: 'Units', value: units(dialog.offering.subject) }, { label: 'Section', value: dialog.offering.section.name },
+            { label: 'Curriculum', value: dialog.offering.curriculum.label },
+            { label: 'Semester', value: `${dialog.offering.semester.label}, S.Y. ${dialog.offering.semester.school_year_label}` },
+            { label: 'Instructor', value: dialog.offering.assignment ? instructorName(dialog.offering.assignment.instructor) : 'Not assigned' },
+            { label: 'Ready for student setup', value: dialog.offering.ready_for_confirmation ? 'Yes' : 'No: needs a MIS code and an eligible instructor' }]} />)}
+      {dialog?.kind === 'edit' && (
+        <FormDialog title={`Edit the MIS code of ${dialog.offering.subject.code}?`} initial={{ mis_code: dialog.offering.mis_code ?? '' }}
+          note="Correct a MIS code only while no student record uses this offering."
+          render={(p) => (
+            <div><label htmlFor={`${p.idPrefix}-mis`} className="dashboard-muted mb-1 block text-xs font-medium">MIS code</label>
+              <input id={`${p.idPrefix}-mis`} value={p.values.mis_code ?? ''} maxLength={20} disabled={p.disabled} autoComplete="off"
+                aria-invalid={p.errors.mis_code ? true : undefined} onChange={(e) => p.set('mis_code', e.target.value)} className={fieldClass} />
+              {p.errors.mis_code && <p className="dashboard-error mt-1 text-xs">{p.errors.mis_code}</p>}</div>)}
+          save={(v) => updateOffering(dialog.offering.offering_id, normalizeMis(v.mis_code ?? ''), dialog.offering.mis_code)}
+          onClose={() => setDialog(null)} onSaved={(o) => done(`${o.subject.code} (${o.section.name}) now has MIS code ${o.mis_code}. This change is audited.`)} />)}
+      {dialog?.kind === 'cancel' && (
+        <ConfirmDialog title={`Cancel ${offeringLabel(dialog.offering)}?`} destructive confirmLabel="Cancel offering" busyLabel="Cancelling…"
+          body={<p>This unused offering is removed from {dialog.offering.section.name} for this semester. The curriculum and subject are not changed. This action is audited.</p>}
+          onClose={() => setDialog(null)} confirm={() => removeOffering(dialog.offering.offering_id)} onDone={() => done('The offering was cancelled.')} />)}
+      {dialog?.kind === 'reassign' && (
+        <ReassignDialog offering={dialog.offering} onClose={() => setDialog(null)} onDone={(o) => done(`${offeringLabel(o)}: the instructor assignment was saved.`)} />)}
+      {dialog?.kind === 'revoke' && (
+        <RevokeDialog offering={dialog.offering} onClose={() => setDialog(null)} onDone={(o) => done(`${offeringLabel(o)}: the assignment was revoked.`)} />)}
       {dialog?.kind === 'history' && <HistoryDialog offering={dialog.offering} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'remove' && (
-        <ConfirmDialog title="Remove this offering?" destructive confirmLabel="Remove offering" busyLabel="Removing…"
-          body={<p>{dialog.offering.subject.code} is no longer offered to {dialog.offering.section.course_code} {dialog.offering.section.name}
-            in this Draft semester. The curriculum and subject are not changed. This action is audited.</p>}
-          onClose={() => setDialog(null)} confirm={async () => { await removeOffering(dialog.offering.offering_id); }}
-          onDone={() => { setDialog(null); setNotice({ kind: 'success', text: 'The offering was removed.' }); reload(); }} />)}
     </div>
   );
 }

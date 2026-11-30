@@ -28,7 +28,7 @@ from django.db import DEFAULT_DB_ALIAS, IntegrityError, transaction
 from . import services
 from .models import (
     EnrollmentGapException, ParticipationSource, ParticipationSubject, Semester, SemesterParticipation, SemesterStatus,
-    StudentType, VerificationStatus,
+    StudentType, VerificationBasis, VerificationStatus,
 )
 from .student_access import genuine_student, lock_shared_services
 
@@ -112,7 +112,8 @@ def preview(*, actor, student_account_id, semester_id):
     if evidence is not None:
         subject_ids = list(evidence.subjects.using(DB).values_list("subject_id", flat=True))
         options = [_offering_option(o) for o in _valid(semester).filter(
-            subject_id__in=subject_ids, section__course_id=evidence.course_id).order_by("subject__code", "section__name")]
+            subject_id__in=subject_ids, section__course_id=evidence.course_id).order_by("subject__code", "section__year_level",
+                                                             "section__section_letter")]
     return {"semester": semester_ref(semester), "evidence": evidence_payload(evidence), "options": options,
             "fee": {"revision_id": revision.pk, "amount": f"{revision.amount:.2f}"} if revision else None,
             "blockers": blockers, "can_confirm": not blockers}
@@ -177,7 +178,7 @@ def correct(*, actor, student_account_id, semester_id, expected_evidence_id, stu
                 raise HistoricalCorrectionRefused("historical_fee_unavailable")
             participation = SemesterParticipation.objects.using(DB).create(
                 student=student, semester=semester, onboarding=None, evidence=evidence,
-                source=ParticipationSource.HISTORICAL_CORRECTION, student_type=student_type,
+                verification_basis=VerificationBasis.VERIFIED_EVIDENCE, source=ParticipationSource.HISTORICAL_CORRECTION, student_type=student_type,
                 course_id=evidence.course_id, year_level=evidence.year_level, created_by=auth.account)
             rows = [ParticipationSubject.objects.using(DB).create(participation=participation, subject_id=o.subject_id,
                                                                   offering=o, instructor=instructors[o.pk])

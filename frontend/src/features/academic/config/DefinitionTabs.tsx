@@ -1,106 +1,163 @@
-/** Courses (academic.courses.manage), subjects (clearance.subjects.manage) and sections
+/** Courses (academic.courses.manage), Subjects (clearance.subjects.manage) and Sections
  * (academic.sections.manage). Loaders are module-level so effects do not re-run on every render. */
-import { useEffect, useState } from 'react';
 import {
-  createCourse, createSection, createSubject, listCourses, listSections, listSubjects, setCourseStatus,
-  setSectionStatus, setSubjectStatus, updateCourse, updateSection, updateSubject,
+  createCourse, createSection, createSubject, deleteCourse, deleteSection, deleteSubject, formatUnits, listCourses, listSections,
+  listSubjects, setCourseStatus, setSectionStatus, setSubjectStatus, updateCourse, updateSection, updateSubject,
 } from '../academicConfigurationApi.ts';
 import type { Course, Section, Subject } from '../academicConfigurationApi.ts';
-import { DefinitionTab } from './configUi.tsx';
-import { YEAR_LEVEL_OPTIONS, blankToNull, toInt } from './configHelpers.ts';
-import type { FieldSpec } from './configUi.tsx';
+import { fieldClass } from '../academicStyles.ts';
+import { Field, RecordManager, SearchableSelect, StatusBadge } from './configUi.tsx';
+import { useActiveCourses } from './configHooks.ts';
+import type { FormRenderProps, Values } from './configUi.tsx';
+import { SECTION_LETTER_OPTIONS, YEAR_LEVEL_OPTIONS, blankToNull, describedBy, exclusiveUnits, toInt, unitOptions } from './configHelpers.ts';
 
 const CODE_HINT = 'Letters, digits, spaces, dots, hyphens or slashes; saved in capitals.';
-const loadCourses = (query: { q?: string; page?: number }) => listCourses(query);
-const loadSubjects = (query: { q?: string; page?: number }) => listSubjects(query);
-const loadSections = (query: { q?: string; page?: number }) => listSections({ page: query.page });
-
+const STATUS_FILTER = { name: 'status', label: 'Status', options: ['Active', 'Inactive', 'Retired'].map((s) => ({ value: s, label: s })) };
 const inUseNote = (inUse: boolean, what: string) => (inUse ? `This record is already used, so its ${what} cannot change. History keeps the original.` : null);
 
-export function CoursesTab({ canWrite }: { canWrite: boolean }) {
-  const fields = (locked = false): FieldSpec[] => [
-    { name: 'code', label: 'Course code', maxLength: 20, hint: CODE_HINT, locked },
-    { name: 'name', label: 'Course name', maxLength: 150 },
-  ];
+function TextInput({ p, name, label, maxLength, hint, locked = false }: { p: FormRenderProps; name: string; label: string;
+  maxLength: number; hint?: string; locked?: boolean }) {
+  const id = `${p.idPrefix}-${name}`;
   return (
-    <DefinitionTab<Course> noun="course" title="Courses" canWrite={canWrite} searchLabel="Search code or name"
-      description="Workspace course definitions. They do not change official CTU enrollment records."
-      load={loadCourses} keyOf={(c) => c.course_id} labelOf={(c) => c.code} statusOf={(c) => c.status}
-      versionOf={(c) => c.version}
-      summary={(c) => (<>
-        <p className="dashboard-heading text-sm font-semibold">{c.code}</p>
-        <p className="dashboard-muted text-sm">{c.name}</p>
-        <p className="dashboard-muted mt-1 text-xs">{c.references.curricula} curricula · {c.references.sections} sections · {c.references.offerings} offerings</p>
-      </>)}
-      createFields={fields()} editFields={(c) => fields(c.in_use)} lockedNote={(c) => inUseNote(c.in_use, 'code')}
-      valuesOf={(c) => ({ code: c.code, name: c.name })}
+    <Field id={id} label={label} error={p.errors[name]} hint={hint}>
+      <input id={id} value={p.values[name] ?? ''} maxLength={maxLength} autoComplete="off" disabled={p.disabled || locked}
+        aria-invalid={p.errors[name] ? true : undefined} aria-describedby={describedBy(id, p.errors[name], hint)}
+        onChange={(e) => p.set(name, e.target.value)} className={fieldClass} />
+    </Field>
+  );
+}
+
+function SelectInput({ p, name, label, options, empty = 'Choose…', hint, locked = false }: { p: FormRenderProps; name: string;
+  label: string; options: { value: string; label: string }[]; empty?: string; hint?: string; locked?: boolean }) {
+  const id = `${p.idPrefix}-${name}`;
+  return (
+    <Field id={id} label={label} error={p.errors[name]} hint={hint}>
+      <select id={id} value={p.values[name] ?? ''} disabled={p.disabled || locked} aria-invalid={p.errors[name] ? true : undefined}
+        aria-describedby={describedBy(id, p.errors[name], hint)} onChange={(e) => p.set(name, e.target.value)} className={fieldClass}>
+        <option value="">{empty}</option>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </Field>
+  );
+}
+
+// ---- Courses ----------------------------------------------------------------------------------
+
+const loadCourses = (q: { q?: string; page: number; filters: Values }) =>
+  listCourses({ q: q.q, page: q.page, status: q.filters.status || undefined });
+
+export function CoursesTab({ canWrite }: { canWrite: boolean }) {
+  return (
+    <RecordManager<Course> noun="course" title="Courses" canWrite={canWrite} searchLabel="Search code or name"
+      description="Workspace course definitions. A course already used by sections or curricula can be retired, not deleted."
+      filters={[STATUS_FILTER]} load={loadCourses} keyOf={(c) => c.course_id} labelOf={(c) => c.code} statusOf={(c) => c.status}
+      columns={[{ header: 'Course code', key: true, cell: (c) => c.code }, { header: 'Course name', cell: (c) => c.name },
+        { header: 'Status', cell: (c) => <StatusBadge status={c.status} /> }]}
+      details={(c) => [{ label: 'Course code', value: c.code }, { label: 'Course name', value: c.name },
+        { label: 'Status', value: c.status },
+        { label: 'Used by', value: `${c.references.sections} sections · ${c.references.curricula} curricula · ${c.references.offerings} offerings` }]}
+      createInitial={{ code: '', name: '' }}
+      renderForm={(p, item) => (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextInput p={p} name="code" label="Course code" maxLength={20} hint={CODE_HINT} locked={Boolean(item?.in_use)} />
+          <TextInput p={p} name="name" label="Course name" maxLength={150} />
+        </div>)}
       create={(v) => createCourse({ code: v.code ?? '', name: v.name ?? '' })}
+      editInitial={(c) => ({ code: c.code, name: c.name })} editNote={(c) => inUseNote(c.in_use, 'code')}
       update={(c, v) => updateCourse(c.course_id, { code: v.code ?? '', name: v.name ?? '', expected_version: c.version })}
+      canDelete={(c) => c.can_delete} remove={(c) => deleteCourse(c.course_id, c.version)}
       setStatus={(c, status) => setCourseStatus(c.course_id, status, c.version)} />
   );
 }
 
-const units = (s: Subject) => [s.lecture_units && `${s.lecture_units} lecture`, s.lab_units && `${s.lab_units} lab`]
-  .filter(Boolean).join(' · ') || 'Units not set';
+// ---- Subjects ---------------------------------------------------------------------------------
+
+const loadSubjects = (q: { q?: string; page: number; filters: Values }) =>
+  listSubjects({ q: q.q, page: q.page, status: q.filters.status || undefined });
+
+/** Lecture and laboratory unit dropdowns that disable each other (lecture XOR laboratory XOR neither). */
+export function UnitFields({ p, locked = false }: { p: FormRenderProps; locked?: boolean }) {
+  const { lectureDisabled, labDisabled } = exclusiveUnits(p.values);
+  return (<>
+    <SelectInput p={p} name="lecture_units" label="Lecture units" empty="None" options={unitOptions(p.values.lecture_units)}
+      locked={locked || lectureDisabled} hint={lectureDisabled ? 'Clear laboratory units to choose lecture units.' : undefined} />
+    <SelectInput p={p} name="lab_units" label="Laboratory units" empty="None" options={unitOptions(p.values.lab_units)}
+      locked={locked || labDisabled} hint={labDisabled ? 'Clear lecture units to choose laboratory units.' : undefined} />
+  </>);
+}
 
 export function SubjectsTab({ canWrite }: { canWrite: boolean }) {
-  const fields = (locked = false): FieldSpec[] => [
-    { name: 'code', label: 'Subject code', maxLength: 20, hint: CODE_HINT, locked },
-    { name: 'title', label: 'Subject title', maxLength: 200, locked },
-    { name: 'classification', label: 'Classification (optional)', maxLength: 60 },
-    { name: 'lecture_units', label: 'Lecture units (optional)', maxLength: 4, inputMode: 'decimal', locked,
-      hint: 'Enter only officially approved units, from 0 to 30.' },
-    { name: 'lab_units', label: 'Laboratory units (optional)', maxLength: 4, inputMode: 'decimal', locked },
-  ];
-  const body = (v: Record<string, string>) => ({ code: v.code ?? '', title: v.title ?? '',
-    classification: blankToNull(v.classification), lecture_units: blankToNull(v.lecture_units), lab_units: blankToNull(v.lab_units) });
+  const body = (v: Values) => ({ code: v.code ?? '', title: v.title ?? '', lecture_units: blankToNull(v.lecture_units),
+    lab_units: blankToNull(v.lab_units) });
   return (
-    <DefinitionTab<Subject> noun="subject" title="Subjects" canWrite={canWrite} searchLabel="Search code or title"
-      description="Reusable subject definitions. A subject used by a curriculum or offering keeps its code, title and units."
-      load={loadSubjects} keyOf={(s) => s.subject_id} labelOf={(s) => s.code} statusOf={(s) => s.status}
-      versionOf={(s) => s.version}
-      summary={(s) => (<>
-        <p className="dashboard-heading text-sm font-semibold">{s.code} <span className="font-normal">· {s.title}</span></p>
-        <p className="dashboard-muted text-xs">{units(s)}{s.classification ? ` · ${s.classification}` : ''}</p>
-        <p className="dashboard-muted mt-1 text-xs">{s.references.curriculum_entries} curriculum entries · {s.references.offerings} offerings</p>
-      </>)}
-      createFields={fields()} editFields={(s) => fields(s.in_use)}
-      lockedNote={(s) => inUseNote(s.in_use, 'code, title and units')}
-      valuesOf={(s) => ({ code: s.code, title: s.title, classification: s.classification ?? '',
-        lecture_units: s.lecture_units ?? '', lab_units: s.lab_units ?? '' })}
+    <RecordManager<Subject> noun="subject" title="Subjects" canWrite={canWrite} searchLabel="Search code or description"
+      description="Reusable subjects. A subject has lecture units or laboratory units, never both: lecture and laboratory components are separate subjects (CC 102 and CC 102L)."
+      filters={[STATUS_FILTER]} load={loadSubjects} keyOf={(s) => s.subject_id} labelOf={(s) => s.code} statusOf={(s) => s.status}
+      columns={[{ header: 'Subject code', key: true, cell: (s) => s.code }, { header: 'Title / Description', cell: (s) => s.title },
+        { header: 'Lecture units', cell: (s) => <span className="tabular-nums">{formatUnits(s.lecture_units)}</span> },
+        { header: 'Laboratory units', cell: (s) => <span className="tabular-nums">{formatUnits(s.lab_units)}</span> },
+        { header: 'Status', cell: (s) => <StatusBadge status={s.status} /> }]}
+      details={(s) => [{ label: 'Subject code', value: s.code }, { label: 'Title / Description', value: s.title },
+        { label: 'Lecture units', value: formatUnits(s.lecture_units) }, { label: 'Laboratory units', value: formatUnits(s.lab_units) },
+        { label: 'Status', value: s.status },
+        { label: 'Used by', value: `${s.references.curriculum_entries} curriculum entries · ${s.references.offerings} offerings` }]}
+      createInitial={{ code: '', title: '', lecture_units: '', lab_units: '' }}
+      renderForm={(p, item) => (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextInput p={p} name="code" label="Subject code" maxLength={20} hint={CODE_HINT} locked={Boolean(item?.in_use)} />
+          <TextInput p={p} name="title" label="Title / Description" maxLength={200} locked={Boolean(item?.in_use)} />
+          <UnitFields p={p} locked={Boolean(item?.in_use)} />
+        </div>)}
       create={(v) => createSubject(body(v))}
+      editInitial={(s) => ({ code: s.code, title: s.title, lecture_units: s.lecture_units ?? '', lab_units: s.lab_units ?? '' })}
+      editNote={(s) => inUseNote(s.in_use, 'code, title and units')}
       update={(s, v) => updateSubject(s.subject_id, { ...body(v), expected_version: s.version })}
+      canDelete={(s) => s.can_delete} remove={(s) => deleteSubject(s.subject_id, s.version)}
       setStatus={(s, status) => setSubjectStatus(s.subject_id, status, s.version)} />
   );
 }
 
+// ---- Sections ---------------------------------------------------------------------------------
+
+const loadSections = (q: { q?: string; page: number; filters: Values }) =>
+  listSections({ q: q.q, page: q.page, course_id: q.filters.course_id ? Number(q.filters.course_id) : undefined,
+    year_level: q.filters.year_level ? Number(q.filters.year_level) : undefined });
+
 export function SectionsTab({ canWrite }: { canWrite: boolean }) {
-  const [courses, setCourses] = useState<Course[]>([]);
-  useEffect(() => {
-    let cancelled = false;
-    listCourses({ status: 'Active' }).then((page) => { if (!cancelled) setCourses(page.results); }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, []);
+  const courses = useActiveCourses();
   const courseOptions = courses.map((c) => ({ value: String(c.course_id), label: `${c.code} · ${c.name}` }));
-  const fields = (locked = false, create = false): FieldSpec[] => [
-    ...(create ? [{ name: 'course_id', label: 'Course', kind: 'select' as const, options: courseOptions }] : []),
-    { name: 'year_level', label: 'Year level', kind: 'select', options: YEAR_LEVEL_OPTIONS, locked },
-    { name: 'name', label: 'Section name', maxLength: 20, hint: 'For example, 1-A.', locked },
-  ];
+  const preview = (v: Values, item: Section | null) => {
+    const code = item?.course.code ?? courses.find((c) => String(c.course_id) === v.course_id)?.code;
+    return code && v.year_level && v.section_letter ? `${code} - ${v.year_level}${v.section_letter}` : '—';
+  };
   return (
-    <DefinitionTab<Section> noun="section" title="Sections" canWrite={canWrite}
-      description="Sections by course and year level. A section with offerings keeps its name and year level."
-      load={loadSections} keyOf={(s) => s.section_id} labelOf={(s) => `${s.course.code} ${s.name}`}
-      statusOf={(s) => s.status} versionOf={(s) => s.version}
-      summary={(s) => (<>
-        <p className="dashboard-heading text-sm font-semibold">{s.course.code} · {s.name}</p>
-        <p className="dashboard-muted text-xs">Year {s.year_level} · {s.references.offerings} offerings</p>
-      </>)}
-      createFields={fields(false, true)} editFields={(s) => fields(s.in_use)}
-      lockedNote={(s) => inUseNote(s.in_use, 'name and year level')}
-      valuesOf={(s) => ({ year_level: String(s.year_level), name: s.name })}
-      create={(v) => createSection({ course_id: toInt(v.course_id), year_level: toInt(v.year_level), name: v.name ?? '' })}
-      update={(s, v) => updateSection(s.section_id, { year_level: toInt(v.year_level), name: v.name ?? '', expected_version: s.version })}
+    <RecordManager<Section> noun="section" title="Sections" canWrite={canWrite} searchLabel="Search a section (BSIT - 1A)"
+      description="Reusable across school years. The section name is generated from the course, year level and section letter."
+      filters={[{ name: 'course_id', label: 'Course', options: courses.map((c) => ({ value: String(c.course_id), label: c.code })) },
+        { name: 'year_level', label: 'Year level', options: YEAR_LEVEL_OPTIONS }]}
+      load={loadSections} keyOf={(s) => s.section_id} labelOf={(s) => s.name} statusOf={(s) => s.status}
+      columns={[{ header: 'Section', key: true, cell: (s) => s.name }, { header: 'Course', cell: (s) => s.course.code },
+        { header: 'Year level', cell: (s) => `Year ${s.year_level}` }, { header: 'Status', cell: (s) => <StatusBadge status={s.status} /> }]}
+      details={(s) => [{ label: 'Section', value: s.name }, { label: 'Course', value: `${s.course.code} · ${s.course.name}` },
+        { label: 'Year level', value: `Year ${s.year_level}` }, { label: 'Section letter', value: s.section_letter },
+        { label: 'Status', value: s.status }, ...(s.legacy_name ? [{ label: 'Original name', value: s.legacy_name }] : []),
+        { label: 'Used by', value: `${s.references.offerings} offerings · ${s.references.participations} student records` }]}
+      createInitial={{ course_id: '', year_level: '', section_letter: '' }}
+      renderForm={(p, item) => (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {item ? <Field id={`${p.idPrefix}-course`} label="Course"><p id={`${p.idPrefix}-course`} className="dashboard-heading min-h-11 py-2 text-sm">{item.course.code}</p></Field>
+            : <SearchableSelect id={`${p.idPrefix}-course_id`} label="Course" value={p.values.course_id ?? ''} options={courseOptions}
+              disabled={p.disabled} error={p.errors.course_id} onChange={(v) => p.set('course_id', v)} />}
+          <SelectInput p={p} name="year_level" label="Year level" options={YEAR_LEVEL_OPTIONS} locked={Boolean(item?.in_use)} />
+          <SelectInput p={p} name="section_letter" label="Section" options={SECTION_LETTER_OPTIONS} locked={Boolean(item?.in_use)} />
+          <p className="dashboard-muted text-xs sm:col-span-3" aria-live="polite">Section name: <strong className="dashboard-heading">{preview(p.values, item)}</strong></p>
+        </div>)}
+      create={(v) => createSection({ course_id: toInt(v.course_id), year_level: toInt(v.year_level), section_letter: v.section_letter ?? '' })}
+      editInitial={(s) => ({ year_level: String(s.year_level), section_letter: s.section_letter })}
+      editNote={(s) => inUseNote(s.in_use, 'year level and letter')}
+      update={(s, v) => updateSection(s.section_id, { year_level: toInt(v.year_level), section_letter: v.section_letter ?? '',
+        expected_version: s.version })}
+      canDelete={(s) => s.can_delete} remove={(s) => deleteSection(s.section_id, s.version)}
       setStatus={(s, status) => setSectionStatus(s.section_id, status, s.version)} />
   );
 }

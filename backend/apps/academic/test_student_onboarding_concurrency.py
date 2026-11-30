@@ -18,8 +18,11 @@ from apps.finance.models import FeeObligation, SemesterFeeRevision
 
 from . import dependencies, lifecycle, onboarding, verification
 from .models import Semester, SemesterParticipation
+from . import configuration as cfg
+from . import teaching
 from .test_student_onboarding import (
     ONBOARD, OnboardingWorld, approve_fee, build_catalogue, open_semester, record, record_counts, regular_steps,
+    submission,
 )
 
 
@@ -28,7 +31,8 @@ class FinalizationConcurrencyTests(TransactionTestCase):
     def setUp(self):
         self.w = OnboardingWorld()
         self.cat = build_catalogue(self.w)
-        self.sem = open_semester(self.w, self.cat)["semester_id"]
+        self.prepared = open_semester(self.w, self.cat)
+        self.sem = self.prepared["semester_id"]
 
     def tearDown(self):
         connections.close_all()
@@ -54,12 +58,12 @@ class FinalizationConcurrencyTests(TransactionTestCase):
         self.assertTrue(all(r is not None for r in results), results)
         return results
 
-    def ready(self, student):
-        record(self.w, student, self.sem, self.cat, ["MATH 101", "IT 101"])
-        version = regular_steps(student, self.cat)
-        revision = onboarding.review(actor=student)["fee"]["revision_id"]
-        return lambda: onboarding.finalize(actor=student, expected_version=version, expected_fee_revision_id=revision,
-                                           confirmed=True)
+    def ready(self, student, evidence=True):
+        if evidence:
+            record(self.w, student, self.sem, self.cat, ["MATH 101", "IT 101"])
+        regular_steps(student, self.cat)
+        body = submission(student)
+        return lambda: onboarding.finalize(actor=student, **body)
 
     def assert_consistent(self):
         participations = SemesterParticipation.objects.count()
@@ -133,12 +137,30 @@ class FinalizationConcurrencyTests(TransactionTestCase):
         results = self.race(attempt, lambda: verification.revoke_evidence(
             actor=self.w.admin, evidence_id=evidence.pk, expected_version=evidence.version, reason_code="recorded_in_error"))
         finalized, revoked = results
-        if finalized[0] == "ok" and finalized[1]["outcome"] == "completed":
-            self.assertEqual((revoked[0], revoked[1].reason), ("error", "evidence_in_use"))
+        # CHANGED EXPECTATION: with no post-submission verification the finalization completes either way;
+        # its provenance honestly follows the evidence that existed under the lock.
+        self.assertEqual((finalized[0], finalized[1]["outcome"]), ("ok", "completed"), results)
+        participation = SemesterParticipation.objects.get()
+        if revoked[0] == "error":
+            self.assertEqual(revoked[1].reason, "evidence_in_use")
+            self.assertEqual((participation.verification_basis, participation.evidence_id), ("verified_evidence", evidence.pk))
         else:
-            self.assertEqual(revoked[0], "ok", results)
-            self.assertEqual(finalized[1]["outcome"], "pending_verification")
-            self.assertEqual(SemesterParticipation.objects.count(), 0)
+            self.assertEqual((participation.verification_basis, participation.evidence_id), ("student_confirmed", None))
+        self.assert_consistent()
+
+    def test_finalization_racing_instructor_reassignment(self):
+        attempt = self.ready(self.w.student, evidence=False)
+        offering = self.prepared["offerings"][("1-A", "IT 101")]
+        current = teaching.current_assignment(cfg._offerings_qs().get(pk=offering))
+        finalized, reassigned = self.race(attempt, lambda: teaching.assign_instructor(
+            actor=self.w.admin, offering_id=offering, instructor_account_id=self.w.instructor2.pk,
+            expected_assignment_id=current.pk))
+        self.assertEqual(reassigned[0], "ok", reassigned)
+        self.assertEqual((finalized[0], finalized[1]["outcome"]), ("ok", "completed"), finalized)
+        requirement = ClearanceRequirement.objects.get(requirement_key=f"subject:{self.cat['subjects']['IT 101']}")
+        # Serialized on the shared locks: the signatory is whoever was the eligible instructor at commit time.
+        self.assertIn(requirement.signatory_id, (self.w.instructor.pk, self.w.instructor2.pk))
+        self.assertEqual(record_counts()["participations"], 1)
         self.assert_consistent()
 
     def test_finalization_racing_activation_of_the_next_semester(self):

@@ -11,12 +11,16 @@ clearance. Rules, evaluated at onboarding entry and again inside finalization:
   have a School Admin-verified non-enrollment gap; otherwise ``gap_verification_required``. With all
   gaps verified the Student may proceed; the older clearance keeps its status and all past fees stay.
 * No participation at all: official evidence for the target semester decides. A newcomer or transferee
-  classification is first-time eligible. Without evidence the state is ``verification_required``
-  (Draft allowed, finalization not). Continuing/returning evidence needs every prior applicable period
-  covered by a verified gap (``history_unverified`` otherwise); missing records never prove anything.
+  classification is first-time eligible. Without evidence the state is ``verification_required``: a
+  pre-onboarding blocker (revised 30 Nov 2026 - there is no longer a post-submission verification
+  queue, so missing Workspace history alone never lets a Student proceed once earlier Workspace
+  periods exist). Continuing/returning evidence needs every prior applicable period covered by a
+  verified gap (``history_unverified`` otherwise); missing records never prove anything.
 * Newcomer/transferee evidence contradicted by an earlier participation: ``evidence_conflict``.
 
-Read-only. Callers that finalize must hold the shared locks first.
+Every blocking state is resolved BEFORE the wizard, through the School Admin's existing in-person
+verification (first-time evidence or verified gaps). Read-only. Callers that finalize must hold the
+shared locks first.
 """
 
 from django.db import DEFAULT_DB_ALIAS
@@ -28,7 +32,8 @@ from .models import (
 
 DB = DEFAULT_DB_ALIAS
 ELIGIBLE = "eligible"
-BLOCKING = frozenset({"clearance_required", "gap_verification_required", "history_unverified", "evidence_conflict"})
+BLOCKING = frozenset({"clearance_required", "gap_verification_required", "history_unverified", "evidence_conflict",
+                      "verification_required"})
 FIRST_TIME = (EntryClassification.NEWCOMER, EntryClassification.TRANSFEREE)
 
 

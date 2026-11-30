@@ -305,7 +305,8 @@ def student_record(*, actor, student_account_id):
                                   "school_year_label": semester.school_year.label},
                      "evidence": evidence_payload(current_evidence(student.pk, semester.pk)),
                      "gap": gap_payload(gap) if gap else None,
-                     "participation": {"participation_id": participation.pk, "source": participation.source}
+                     "participation": {"participation_id": participation.pk, "source": participation.source,
+                                       "verification_basis": participation.verification_basis}
                      if participation else None,
                      "clearance_status": clearance.status if clearance else None,
                      "fee": obligation_summary(obligation),

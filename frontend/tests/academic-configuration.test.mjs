@@ -38,14 +38,16 @@ async function withFetch(handler, run) {
 }
 const posts = (calls) => calls.filter((c) => c.method === 'POST');
 const course = (overrides = {}) => ({ course_id: 3, code: 'BSIT', name: 'Information Technology', status: 'Active', version: 1,
-  in_use: false, references: { curricula: 0, sections: 0, offerings: 0 }, created_at: null, updated_at: null, ...overrides });
-const subject = (overrides = {}) => ({ subject_id: 5, code: 'IT 101', title: 'Introduction', classification: null,
-  lecture_units: '2.0', lab_units: null, status: 'Active', version: 1, in_use: false,
-  references: { curriculum_entries: 0, offerings: 0 }, ...overrides });
+  in_use: false, can_delete: true, references: { curricula: 0, sections: 0, offerings: 0 }, created_at: null, updated_at: null,
+  ...overrides });
+const subject = (overrides = {}) => ({ subject_id: 5, code: 'IT 101', title: 'Introduction', lecture_units: '2.0', lab_units: null,
+  status: 'Active', version: 1, in_use: false, can_delete: true, references: { curriculum_entries: 0, offerings: 0 }, ...overrides });
 const semester = { semester_id: 9, term: 'first', label: 'First semester', status: 'Draft', school_year_id: 2, school_year_label: '2026–2027' };
-const offering = (overrides = {}) => ({ offering_id: 11, semester, section: { section_id: 4, name: '1-A', year_level: 1, course_code: 'BSIT' },
-  subject: { subject_id: 5, code: 'IT 101', title: 'Introduction' }, curriculum: { curriculum_id: 7, label: '2024' },
-  assignment: null, ready_for_confirmation: false, can_remove: true, created_at: null, ...overrides });
+const sectionRef = { section_id: 4, name: 'BSIT - 1A', short_name: '1A', year_level: 1, section_letter: 'A', course_id: 3, course_code: 'BSIT' };
+const offering = (overrides = {}) => ({ offering_id: 11, mis_code: '010024', semester, section: sectionRef,
+  subject: { subject_id: 5, code: 'IT 101', title: 'Introduction', lecture_units: '3.0', lab_units: null, status: 'Active' },
+  curriculum: { curriculum_id: 7, label: '2024' }, assignment: null, assignment_status: 'unassigned', ready_for_confirmation: false,
+  can_edit: true, can_remove: true, created_at: null, ...overrides });
 
 test('every switch is off by default and the navigation item stays "Soon"', () => {
   for (const name of ['ACADEMIC_CONFIGURATION_ENABLED', 'ACADEMIC_CURRICULUM_WRITES_ENABLED', 'ACADEMIC_OFFERING_WRITES_ENABLED',
@@ -56,7 +58,7 @@ test('every switch is off by default and the navigation item stays "Soon"', () =
   }
   const item = navigation.getDashboardItem('academic-references');
   assert.equal(item.integration, 'planned');
-  assert.equal(item.label, 'Academic settings');
+  assert.equal(item.label, 'Academic configuration');
   assert.equal(navigation.canOpenDashboardView('academic-references', ['academic.catalogue.read']), false);
   assert.equal(navigation.canOpenDashboardView('academic-references', ['clearance.subjects.manage']), true);
   assert.equal(navigation.canOpenDashboardView('academic-references', ['academic.advisers.manage']), false);
@@ -76,29 +78,69 @@ test('no request is sent while the configuration switch is off', async () => {
 test('strict parsing accepts the server shape and rejects anything else', () => {
   assert.equal(api.parseCourse(course()).code, 'BSIT');
   assert.equal(api.parseSubject(subject()).lecture_units, '2.0');
-  for (const bad of [course({ status: 'Deleted' }), course({ course_id: 0 }), course({ references: null }), course({ code: '' })]) {
+  for (const bad of [course({ status: 'Deleted' }), course({ course_id: 0 }), course({ references: null }), course({ code: '' }),
+    course({ can_delete: 'yes' })]) {
     assert.throws(() => api.parseCourse(bad));
   }
-  for (const bad of [subject({ lecture_units: 3 }), subject({ lecture_units: '3' }), subject({ lab_units: '100.0' })]) {
-    assert.throws(() => api.parseSubject(bad));
+  for (const bad of [subject({ lecture_units: 3 }), subject({ lecture_units: '3' }), subject({ lab_units: '100.0' }),
+    subject({ lab_units: '1.0' }), subject({ classification: 'GE' }), subject({ mis_code: '1' })]) {
+    assert.throws(() => api.parseSubject(bad)); // never both units; classification retired; MIS codes belong to offerings
   }
-  assert.equal(api.parseOffering(offering()).ready_for_confirmation, false);
-  assert.throws(() => api.parseOffering(offering({ semester: { ...semester, status: 'Reopened' } })));
+  assert.equal(api.parseOffering(offering()).mis_code, '010024'); // leading zero preserved as text
+  assert.equal(api.parseOffering(offering({ mis_code: null })).mis_code, null); // legacy offering without a code
+  for (const bad of [offering({ semester: { ...semester, status: 'Reopened' } }), offering({ mis_code: 'has space' }),
+    offering({ mis_code: 10024 }), offering({ assignment_status: 'maybe' }), offering({ section: { ...sectionRef, section_letter: 'E' } })]) {
+    assert.throws(() => api.parseOffering(bad));
+  }
   assert.deepEqual(api.parseFeatures({ curriculum_writes: 'true', offering_writes: true }),
     { curriculum_writes: false, offering_writes: true, teaching_assignments: false });
+  assert.equal(api.formatUnits(null), '—'); // missing units are never shown as zero
+  assert.equal(api.formatUnits('3.0'), '3');
+  assert.equal(api.formatUnits('1.5'), '1.5');
 });
 
-test('refusals use allowlisted codes, reasons and field text only', () => {
+test('refusals use allowlisted codes, reasons, record codes and field text only', () => {
   const conflict = api.parseConfigError(409, { error: { code: 'configuration_conflict', reason: 'in_use', message: '<b>x</b>' } });
   assert.deepEqual([conflict.code, conflict.reason], ['configuration_conflict', 'in_use']);
   assert.equal(api.parseConfigError(409, { error: { reason: 'drop_tables' } }).reason, '');
   assert.equal(api.parseConfigError(503, { error: { code: 'feature_disabled' } }).code, 'feature_disabled');
   assert.equal(api.parseConfigError(403, { error: { code: 'access_denied', reason: 'admin_context_required' } }).reason,
     'admin_context_required');
-  const fields = api.parseConfigError(400, { error: { fields: { code: ['<img src=x>'], name: ['Enter a name.'], password: ['x'] } } }).fields;
-  assert.deepEqual(fields, { code: 'Check this value.', name: 'Enter a name.' });
+  const fields = api.parseConfigError(400, { error: { fields: { code: ['<img src=x>'], name: ['Enter a name.'], password: ['x'],
+    'rows.1.mis_code': ['Enter the official MIS code: 1 to 20 letters, digits or hyphens.'], 'rows.x.mis_code': ['x'] } } }).fields;
+  assert.deepEqual(fields, { code: 'Check this value.', name: 'Enter a name.',
+    'rows.1.mis_code': 'Enter the official MIS code: 1 to 20 letters, digits or hyphens.' });
   assert.equal(api.configErrorText(new api.ConfigApiError('x', conflict)),
-    'This record is already used by curricula or offerings, so this change is not allowed.');
+    'This record is already used, so it can only be retired, not changed or deleted.');
+  const mis = api.parseConfigError(409, { error: { reason: 'mis_code_exists', details: ['10021', '<script>'] } });
+  assert.equal(api.configErrorText(new api.ConfigApiError('x', mis)),
+    'This MIS code is already used by another offering this semester. (10021)'); // unsafe detail dropped
+  const both = api.parseConfigError(400, { error: { fields: { lecture_units: ['Choose lecture units or laboratory units, not both.'] } } });
+  assert.equal(both.fields.lecture_units, 'Choose lecture units or laboratory units, not both.');
+});
+
+test('lecture and laboratory unit dropdowns disable each other and keep legitimate stored values', async () => {
+  const hooks2 = registerHooks({ load(url, _c, next) {
+    if (url.endsWith('.ts')) {
+      return { format: 'module', shortCircuit: true, source: ts.transpileModule(readFileSync(new URL(url), 'utf8'),
+        { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext } }).outputText };
+    }
+    return next(url);
+  } });
+  const helpers = await import('../src/features/academic/config/configHelpers.ts');
+  hooks2.deregister();
+  assert.deepEqual(helpers.exclusiveUnits({ lecture_units: '3.0', lab_units: '' }), { lectureDisabled: false, labDisabled: true });
+  assert.deepEqual(helpers.exclusiveUnits({ lecture_units: '', lab_units: '1.0' }), { lectureDisabled: true, labDisabled: false });
+  assert.deepEqual(helpers.exclusiveUnits({ lecture_units: '', lab_units: '' }), { lectureDisabled: false, labDisabled: false });
+  assert.ok(helpers.unitOptions().some((o) => o.value === '1.5'));
+  assert.ok(helpers.unitOptions('2.7').some((o) => o.value === '2.7')); // a stored legacy precision stays selectable
+  assert.ok(helpers.MIS_CODE_RULE.test('010024') && !helpers.MIS_CODE_RULE.test('10 024') && !helpers.MIS_CODE_RULE.test('-1'));
+  const tsx = readFileSync(new URL('../src/features/academic/config/DefinitionTabs.tsx', import.meta.url), 'utf8');
+  assert.match(tsx, /empty="None"/); // both dropdowns offer None
+  assert.doesNotMatch(tsx, /classification/i); // retired from the subject interface
+  const panel = readFileSync(new URL('../src/features/academic/AcademicSettingsPanel.tsx', import.meta.url), 'utf8');
+  const labels = [...panel.matchAll(/\{ id: '([a-z]+)', label: '([^']+)'/g)].map((m) => m[2]);
+  assert.deepEqual(labels, ['Courses', 'Subjects', 'Sections', 'Curriculum', 'Subject offerings', 'Instructor assignments']);
 });
 
 test('writes send one CSRF-protected POST with exactly the fields shown', async () => {
@@ -127,8 +169,23 @@ test('an ambiguous mutation failure is outcome_unknown and never retried; defini
 });
 
 test('GET queries are built from defined values only', async () => {
-  await withFetch(() => reply(200, { results: [], page: 1, page_size: 50, has_next: false }), async (calls) => {
+  await withFetch(() => reply(200, { results: [], page: 1, page_size: 50, has_next: false, total: 0 }), async (calls) => {
     await api.configGet('courses/', { q: 'bs', status: undefined, page: 1 }, true);
     assert.equal(calls[0].path, `${ROOT}courses/?q=bs&page=1`);
   });
+});
+
+test('bulk generation and bulk assignment send exactly the reviewed rows once', async () => {
+  const enabledPost = (path, body) => api.configPost(path, body, true);
+  await withFetch(() => reply(200, { created: 1, results: [offering()] }), async (calls) => {
+    const body = { semester_id: 9, section_id: 4, curriculum_id: 7, rows: [{ curriculum_subject_id: 21, mis_code: '010024' }] };
+    await enabledPost('offerings/generate/', body);
+    assert.deepEqual(posts(calls).map((c) => [c.path, JSON.parse(c.body)]), [[`${ROOT}offerings/generate/`, body]]);
+  });
+  await withFetch(() => reply(409, { error: { code: 'configuration_conflict', reason: 'already_assigned', details: ['010024'] } }),
+    async (calls) => {
+      await assert.rejects(enabledPost('assignments/', { instructor_account_id: 8, semester_id: 9, offering_ids: [11, 12] }),
+        (e) => e.detail.reason === 'already_assigned' && e.detail.details[0] === '010024' && !e.outcomeUnknown);
+      assert.equal(posts(calls).length, 1); // a refusal is never retried
+    });
 });

@@ -326,7 +326,7 @@ class ActivationIntegrationTests(TestCase):
         services.update_semester_dates(actor=self.w.admin, semester_id=self.first, start_date="2026-08-10",
                                        end_date="2026-12-18", expected_version=1)
         cfg.create_offering(actor=self.w.admin, semester_id=self.first, section_id=self.p["section"]["section_id"],
-                            curriculum_subject_id=self.p["entries"]["MATH 101"])
+                            curriculum_subject_id=self.p["entries"]["MATH 101"], mis_code="10024")
 
     def prerequisites(self):
         preview = lifecycle.activation_preview(actor=self.w.admin, semester_id=self.first)

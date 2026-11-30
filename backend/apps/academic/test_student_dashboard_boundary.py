@@ -26,7 +26,7 @@ from . import historical_participation as hp
 from . import onboarding, services, student_gate, teaching, verification
 from .models import ParticipationSubject, SemesterOnboarding, SemesterParticipation, SubjectOffering
 from .test_student_onboarding import (
-    ONBOARD, ZERO, OnboardingBase, approve_fee, finalize, open_semester, record, record_counts, regular_steps,
+    ONBOARD, ZERO, OnboardingBase, approve_fee, finalize, open_semester, record, record_counts, regular_steps, submission,
 )
 from .test_wf1101_http import ROLE_CONTEXT, post, signed_in
 
@@ -62,11 +62,14 @@ class RouteClassificationTests(SimpleTestCase):
 
     def test_dashboard_routes_follow_the_state(self):
         self.assertEqual({state: onboarding.dashboard_route(state) for state in (
-            "completed", "no_active_semester", "clearance_required", "onboarding", "pending_verification",
+            "completed", "no_active_semester", "clearance_required", "onboarding", "verification_required",
             "gap_verification_required", "history_unverified", "evidence_conflict")}, {
             "completed": "dashboard", "no_active_semester": "period_unavailable", "clearance_required": "clearance_required",
-            "onboarding": "onboarding", "pending_verification": "onboarding", "gap_verification_required": "verification_required",
+            "onboarding": "onboarding", "verification_required": "verification_required",
+            "gap_verification_required": "verification_required",
             "history_unverified": "verification_required", "evidence_conflict": "verification_required"})
+        # The former post-submission waiting state no longer exists: it is never routed to the wizard.
+        self.assertEqual(onboarding.dashboard_route("pending_verification"), "verification_required")
 
 
 @override_settings(**ONBOARD)
@@ -88,27 +91,24 @@ class DashboardBoundaryTests(OnboardingBase):
             self.assertEqual(client.get(path).status_code, 200, path)
         self.assertEqual(record_counts(), ZERO)
 
-    def test_scenarios_b_d_e_onboarding_pending_and_completion_over_http(self):
-        sem = open_semester(self.w, self.cat)["semester_id"]
+    def test_scenarios_b_d_e_onboarding_and_immediate_completion_over_http(self):
+        """CHANGED EXPECTATION: scenario D (Pending Verification) was removed; a valid submission completes."""
+        open_semester(self.w, self.cat)
         client = signed_in(self.w.student)
         status = client.get(ON + "status/").json()
         self.assertEqual((status["state"], status["dashboard_route"]), ("onboarding", "onboarding"))
         self.blocked(client, "onboarding", "onboarding")
         version = regular_steps(self.w.student, self.cat)
-        self.assertEqual(finalize(self.w.student, version)["outcome"], "pending_verification")
         status = client.get(ON + "status/").json()
-        self.assertEqual((status["state"], status["dashboard_route"], status["onboarding"]["next_step"]),
-                         ("pending_verification", "onboarding", 4))  # the Draft is preserved and recoverable
-        self.blocked(client, "pending_verification", "onboarding")
-        record(self.w, self.w.student, sem, self.cat, ["MATH 101", "IT 101"])
-        done = finalize(self.w.student)
+        self.assertEqual((status["state"], status["onboarding"]["next_step"]), ("onboarding", 4))  # recoverable on reload
+        self.blocked(client, "onboarding", "onboarding")
+        done = finalize(self.w.student, version)
         self.assertEqual((done["outcome"], done["dashboard_route"]), ("completed", "dashboard"))
         self.assertEqual(client.get(ON + "my-semester/").status_code, 200)
         self.assertEqual(client.get(ON + "status/").json()["dashboard_route"], "dashboard")
 
     def test_scenarios_c_and_f_a_newly_activated_semester_needs_its_own_onboarding(self):
         first = open_semester(self.w, self.cat)["semester_id"]
-        record(self.w, self.w.student, first, self.cat, ["MATH 101", "IT 101"])
         regular_steps(self.w.student, self.cat)
         finalize(self.w.student)
         client = signed_in(self.w.student)
@@ -161,10 +161,12 @@ class SignatoryAndSecurityTests(OnboardingBase):
         teaching.assign_instructor(actor=self.w.admin, offering_id=offering, instructor_account_id=teacher_student.pk,
                                    expected_assignment_id=current.pk)
         state = onboarding.save_student_type(actor=teacher_student, student_type="Regular")
-        options = onboarding.subject_options(actor=teacher_student, course_id=self.cat["courses"]["BSIT"], year_level=1,
-                                             section_id=self.cat["sections"]["1-B"])
+        state = onboarding.save_academic_info(actor=teacher_student, course_id=self.cat["courses"]["BSIT"], year_level=1,
+                                              section_id=self.cat["sections"]["1-B"],
+                                              expected_version=state["onboarding"]["version"])
+        options = onboarding.subject_options(actor=teacher_student)
+        self.assertEqual(options["problems"], [{"reason": "instructor_conflict", "subject_code": "MATH 101"}])
         exc = self.conflict("instructor_conflict", onboarding.confirm_subjects, actor=teacher_student,
-                            course_id=self.cat["courses"]["BSIT"], year_level=1,
                             offering_ids=[o["offering_id"] for o in options["options"]],
                             expected_version=state["onboarding"]["version"])
         self.assertEqual(exc.details, ("MATH 101",))
@@ -179,9 +181,8 @@ class SignatoryAndSecurityTests(OnboardingBase):
         self.assertEqual(ClearanceRequirement.objects.count(), 0)
 
     def test_authorization_is_revalidated_inside_the_finalization(self):
-        record(self.w, self.w.student, self.sem, self.cat, ["MATH 101", "IT 101"])
-        version = regular_steps(self.w.student, self.cat)
-        revision = onboarding.review(actor=self.w.student)["fee"]["revision_id"]
+        regular_steps(self.w.student, self.cat)
+        body = submission(self.w.student)
         precheck = onboarding.authorize_student
 
         def deny_after_precheck(*args, **kwargs):
@@ -190,8 +191,7 @@ class SignatoryAndSecurityTests(OnboardingBase):
             return result
         with patch.object(onboarding, "authorize_student", side_effect=deny_after_precheck), \
                 self.assertRaises(services.AcademicPeriodDenied):
-            onboarding.finalize(actor=self.w.student, expected_version=version, expected_fee_revision_id=revision,
-                                confirmed=True)
+            onboarding.finalize(actor=self.w.student, **body)
         self.assertEqual(record_counts(), ZERO)
         self.assertEqual(SemesterOnboarding.objects.get().status, "Draft")
 
@@ -200,6 +200,7 @@ class SignatoryAndSecurityTests(OnboardingBase):
         other = signed_in(self.w.student2)
         self.assertEqual(other.get(f"/api/v1/academic/verification/students/{self.w.student.pk}/").status_code, 403)
         self.assertEqual(post(other, ON + "finalize/", {"expected_version": 1, "expected_fee_revision_id": 1, "confirmed": True,
+                                                        "expected_semester_id": self.sem, "expected_offering_ids": [1],
                                                         "student_account_id": self.w.student.pk}).status_code, 400)
         inactive = self.w.account("WF0505-INACT", "Student", active=False)
         with self.assertRaises(services.AcademicPeriodDenied):

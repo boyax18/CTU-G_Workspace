@@ -3,6 +3,24 @@
 **As of:** November 24, 2026
 **Evidence source:** Current runtime inspection and isolated WF-02 verification below; earlier sections retain their dated historical evidence. Results must be revalidated whenever relevant code, schema, or configuration changes.
 
+## 30 November 2026 — Academic Configuration revision and automatic semester onboarding
+
+Branch `ronald`, working tree on top of `466da16` (implementation commit recorded in
+`docs/database/MIGRATION_LOG.md`). Requirement-level traceability:
+`docs/traceability/WF11_WF0505_Revision_Traceability_2026-11-30.md`.
+
+| Check | Result |
+| --- | --- |
+| Full backend regression | `manage.py test <145 explicit modules: apps/*/test_*.py, apps/*/tests.py, config/test_*.py> --settings=config.test_settings --noinput -v 2` with `CTUG_ROLE_CONTEXT_LAN_DEV_ACK`/`_IPS` blank. Disposable MySQL 8.4 `test_ctug_registration_4c86cfb9907cfa67` (created and destroyed by `IsolatedMySQLRunner`). 2476 run in 2074.6 s: 2472 passed, 4 failed, 0 errors, 0 skipped; exit 1. By app: academic 208/208, access_control 1488/1488, accounts 696/700, finance 24/24, config 56/56 |
+| Pre-existing failures | The 4 failures are `apps.accounts.test_wf0201_pending_list` (`test_authorized_admin_lists_with_exact_envelope_and_no_store`, `test_response_never_contains_email_secrets_or_reviewer_data`), `test_wf0202_applicant_detail` (`test_no_secrets_reviewer_or_session_data_in_the_body`) and `test_registration_review_p3c_authenticated_boundary` (`test_valid_admin_approval_is_atomic_and_audited_in_test_database`). Reproduced identically at baseline `466da16` in a detached worktree (same 3 modules: 63 run, same 4 failures; disposable `test_ctug_registration_87c9f0e1eaa90e5a`). Outside this change; no test was removed or weakened |
+| Revision modules | Configuration 37, configuration HTTP 6, onboarding 41, onboarding HTTP 6 (incl. integrated end-to-end), onboarding concurrency 7, dashboard boundary 12, migration 0005 upgrade/refusal 4, instructor access 3, schema reconciliation 2, WF-11.01 catalogue/HTTP/lifecycle/periods/residual 90, finance semester fees 24: all passed |
+| Migration drift | Autodetector against the migration graph: no changes |
+| Frontend unit | `npm test`: 291 run, 290 passed, 1 failed (`dashboard-navigation` "every permission code in the registry exists in the implemented catalogue"); identical failure at `466da16` (286 run, 285 passed) |
+| Frontend browser (mocked API, headless Edge) | `npm run test:registration-ui`: 194/194, exit 0. Includes the six Academic configuration interfaces and the four-step onboarding at 360/768/1024/1440 px in three themes with AA contrast probes |
+| Type-check, build, lint | `tsc -b` exit 0; `vite build` passes; `eslint .` 3 errors, all pre-existing in `RoleContextSwitcher.tsx` (2) and `RolePermissionsPanel.tsx` (1), files not touched |
+| Not run | Real-stack browser end-to-end (real Django + Vite + disposable MySQL); live SMTP (not relevant) |
+| Real data | `ctug_workspace` only read through `academic_legacy_preflight` (READ ONLY transaction, rolled back): `schema: pre_0005`, no blocking conflict. academic.0005/0006 **not applied** |
+
 ## 25 November 2026 — email verification and assisted recovery for existing accounts
 
 | Check | Result |

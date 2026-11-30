@@ -1,0 +1,83 @@
+# Academic Configuration revision and onboarding provenance: migration runbook
+
+Prepared 30 November 2026 for `academic.0005_configuration_revision_and_onboarding_provenance` and
+`academic.0006_offering_mis_code_semester_unique`. **Neither migration has been applied to
+`ctug_workspace`.** Applying them is a separate owner decision with its own maintenance window.
+
+## 1. What the migrations change
+
+| Migration | Tables | Change |
+| --- | --- | --- |
+| 0005 | `academic_subjects` | CHECK `academic_subjects_units_exclusive` (lecture XOR laboratory). `classification` kept with its values (retired from the API only). |
+| 0005 | `academic_sections` | New `section_letter` (backfilled from the legacy name, NOT NULL, CHECK A–D), UNIQUE (`course_id`, `year_level`, `section_letter`) replaces UNIQUE (`course_id`, `year_level`, `name`); `name` becomes nullable and keeps the original text. Primary keys unchanged. |
+| 0005 | `academic_curriculum_versions` | New nullable `year_level` (NULL = earlier course-wide version) with range CHECK; UNIQUE (`course_id`, `year_level`, `label`) replaces UNIQUE (`course_id`, `label`). |
+| 0005 | `academic_curriculum_subjects` | UNIQUE (`curriculum_id`, `year_level`, `term`, `subject_id`) replaces UNIQUE (`curriculum_id`, `subject_id`). |
+| 0005 | `academic_subject_offerings` | New nullable `mis_code` varchar(20) with a not-blank CHECK. Existing offerings keep NULL: no MIS code is invented, and such offerings can never be used for new onboarding. |
+| 0005 | `academic_semester_onboardings` | New nullable `section_id` FK; every `PendingVerification` row returns to an editable Draft (`course_confirmed` and `subjects_confirmed` cleared, version advanced; nothing else created); the status ENUM drops `PendingVerification`. |
+| 0005 | `academic_semester_participations` | New `verification_basis` ENUM (existing rows `verified_evidence`: each has evidence), `evidence_id` nullable, new nullable `section_id` FK, CHECK `academic_participation_basis_consistent`. |
+| 0006 | `academic_subject_offerings` | UNIQUE (`semester_id`, `mis_code`). **Proposed policy, not confirmed institutional policy.** |
+
+## 2. Preflight (read-only)
+
+```powershell
+cd backend
+.venv\Scripts\python.exe manage.py academic_legacy_preflight
+```
+
+It runs inside `START TRANSACTION READ ONLY` and always rolls back. It prints counts and record IDs
+only, plus the database it inspected, and exits with status 1 when a blocking conflict exists.
+Blocking conflicts: subjects with both lecture and laboratory units, section names that cannot be
+normalized to A–D for their own course and year level, and two sections normalizing to the same
+course/year/letter. Resolve each deliberately through the School Admin interface (never by script);
+lecture and laboratory components become separate subject records.
+
+Read-only result on `ctug_workspace`, 30 November 2026 (schema `pre_0005`): **no blocking conflict**;
+`pending_verification_onboardings` 0; `offerings_without_mis_code` 1; `draft_curricula` 1;
+`subjects_with_classification` 1. The one legacy offering needs a School Admin to enter its official MIS
+code (Subject offerings → Edit) before Students can use it; the Draft curriculum can be published or
+deleted from the Curriculum list.
+
+## 3. Owner decisions required before applying
+
+1. Authorize applying 0005 to `ctug_workspace` (maintenance window, named operator).
+2. Confirm or replace the MIS-code uniqueness rule before 0006. If CTU uses another scope (for example
+   unique per school year, or globally), do **not** apply 0006; a replacement migration is needed and
+   the service check in `apps.academic.configuration._create_offerings` must change with it.
+3. Keep the launcher's academic features off for Students until both are done: the current code expects
+   the 0005 columns, and pages answer "unavailable" (HTTP 503) against a 0004 database.
+
+## 4. Backup and restoration
+
+MySQL DDL is not transactional: a failure part-way through 0005 can leave some operations applied.
+The preflight runs first precisely so that the known data conflicts stop the migration before any DDL.
+
+1. Stop the application, worker and administration writers.
+2. Take a full backup and verify it restores before touching the live database:
+   ```powershell
+   mysqldump --single-transaction --routines --triggers --events --set-gtid-purged=OFF -u <operator> -p ctug_workspace > ctug_workspace-pre-0005.sql
+   ```
+   Restore it into a separate, disposable instance and compare table counts and row hashes (as in the
+   26 November runbook). Store the dump encrypted in the owner-protected vault, never in the repository.
+3. Rehearse on a restored copy: `manage.py migrate academic 0005` then `manage.py migrate academic 0006`
+   (if approved), each with `--plan` first; compare the resulting schema with
+   `apps.academic.test_schema_reconciliation` expectations.
+4. Apply on the live database in the same order, one target at a time, and verify with
+   `manage.py showmigrations academic` and the preflight (schema `post_0005`).
+5. If a step fails, do not retry blindly: restore the verified backup into the live database
+   (`mysql -u <operator> -p ctug_workspace < ctug_workspace-pre-0005.sql` after dropping and recreating
+   the schema in the maintenance window), confirm the ledger shows 0004, and investigate on a copy.
+
+Reverse migration (`migrate academic 0004`) is possible only while no row uses the new columns in a
+way the 0004 schema cannot hold (a NULL section name, a student-confirmed participation without
+evidence, a curriculum subject repeated in another plan); restoring the backup is the supported rollback.
+
+## 5. Verification evidence (disposable MySQL only)
+
+`apps.academic.test_academic_migration_0005` (4 tests) migrates a disposable database back to 0004,
+writes representative historical rows and migrates forward: primary and foreign keys, original section
+names and the classification value are preserved; `1-A`, `BSIT - 1B` and `2A` normalize; a pending
+onboarding becomes an editable Draft; nothing is created in clearance or finance; the new constraints
+are enforced. A subject with both units, an invalid letter, an ambiguous name and a canonical duplicate
+each refuse **before** any schema change (the database stays at 0004 with no new column), and the
+preflight command reports them. `apps.academic.test_schema_reconciliation` compares every implemented
+academic, clearance and finance model with the migrated MySQL schema.

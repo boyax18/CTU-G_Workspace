@@ -171,7 +171,8 @@ FEATURES = (
             backend_env={"WORKSPACE_STUDENT_ONBOARDING_FINALIZATION_ENABLED": "1"},
             frontend_flags=("VITE_WORKSPACE_STUDENT_ONBOARDING_FINALIZATION_ENABLED",),
             requires=("wf05.student_onboarding", "wf11.semester_fee_configuration"),
-            note="Creates real clearance and fee-obligation records; needs Verified CTU evidence per Student."),
+            note="Creates real participation, clearance and fee-obligation records from the eligible Student's own "
+                 "confirmation (30 Nov 2026: no post-submission verification). Needs academic.0005/0006 applied."),
     Feature("wf05.enrollment_verification", "WF-05.04 (minimum)", "In-person CTU enrollment verification and gaps",
             modes=frozenset({LOCAL}),
             backend_env={"WORKSPACE_ENROLLMENT_VERIFICATION_ENABLED": "1"},
@@ -184,6 +185,13 @@ FEATURES = (
             frontend_flags=("VITE_WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED",),
             requires=("wf05.enrollment_verification", "wf11.semester_fee_configuration"),
             note="Two different School Admins; needs the original-period approved fee; never reopens the semester."),
+    # Instructor read-only class lists (pinned v2.0 Instructor codes clearance.assignments.self.read and
+    # clearance.requests.assigned.read): registered, NOT approved for any launcher mode.
+    Feature("wf06.instructor_class_lists", "WF-06 / WF-11 integration", "Instructor class lists (own offerings and students)",
+            backend_env={"WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED": "1"},
+            frontend_flags=("VITE_WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED",),
+            requires=("wf05.student_onboarding",),
+            note="Read only; needs its own approval before any launcher mode."),
 )
 
 # One-time, explicit opt-in for real email in -Local mode (all three, in backend/.env).

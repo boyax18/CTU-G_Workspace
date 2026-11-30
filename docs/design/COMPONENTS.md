@@ -152,6 +152,22 @@ Add new dashboard views only through the registry in `features/dashboard/navigat
 | Back to top | `ScrollToTop` (`.to-top`, a 44px circle with a progress ring). Public layout only |
 | Links | `link-accent` (accent, underline on hover), `link-muted` (muted → accent on hover). Dashboard inline links use `.dashboard-accent` (`--db-accent`) with `font-semibold` |
 
+## 8a. Academic Configuration record views — Current (30 Nov 2026)
+
+Shared by the six Academic Configuration interfaces (`features/academic/config/configUi.tsx`; hooks in
+`configHooks.ts`, helpers in `configHelpers.ts`). Reuse them for any new dashboard list of records.
+
+| Component | Use | Rules |
+| --- | --- | --- |
+| `RecordManager<T>` | Create form + searchable, filterable, paginated table + row actions | Search is debounced ~300 ms; filters apply at once and return to page 1; previous rows stay dimmed while new results load. Row actions in this order: View, Edit, status change, Delete (only when the server reports `can_delete`) or Retire. Delete and Retire always confirm and state the consequence and audit |
+| `DataTable<T>` | A record table (PATTERNS §6 classes) | The wrapper is `relative overflow-x-auto`: **`relative` is required** so the visually-hidden (`sr-only`, absolutely positioned) labels inside row buttons stay inside the scroll container; without it they widen the page at 360 px |
+| `SearchableSelect` | A filter box above a native `<select>` (accessible "searchable dropdown") | Visible label; the filter keeps the current value listed; native keyboard behaviour |
+| `DetailsDialog` / `FormDialog` / `ConfirmDialog` | View, edit and confirm on the shared `Modal` | Refusals stay inside the dialog; field errors inline |
+| `SubjectPicker` (`CurriculaTab.tsx`) | Independent searchable multiple selection | Selected items stay listed with individual Remove buttons when the search is cleared |
+
+Mutually exclusive inputs (subject lecture vs laboratory units): both are `<select>` with a `None` option; choosing a
+value in one disables the other with a hint that says how to re-enable it; clearing it re-enables both.
+
 ## 9. Proposed components (don't exist yet)
 
 Build each only when a task requires it, and place it where listed:

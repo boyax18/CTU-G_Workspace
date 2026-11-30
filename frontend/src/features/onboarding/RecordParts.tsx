@@ -33,33 +33,44 @@ export function ClearanceList({ clearance, title, level = 4 }: { clearance: Clea
   );
 }
 
+const units = (s: Result['subjects'][number]) => (s.lecture_units ? `${s.lecture_units.replace(/\.0$/, '')} lec`
+  : s.lab_units ? `${s.lab_units.replace(/\.0$/, '')} lab` : '—');
+
 export function ResultSummary({ result, level = 4 }: { result: Result; level?: 3 | 4 }) {
   return (
     <div className="space-y-5">
-      <dl className="grid gap-4 text-sm sm:grid-cols-2">
-        <div><dt className="dashboard-muted text-xs">Student type</dt><dd className="dashboard-heading font-semibold">{result.student_type}</dd></div>
+      <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+        <div><dt className="dashboard-muted text-xs">Classification</dt><dd className="dashboard-heading font-semibold">{result.student_type} student</dd></div>
         <div><dt className="dashboard-muted text-xs">Course and year level</dt>
-          <dd className="dashboard-heading font-semibold">{result.course.code} · Year {result.year_level}</dd></div>
+          <dd className="dashboard-heading font-semibold">{result.course.code} · Year {result.year_level}{result.section ? ` · ${result.section.name}` : ''}</dd></div>
+        <div><dt className="dashboard-muted text-xs">Enrolled subjects</dt><dd className="dashboard-heading font-semibold">{result.subject_count}
+          <span className="dashboard-muted block text-xs font-normal">{result.units.total.replace(/\.0$/, '')} recorded units{result.units.unknown_count
+            ? ` · ${result.units.unknown_count} without recorded units` : ''}</span></dd></div>
         <div><dt className="dashboard-muted text-xs">Organizational fee</dt>
           <dd className="dashboard-heading font-semibold tabular-nums">{result.fee ? `${peso(result.fee.amount)} · ${result.fee.status}` : 'Not assessed'}</dd></div>
         <div><dt className="dashboard-muted text-xs">Clearance</dt><dd className="dashboard-heading font-semibold">{result.clearance?.status ?? 'None'}</dd></div>
+        <div><dt className="dashboard-muted text-xs">Record basis</dt><dd className="dashboard-heading font-semibold">{result.verification_basis === 'verified_evidence'
+          ? 'Matched a verified CTU record' : 'Confirmed by you'}</dd></div>
       </dl>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-[580px] text-left text-sm">
-          <caption className="sr-only">Confirmed subjects</caption>
+          <caption className="sr-only">Enrolled subject offerings</caption>
           <thead><tr className="dashboard-muted border-b text-xs uppercase tracking-wide">
-            <th scope="col" className="px-2 py-3">Subject</th><th scope="col" className="px-2 py-3">Section</th>
+            <th scope="col" className="px-2 py-3">MIS code</th><th scope="col" className="px-2 py-3">Subject</th>
+            <th scope="col" className="px-2 py-3">Units</th><th scope="col" className="px-2 py-3">Section</th>
             <th scope="col" className="px-2 py-3">Instructor</th></tr></thead>
           <tbody>{result.subjects.map((s) => (
             <tr key={s.subject_id} className="border-b last:border-0">
-              <td className="dashboard-heading px-2 py-3 font-semibold">{s.code} · {s.title}</td>
+              <td className="dashboard-heading px-2 py-3 font-semibold tabular-nums">{s.mis_code ?? '—'}</td>
+              <td className="dashboard-heading px-2 py-3">{s.code} · {s.title}</td>
+              <td className="dashboard-muted px-2 py-3">{units(s)}</td>
               <td className="dashboard-muted px-2 py-3">{s.section}</td>
               <td className="dashboard-muted px-2 py-3">{s.instructor ?? 'Not recorded'}</td></tr>))}</tbody>
         </table>
       </div>
       <ClearanceList clearance={result.clearance} title="Clearance requirements" level={level} />
       <p className="dashboard-muted text-xs">Cleared means every required signature plus the School Admin final approval, not only a paid
-        fee. Payments are recorded separately by the SSG Treasurer.</p>
+        fee. Payments are recorded separately by the SSG Treasurer. CTU remains the official enrollment authority.</p>
     </div>
   );
 }

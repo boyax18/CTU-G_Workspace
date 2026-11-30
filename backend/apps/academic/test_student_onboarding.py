@@ -29,6 +29,7 @@ from .historical_participation import CORRECTION_CODE as HISTORY
 from .models import (
     AcademicPeriodAuditLog, EnrollmentEvidence, EnrollmentEvidenceSubject, EnrollmentGapException, OnboardingStatus,
     ParticipationSubject, Semester, SemesterOnboarding, SemesterOnboardingSubject, SemesterParticipation, SemesterStatus,
+    SubjectOffering,
 )
 from .test_wf1101_periods import activate, close
 
@@ -64,31 +65,29 @@ class OnboardingWorld(FeeWorld):
 
 
 def build_catalogue(w):
-    """Course BSIT: year 1 has two First-term subjects and one Second-term subject; year 2 one First-term."""
+    """BSIT year 1: two First-semester subjects and one Second-semester subject; BSIT year 2: one
+    First-semester subject; BSCS year 1: one subject. Curricula are created directly from a section and
+    reused by every section of the same course and year level (real services)."""
     course = cfg.create_course(actor=w.admin, code="BSIT", name="Bachelor of Science in Information Technology")
     other = cfg.create_course(actor=w.admin, code="BSCS", name="Bachelor of Science in Computer Science")
     subjects = {code: cfg.create_subject(actor=w.admin, code=code, title=f"{code} title", lecture_units=3)["subject_id"]
                 for code in ("MATH 101", "IT 101", "IT 102", "IT 201", "CS 101")}
-    plan = {"BSIT": [("MATH 101", 1, "first"), ("IT 101", 1, "first"), ("IT 102", 1, "second"), ("IT 201", 2, "first")],
-            "BSCS": [("CS 101", 1, "first")]}
-    entries, courses = {}, {"BSIT": course["course_id"], "BSCS": other["course_id"]}
-    for code, rows in plan.items():
-        curriculum = cfg.create_curriculum(actor=w.admin, course_id=courses[code], label="2024", effective_start_year=2024)
-        version = 1
-        for subject, year, term in rows:
-            curriculum = cfg.add_curriculum_entry(actor=w.admin, curriculum_id=curriculum["curriculum_id"],
-                                                  subject_id=subjects[subject], year_level=year, term=term,
-                                                  expected_version=version)
-            version += 1
-        curriculum = cfg.publish_curriculum(actor=w.admin, curriculum_id=curriculum["curriculum_id"],
-                                            expected_version=version, confirmed=True)
+    courses = {"BSIT": course["course_id"], "BSCS": other["course_id"]}
+    section_course = {"1-A": ("BSIT", 1), "1-B": ("BSIT", 1), "2-A": ("BSIT", 2), "CS1-A": ("BSCS", 1)}
+    sections = {name: cfg.create_section(actor=w.admin, course_id=courses[code], year_level=year,
+                                         section_letter=name[-1])["section_id"]
+                for name, (code, year) in section_course.items()}
+    plans = {"1-A": (["MATH 101", "IT 101"], ["IT 102"]), "2-A": (["IT 201"], []), "CS1-A": (["CS 101"], [])}
+    entries, curricula = {}, {}
+    for section, (first, second) in plans.items():
+        curriculum = cfg.create_curriculum(actor=w.admin, section_id=sections[section], label="2024",
+                                           first_term_subject_ids=[subjects[c] for c in first],
+                                           second_term_subject_ids=[subjects[c] for c in second])
+        curricula[section_course[section]] = curriculum["curriculum_id"]
         for e in curriculum["entries"]:
             entries[e["subject"]["code"]] = (e["curriculum_subject_id"], e["year_level"], e["term"])
-    sections = {name: cfg.create_section(actor=w.admin, course_id=courses[code], year_level=year, name=name)["section_id"]
-                for name, code, year in (("1-A", "BSIT", 1), ("1-B", "BSIT", 1), ("2-A", "BSIT", 2), ("CS1-A", "BSCS", 1))}
-    section_course = {"1-A": ("BSIT", 1), "1-B": ("BSIT", 1), "2-A": ("BSIT", 2), "CS1-A": ("BSCS", 1)}
     return {"courses": courses, "subjects": subjects, "entries": entries, "sections": sections,
-            "section_course": section_course, "years": {}}
+            "section_course": section_course, "curricula": curricula, "years": {}, "mis": [10000]}
 
 
 def _year(w, cat, start):
@@ -98,8 +97,13 @@ def _year(w, cat, start):
     return cat["years"][start]
 
 
+def next_mis(cat):
+    cat["mis"][0] += 1
+    return "0" + str(cat["mis"][0])  # official codes are text: the leading zero must survive
+
+
 def prepare_semester(w, cat, start=2026, term=1, fee="1500.00", assign=True, approve=True, skip=()):
-    """School Admin configuration through the real services: dates, offerings, instructors and fee."""
+    """School Admin configuration through the real services: dates, MIS-coded offerings, instructors, fee."""
     semester_id = _year(w, cat, start)[term]
     dates = ((f"{start}-08-10", f"{start}-12-18") if term == 1 else (f"{start + 1}-01-12", f"{start + 1}-05-29"))
     semester = Semester.objects.get(pk=semester_id)
@@ -113,7 +117,7 @@ def prepare_semester(w, cat, start=2026, term=1, fee="1500.00", assign=True, app
             if course_of != course or entry_year != year or entry_term != term_name or (section, subject) in skip:
                 continue
             offering = cfg.create_offering(actor=w.admin, semester_id=semester_id, section_id=cat["sections"][section],
-                                           curriculum_subject_id=entry_id)
+                                           curriculum_subject_id=entry_id, mis_code=next_mis(cat))
             offerings[(section, subject)] = offering["offering_id"]
             if assign:
                 instructor = w.instructor if section in ("1-A", "2-A", "CS1-A") else w.instructor2
@@ -137,7 +141,7 @@ def approve_fee(w, semester_id):
 
 
 def open_semester(w, cat, start=2026, term=1, **kwargs):
-    """Prepare, then activate through the REAL prerequisites (approved fee + valid offerings)."""
+    """Prepare, then activate through the REAL prerequisites (approved fee + valid MIS-coded offerings)."""
     prepared = prepare_semester(w, cat, start, term, **kwargs)
     activate(w.admin, prepared["semester_id"], source=dependencies.DEFAULT_BUNDLE)
     return prepared
@@ -154,20 +158,40 @@ def record(w, student, semester_id, cat, subjects, classification="continuing", 
 def regular_steps(student, cat, section="1-A", course="BSIT", year=1):
     """Steps 1-3 for a Regular Student through the real service; returns the Draft version."""
     state = onboarding.save_student_type(actor=student, student_type="Regular")
-    options = onboarding.subject_options(actor=student, course_id=cat["courses"][course], year_level=year,
-                                         section_id=cat["sections"][section])
-    state = onboarding.confirm_subjects(actor=student, course_id=cat["courses"][course], year_level=year,
-                                        offering_ids=[o["offering_id"] for o in options["options"]],
+    state = onboarding.save_academic_info(actor=student, course_id=cat["courses"][course], year_level=year,
+                                          section_id=cat["sections"][section],
+                                          expected_version=state["onboarding"]["version"])
+    options = onboarding.subject_options(actor=student)
+    state = onboarding.confirm_subjects(actor=student, offering_ids=[o["offering_id"] for o in options["options"]],
                                         expected_version=state["onboarding"]["version"])
-    state = onboarding.confirm_course(actor=student, course_id=cat["courses"][course], year_level=year,
-                                      expected_version=state["onboarding"]["version"])
     return state["onboarding"]["version"]
 
 
-def finalize(student, version=None):
+def irregular_steps(student, cat, offering_ids, course="BSIT", year=1, section=None):
+    state = onboarding.save_student_type(actor=student, student_type="Irregular")
+    state = onboarding.save_academic_info(actor=student, course_id=cat["courses"][course], year_level=year,
+                                          section_id=cat["sections"][section] if section else None,
+                                          expected_version=state["onboarding"]["version"])
+    state = onboarding.confirm_subjects(actor=student, offering_ids=offering_ids,
+                                        expected_version=state["onboarding"]["version"])
+    return state["onboarding"]["version"]
+
+
+def submission(student, **overrides):
+    """The exact Step 4 confirmation the Student reviewed (version, fee revision, semester, offerings)."""
     review = onboarding.review(actor=student)
-    return onboarding.finalize(actor=student, expected_version=version or review["onboarding"]["version"],
-                               expected_fee_revision_id=review["fee"]["revision_id"], confirmed=True)
+    body = {"expected_version": review["onboarding"]["version"],
+            "expected_fee_revision_id": review["fee"]["revision_id"] if review["fee"] else 1,
+            "expected_semester_id": review["semester"]["semester_id"],
+            "expected_offering_ids": review["expected_offering_ids"], "confirmed": True}
+    return {**body, **overrides}
+
+
+def finalize(student, version=None, **overrides):
+    body = submission(student, **overrides)
+    if version is not None:
+        body["expected_version"] = version
+    return onboarding.finalize(actor=student, **body)
 
 
 def record_counts():
@@ -269,6 +293,9 @@ class EligibilityTests(OnboardingBase):
         target = open_semester(self.w, self.cat, 2026, 1)["semester_id"]
         result = self.evaluate(self.w.student, target)
         self.assertEqual((result["status"], result["basis"]), ("verification_required", "no_workspace_history"))
+        # CHANGED EXPECTATION: verification_required is now a pre-onboarding blocker (no Draft, no pending queue).
+        self.assertEqual(onboarding.status(actor=self.w.student)["state"], "verification_required")
+        self.conflict("eligibility_blocked", onboarding.save_student_type, actor=self.w.student, student_type="Regular")
         record(self.w, self.w.student, target, self.cat, ["MATH 101", "IT 101"], classification="continuing")
         result = self.evaluate(self.w.student, target)
         self.assertEqual(result["status"], "history_unverified")
@@ -278,6 +305,24 @@ class EligibilityTests(OnboardingBase):
                 record(self.w, self.w.student, target, self.cat, ["MATH 101", "IT 101"], classification=kind,
                        expected=current.pk)
                 self.assertEqual(self.evaluate(self.w.student, target)["basis"], "first_time_evidence")
+
+    def test_cleared_continuing_student_onboards_with_no_evidence_and_uncleared_one_cannot(self):
+        first = open_semester(self.w, self.cat, 2026, 1)["semester_id"]
+        for student in (self.w.student, self.w.student2):
+            regular_steps(student, self.cat)
+            finalize(student)  # first Workspace period: no prior clearance and no evidence needed
+        self.sign_all(self.w.student, first)
+        open_semester(self.w, self.cat, 2026, 2, fee="1600.00")
+        self.assertEqual(onboarding.status(actor=self.w.student2)["state"], "clearance_required")
+        self.conflict("eligibility_blocked", onboarding.save_student_type, actor=self.w.student2, student_type="Irregular")
+        version = irregular_steps(self.w.student, self.cat, [
+            o["offering_id"] for o in cfg.list_offerings(actor=self.w.admin, semester_id=_year(self.w, self.cat, 2026)[2],
+                                                         q="IT 102")["results"][:1]])
+        result = finalize(self.w.student, version)
+        self.assertEqual((result["outcome"], result["result"]["verification_basis"]), ("completed", "student_confirmed"))
+        self.assertFalse(EnrollmentEvidence.objects.exists())
+        old = FeeObligation.objects.get(student=self.w.student2, semester_id=first)
+        self.assertEqual(old.status, "Unpaid")  # historical debts unchanged
 
     def test_first_time_evidence_contradicted_by_history_is_a_conflict(self):
         first = open_semester(self.w, self.cat, 2026, 1)["semester_id"]
@@ -420,98 +465,156 @@ class OnboardingStepTests(OnboardingBase):
         self.assertEqual((state["state"], state["semester"]["semester_id"], state["semester"]["status"],
                           state["student"]["ctug_id"], state["dashboard_unlocked"], state["onboarding"]["next_step"]),
                          ("onboarding", self.sem, "Active", "WF0505-STU1", False, 1))
-        self.assertIn("in person", state["correction_instructions"])
+        self.assertIn("School Admin", state["correction_instructions"])
         self.assertEqual(SemesterOnboarding.objects.count(), 0)  # a status read never writes
         with self.assertRaises(onboarding.OnboardingRequired) as caught:
             onboarding.my_semester(actor=self.w.student)
         self.assertEqual(caught.exception.state, "onboarding")
         self.assertEqual(onboarding.my_history(actor=self.w.student), {"results": []})  # always available
-        courses = onboarding.context_options(actor=self.w.student)["courses"]
-        self.assertEqual({c["code"]: c["year_levels"] for c in courses}, {"BSCS": [1], "BSIT": [1, 2]})
+        courses = {c["code"]: c for c in onboarding.context_options(actor=self.w.student)["courses"]}
+        self.assertEqual({code: c["year_levels"] for code, c in courses.items()}, {"BSCS": [1], "BSIT": [1, 2]})
+        self.assertEqual([s["name"] for s in courses["BSIT"]["sections"]], ["BSIT - 1A", "BSIT - 1B", "BSIT - 2A"])
+        self.assertTrue(all(s["has_offerings"] for s in courses["BSIT"]["sections"]))  # real sections, never fabricated
 
-    def test_regular_flow_confirms_the_full_prepared_section(self):
+    def test_regular_flow_retrieves_the_complete_prescribed_plan_automatically(self):
         state = onboarding.save_student_type(actor=self.w.student, student_type="Regular")
         self.assertEqual((state["onboarding"]["status"], state["onboarding"]["next_step"]), ("Draft", 2))
-        bsit = self.cat["courses"]["BSIT"]
-        options = onboarding.subject_options(actor=self.w.student, course_id=bsit, year_level=1,
-                                             section_id=self.cat["sections"]["1-A"])
-        self.assertEqual([o["subject"]["code"] for o in options["options"]], ["IT 101", "MATH 101"])
-        self.assertTrue(options["complete"])
-        version = state["onboarding"]["version"]
-        self.conflict("incomplete_section", onboarding.confirm_subjects, actor=self.w.student, course_id=bsit,
-                      year_level=1, offering_ids=[self.off[("1-A", "MATH 101")]], expected_version=version)
-        self.conflict("section_mismatch", onboarding.confirm_subjects, actor=self.w.student, course_id=bsit,
-                      year_level=1, offering_ids=[self.off[("1-A", "MATH 101")], self.off[("1-B", "IT 101")]],
-                      expected_version=version)
-        self.conflict("section_mismatch", onboarding.confirm_subjects, actor=self.w.student, course_id=bsit,
-                      year_level=1, offering_ids=[self.off[("CS1-A", "CS 101")]], expected_version=version)
-        self.conflict("stale_version", onboarding.confirm_subjects, actor=self.w.student, course_id=bsit, year_level=1,
-                      offering_ids=[o["offering_id"] for o in options["options"]], expected_version=version + 5)
-        state = onboarding.confirm_subjects(actor=self.w.student, course_id=bsit, year_level=1,
-                                            offering_ids=[o["offering_id"] for o in options["options"]],
-                                            expected_version=version)
-        self.assertEqual((state["onboarding"]["subjects_confirmed"], state["onboarding"]["next_step"]), (True, 3))
-        state = onboarding.confirm_course(actor=self.w.student, course_id=bsit, year_level=1,
-                                          expected_version=state["onboarding"]["version"])
-        self.assertEqual(state["onboarding"]["next_step"], 4)
-        review = onboarding.review(actor=self.w.student)
-        self.assertEqual((review["fee"]["amount"], review["verification"], review["blockers"], review["can_confirm"]),
-                         ("1500.00", "not_recorded", [], True))
-        self.assertEqual(review["student"]["ctug_id"], "WF0505-STU1")
-        self.assertEqual(record_counts(), ZERO)  # Draft steps and review never create records
-
-    def test_course_or_year_change_requires_subject_reconfirmation(self):
-        version = regular_steps(self.w.student, self.cat)
-        state = onboarding.confirm_course(actor=self.w.student, course_id=self.cat["courses"]["BSIT"], year_level=2,
-                                          expected_version=version)
-        self.assertEqual((state["onboarding"]["subjects_confirmed"], state["onboarding"]["next_step"]), (False, 2))
-        self.conflict("subjects_required", onboarding.review, actor=self.w.student)
-        options = onboarding.subject_options(actor=self.w.student, course_id=self.cat["courses"]["BSIT"], year_level=2,
-                                             section_id=self.cat["sections"]["2-A"])
-        state = onboarding.confirm_subjects(actor=self.w.student, course_id=self.cat["courses"]["BSIT"], year_level=2,
-                                            offering_ids=[o["offering_id"] for o in options["options"]],
-                                            expected_version=state["onboarding"]["version"])
-        self.assertEqual(state["onboarding"]["next_step"], 4)  # same course/year as confirmed in Step 3
-        self.assertEqual([s["subject"]["code"] for s in state["onboarding"]["subjects"]], ["IT 201"])
-
-    def test_irregular_selects_offerings_of_the_course_once_each(self):
-        state = onboarding.save_student_type(actor=self.w.student, student_type="Irregular")
-        options = onboarding.subject_options(actor=self.w.student, course_id=self.cat["courses"]["BSIT"])
-        self.assertEqual(len(options["options"]), 5)  # 1-A x2, 1-B x2, 2-A x1; never BSCS
         bsit, version = self.cat["courses"]["BSIT"], state["onboarding"]["version"]
-        self.conflict("duplicate_subject", onboarding.confirm_subjects, actor=self.w.student, course_id=bsit,
-                      year_level=2, offering_ids=[self.off[("1-A", "MATH 101")], self.off[("1-B", "MATH 101")]],
-                      expected_version=version)
-        state = onboarding.confirm_subjects(actor=self.w.student, course_id=bsit, year_level=2,
-                                            offering_ids=[self.off[("1-B", "MATH 101")], self.off[("2-A", "IT 201")]],
-                                            expected_version=version)
-        self.assertEqual(state["onboarding"]["next_step"], 3)
-        state = onboarding.confirm_course(actor=self.w.student, course_id=self.cat["courses"]["BSCS"], year_level=2,
-                                          expected_version=state["onboarding"]["version"])
-        self.assertFalse(state["onboarding"]["subjects_confirmed"])  # other course: subjects inconsistent
+        self.conflict("academic_info_required", onboarding.subject_options, actor=self.w.student)
+        self.conflict("section_required", onboarding.save_academic_info, actor=self.w.student, course_id=bsit,
+                      year_level=1, expected_version=version)
+        self.conflict("section_mismatch", onboarding.save_academic_info, actor=self.w.student, course_id=bsit,
+                      year_level=1, section_id=self.cat["sections"]["2-A"], expected_version=version)
+        self.conflict("section_mismatch", onboarding.save_academic_info, actor=self.w.student, course_id=bsit,
+                      year_level=1, section_id=self.cat["sections"]["CS1-A"], expected_version=version)
+        state = onboarding.save_academic_info(actor=self.w.student, course_id=bsit, year_level=1,
+                                              section_id=self.cat["sections"]["1-A"], expected_version=version)
+        self.assertEqual((state["onboarding"]["next_step"], state["onboarding"]["section"]["name"]), (3, "BSIT - 1A"))
+        options = onboarding.subject_options(actor=self.w.student)
+        self.assertEqual((options["complete"], options["problems"]), (True, []))
+        self.assertEqual([(o["subject"]["code"], o["section"]["name"], o["instructor_assigned"], o["mis_code"][:1])
+                          for o in options["options"]],
+                         [("IT 101", "BSIT - 1A", True, "0"), ("MATH 101", "BSIT - 1A", True, "0")])
+        version = state["onboarding"]["version"]
+        full = [o["offering_id"] for o in options["options"]]
+        self.conflict("subjects_changed", onboarding.confirm_subjects, actor=self.w.student, offering_ids=full[:1],
+                      expected_version=version)  # Regular students cannot remove prescribed subjects
+        self.conflict("subjects_changed", onboarding.confirm_subjects, actor=self.w.student,
+                      offering_ids=[self.off[("1-B", "MATH 101")], self.off[("1-B", "IT 101")]], expected_version=version)
+        self.conflict("stale_version", onboarding.confirm_subjects, actor=self.w.student, offering_ids=full,
+                      expected_version=version + 5)
+        state = onboarding.confirm_subjects(actor=self.w.student, offering_ids=full, expected_version=version)
+        self.assertEqual((state["onboarding"]["subjects_confirmed"], state["onboarding"]["next_step"]), (True, 4))
+        review = onboarding.review(actor=self.w.student)
+        self.assertEqual((review["fee"]["amount"], review["verification_basis"], review["blockers"], review["can_confirm"],
+                          review["subject_count"], review["units"]),
+                         ("1500.00", "student_confirmed", [], True, 2,
+                          {"lecture": "6.0", "laboratory": "0.0", "total": "6.0", "unknown_count": 0}))
+        self.assertEqual((review["student"]["ctug_id"], review["confirmation_text"]),
+                         ("WF0505-STU1", onboarding.CONFIRMATION_TEXT))
+        self.assertEqual(sorted(review["expected_offering_ids"]), sorted(full))
+        self.assertEqual(record_counts(), ZERO)  # steps and review never create records
+
+    def test_earlier_selection_changes_invalidate_stale_subjects(self):
+        version = regular_steps(self.w.student, self.cat)
+        reviewed = submission(self.w.student)
+        state = onboarding.save_academic_info(actor=self.w.student, course_id=self.cat["courses"]["BSIT"], year_level=2,
+                                              section_id=self.cat["sections"]["2-A"], expected_version=version)
+        self.assertEqual((state["onboarding"]["subjects"], state["onboarding"]["next_step"]), ([], 3))
+        self.conflict("subjects_required", onboarding.review, actor=self.w.student)
+        self.conflict("stale_version", onboarding.finalize, actor=self.w.student, **reviewed)  # the earlier review is stale
+        options = onboarding.subject_options(actor=self.w.student)
+        state = onboarding.confirm_subjects(actor=self.w.student, offering_ids=[o["offering_id"] for o in options["options"]],
+                                            expected_version=state["onboarding"]["version"])
+        self.assertEqual([s["subject"]["code"] for s in state["onboarding"]["subjects"]], ["IT 201"])
+        state = onboarding.save_student_type(actor=self.w.student, student_type="Irregular",
+                                             expected_version=state["onboarding"]["version"])
+        self.assertEqual((state["onboarding"]["subjects"], state["onboarding"]["next_step"],
+                          state["onboarding"]["section"]["name"]), ([], 3, "BSIT - 2A"))  # section kept, subjects cleared
+
+    def test_irregular_selects_offerings_across_sections_once_each(self):
+        state = onboarding.save_student_type(actor=self.w.student, student_type="Irregular")
+        bsit = self.cat["courses"]["BSIT"]
+        state = onboarding.save_academic_info(actor=self.w.student, course_id=bsit, year_level=2,
+                                              expected_version=state["onboarding"]["version"])  # section optional
+        self.assertIsNone(state["onboarding"]["section"])
+        options = onboarding.subject_options(actor=self.w.student)["options"]
+        self.assertEqual(len(options), 5)  # 1-A x2, 1-B x2, 2-A x1; never BSCS
+        codes = lambda q: sorted((o["subject"]["code"], o["section"]["name"]) for o in  # noqa: E731
+                                 onboarding.subject_options(actor=self.w.student, q=q)["options"])
+        self.assertEqual(codes("math"), [("MATH 101", "BSIT - 1A"), ("MATH 101", "BSIT - 1B")])
+        self.assertEqual(codes("BSIT - 1B"), [("IT 101", "BSIT - 1B"), ("MATH 101", "BSIT - 1B")])
+        mis = next(o["mis_code"] for o in options if o["section"]["name"] == "BSIT - 2A")
+        self.assertEqual(codes(mis), [("IT 201", "BSIT - 2A")])
+        version = state["onboarding"]["version"]
+        self.conflict("duplicate_subject", onboarding.confirm_subjects, actor=self.w.student,
+                      offering_ids=[self.off[("1-A", "MATH 101")], self.off[("1-B", "MATH 101")]], expected_version=version)
+        self.conflict("section_mismatch", onboarding.confirm_subjects, actor=self.w.student,
+                      offering_ids=[self.off[("CS1-A", "CS 101")]], expected_version=version)
+        state = onboarding.confirm_subjects(actor=self.w.student, expected_version=version,
+                                            offering_ids=[self.off[("1-B", "MATH 101")], self.off[("2-A", "IT 201")]])
+        self.assertEqual(state["onboarding"]["next_step"], 4)
+        self.assertEqual({s["section"]["name"] for s in state["onboarding"]["subjects"]}, {"BSIT - 1B", "BSIT - 2A"})
+        state = onboarding.save_academic_info(actor=self.w.student, course_id=self.cat["courses"]["BSCS"], year_level=1,
+                                              expected_version=state["onboarding"]["version"])
+        self.assertEqual((state["onboarding"]["subjects_confirmed"], state["onboarding"]["subjects"]), (False, []))
         state = onboarding.save_student_type(actor=self.w.student, student_type="Regular",
                                              expected_version=state["onboarding"]["version"])
-        self.assertEqual((state["onboarding"]["subjects"], state["onboarding"]["student_type"]), ([], "Regular"))
+        self.assertEqual((state["onboarding"]["student_type"], state["onboarding"]["next_step"]), ("Regular", 2))
 
-    def test_unassigned_or_ineligible_instructors_hold_confirmation(self):
-        assignment = teaching.current_assignment(cfg._offerings_qs().get(pk=self.off[("1-A", "IT 101")]))
-        teaching.end_assignment(actor=self.w.admin, offering_id=self.off[("1-A", "IT 101")],
+    def test_incomplete_configuration_refuses_regular_completion_and_never_switches_to_irregular(self):
+        bsit = self.cat["courses"]["BSIT"]
+        empty = cfg.create_section(actor=self.w.admin, course_id=bsit, year_level=1, section_letter="C")["section_id"]
+
+        def regular_options(section_id):
+            SemesterOnboarding.objects.filter(student=self.w.student).delete()
+            state = onboarding.save_student_type(actor=self.w.student, student_type="Regular")
+            state = onboarding.save_academic_info(actor=self.w.student, course_id=bsit, year_level=1, section_id=section_id,
+                                                  expected_version=state["onboarding"]["version"])
+            return state["onboarding"]["version"], onboarding.subject_options(actor=self.w.student)
+
+        version, options = regular_options(empty)
+        self.assertEqual((options["complete"], options["problems"]),
+                         (False, [{"reason": "no_offerings", "subject_code": "BSIT - 1C"}]))
+        offering = cfg.create_offering(actor=self.w.admin, semester_id=self.sem, section_id=empty,
+                                       curriculum_subject_id=self.cat["entries"]["MATH 101"][0], mis_code="77001")
+        teaching.assign_instructor(actor=self.w.admin, offering_id=offering["offering_id"],
+                                   instructor_account_id=self.w.instructor.pk, expected_assignment_id=None)
+        version, options = regular_options(empty)
+        self.assertEqual(options["problems"], [{"reason": "missing_offerings", "subject_code": "IT 101"}])
+        error = self.conflict("missing_offerings", onboarding.confirm_subjects, actor=self.w.student,
+                              offering_ids=[offering["offering_id"]], expected_version=version)
+        self.assertEqual(error.details, ("IT 101",))  # four of five (here one of two) offered is never enough
+        SubjectOffering.objects.filter(pk=self.off[("1-A", "IT 101")]).update(mis_code=None)  # legacy, no MIS code
+        version, options = regular_options(self.cat["sections"]["1-A"])
+        self.assertEqual(options["problems"], [{"reason": "mis_code_missing", "subject_code": "IT 101"}])
+        self.conflict("mis_code_missing", onboarding.confirm_subjects, actor=self.w.student,
+                      offering_ids=[o["offering_id"] for o in options["options"]], expected_version=version)
+        assignment = teaching.current_assignment(cfg._offerings_qs().get(pk=self.off[("1-B", "IT 101")]))
+        teaching.end_assignment(actor=self.w.admin, offering_id=self.off[("1-B", "IT 101")],
                                 expected_assignment_id=assignment.pk, reason_code="instructor_unavailable")
-        state = onboarding.save_student_type(actor=self.w.student, student_type="Regular")
-        options = onboarding.subject_options(actor=self.w.student, course_id=self.cat["courses"]["BSIT"], year_level=1,
-                                             section_id=self.cat["sections"]["1-A"])
-        self.assertFalse(options["complete"])
-        self.assertEqual({o["subject"]["code"]: o["instructor_assigned"] for o in options["options"]},
-                         {"IT 101": False, "MATH 101": True})
-        exc = self.conflict("instructor_unassigned", onboarding.confirm_subjects, actor=self.w.student,
-                            course_id=self.cat["courses"]["BSIT"], year_level=1,
-                            offering_ids=[o["offering_id"] for o in options["options"]],
-                            expected_version=state["onboarding"]["version"])
-        self.assertEqual(exc.details, ("IT 101",))
+        version, options = regular_options(self.cat["sections"]["1-B"])
+        self.assertEqual(options["problems"], [{"reason": "instructor_unassigned", "subject_code": "IT 101"}])
+        error = self.conflict("instructor_unassigned", onboarding.confirm_subjects, actor=self.w.student,
+                              offering_ids=[o["offering_id"] for o in options["options"]], expected_version=version)
+        self.assertEqual(error.details, ("IT 101",))
         AccountRole.objects.filter(account=self.w.instructor2).delete()  # 1-B instructor loses the Instructor role
-        options = onboarding.subject_options(actor=self.w.student, course_id=self.cat["courses"]["BSIT"], year_level=1,
-                                             section_id=self.cat["sections"]["1-B"])
-        self.assertFalse(any(o["ready_for_confirmation"] for o in options["options"]))
+        self.assertEqual({p["reason"] for p in onboarding.subject_options(actor=self.w.student)["problems"]},
+                         {"instructor_unassigned"})
+        self.assertEqual(SemesterOnboarding.objects.get(student=self.w.student).student_type, "Regular")  # never switched
+
+    def test_ambiguous_curriculum_applicability_is_refused(self):
+        bsit = self.cat["courses"]["BSIT"]
+        newer = cfg.create_curriculum(actor=self.w.admin, section_id=self.cat["sections"]["1-A"], label="2026",
+                                      first_term_subject_ids=[self.cat["subjects"]["IT 102"]], second_term_subject_ids=[])
+        SubjectOffering.objects.create(  # legacy data mixing two versions (the services refuse this)
+            semester_id=self.sem, section_id=self.cat["sections"]["1-A"], subject_id=self.cat["subjects"]["IT 102"],
+            curriculum_subject_id=newer["entries"][0]["curriculum_subject_id"], mis_code="88001", created_by=self.w.admin)
+        state = onboarding.save_student_type(actor=self.w.student, student_type="Regular")
+        onboarding.save_academic_info(actor=self.w.student, course_id=bsit, year_level=1,
+                                      section_id=self.cat["sections"]["1-A"], expected_version=state["onboarding"]["version"])
+        self.assertEqual(onboarding.subject_options(actor=self.w.student)["problems"],
+                         [{"reason": "ambiguous_curriculum", "subject_code": "BSIT - 1A"}])
 
     def test_input_validation(self):
         for bad in ("regular", "", None, 1):
@@ -520,12 +623,16 @@ class OnboardingStepTests(OnboardingBase):
         onboarding.save_student_type(actor=self.w.student, student_type="Irregular")
         for bad in ([], [1, 1], ["1"], list(range(1, 22)), None):
             with self.subTest(offering_ids=bad):
-                self.invalid("offering_ids", onboarding.confirm_subjects, actor=self.w.student, course_id=1, year_level=1,
-                             offering_ids=bad, expected_version=1)
-        self.invalid("year_level", onboarding.confirm_course, actor=self.w.student, course_id=1, year_level=0,
+                self.invalid("offering_ids", onboarding.confirm_subjects, actor=self.w.student, offering_ids=bad,
+                             expected_version=1)
+        self.invalid("year_level", onboarding.save_academic_info, actor=self.w.student, course_id=1, year_level=0,
                      expected_version=1)
-        self.conflict("course_unavailable", onboarding.confirm_course, actor=self.w.student, course_id=999_999,
+        self.invalid("section_id", onboarding.save_academic_info, actor=self.w.student, course_id=1, year_level=1,
+                     section_id="1", expected_version=1)
+        self.conflict("course_unavailable", onboarding.save_academic_info, actor=self.w.student, course_id=999_999,
                       year_level=1, expected_version=1)
+        self.conflict("academic_info_required", onboarding.confirm_subjects, actor=self.w.student, offering_ids=[1],
+                      expected_version=1)
 
     def test_no_active_semester_holds_safely(self):
         close(self.w.admin, self.sem, source=dependencies.DEFAULT_BUNDLE)
@@ -535,7 +642,7 @@ class OnboardingStepTests(OnboardingBase):
             onboarding.my_semester(actor=self.w.student)
 
 
-# ---- Finalization (WF11-D23/D24) ---------------------------------------------------------------------------
+# ---- Finalization: automatic, atomic, no post-submission verification ------------------------------------
 
 @override_settings(**ONBOARD)
 class FinalizationTests(OnboardingBase):
@@ -543,25 +650,42 @@ class FinalizationTests(OnboardingBase):
         self.prepared = open_semester(self.w, self.cat)
         self.sem = self.prepared["semester_id"]
 
-    def test_without_evidence_the_confirmation_is_pending_verification_only(self):
+    def test_valid_self_confirmed_onboarding_finalizes_immediately_without_evidence(self):
+        """CHANGED EXPECTATION (30 Nov 2026): previously this held as PendingVerification with nothing created.
+        Post-submission enrollment verification was removed: an eligible Student's confirmation now
+        completes at once, honestly recorded as student-confirmed (no evidence row is fabricated)."""
         version = regular_steps(self.w.student, self.cat)
         result = finalize(self.w.student, version)
-        self.assertEqual((result["outcome"], result["state"]), ("pending_verification", "pending_verification"))
-        self.assertEqual(SemesterOnboarding.objects.get().status, OnboardingStatus.PENDING_VERIFICATION)
-        self.assertEqual(record_counts(), ZERO)  # self-confirmation never infers official enrollment
-        record(self.w, self.w.student, self.sem, self.cat, ["MATH 101", "IT 101"])
-        result = finalize(self.w.student)
-        self.assertEqual(result["outcome"], "completed")
+        self.assertEqual((result["outcome"], result["state"], result["dashboard_route"]), ("completed", "completed", "dashboard"))
+        self.assertEqual(record_counts(), {"participations": 1, "subjects": 2, "clearances": 1, "requirements": 4,
+                                           "obligations": 1})
+        participation = SemesterParticipation.objects.get()
+        self.assertEqual((participation.verification_basis, participation.evidence_id, participation.section_id),
+                         ("student_confirmed", None, self.cat["sections"]["1-A"]))
+        self.assertFalse(EnrollmentEvidence.objects.exists())  # never fabricated
+        self.assertEqual(result["result"]["verification_basis"], "student_confirmed")  # never labelled verified
+        audit = AcademicPeriodAuditLog.objects.get(action=onboarding.FINALIZE_ACTION)
+        self.assertEqual((audit.new_value["verification_basis"], audit.new_value["confirmation"], audit.new_value["evidence_id"]),
+                         ("student_confirmed", onboarding.CONFIRMATION_KEY, None))
+        self.assertEqual(SemesterOnboarding.objects.get().status, OnboardingStatus.COMPLETED)
+        mine = onboarding.my_semester(actor=self.w.student)["result"]
+        self.assertEqual((mine["subject_count"], mine["section"]["name"], mine["subjects"][0]["mis_code"][:1]),
+                         (2, "BSIT - 1A", "0"))
 
-    def test_mismatching_evidence_names_the_differences_and_holds(self):
+    def test_contradicting_verified_evidence_is_an_actionable_refusal(self):
+        """CHANGED EXPECTATION: a mismatch formerly recorded PendingVerification; trusted evidence is never
+        ignored, so it is now refused with the differing fields and nothing is created."""
         record(self.w, self.w.student, self.sem, self.cat, ["MATH 101"], year=2)
         regular_steps(self.w.student, self.cat)
         review = onboarding.review(actor=self.w.student)
-        self.assertEqual((review["verification"], review["mismatched"]), ("mismatch", ["year_level", "subjects"]))
-        self.assertEqual(finalize(self.w.student)["outcome"], "pending_verification")
-        self.assertEqual(record_counts(), ZERO)
+        self.assertEqual((review["mismatched"], review["can_confirm"]), (["year_level", "subjects"], False))
+        self.assertIn("evidence_mismatch", review["blockers"])
+        error = self.conflict("evidence_mismatch", finalize, self.w.student)
+        self.assertEqual(error.details, ("year_level", "subjects"))
+        self.assertEqual(SemesterOnboarding.objects.get().status, OnboardingStatus.DRAFT)  # editable, no waiting state
+        self.assertEqual(onboarding.status(actor=self.w.student)["state"], "onboarding")
 
-    def test_completed_finalization_creates_every_record_once_atomically(self):
+    def test_completed_finalization_with_matching_evidence_is_verified_and_creates_every_record_once(self):
         record(self.w, self.w.student, self.sem, self.cat, ["MATH 101", "IT 101"])
         version = regular_steps(self.w.student, self.cat)
         result = finalize(self.w.student, version)
@@ -570,7 +694,8 @@ class FinalizationTests(OnboardingBase):
                                            "obligations": 1})
         participation = SemesterParticipation.objects.get()
         self.assertEqual((participation.source, participation.student_type, participation.year_level,
-                          participation.created_by_id), ("onboarding", "Regular", 1, self.w.student.pk))
+                          participation.created_by_id, participation.verification_basis),
+                         ("onboarding", "Regular", 1, self.w.student.pk, "verified_evidence"))
         clearance = SemesterClearance.objects.get()
         self.assertEqual((clearance.status, clearance.cleared_at), ("Uncleared", None))
         requirements = {r.requirement_key: r for r in ClearanceRequirement.objects.all()}
@@ -580,8 +705,7 @@ class FinalizationTests(OnboardingBase):
         self.assertEqual((requirements["treasurer_fee"].signatory_id, requirements["school_admin_final"].signatory_id),
                          (None, None))  # role requirements: no person invented
         obligation = FeeObligation.objects.get()
-        self.assertEqual((obligation.amount, obligation.currency, obligation.status),
-                         (Decimal("1500.00"), "PHP", "Unpaid"))
+        self.assertEqual((obligation.amount, obligation.currency, obligation.status), (Decimal("1500.00"), "PHP", "Unpaid"))
         onboarding_row = SemesterOnboarding.objects.get()
         self.assertEqual((onboarding_row.status, onboarding_row.version), (OnboardingStatus.COMPLETED, version + 1))
         audit = AcademicPeriodAuditLog.objects.get(action=onboarding.FINALIZE_ACTION)
@@ -593,28 +717,41 @@ class FinalizationTests(OnboardingBase):
                           mine["result"]["clearance"]["pending_count"]), ("Uncleared", "Unpaid", 4))
         self.assertEqual(onboarding.status(actor=self.w.student)["state"], "completed")
 
+    def test_irregular_offerings_from_several_sections_finalize_with_their_own_instructors(self):
+        version = irregular_steps(self.w.student, self.cat, [self.prepared["offerings"][("1-B", "MATH 101")],
+                                                             self.prepared["offerings"][("1-A", "IT 101")]])
+        finalize(self.w.student, version)
+        signatories = {r.subject_id: r.signatory_id for r in ClearanceRequirement.objects.filter(kind="subject_instructor")}
+        self.assertEqual(signatories, {self.cat["subjects"]["MATH 101"]: self.w.instructor2.pk,
+                                       self.cat["subjects"]["IT 101"]: self.w.instructor.pk})
+        participation = SemesterParticipation.objects.get()
+        self.assertEqual((participation.student_type, participation.section_id), ("Irregular", None))
+
     def test_repeated_confirmation_returns_the_existing_records(self):
-        record(self.w, self.w.student, self.sem, self.cat, ["MATH 101", "IT 101"])
         version = regular_steps(self.w.student, self.cat)
-        review = onboarding.review(actor=self.w.student)
-        first = onboarding.finalize(actor=self.w.student, expected_version=version,
-                                    expected_fee_revision_id=review["fee"]["revision_id"], confirmed=True)
+        body = submission(self.w.student)
+        first = onboarding.finalize(actor=self.w.student, **body)
         counts, audits = record_counts(), AcademicPeriodAuditLog.objects.count()
-        again = onboarding.finalize(actor=self.w.student, expected_version=version,
-                                    expected_fee_revision_id=review["fee"]["revision_id"], confirmed=True)
+        again = onboarding.finalize(actor=self.w.student, **body)
         self.assertEqual(again["result"]["participation_id"], first["result"]["participation_id"])
         self.assertEqual((record_counts(), AcademicPeriodAuditLog.objects.count()), (counts, audits))
+        self.assertEqual(body["expected_version"], version)
         self.conflict("already_completed", onboarding.save_student_type, actor=self.w.student, student_type="Irregular")
 
-    def test_the_confirmed_fee_must_be_the_current_approved_rate_and_is_snapshotted(self):
-        record(self.w, self.w.student, self.sem, self.cat, ["MATH 101", "IT 101"])
-        version = regular_steps(self.w.student, self.cat)
-        review = onboarding.review(actor=self.w.student)
-        self.conflict("fee_changed", onboarding.finalize, actor=self.w.student, expected_version=version,
-                      expected_fee_revision_id=review["fee"]["revision_id"] + 50, confirmed=True)
-        self.conflict("confirmation_required", onboarding.finalize, actor=self.w.student, expected_version=version,
-                      expected_fee_revision_id=review["fee"]["revision_id"], confirmed="yes")
-        finalize(self.w.student, version)
+    def test_confirmation_is_bound_to_the_reviewed_semester_offerings_fee_and_version(self):
+        regular_steps(self.w.student, self.cat)
+        body = submission(self.w.student)
+        self.conflict("fee_changed", onboarding.finalize, actor=self.w.student,
+                      **{**body, "expected_fee_revision_id": body["expected_fee_revision_id"] + 50})
+        self.conflict("confirmation_required", onboarding.finalize, actor=self.w.student, **{**body, "confirmed": "yes"})
+        self.conflict("semester_changed", onboarding.finalize, actor=self.w.student,
+                      **{**body, "expected_semester_id": body["expected_semester_id"] + 1})
+        self.conflict("subjects_changed", onboarding.finalize, actor=self.w.student,
+                      **{**body, "expected_offering_ids": body["expected_offering_ids"][:1]})
+        self.conflict("stale_version", onboarding.finalize, actor=self.w.student,
+                      **{**body, "expected_version": body["expected_version"] + 1})
+        self.invalid("expected_offering_ids", onboarding.finalize, actor=self.w.student, **{**body, "expected_offering_ids": []})
+        onboarding.finalize(actor=self.w.student, **body)
         fees.save_draft(actor=self.w.admin, semester_id=self.sem, amount="1800.00", expected_draft_version=None,
                         change_reason="Student council resolution revised the semester fee.")
         preview = fees.approval_preview(actor=self.w.admin, semester_id=self.sem)
@@ -632,31 +769,43 @@ class FinalizationTests(OnboardingBase):
         for code in ("MATH 101", "IT 101"):
             EnrollmentEvidenceSubject.objects.create(evidence=evidence, subject_id=self.cat["subjects"][code])
         regular_steps(self.w.student, self.cat)
-        result = finalize(self.w.student)
-        self.assertEqual(result["outcome"], "completed")
-        self.assertEqual(SemesterParticipation.objects.get().evidence_id, evidence.pk)
+        self.assertEqual(finalize(self.w.student)["outcome"], "completed")
+        self.assertEqual((SemesterParticipation.objects.get().evidence_id,
+                          SemesterParticipation.objects.get().verification_basis), (evidence.pk, "verified_evidence"))
 
     def test_everything_is_revalidated_at_the_transaction_boundary(self):
-        record(self.w, self.w.student, self.sem, self.cat, ["MATH 101", "IT 101"])
         version = regular_steps(self.w.student, self.cat)
+        body = submission(self.w.student)
         offering = self.prepared["offerings"][("1-A", "IT 101")]
         assignment = teaching.current_assignment(cfg._offerings_qs().get(pk=offering))
         teaching.end_assignment(actor=self.w.admin, offering_id=offering, expected_assignment_id=assignment.pk,
                                 reason_code="instructor_unavailable")
-        self.conflict("instructor_unassigned", finalize, self.w.student, version)
+        self.conflict("instructor_unassigned", onboarding.finalize, actor=self.w.student, **body)
         teaching.assign_instructor(actor=self.w.admin, offering_id=offering, instructor_account_id=self.w.instructor2.pk,
                                    expected_assignment_id=None)
-        result = finalize(self.w.student, version)
+        result = onboarding.finalize(actor=self.w.student, **body)
         requirement = ClearanceRequirement.objects.get(requirement_key=f"subject:{self.cat['subjects']['IT 101']}")
-        self.assertEqual((result["outcome"], requirement.signatory_id), ("completed", self.w.instructor2.pk))
+        self.assertEqual((result["outcome"], requirement.signatory_id, body["expected_version"]),
+                         ("completed", self.w.instructor2.pk, version))
 
-    def test_no_records_from_activation_login_draft_selection_or_verification_alone(self):
+    def test_reassignment_after_finalization_preserves_the_resolved_signatory(self):
+        regular_steps(self.w.student, self.cat)
+        finalize(self.w.student)
+        offering = self.prepared["offerings"][("1-A", "IT 101")]
+        requirement = ClearanceRequirement.objects.get(requirement_key=f"subject:{self.cat['subjects']['IT 101']}")
+        assignment = teaching.current_assignment(cfg._offerings_qs().get(pk=offering))
+        teaching.assign_instructor(actor=self.w.admin, offering_id=offering, instructor_account_id=self.w.instructor2.pk,
+                                   expected_assignment_id=assignment.pk)
+        requirement.refresh_from_db()
+        self.assertEqual((requirement.signatory_id, requirement.status), (self.w.instructor.pk, "Pending"))  # unchanged
+
+    def test_no_records_from_activation_login_steps_or_verification_alone(self):
         self.assertEqual(record_counts(), ZERO)  # activation
         onboarding.status(actor=self.w.student)  # "login"
         record(self.w, self.w.student, self.sem, self.cat, ["MATH 101", "IT 101"])
         self.assertEqual(record_counts(), ZERO)  # verification
         with override_settings(WORKSPACE_STUDENT_ONBOARDING_FINALIZATION_ENABLED=False):
-            regular_steps(self.w.student, self.cat)  # Draft, subject selection, course confirmation
+            regular_steps(self.w.student, self.cat)
             self.assertEqual(record_counts(), ZERO)
             review = onboarding.review(actor=self.w.student)
             self.assertIn("feature_disabled", review["blockers"])
@@ -665,21 +814,17 @@ class FinalizationTests(OnboardingBase):
         self.assertEqual(record_counts(), ZERO)
 
     def test_an_unapproved_or_unavailable_fee_holds_finalization(self):
-        record(self.w, self.w.student, self.sem, self.cat, ["MATH 101", "IT 101"])
-        version = regular_steps(self.w.student, self.cat)
-        review = onboarding.review(actor=self.w.student)
+        regular_steps(self.w.student, self.cat)
+        body = submission(self.w.student)
         with override_settings(WORKSPACE_SEMESTER_FEE_CONFIGURATION_ENABLED=False):
             self.assertEqual(onboarding.review(actor=self.w.student)["blockers"], ["fee_unavailable"])
-            self.conflict("fee_unavailable", onboarding.finalize, actor=self.w.student, expected_version=version,
-                          expected_fee_revision_id=review["fee"]["revision_id"], confirmed=True)
+            self.conflict("fee_unavailable", onboarding.finalize, actor=self.w.student, **body)
 
     def test_the_active_semester_switch_is_detected(self):
-        record(self.w, self.w.student, self.sem, self.cat, ["MATH 101", "IT 101"])
-        version = regular_steps(self.w.student, self.cat)
-        review = onboarding.review(actor=self.w.student)
+        regular_steps(self.w.student, self.cat)
+        body = submission(self.w.student)
         open_semester(self.w, self.cat, 2026, 2)  # activation closes the semester being onboarded
-        self.conflict("semester_changed", onboarding.finalize, actor=self.w.student, expected_version=version,
-                      expected_fee_revision_id=review["fee"]["revision_id"], confirmed=True)
+        self.conflict("semester_changed", onboarding.finalize, actor=self.w.student, **body)
 
 
 # ---- Failure injection: every creation step rolls the whole finalization back ----------------------------
@@ -688,9 +833,8 @@ class FinalizationTests(OnboardingBase):
 class FailureInjectionTests(OnboardingBase):
     def setUp(self):
         self.sem = open_semester(self.w, self.cat)["semester_id"]
-        record(self.w, self.w.student, self.sem, self.cat, ["MATH 101", "IT 101"])
-        self.version = regular_steps(self.w.student, self.cat)
-        self.revision = onboarding.review(actor=self.w.student)["fee"]["revision_id"]
+        regular_steps(self.w.student, self.cat)
+        self.body = submission(self.w.student)
 
     def snapshot(self):
         row = SemesterOnboarding.objects.get()
@@ -699,8 +843,7 @@ class FailureInjectionTests(OnboardingBase):
                 FinanceAuditLog.objects.filter(action="finance.fee_obligation.create").count())
 
     def attempt(self):
-        return onboarding.finalize(actor=self.w.student, expected_version=self.version,
-                                   expected_fee_revision_id=self.revision, confirmed=True)
+        return onboarding.finalize(actor=self.w.student, **self.body)
 
     def test_failure_at_each_step_leaves_nothing_behind_and_a_retry_succeeds(self):
         before = self.snapshot()
@@ -712,6 +855,7 @@ class FailureInjectionTests(OnboardingBase):
                     self.assertRaises(RuntimeError):
                 self.attempt()
             self.assertEqual(self.snapshot(), before)
+            self.assertEqual(onboarding.status(actor=self.w.student)["dashboard_unlocked"], False)  # still restricted
         self.assertEqual(self.attempt()["outcome"], "completed")
 
     def test_requirement_obligation_and_audit_write_failures_roll_back(self):
@@ -737,15 +881,24 @@ class FailureInjectionTests(OnboardingBase):
             self.assertEqual(self.snapshot(), before)
         self.assertEqual(self.attempt()["outcome"], "completed")
 
-    def test_database_constraints_back_the_uniqueness_rules(self):
+    def test_database_constraints_back_the_uniqueness_and_provenance_rules(self):
         self.attempt()
         participation = SemesterParticipation.objects.get()
         clearance = SemesterClearance.objects.get(participation=participation)
         revision = FeeObligation.objects.get().fee_revision
+        evidence = record(self.w, self.w.student2, self.sem, self.cat, ["MATH 101", "IT 101"])
+        base = dict(semester_id=self.sem, student_type="Regular", course_id=participation.course_id, year_level=1,
+                    created_by=self.w.admin)
         for create in (
-            lambda: SemesterParticipation.objects.create(
-                student=self.w.student, semester_id=self.sem, evidence=participation.evidence, source="historical_correction",
-                student_type="Regular", course_id=participation.course_id, year_level=1, created_by=self.w.admin),
+            lambda: SemesterParticipation.objects.create(student=self.w.student, source="historical_correction",
+                                                         verification_basis="verified_evidence",
+                                                         evidence_id=evidence["evidence_id"], **base),
+            # Provenance must be honest: verified needs evidence; student-confirmed has none and is onboarding only.
+            lambda: SemesterParticipation.objects.create(student=self.w.student2, source="historical_correction",
+                                                         verification_basis="student_confirmed", **base),
+            lambda: SemesterParticipation.objects.create(student=self.w.student2, source="historical_correction",
+                                                         verification_basis="verified_evidence", **base),
+            lambda: SemesterParticipation.objects.filter(pk=participation.pk).update(evidence_id=evidence["evidence_id"]),
             lambda: SemesterClearance.objects.create(participation=participation, student=self.w.student,
                                                      semester_id=self.sem),
             lambda: FeeObligation.objects.create(participation=participation, student=self.w.student, semester_id=self.sem,
@@ -813,27 +966,34 @@ class StudentAuthorizationTests(OnboardingBase):
         with patch.object(services, "_executor_enabled", return_value=True), \
                 self.assertRaises(services.AcademicPeriodUnavailable):
             onboarding.status(actor=self.w.student)
-        record(self.w, self.w.student, self.sem, self.cat, ["MATH 101", "IT 101"])
-        version = regular_steps(self.w.student, self.cat)
-        revision = onboarding.review(actor=self.w.student)["fee"]["revision_id"]
-        # v2.3: the onboarding code belongs to the academic service, so an inactive clearance or finance
-        # service makes the shared locks unavailable; an inactive academic service refuses first.
-        for code, expected in (("clearance", services.AcademicPeriodUnavailable), ("finance", services.AcademicPeriodUnavailable),
-                               ("academic", services.AcademicPeriodUnavailable)):
+        regular_steps(self.w.student, self.cat)
+        body = submission(self.w.student)
+        for code in ("clearance", "finance", "academic"):
             with self.subTest(service=code):
                 Service.objects.filter(service_code=code).update(is_active=False)
-                with self.assertRaises(expected):
-                    onboarding.finalize(actor=self.w.student, expected_version=version,
-                                        expected_fee_revision_id=revision, confirmed=True)
+                with self.assertRaises(services.AcademicPeriodUnavailable):
+                    onboarding.finalize(actor=self.w.student, **body)
                 Service.objects.filter(service_code=code).update(is_active=True)
         self.assertEqual(record_counts(), ZERO)
         import config.settings as base
         for name in (onboarding.ONBOARDING_SETTING, onboarding.FINALIZATION_SETTING, verification.VERIFY_SETTING,
-                     "WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED"):
+                     "WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED", "WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED"):
             self.assertIs(getattr(base, name), False, name)
 
+    def test_permission_revoked_during_finalization_refuses_and_rolls_back(self):
+        regular_steps(self.w.student, self.cat)
+        body = submission(self.w.student)
+        real = onboarding.lock_and_authorize_student
+
+        def revoke_then_lock(actor, code, gate):
+            self.w.deny(self.w.student, WRITE)  # eligibility changes between the pre-check and the locks
+            return real(actor, code, gate)
+        with patch.object(onboarding, "lock_and_authorize_student", side_effect=revoke_then_lock), \
+                self.assertRaises(services.AcademicPeriodDenied):
+            onboarding.finalize(actor=self.w.student, **body)
+        self.assertEqual(record_counts(), ZERO)
+
     def test_objects_are_always_the_actors_own(self):
-        record(self.w, self.w.student, self.sem, self.cat, ["MATH 101", "IT 101"])
         regular_steps(self.w.student, self.cat)
         finalize(self.w.student)
         self.assertEqual(onboarding.status(actor=self.w.student2)["state"], "onboarding")

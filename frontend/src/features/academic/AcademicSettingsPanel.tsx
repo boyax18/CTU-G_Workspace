@@ -1,8 +1,10 @@
-/** Academic settings: courses, subjects, sections, curriculum versions, offerings and instructors.
+/** Academic Configuration: exactly six mini-features — Courses, Subjects, Sections, Curriculum,
+ * Subject offerings and Instructor assignments.
  *
  * Tabs appear only for the exact permission codes the session reports (presentation only); Django
  * re-checks the exact code, Admin role context and Deny precedence on every request. Curriculum,
  * offering and instructor-assignment writes also need their own server switches and build flags.
+ * School years, semesters and the semester fee stay in their own settings pages.
  */
 import { useId, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
@@ -10,16 +12,24 @@ import { useDashboardContext } from '../../hooks/useDashboardContext';
 import { AREA_CODES } from './academicConfigurationConfig.ts';
 import CurriculaTab from './config/CurriculaTab.tsx';
 import { CoursesTab, SectionsTab, SubjectsTab } from './config/DefinitionTabs.tsx';
+import InstructorAssignmentsTab from './config/InstructorAssignmentsTab.tsx';
 import OfferingsTab from './config/OfferingsTab.tsx';
 import { ring } from './academicStyles.ts';
 
-type TabId = 'courses' | 'subjects' | 'sections' | 'curricula' | 'offerings';
-const TABS: { id: TabId; label: string; codes: readonly string[] }[] = [
-  { id: 'courses', label: 'Courses', codes: [AREA_CODES.courses] },
-  { id: 'subjects', label: 'Subjects', codes: [AREA_CODES.subjects] },
-  { id: 'sections', label: 'Sections', codes: [AREA_CODES.sections] },
-  { id: 'curricula', label: 'Curriculum versions', codes: [AREA_CODES.curricula] },
-  { id: 'offerings', label: 'Offerings & instructors', codes: [AREA_CODES.offerings, AREA_CODES.teaching] },
+type TabId = 'courses' | 'subjects' | 'sections' | 'curricula' | 'offerings' | 'assignments';
+const TABS: { id: TabId; label: string; description: string; codes: readonly string[] }[] = [
+  { id: 'courses', label: 'Courses', codes: [AREA_CODES.courses],
+    description: 'Course codes and names, for example BSIT · Bachelor of Science in Information Technology.' },
+  { id: 'subjects', label: 'Subjects', codes: [AREA_CODES.subjects],
+    description: 'Subject codes and descriptions with lecture units or laboratory units.' },
+  { id: 'sections', label: 'Sections', codes: [AREA_CODES.sections],
+    description: 'Reusable sections by course, year level and letter A to D, for example BSIT - 1A.' },
+  { id: 'curricula', label: 'Curriculum', codes: [AREA_CODES.curricula],
+    description: 'Prescribed First and Second semester subjects for a course and year level.' },
+  { id: 'offerings', label: 'Subject offerings', codes: [AREA_CODES.offerings],
+    description: 'Actual MIS-coded classes of a semester, generated from a curriculum.' },
+  { id: 'assignments', label: 'Instructor assignments', codes: [AREA_CODES.teaching],
+    description: 'Eligible instructors assigned to subject offerings, with workload and history.' },
 ];
 
 export default function AcademicSettingsPanel() {
@@ -33,7 +43,7 @@ export default function AcademicSettingsPanel() {
   if (!active || visible.length === 0) {
     return (
       <section className="dashboard-panel rounded-2xl border p-6">
-        <h2 className="dashboard-heading text-lg font-semibold">No academic settings are available to you</h2>
+        <h2 className="dashboard-heading text-lg font-semibold">No academic configuration is available to you</h2>
         <p className="dashboard-muted mt-2 text-sm">Your current access does not include an academic configuration permission.</p>
       </section>
     );
@@ -50,14 +60,15 @@ export default function AcademicSettingsPanel() {
     refs.current[visible[next].id]?.focus();
   }
 
-  const canOfferings = grants.has(AREA_CODES.offerings);
+  const current = TABS.find((t) => t.id === active);
+  const periods = grants.has(AREA_CODES.offerings);
   return (
     <div className="space-y-4">
       <p className="dashboard-muted text-sm">
-        These are CTU-G Workspace configuration records for semester activation and student onboarding. They do not change or
+        These are CTU-G Workspace configuration records used for semester activation and student academic setup. They do not change or
         prove official CTU enrollment.
       </p>
-      <div role="tablist" aria-label="Academic settings" onKeyDown={onKey} className="flex flex-wrap gap-2 border-b pb-2">
+      <div role="tablist" aria-label="Academic configuration" onKeyDown={onKey} className="flex flex-wrap gap-2 border-b pb-2">
         {visible.map((tab) => (
           <button key={tab.id} ref={(node) => { refs.current[tab.id] = node; }} type="button" role="tab" id={`${ids}-${tab.id}`}
             aria-selected={active === tab.id} aria-controls={`${ids}-${tab.id}-panel`} tabIndex={active === tab.id ? 0 : -1}
@@ -68,14 +79,20 @@ export default function AcademicSettingsPanel() {
           </button>
         ))}
       </div>
-      <div role="tabpanel" id={`${ids}-${active}-panel`} aria-labelledby={`${ids}-${active}`}>
+      <div role="tabpanel" id={`${ids}-${active}-panel`} aria-labelledby={`${ids}-${active}`} className="space-y-4">
+        <header>
+          <h2 className="dashboard-heading text-lg font-semibold">{current?.label}</h2>
+          <p className="dashboard-muted mt-1 text-sm">{current?.description}</p>
+        </header>
         {active === 'courses' && <CoursesTab canWrite />}
         {active === 'subjects' && <SubjectsTab canWrite />}
         {active === 'sections' && <SectionsTab canWrite />}
         {active === 'curricula' && <CurriculaTab canWrite />}
-        {active === 'offerings' && (canOfferings
-          ? <OfferingsTab canWriteOfferings canAssign={grants.has(AREA_CODES.teaching)} />
-          : <p className="dashboard-muted text-sm">Offerings are listed for the academic-period permission. Ask a School Admin to check your access.</p>)}
+        {active === 'offerings' && <OfferingsTab canWriteOfferings canAssign={grants.has(AREA_CODES.teaching)} />}
+        {active === 'assignments' && (periods
+          ? <InstructorAssignmentsTab canAssign />
+          : <p className="dashboard-muted text-sm">Instructor assignments also need the academic-period permission to list semesters and
+            offerings. Ask a School Admin to check your access.</p>)}
       </div>
     </div>
   );

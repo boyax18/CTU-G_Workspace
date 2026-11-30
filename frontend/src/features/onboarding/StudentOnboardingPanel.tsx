@@ -1,10 +1,12 @@
-/** WF-05.05 Student Semester Onboarding (dashboard surface).
+/** WF-05.05 Semester academic information setup (dashboard surface).
  *
- * Steps: 1 Student type, 2 Subject confirmation, 3 Course and year level, 4 Final review and explicit
- * confirmation. School Year, Semester and CTU-G ID are read-only from the server. Missing or incorrect
- * data is corrected in person by the School Admin (no online correction request). Nothing here
- * claims enrollment: without a matching verified CTU record the confirmation is Pending Verification.
- * Every state comes from the server; Django re-checks the Student role context and permission.
+ * Exactly four steps: 1 Student classification, 2 Academic information, 3 Enrolled subjects, 4 Review and
+ * submit. After a successful submission the server validates and finalizes in one transaction
+ * (participation, enrolled offerings, clearance requirements, organizational fee obligation); there
+ * is no post-submission verification stage. The Student's confirmation is recorded as
+ * student-confirmed, never as independently verified. Every state comes from the server; the wizard
+ * state is saved on the server, so a reload resumes it. Django re-checks the Student role context
+ * and permission on every request.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -12,19 +14,29 @@ import { DashboardState } from '../../components/dashboard/DashboardStates';
 import { useDashboardContext } from '../../hooks/useDashboardContext';
 import { NoticeBlock } from '../academic/config/configUi.tsx';
 import type { Notice } from '../academic/config/configUi.tsx';
-import { fieldClass, formatDate, primaryButton, secondaryButton } from '../academic/academicStyles.ts';
-import { ClearanceList, ResultSummary } from './RecordParts.tsx';
+import { compactButton, fieldClass, formatDate, primaryButton, secondaryButton } from '../academic/academicStyles.ts';
+import { ClearanceList } from './RecordParts.tsx';
 import OwnHistory from './OwnHistory.tsx';
 import { useStudentGate } from './studentGateRules.ts';
 import {
-  OnboardingApiError, confirmCourse, confirmSubjects, finalizeOnboarding, getContext, getReview, getStatus, getSubjectOptions,
-  onboardingErrorText, peso, saveStudentType,
+  OnboardingApiError, confirmSubjects, finalizeOnboarding, getContext, getReview, getStatus, getSubjectOptions, onboardingErrorText,
+  peso, saveAcademicInfo, saveStudentType,
 } from './onboardingApi.ts';
-import type { ContextCourse, Draft, Option, PeriodRef, Review, Status, StudentType } from './onboardingApi.ts';
+import type { ContextCourse, Draft, Option, PeriodRef, Review, Status, StudentType, SubjectOptions, Units } from './onboardingApi.ts';
 
-const STEPS = ['Student type', 'Subject confirmation', 'Course and year level', 'Final review'] as const;
-const MISMATCH_TEXT: Record<string, string> = { course: 'course', year_level: 'year level', subjects: 'subjects' };
+const STEPS = ['Student classification', 'Academic information', 'Enrolled subjects', 'Review and submit'] as const;
 const periodLabel = (p: PeriodRef) => `${p.label}, S.Y. ${p.school_year_label}`;
+const unitText = (o: Pick<Option['subject'], 'lecture_units' | 'lab_units'>) => (o.lecture_units ? `${o.lecture_units.replace(/\.0$/, '')} lecture`
+  : o.lab_units ? `${o.lab_units.replace(/\.0$/, '')} laboratory` : 'Units not recorded');
+const PROBLEM_TEXT: Record<string, string> = {
+  no_offerings: 'No subject offerings are configured for this section yet.',
+  missing_offerings: 'A prescribed subject is not offered to this section yet:',
+  mis_code_missing: 'An offering has no official MIS code yet:',
+  instructor_unassigned: 'An offering has no eligible assigned instructor yet:',
+  instructor_conflict: 'You are the assigned instructor of:',
+  subject_unavailable: 'An offering is no longer valid for this semester:',
+  ambiguous_curriculum: 'The section mixes curriculum versions:',
+};
 
 function ErrorBlock({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   return (
@@ -35,7 +47,11 @@ function ErrorBlock({ error, onRetry }: { error: unknown; onRetry?: () => void }
   );
 }
 
-function Header({ status }: { status: Status }) {
+function Warn({ text }: { text: string }) {
+  return <p className="dashboard-warning rounded-xl border p-4 text-sm"><span aria-hidden="true" className="mr-2 font-bold">!</span>{text}</p>;
+}
+
+function PeriodHeader({ status }: { status: Status }) {
   return (
     <dl className="grid gap-4 text-sm sm:grid-cols-3">
       <div><dt className="dashboard-muted text-xs">School year</dt><dd className="dashboard-heading font-semibold">{status.semester?.school_year_label ?? '—'}</dd></div>
@@ -47,10 +63,6 @@ function Header({ status }: { status: Status }) {
   );
 }
 
-function InPerson({ text }: { text: string }) {
-  return <p className="dashboard-warning rounded-xl border p-4 text-sm"><span aria-hidden="true" className="mr-2 font-bold">!</span>{text}</p>;
-}
-
 function Blocked({ status }: { status: Status }) {
   const e = status.eligibility;
   if (status.state === 'clearance_required') {
@@ -58,33 +70,35 @@ function Blocked({ status }: { status: Status }) {
     return (
       <section aria-labelledby="clearance-required" className="dashboard-panel space-y-4 rounded-2xl border p-4 sm:p-6">
         <h3 id="clearance-required" className="dashboard-heading text-lg font-semibold">Clearance required</h3>
-        <p className="dashboard-muted text-sm">Onboarding for {status.semester ? periodLabel(status.semester) : 'the active semester'} opens
+        <p className="dashboard-muted text-sm">The setup for {status.semester ? periodLabel(status.semester) : 'the active semester'} opens
           after your clearance for {previous ? periodLabel(previous.semester) : 'your previous semester'} is cleared: every required
           signature and the School Admin final approval.</p>
         {previous && <ClearanceList clearance={previous.clearance} title={`Clearance · ${periodLabel(previous.semester)}`} />}
         {previous?.fee && <p className="dashboard-heading text-sm">Organizational fee: <span className="tabular-nums">{peso(previous.fee.amount)}</span> · {previous.fee.status}</p>}
-        <InPerson text="If you were not enrolled in a semester in between, ask the School Admin in person to verify it against your official CTU records." />
+        <Warn text="If you were not enrolled in a semester in between, ask the School Admin in person to verify it against your official CTU records." />
       </section>);
   }
   const missing = e?.missing_gaps ?? [];
   const title = status.state === 'evidence_conflict' ? 'Your records need review' : 'Official verification needed';
   const body = status.state === 'gap_verification_required'
-    ? 'You did not take part in the semesters below in the Workspace. A missing record does not prove you were not enrolled, so the School Admin must verify each one against your official CTU records before onboarding opens. Your earlier clearance and any unpaid fees stay as they are.'
+    ? 'You did not take part in the semesters below in the Workspace. A missing record does not prove you were not enrolled, so the School Admin must verify each one against your official CTU records before the setup opens. Your earlier clearance and any unpaid fees stay as they are.'
     : status.state === 'history_unverified'
       ? 'Your official record says you are continuing, but the Workspace has no participation for the earlier semesters below. The School Admin must verify them in person.'
-      : 'Your official CTU record conflicts with your Workspace history. Visit the School Admin in person.';
+      : status.state === 'verification_required'
+        ? 'The Workspace has no earlier record of you. Freshmen and transferees are confirmed by the School Admin from your official CTU records before your first setup; a missing record alone is never treated as proof.'
+        : 'Your official CTU record conflicts with your Workspace history. Visit the School Admin in person.';
   return (
     <section aria-labelledby="verification-needed" className="dashboard-panel space-y-4 rounded-2xl border p-4 sm:p-6">
       <h3 id="verification-needed" className="dashboard-heading text-lg font-semibold">{title}</h3>
       <p className="dashboard-muted text-sm">{body}</p>
       {missing.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm">{missing.map((p) => <li key={p.semester_id} className="dashboard-heading">{periodLabel(p)}</li>)}</ul>}
-      <InPerson text={status.correction_instructions} />
+      <Warn text={status.correction_instructions} />
     </section>);
 }
 
 function StepList({ step, next, onSelect }: { step: number; next: number; onSelect: (s: number) => void }) {
   return (
-    <ol aria-label="Onboarding steps" className="grid gap-2 sm:grid-cols-4">
+    <ol aria-label="Setup steps" className="grid gap-2 sm:grid-cols-4">
       {STEPS.map((label, index) => {
         const n = index + 1; const current = n === step; const done = n < next;
         return (
@@ -99,7 +113,7 @@ function StepList({ step, next, onSelect }: { step: number; next: number; onSele
   );
 }
 
-function StepType({ draft, onSaved }: { draft: Draft; onSaved: (s: Status) => void }) {
+function StepClassification({ status, draft, onSaved }: { status: Status; draft: Draft; onSaved: (s: Status) => void }) {
   const [choice, setChoice] = useState<StudentType | ''>(draft.student_type ?? '');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -112,230 +126,306 @@ function StepType({ draft, onSaved }: { draft: Draft; onSaved: (s: Status) => vo
   }
   return (
     <form noValidate onSubmit={(e) => void submit(e)} aria-busy={busy} className="space-y-4">
+      <dl className="grid gap-4 text-sm sm:grid-cols-2">
+        <div><dt className="dashboard-muted text-xs">School year</dt><dd className="dashboard-heading font-semibold">{status.semester?.school_year_label}</dd></div>
+        <div><dt className="dashboard-muted text-xs">Semester</dt><dd className="dashboard-heading font-semibold">{status.semester?.label}</dd></div>
+      </dl>
       <fieldset disabled={busy} className="space-y-3">
-        <legend className="dashboard-heading font-semibold">Are you a Regular or an Irregular student this semester? *</legend>
+        <legend className="dashboard-heading font-semibold">Which describes you this semester? *</legend>
         {(['Regular', 'Irregular'] as const).map((value) => (
           <label key={value} className="flex min-h-11 items-start gap-3 rounded-xl border p-3 text-sm">
             <input id={`student-type-${value}`} type="radio" name="student-type" className="mt-1 h-4 w-4" checked={choice === value}
               aria-describedby={error ? 'student-type-error' : undefined} onChange={() => { setChoice(value); setError(''); }} />
-            <span><span className="dashboard-heading font-semibold">{value}</span>
-              <span className="dashboard-muted block">{value === 'Regular' ? 'You take every subject prepared for your section.'
-                : 'You take selected offered subjects of your course.'}</span></span>
+            <span><span className="dashboard-heading font-semibold">{value} student</span>
+              <span className="dashboard-muted block">{value === 'Regular' ? 'You take the prescribed curriculum subjects of your section.'
+                : 'You take a different combination of subjects or offerings, possibly across sections.'}</span></span>
           </label>))}
         {error && <p id="student-type-error" className="dashboard-error text-sm">{error}</p>}
       </fieldset>
+      {draft.student_type && choice && choice !== draft.student_type && (
+        <p className="dashboard-muted text-xs">Changing your classification clears the subjects you already chose.</p>)}
       {failure !== null && <ErrorBlock error={failure} />}
       <button type="submit" className={primaryButton} disabled={busy}>{busy ? 'Saving…' : 'Save and continue'}</button>
     </form>
   );
 }
 
-function CourseFields({ courses, courseId, year, onCourse, onYear, disabled, prefix }: {
-  courses: ContextCourse[]; courseId: string; year: string; onCourse: (v: string) => void; onYear: (v: string) => void;
-  disabled: boolean; prefix: string }) {
-  const years = courses.find((c) => String(c.course_id) === courseId)?.year_levels ?? [1, 2, 3, 4, 5, 6];
-  return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <div><label htmlFor={`${prefix}-course`} className="dashboard-heading mb-1 block text-sm font-medium">Course *</label>
-        <select id={`${prefix}-course`} className={fieldClass} value={courseId} disabled={disabled} onChange={(e) => onCourse(e.target.value)}>
-          <option value="">Choose your course</option>
-          {courses.map((c) => <option key={c.course_id} value={c.course_id}>{c.code} · {c.name}</option>)}
-        </select></div>
-      <div><label htmlFor={`${prefix}-year`} className="dashboard-heading mb-1 block text-sm font-medium">Year level *</label>
-        <select id={`${prefix}-year`} className={fieldClass} value={year} disabled={disabled} onChange={(e) => onYear(e.target.value)}>
-          <option value="">Choose your year level</option>
-          {years.map((y) => <option key={y} value={y}>Year {y}</option>)}
-        </select></div>
-    </div>
-  );
-}
-
-function StepSubjects({ status, draft, courses, onSaved }: { status: Status; draft: Draft; courses: ContextCourse[];
+function StepAcademicInfo({ status, draft, courses, onSaved }: { status: Status; draft: Draft; courses: ContextCourse[];
   onSaved: (s: Status) => void }) {
   const regular = draft.student_type === 'Regular';
-  const start = draft.course ? { course: String(draft.course.course_id), year: String(draft.year_level ?? '') }
-    : status.prefill ? { course: String(status.prefill.course_id), year: String(status.prefill.year_level) } : { course: '', year: '' };
+  const start = draft.course ? { course: String(draft.course.course_id), year: String(draft.year_level ?? ''), section: String(draft.section?.section_id ?? '') }
+    : status.prefill ? { course: String(status.prefill.course_id), year: String(status.prefill.year_level), section: '' }
+      : { course: '', year: '', section: '' };
   const [courseId, setCourseId] = useState(start.course);
   const [year, setYear] = useState(start.year);
-  const [sectionId, setSectionId] = useState(regular && draft.subjects[0] ? String(draft.subjects[0].section.section_id) : '');
-  const [loaded, setLoaded] = useState<{ key: string; options: Option[]; complete: boolean } | null>(null);
-  const [selected, setSelected] = useState<number[]>(draft.subjects.map((s) => s.offering_id));
-  const [confirmed, setConfirmed] = useState(false);
-  const [error, setError] = useState('');
+  const [sectionId, setSectionId] = useState(start.section);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
-  const sections = courses.find((c) => String(c.course_id) === courseId)?.sections.filter((s) => String(s.year_level) === year) ?? [];
-  // Options belong to exactly one query; a stale answer for another choice is never shown.
-  const queryKey = courseId && (!regular || (year && sectionId)) ? `${courseId}|${regular ? `${year}|${sectionId}` : ''}` : '';
-  const options = loaded && loaded.key === queryKey ? loaded : null;
-
-  useEffect(() => {
-    if (!queryKey) return undefined;
-    let cancelled = false;
-    getSubjectOptions(regular ? { course_id: Number(courseId), year_level: Number(year), section_id: Number(sectionId) }
-      : { course_id: Number(courseId) })
-      .then((o) => { if (!cancelled) { setLoaded({ key: queryKey, ...o }); setFailure(null); } })
-      .catch((e: unknown) => { if (!cancelled) setFailure(e); });
-    return () => { cancelled = true; };
-  }, [queryKey, courseId, year, sectionId, regular]);
-
+  const course = courses.find((c) => String(c.course_id) === courseId);
+  const years = course?.year_levels ?? [];
+  const sections = course?.sections.filter((s) => String(s.year_level) === year) ?? [];
+  const changed = draft.subjects.length > 0 && (courseId !== start.course || year !== start.year || sectionId !== start.section);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const ids = regular ? (options?.options ?? []).map((o) => o.offering_id) : selected;
-    if (!courseId || !year) { setError('Choose your course and year level.'); return; }
-    if (regular && !sectionId) { setError('Choose your section.'); return; }
-    if (!ids.length) { setError(regular ? 'No subjects are prepared for this section.' : 'Choose at least one subject.'); return; }
-    if (!confirmed) { setError('Confirm that this is your subject list.'); document.getElementById('subjects-confirm')?.focus(); return; }
-    if (draft.version === null) return;
-    setBusy(true); setFailure(null); setError('');
-    try { onSaved(await confirmSubjects({ course_id: Number(courseId), year_level: Number(year), offering_ids: ids, expected_version: draft.version })); }
-    catch (e: unknown) { setFailure(e); } finally { setBusy(false); }
-  }
-  const chosenSubjects = new Set((options?.options ?? []).filter((o) => selected.includes(o.offering_id)).map((o) => o.subject.subject_id));
-  return (
-    <form noValidate onSubmit={(e) => void submit(e)} aria-busy={busy} className="space-y-4">
-      <p className="dashboard-muted text-xs">Fields marked * are required.</p>
-      <fieldset disabled={busy} className="space-y-4">
-        <CourseFields courses={courses} courseId={courseId} year={year} disabled={busy} prefix="subjects"
-          onCourse={(v) => { setCourseId(v); setSectionId(''); setSelected([]); setConfirmed(false); setError(''); }}
-          onYear={(v) => { setYear(v); setSectionId(''); setConfirmed(false); setError(''); }} />
-        {regular && (
-          <div><label htmlFor="subjects-section" className="dashboard-heading mb-1 block text-sm font-medium">Section *</label>
-            <select id="subjects-section" className={fieldClass} value={sectionId} onChange={(e) => { setSectionId(e.target.value); setConfirmed(false); setError(''); }}>
-              <option value="">Choose your section</option>
-              {sections.map((s) => <option key={s.section_id} value={s.section_id}>{s.name}</option>)}
-            </select></div>)}
-        {options && options.options.length === 0 && <p className="dashboard-muted text-sm">No offered subjects match this choice.</p>}
-        {options && options.options.length > 0 && (
-          <fieldset className="space-y-2">
-            <legend className="dashboard-heading text-sm font-semibold">{regular ? 'Subjects prepared for your section' : 'Offered subjects of your course'}</legend>
-            {options.options.map((o) => {
-              const duplicate = !selected.includes(o.offering_id) && chosenSubjects.has(o.subject.subject_id);
-              const units = [o.subject.lecture_units && `${o.subject.lecture_units} lec`, o.subject.lab_units && `${o.subject.lab_units} lab`].filter(Boolean).join(' · ');
-              const body = (<span className="min-w-0">
-                <span className="dashboard-heading font-semibold">{o.subject.code} · {o.subject.title}</span>
-                <span className="dashboard-muted block text-xs">Section {o.section.name} · Year {o.section.year_level}{units ? ` · ${units}` : ''} · {o.instructor ? `Instructor: ${o.instructor}` : 'No instructor assigned yet'}</span>
-              </span>);
-              return regular
-                ? <div key={o.offering_id} className="flex items-start gap-3 rounded-xl border p-3 text-sm">
-                    <span aria-hidden="true">{o.ready_for_confirmation ? '●' : '!'}</span>{body}</div>
-                : <label key={o.offering_id} className="flex min-h-11 items-start gap-3 rounded-xl border p-3 text-sm">
-                    <input type="checkbox" className="mt-1 h-4 w-4" checked={selected.includes(o.offering_id)}
-                      disabled={!o.ready_for_confirmation || duplicate}
-                      onChange={(e) => { setConfirmed(false); setError(''); setSelected((prev) => e.target.checked ? [...prev, o.offering_id] : prev.filter((x) => x !== o.offering_id)); }} />
-                    {body}</label>;
-            })}
-            {!options.complete && regular && <InPerson text="A prepared subject has no assigned instructor yet. Visit the School Admin in person; you cannot confirm an incomplete list." />}
-          </fieldset>)}
-        <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-          <input id="subjects-confirm" type="checkbox" className="h-4 w-4" checked={confirmed}
-            onChange={(e) => { setConfirmed(e.target.checked); setError(''); }} />
-          I confirm this is my subject list for this semester *</label>
-        {error && <p role="alert" className="dashboard-error text-sm">{error}</p>}
-      </fieldset>
-      <p className="dashboard-muted text-xs">{status.correction_instructions}</p>
-      {failure !== null && <ErrorBlock error={failure} />}
-      <button type="submit" className={primaryButton} disabled={busy || (regular && options !== null && !options.complete)}>
-        {busy ? 'Confirming…' : 'Confirm subjects'}</button>
-    </form>
-  );
-}
-
-function StepCourse({ draft, courses, onSaved }: { draft: Draft; courses: ContextCourse[]; onSaved: (s: Status, invalidated: boolean) => void }) {
-  const [courseId, setCourseId] = useState(draft.course ? String(draft.course.course_id) : '');
-  const [year, setYear] = useState(draft.year_level ? String(draft.year_level) : '');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<unknown>(null);
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!courseId || !year) { setError('Choose your course and year level.'); document.getElementById('course-course')?.focus(); return; }
+    const found: Record<string, string> = {};
+    if (!courseId) found.course = 'Choose your course.';
+    if (!year) found.year = 'Choose your year level.';
+    if (regular && !sectionId) found.section = 'Regular students must choose their section.';
+    setErrors(found);
+    if (Object.keys(found).length) { document.getElementById(`academic-${Object.keys(found)[0]}`)?.focus(); return; }
     if (draft.version === null) return;
     setBusy(true); setFailure(null);
     try {
-      const next = await confirmCourse({ course_id: Number(courseId), year_level: Number(year), expected_version: draft.version });
-      onSaved(next, draft.subjects_confirmed && !next.onboarding?.subjects_confirmed);
+      onSaved(await saveAcademicInfo({ course_id: Number(courseId), year_level: Number(year), section_id: sectionId ? Number(sectionId) : null,
+        expected_version: draft.version }));
     } catch (e: unknown) { setFailure(e); } finally { setBusy(false); }
   }
   return (
     <form noValidate onSubmit={(e) => void submit(e)} aria-busy={busy} className="space-y-4">
-      <p className="dashboard-muted text-sm">Check the course and year level shown in your official CTU enrollment. If you change them,
-        your subjects must be confirmed again.</p>
-      <fieldset disabled={busy}>
-        <CourseFields courses={courses} courseId={courseId} year={year} disabled={busy} prefix="course"
-          onCourse={(v) => { setCourseId(v); setError(''); }} onYear={(v) => { setYear(v); setError(''); }} />
+      <p className="dashboard-muted text-xs">Fields marked * are required. Use the details of your official CTU enrollment.</p>
+      <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-3">
+        <div><label htmlFor="academic-course" className="dashboard-heading mb-1 block text-sm font-medium">Course *</label>
+          <select id="academic-course" className={fieldClass} value={courseId} aria-invalid={errors.course ? true : undefined}
+            onChange={(e) => { setCourseId(e.target.value); setYear(''); setSectionId(''); setErrors({}); }}>
+            <option value="">Choose your course</option>
+            {courses.map((c) => <option key={c.course_id} value={c.course_id}>{c.code} · {c.name}</option>)}
+          </select>{errors.course && <p className="dashboard-error mt-1 text-xs">{errors.course}</p>}</div>
+        <div><label htmlFor="academic-year" className="dashboard-heading mb-1 block text-sm font-medium">Year level *</label>
+          <select id="academic-year" className={fieldClass} value={year} disabled={!course} aria-invalid={errors.year ? true : undefined}
+            onChange={(e) => { setYear(e.target.value); setSectionId(''); setErrors({}); }}>
+            <option value="">{course ? 'Choose your year level' : 'Choose a course first'}</option>
+            {years.map((y) => <option key={y} value={y}>Year {y}</option>)}
+          </select>{errors.year && <p className="dashboard-error mt-1 text-xs">{errors.year}</p>}</div>
+        <div><label htmlFor="academic-section" className="dashboard-heading mb-1 block text-sm font-medium">Section{regular ? ' *' : ' (optional)'}</label>
+          <select id="academic-section" className={fieldClass} value={sectionId} disabled={!year} aria-invalid={errors.section ? true : undefined}
+            onChange={(e) => { setSectionId(e.target.value); setErrors({}); }}>
+            <option value="">{!year ? 'Choose a year level first' : regular ? 'Choose your section' : 'No section'}</option>
+            {sections.map((s) => <option key={s.section_id} value={s.section_id}>{s.name}{s.has_offerings ? '' : ' (no offerings yet)'}</option>)}
+          </select>{errors.section && <p className="dashboard-error mt-1 text-xs">{errors.section}</p>}</div>
       </fieldset>
-      {error && <p role="alert" className="dashboard-error text-sm">{error}</p>}
+      {!regular && <p className="dashboard-muted text-xs">As an Irregular student you choose offerings from any section of your course in the next step.</p>}
+      {changed && <p className="dashboard-muted text-xs">Changing these details clears the subjects you already chose.</p>}
       {failure !== null && <ErrorBlock error={failure} />}
-      <button type="submit" className={primaryButton} disabled={busy}>{busy ? 'Confirming…' : 'Confirm course and year level'}</button>
+      <button type="submit" className={primaryButton} disabled={busy}>{busy ? 'Saving…' : 'Save and continue'}</button>
     </form>
   );
 }
 
-function StepReview({ onDone }: { onDone: (s: Status) => void }) {
+function OfferingRow({ o }: { o: Option }) {
+  return (<span className="min-w-0">
+    <span className="dashboard-heading font-semibold">{o.subject.code} · {o.subject.title}</span>
+    <span className="dashboard-muted block text-xs">MIS {o.mis_code ?? 'not recorded'} · {unitText(o.subject)} · {o.section.name} ·
+      {' '}{o.instructor ? `Instructor: ${o.instructor}` : 'No instructor assigned'}</span>
+  </span>);
+}
+
+function StepSubjects({ status, draft, onSaved }: { status: Status; draft: Draft; onSaved: (s: Status) => void }) {
+  const regular = draft.student_type === 'Regular';
+  const [query, setQuery] = useState('');
+  const [applied, setApplied] = useState('');
+  const [data, setData] = useState<SubjectOptions | null>(null);
+  const [selected, setSelected] = useState<Option[]>(draft.subjects);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<unknown>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getSubjectOptions(regular ? undefined : applied || undefined).then((d) => { if (!cancelled) { setData(d); setFailure(null); } })
+      .catch((e: unknown) => { if (!cancelled) setFailure(e); });
+    return () => { cancelled = true; };
+  }, [regular, applied]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setApplied(query.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  const chosenSubjects = new Set(selected.map((o) => o.subject.subject_id));
+  const chosen = new Set(selected.map((o) => o.offering_id));
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const ids = regular ? (data?.options ?? []).map((o) => o.offering_id) : selected.map((o) => o.offering_id);
+    if (!ids.length) { setError(regular ? 'No prescribed offerings are available for your section.' : 'Choose at least one offering.'); return; }
+    if (draft.version === null) return;
+    setBusy(true); setFailure(null); setError('');
+    try { onSaved(await confirmSubjects({ offering_ids: ids, expected_version: draft.version })); }
+    catch (e: unknown) { setFailure(e); } finally { setBusy(false); }
+  }
+  if (!data) return failure !== null ? <ErrorBlock error={failure} /> : <p role="status" className="dashboard-muted text-sm">Loading your subject offerings…</p>;
+  return (
+    <form noValidate onSubmit={(e) => void submit(e)} aria-busy={busy} className="space-y-4">
+      {regular ? (<>
+        <p className="dashboard-muted text-sm">These are the prescribed curriculum subjects of {data.section?.name ?? 'your section'} for this semester.
+          They are retrieved automatically and cannot be added or removed.</p>
+        <div className="relative overflow-x-auto">
+          <table className="w-full min-w-[580px] text-left text-sm">
+            <caption className="sr-only">Prescribed subject offerings</caption>
+            <thead><tr className="dashboard-muted border-b text-xs uppercase tracking-wide">
+              {['MIS code', 'Subject code', 'Title / Description', 'Units', 'Section', 'Instructor'].map((h) => <th key={h} scope="col" className="px-2 py-3">{h}</th>)}</tr></thead>
+            <tbody>{data.plan.map((p) => (
+              <tr key={p.code} className="border-b last:border-0">
+                <td className="dashboard-heading px-2 py-3 font-semibold tabular-nums">{p.option?.mis_code ?? '—'}</td>
+                <td className="dashboard-heading px-2 py-3">{p.code}</td><td className="dashboard-muted px-2 py-3">{p.title}</td>
+                <td className="dashboard-muted px-2 py-3">{p.option ? unitText(p.option.subject) : '—'}</td>
+                <td className="dashboard-muted px-2 py-3">{p.option?.section.name ?? 'Not offered'}</td>
+                <td className="dashboard-muted px-2 py-3">{p.option?.instructor ?? 'Not assigned'}</td>
+              </tr>))}</tbody>
+          </table>
+        </div>
+        {!data.complete && (
+          <div role="alert" className="dashboard-error-block rounded-xl border p-4 text-sm">
+            <p className="font-semibold"><span aria-hidden="true" className="mr-2">!</span>Academic configuration error</p>
+            <p className="mt-1">Your section's subject offerings are incomplete, so the setup cannot be completed yet. The School Admin must fix it;
+              your progress is saved.</p>
+            <ul className="mt-2 list-disc pl-5">{data.problems.map((p, i) => (
+              <li key={`${p.reason}-${i}`}>{PROBLEM_TEXT[p.reason] ?? 'A configuration problem was found:'} {p.subject_code}</li>))}</ul>
+          </div>)}
+      </>) : (<>
+        <div role="search" aria-label="Subject offerings">
+          <label htmlFor="offering-search" className="dashboard-heading mb-1 block text-sm font-medium">Search offerings</label>
+          <input id="offering-search" type="search" value={query} maxLength={50} placeholder="MIS code, subject code, description or section"
+            onChange={(e) => setQuery(e.target.value)} className={fieldClass} />
+        </div>
+        {data.options.length === 0 && <p className="dashboard-muted text-sm">No offering of your course matches.</p>}
+        {data.options.length > 0 && (
+          <fieldset className="space-y-2">
+            <legend className="dashboard-heading text-sm font-semibold">Matching offerings of your course</legend>
+            {data.options.map((o) => {
+              const duplicate = !chosen.has(o.offering_id) && chosenSubjects.has(o.subject.subject_id);
+              return (
+                <label key={o.offering_id} className="flex min-h-11 items-start gap-3 rounded-xl border p-3 text-sm">
+                  <input type="checkbox" className="mt-1 h-4 w-4" checked={chosen.has(o.offering_id)} disabled={busy || !o.ready_for_confirmation || duplicate}
+                    onChange={(e) => { setError(''); setSelected((prev) => (e.target.checked ? [...prev, o] : prev.filter((x) => x.offering_id !== o.offering_id))); }} />
+                  <OfferingRow o={o} />
+                  {duplicate && <span className="dashboard-muted text-xs">Subject already chosen</span>}
+                  {!o.ready_for_confirmation && <span className="dashboard-muted text-xs">Not available yet</span>}
+                </label>);
+            })}
+          </fieldset>)}
+        <section aria-labelledby="selected-offerings" className="space-y-2">
+          <h4 id="selected-offerings" className="dashboard-heading text-sm font-semibold">Selected offerings ({selected.length})</h4>
+          {selected.length === 0 ? <p className="dashboard-muted text-sm">None yet.</p> : (
+            <ul className="space-y-2">{selected.map((o) => (
+              <li key={o.offering_id} className="flex flex-wrap items-start justify-between gap-2 rounded-xl border p-3 text-sm">
+                <OfferingRow o={o} />
+                <button type="button" className={compactButton} disabled={busy}
+                  onClick={() => setSelected((prev) => prev.filter((x) => x.offering_id !== o.offering_id))}>Remove<span className="sr-only"> {o.subject.code}</span></button>
+              </li>))}</ul>)}
+        </section>
+      </>)}
+      {error && <p role="alert" className="dashboard-error text-sm">{error}</p>}
+      <p className="dashboard-muted text-xs">{status.correction_instructions}</p>
+      {failure !== null && <ErrorBlock error={failure} />}
+      <button type="submit" className={primaryButton} disabled={busy || (regular && !data.complete)}>{busy ? 'Saving…' : 'Save and continue'}</button>
+    </form>
+  );
+}
+
+function UnitTotal({ units }: { units: Units }) {
+  return <>{units.total.replace(/\.0$/, '')} units ({units.lecture.replace(/\.0$/, '')} lecture, {units.laboratory.replace(/\.0$/, '')} laboratory)
+    {units.unknown_count > 0 && <span className="dashboard-muted block text-xs">{units.unknown_count} subject{units.unknown_count === 1 ? ' has' : 's have'} no recorded units</span>}</>;
+}
+
+function StepReview({ onSubmitted, onStatus }: { onSubmitted: (s: Status) => void; onStatus: (s: Status) => void }) {
   const [review, setReview] = useState<Review | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
+  const submitting = useRef(false);
   useEffect(() => {
     let cancelled = false;
-    getReview().then((r) => { if (cancelled) return; if (r === null) void getStatus().then(onDone); else setReview(r); })
+    getReview().then((r) => { if (cancelled) return; if (r === null) void getStatus().then(onStatus); else setReview(r); })
       .catch((e: unknown) => { if (!cancelled) setFailure(e); });
     return () => { cancelled = true; };
-  }, [reload, onDone]);
+  }, [reload, onStatus]);
   if (!review) return failure !== null ? <ErrorBlock error={failure} onRetry={() => { setFailure(null); setReload((n) => n + 1); }} />
-    : <p role="status" className="dashboard-muted text-sm">Preparing your final review…</p>;
+    : <p role="status" className="dashboard-muted text-sm">Preparing your review…</p>;
   const draft = review.onboarding;
-  async function confirm() {
-    if (!review || !confirmed) return;
-    setBusy(true); setFailure(null);
-    try { onDone(await finalizeOnboarding(review)); }
+  async function submit() {
+    if (!review || !confirmed || submitting.current) return; // never a duplicate click
+    submitting.current = true; setBusy(true); setFailure(null);
+    try { onSubmitted(await finalizeOnboarding(review)); }
     catch (e: unknown) {
-      setFailure(e);
-      if (e instanceof OnboardingApiError && ['fee_changed', 'stale_version', 'subjects_changed'].includes(e.detail.reason)) setConfirmed(false);
-    } finally { setBusy(false); }
+      setFailure(e); setConfirmed(false);
+      if (e instanceof OnboardingApiError && ['fee_changed', 'stale_version', 'subjects_changed', 'semester_changed'].includes(e.detail.reason)) {
+        setReview(null); setReload((n) => n + 1);
+      }
+    } finally { setBusy(false); submitting.current = false; }
   }
-  const blockerText = review.blockers.includes('feature_disabled') ? 'Confirmation is not enabled on the server yet. Your Draft is saved.'
-    : review.blockers.includes('fee_unavailable') ? 'The semester fee is not approved yet, so onboarding cannot be completed. Your Draft is saved.'
-      : review.blockers.includes('instructor_unassigned') ? 'A subject has no assigned instructor. Visit the School Admin in person.'
-        : review.blockers.includes('eligibility_blocked') ? 'A previous requirement must be resolved first.' : '';
+  const blockerText = review.blockers.includes('feature_disabled') ? 'Submission is not enabled on the server yet. Your progress is saved.'
+    : review.blockers.includes('fee_unavailable') ? 'The semester fee is not approved yet, so the setup cannot be completed. Your progress is saved.'
+      : review.blockers.includes('evidence_mismatch') ? `Your verified CTU enrollment record differs in: ${review.mismatched.join(', ').replace('year_level', 'year level')}. Correct your details or visit the School Admin in person.`
+        : review.blockers.includes('eligibility_blocked') ? 'A previous requirement must be resolved first.'
+          : review.blockers.length ? `Academic configuration error: ${onboardingErrorText(new OnboardingApiError('', { status: 409, code: 'onboarding_conflict', reason: review.blockers[0], state: '', fields: {}, details: review.problem_details }))}` : '';
   return (
     <div className="space-y-4">
-      <dl className="grid gap-4 text-sm sm:grid-cols-2">
-        <div><dt className="dashboard-muted text-xs">Student type</dt><dd className="dashboard-heading font-semibold">{draft.student_type}</dd></div>
-        <div><dt className="dashboard-muted text-xs">Course and year level</dt>
-          <dd className="dashboard-heading font-semibold">{draft.course?.code} · Year {draft.year_level}</dd></div>
-        <div><dt className="dashboard-muted text-xs">School year and semester</dt>
-          <dd className="dashboard-heading font-semibold">{periodLabel(review.semester)}</dd></div>
-        <div><dt className="dashboard-muted text-xs">Full organizational fee</dt>
-          <dd className="dashboard-heading font-semibold tabular-nums">{review.fee ? peso(review.fee.amount) : 'Not approved yet'}</dd></div>
+      <dl className="grid gap-4 text-sm sm:grid-cols-3">
+        <div><dt className="dashboard-muted text-xs">Student</dt><dd className="dashboard-heading font-semibold">{review.student.full_name ?? 'Name not recorded'}
+          <span className="dashboard-muted block text-xs font-normal">CTU-G ID {review.student.ctug_id}</span></dd></div>
+        <div><dt className="dashboard-muted text-xs">School year and semester</dt><dd className="dashboard-heading font-semibold">{periodLabel(review.semester)}</dd></div>
+        <div><dt className="dashboard-muted text-xs">Classification</dt><dd className="dashboard-heading font-semibold">{draft.student_type} student</dd></div>
+        <div><dt className="dashboard-muted text-xs">Course and year level</dt><dd className="dashboard-heading font-semibold">{draft.course?.code} · Year {draft.year_level}</dd></div>
+        <div><dt className="dashboard-muted text-xs">Section</dt><dd className="dashboard-heading font-semibold">{draft.section?.name ?? 'None (irregular)'}</dd></div>
+        <div><dt className="dashboard-muted text-xs">Organizational fee</dt><dd className="dashboard-heading font-semibold tabular-nums">{review.fee ? peso(review.fee.amount) : 'Not approved yet'}
+          <span className="dashboard-muted block text-xs font-normal">Set by the semester fee schedule</span></dd></div>
       </dl>
-      <ul aria-label="Confirmed subjects" className="space-y-2">{draft.subjects.map((s) => (
-        <li key={s.offering_id} className="rounded-xl border p-3 text-sm"><span className="dashboard-heading font-semibold">{s.subject.code} · {s.subject.title}</span>
-          <span className="dashboard-muted block text-xs">Section {s.section.name} · {s.instructor ? `Instructor: ${s.instructor}` : 'No instructor assigned'}</span></li>))}
-      </ul>
-      {review.verification === 'verified'
-        ? <p role="status" className="dashboard-success rounded-xl border p-3 text-sm"><span aria-hidden="true" className="mr-2 font-bold">✓</span>
-            A verified CTU enrollment record matches these details. Confirming completes your onboarding now.</p>
-        : <InPerson text={review.verification === 'mismatch'
-            ? `Your verified CTU record differs in: ${review.mismatched.map((m) => MISMATCH_TEXT[m] ?? m).join(', ')}. Confirming records Pending Verification. Visit the School Admin in person.`
-            : 'No verified CTU enrollment record is available yet. Confirming records Pending Verification; then visit the School Admin in person.'} />}
-      <p className="dashboard-muted text-xs">When your onboarding is completed, one clearance with its required signatures and one full
-        organizational-fee obligation of the amount shown are created for this semester. No payment is recorded here.</p>
-      {blockerText && <p className="dashboard-muted text-sm">{blockerText}</p>}
-      <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-        <input type="checkbox" className="h-4 w-4" checked={confirmed} disabled={busy || !review.can_confirm}
+      <div className="relative overflow-x-auto">
+        <table className="w-full min-w-[580px] text-left text-sm">
+          <caption className="dashboard-heading mb-2 text-left font-semibold">Enrolled subject offerings ({review.subject_count})</caption>
+          <thead><tr className="dashboard-muted border-b text-xs uppercase tracking-wide">
+            {['MIS code', 'Subject', 'Units', 'Section', 'Instructor'].map((h) => <th key={h} scope="col" className="px-2 py-3">{h}</th>)}</tr></thead>
+          <tbody>{draft.subjects.map((s) => (
+            <tr key={s.offering_id} className="border-b last:border-0">
+              <td className="dashboard-heading px-2 py-3 font-semibold tabular-nums">{s.mis_code ?? '—'}</td>
+              <td className="dashboard-heading px-2 py-3">{s.subject.code} <span className="dashboard-muted block text-xs">{s.subject.title}</span></td>
+              <td className="dashboard-muted px-2 py-3">{unitText(s.subject)}</td>
+              <td className="dashboard-muted px-2 py-3">{s.section.name}</td>
+              <td className="dashboard-muted px-2 py-3">{s.instructor ?? 'Not assigned'}</td>
+            </tr>))}</tbody>
+        </table>
+      </div>
+      <p className="dashboard-heading text-sm">Recorded units: <UnitTotal units={review.units} /></p>
+      <p className="dashboard-muted text-xs">When you submit, the Workspace validates these details and, in one step, records your semester
+        participation, creates your semester clearance with its required signatures and records the organizational fee shown. No payment is
+        recorded here. CTU remains the official enrollment authority.</p>
+      {blockerText && <Warn text={blockerText} />}
+      <label className="flex min-h-11 items-start gap-2 text-sm font-medium">
+        <input type="checkbox" className="mt-1 h-4 w-4" checked={confirmed} disabled={busy || !review.can_confirm}
           onChange={(e) => setConfirmed(e.target.checked)} />
-        I confirm these details are correct</label>
-      {failure !== null && <ErrorBlock error={failure} onRetry={() => { setFailure(null); setReview(null); setReload((n) => n + 1); }} />}
-      <button type="button" className={primaryButton} disabled={busy || !confirmed || !review.can_confirm} onClick={() => void confirm()}>
-        {busy ? 'Confirming…' : 'Confirm onboarding'}</button>
+        <span>{review.confirmation_text}</span></label>
+      {failure !== null && <ErrorBlock error={failure} />}
+      <div aria-live="polite">{busy && <p role="status" className="dashboard-muted text-sm">Submitting and completing your academic setup…</p>}</div>
+      <button type="button" className={primaryButton} disabled={busy || !confirmed || !review.can_confirm} onClick={() => void submit()}>
+        {busy ? 'Submitting…' : 'Confirm and submit'}</button>
     </div>
   );
 }
 
-function Wizard({ status, onStatus }: { status: Status; onStatus: (s: Status) => void }) {
+function Completed({ status, onProceed }: { status: Status; onProceed: () => void }) {
+  const result = status.result;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus(); }, []);
+  if (!result) return null;
+  return (
+    <section aria-labelledby="setup-done" className="dashboard-panel space-y-4 rounded-2xl border p-4 sm:p-6">
+      <h3 id="setup-done" ref={heading} tabIndex={-1} className="dashboard-heading text-lg font-semibold">Academic setup completed</h3>
+      <dl className="grid gap-4 text-sm sm:grid-cols-3">
+        <div><dt className="dashboard-muted text-xs">Academic period</dt><dd className="dashboard-heading font-semibold">{status.semester ? periodLabel(status.semester) : '—'}</dd></div>
+        <div><dt className="dashboard-muted text-xs">Enrolled subjects</dt><dd className="dashboard-heading font-semibold">{result.subject_count}</dd></div>
+        <div><dt className="dashboard-muted text-xs">Semester clearance</dt><dd className="dashboard-heading font-semibold">{result.clearance ? 'Created' : 'Not created'}</dd></div>
+        <div><dt className="dashboard-muted text-xs">Organizational fee</dt><dd className="dashboard-heading font-semibold tabular-nums">{result.fee ? peso(result.fee.amount) : '—'}</dd></div>
+        <div><dt className="dashboard-muted text-xs">Payment status</dt><dd className="dashboard-heading font-semibold">{result.fee?.status ?? '—'}</dd></div>
+        <div><dt className="dashboard-muted text-xs">Dashboard access</dt><dd className="dashboard-heading font-semibold">{status.dashboard_unlocked ? 'Available' : 'Restricted'}</dd></div>
+      </dl>
+      <p className="dashboard-muted text-xs">{result.verification_basis === 'verified_evidence'
+        ? 'Your details matched your verified CTU enrollment record.'
+        : 'Recorded from your own confirmation. CTU remains the official enrollment authority.'}</p>
+      <button type="button" className={primaryButton} onClick={onProceed}>Proceed to dashboard</button>
+    </section>
+  );
+}
+
+function Wizard({ status, onStatus, onSubmitted }: { status: Status; onStatus: (s: Status) => void; onSubmitted: (s: Status) => void }) {
   const draft = status.onboarding as Draft;
   const [step, setStep] = useState<number>(draft.next_step);
   const [courses, setCourses] = useState<ContextCourse[] | null>(null);
@@ -347,11 +437,10 @@ function Wizard({ status, onStatus }: { status: Status; onStatus: (s: Status) =>
     getContext().then((c) => { if (!cancelled) setCourses(c); }).catch((e: unknown) => { if (!cancelled) setFailure(e); });
     return () => { cancelled = true; };
   }, []);
-  function saved(next: Status, message?: string) {
+  function saved(next: Status, message: string) {
     onStatus(next);
-    const nextStep = next.onboarding?.next_step ?? 1;
-    setStep(nextStep);
-    setNotice(message ? { kind: 'success', text: message } : null);
+    setStep(next.onboarding?.next_step ?? 1);
+    setNotice({ kind: 'success', text: message });
     requestAnimationFrame(() => heading.current?.focus());
   }
   return (
@@ -360,12 +449,11 @@ function Wizard({ status, onStatus }: { status: Status; onStatus: (s: Status) =>
       <h3 id="onboarding-step" ref={heading} tabIndex={-1} className="dashboard-heading text-lg font-semibold">Step {step}: {STEPS[step - 1]}</h3>
       <NoticeBlock notice={notice} />
       {failure !== null && <ErrorBlock error={failure} />}
-      {step === 1 && <StepType key={draft.version ?? 0} draft={draft} onSaved={(s) => saved(s, 'Student type saved.')} />}
-      {step === 2 && courses && <StepSubjects key={draft.version ?? 0} status={status} draft={draft} courses={courses} onSaved={(s) => saved(s, 'Subjects confirmed.')} />}
-      {step === 3 && courses && <StepCourse key={draft.version ?? 0} draft={draft} courses={courses} onSaved={(s, invalidated) => saved(s,
-        invalidated ? 'Course and year level confirmed. Your subjects no longer match, so confirm them again.' : 'Course and year level confirmed.')} />}
-      {(step === 2 || step === 3) && !courses && failure === null && <p role="status" className="dashboard-muted text-sm">Loading courses…</p>}
-      {step === 4 && <StepReview onDone={onStatus} />}
+      {step === 1 && <StepClassification key={draft.version ?? 0} status={status} draft={draft} onSaved={(s) => saved(s, 'Classification saved.')} />}
+      {step === 2 && courses && <StepAcademicInfo key={draft.version ?? 0} status={status} draft={draft} courses={courses} onSaved={(s) => saved(s, 'Academic information saved.')} />}
+      {step === 2 && !courses && failure === null && <p role="status" className="dashboard-muted text-sm">Loading courses and sections…</p>}
+      {step === 3 && <StepSubjects key={draft.version ?? 0} status={status} draft={draft} onSaved={(s) => saved(s, 'Enrolled subjects saved.')} />}
+      {step === 4 && <StepReview onSubmitted={onSubmitted} onStatus={onStatus} />}
     </section>
   );
 }
@@ -384,44 +472,31 @@ export default function StudentOnboardingPanel() {
     return () => { cancelled = true; };
   }, [reload, apply]);
 
-  /** Every server answer (a step, Pending Verification or completion) also updates the shared boundary. */
-  const received = useCallback((next: Status) => {
-    setStatus(next);
-    apply(next);
-    // Successful finalization: open the normal Student dashboard (the boundary is already open).
-    if (next.outcome === 'completed' && next.dashboard_route === 'dashboard') navigate('overview');
-  }, [apply, navigate]);
+  /** Every server answer (a step or the finalization) also updates the shared dashboard boundary. */
+  const received = useCallback((next: Status) => { setStatus(next); apply(next); }, [apply]);
 
   if (failure !== null && !status) return <ErrorBlock error={failure} onRetry={() => setReload((n) => n + 1)} />;
-  if (!status) return <p role="status" className="dashboard-muted text-sm">Checking your semester onboarding…</p>;
+  if (!status) return <p role="status" className="dashboard-muted text-sm">Checking your semester academic setup…</p>;
   if (status.state === 'no_active_semester') {
     return (
       <div className="space-y-5">
         <DashboardState title="No active semester" icon="clipboard">There is no active semester right now, so there is nothing to
-          onboard and no semester records are created. Your profile and your historical clearance and fee records stay available.</DashboardState>
+          set up and no semester records are created. Your profile and your historical clearance and fee records stay available.</DashboardState>
         <OwnHistory />
       </div>);
   }
   return (
     <div className="space-y-5">
       <section aria-labelledby="onboarding-period" className="dashboard-panel space-y-4 rounded-2xl border p-4 sm:p-6">
-        <h2 id="onboarding-period" className="dashboard-heading text-lg font-semibold">Student Semester Onboarding</h2>
-        <Header status={status} />
-        <p className="dashboard-muted text-xs">These details come from the active semester and your account; they cannot be edited here.</p>
+        <h2 id="onboarding-period" className="dashboard-heading text-lg font-semibold">Semester academic information setup</h2>
+        <PeriodHeader status={status} />
+        <p className="dashboard-muted text-xs">The school year and semester come from the active semester; they cannot be edited here.</p>
       </section>
-      {status.state === 'completed' && status.result && (
-        <section aria-labelledby="onboarding-done" className="dashboard-panel space-y-4 rounded-2xl border p-4 sm:p-6">
-          <h3 id="onboarding-done" tabIndex={-1} className="dashboard-heading text-lg font-semibold">Onboarding completed</h3>
-          <p role="status" className="dashboard-success rounded-xl border p-3 text-sm"><span aria-hidden="true" className="mr-2 font-bold">✓</span>
-            Your semester participation, clearance and organizational fee are recorded. Your dashboard is available.</p>
-          <ResultSummary result={status.result} />
-          <button type="button" className={secondaryButton} onClick={() => navigate('my-subjects')}>Open my semester</button>
-        </section>)}
-      {['clearance_required', 'gap_verification_required', 'history_unverified', 'evidence_conflict'].includes(status.state) && <Blocked status={status} />}
-      {status.state === 'pending_verification' && (
-        <InPerson text="Pending verification: no verified CTU enrollment record matches your confirmed details yet. Visit the School Admin in person with your official enrollment record, then return here and confirm your final review again. Nothing has been billed." />)}
-      {(status.state === 'onboarding' || status.state === 'pending_verification') && status.onboarding && (
-        <Wizard key={`${status.semester?.semester_id ?? 0}-${status.state}`} status={status} onStatus={received} />)}
+      {status.state === 'completed' && <Completed status={status} onProceed={() => navigate('overview')} />}
+      {['clearance_required', 'gap_verification_required', 'history_unverified', 'evidence_conflict', 'verification_required'].includes(status.state)
+        && <Blocked status={status} />}
+      {status.state === 'onboarding' && status.onboarding && (
+        <Wizard key={status.semester?.semester_id ?? 0} status={status} onStatus={received} onSubmitted={received} />)}
       <OwnHistory />
     </div>
   );

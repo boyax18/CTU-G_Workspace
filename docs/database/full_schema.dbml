@@ -1,6 +1,13 @@
 // CTU-G Workspace application schema.
 // Django framework-managed tables (auth_* and django_*) are intentionally excluded.
 // Includes application design tables that may not yet be deployed.
+//
+// Status legend (reconciled 30 Nov 2026, academic.0006):
+//   IMPLEMENTED  - section 8: generated from the migrated isolated MySQL schema and checked against the
+//                  Django models by apps.academic.test_schema_reconciliation (academic, clearance, finance).
+//   SUPERSEDED   - an original design table whose role is now covered by an implemented table; kept
+//                  for history and traceability, never deployed.
+//   PLANNED      - every other design table (future modules); not deployed yet.
 
 // 1. ACCOUNTS & USERS
 
@@ -174,21 +181,21 @@ Table registration_notification_outbox {
 
 // 3. ACADEMICS
 
+// SUPERSEDED by academic_courses (section 8).
 Table courses {
+  Note: 'SUPERSEDED design table: implemented as academic_courses (code, name, Active/Inactive/Retired).'
   course_id int [pk, increment]
   course_code varchar(20) [not null, unique]
   course_name varchar(100)
   is_active boolean [not null, default: true]
 }
 
-Table school_years {
-  school_year_id int [pk, increment]
-  year_start int [not null]
-  year_end int [not null]
-  year_status varchar(20) [not null, default: 'Current']
-}
+// school_years: the design table was replaced by the IMPLEMENTED school_years (section 8,
+// academic.0001): start_year only; the end year and status are derived from its two semesters.
 
+// SUPERSEDED by semesters (section 8).
 Table school_periods {
+  Note: 'SUPERSEDED design table: implemented as semesters (term 1/2, Draft/Active/Closed/Archived lifecycle).'
   period_id int [pk, increment]
   school_year_id int [not null]
   semester varchar(20) [not null, note: 'First, Second']
@@ -201,7 +208,9 @@ Table school_periods {
   }
 }
 
+// SUPERSEDED by academic_sections (section 8).
 Table year_and_sections {
+  Note: 'SUPERSEDED design table: implemented as academic_sections (course, year_level, section_letter A-D; name derived).'
   year_and_section_id int [pk, increment]
   course_id int [not null]
   year enum('1', '2', '3', '4') [not null]
@@ -328,7 +337,9 @@ Table student_fee_exemptions {
 
 // 5. SCHOOL CLEARANCE
 
+// SUPERSEDED by academic_subjects and academic_subject_offerings (section 8).
 Table subjects {
+  Note: 'SUPERSEDED design table: implemented as academic_subjects. The MIS code belongs to the actual class: academic_subject_offerings.mis_code.'
   subject_id int [pk, increment]
   mis_code varchar(50) [not null, default: '']
   subject_code varchar(50) [not null]
@@ -336,19 +347,25 @@ Table subjects {
   is_active boolean [not null, default: true]
 }
 
+// SUPERSEDED by academic_subjects.lecture_units (lecture XOR laboratory, CHECK academic_subjects_units_exclusive).
 Table lec_units {
+  Note: 'SUPERSEDED design table: units are nullable columns of academic_subjects.'
   lec_unit_id int [pk, increment]
   subject_id int [not null, unique]
   unit int [not null, default: 2]
 }
 
+// SUPERSEDED by academic_subjects.lab_units.
 Table lab_units {
+  Note: 'SUPERSEDED design table: units are nullable columns of academic_subjects.'
   lab_unit_id int [pk, increment]
   subject_id int [not null, unique]
   unit int [not null, default: 2]
 }
 
+// SUPERSEDED by academic_subject_offerings + academic_teaching_assignments (section 8).
 Table subject_teachers {
+  Note: 'SUPERSEDED design table: an offering (semester, section, subject, MIS code) has at most one Active teaching assignment, with history.'
   subject_teachers_id int [pk, increment]
   subject_id int [not null]
   user_id int [not null]
@@ -684,3 +701,496 @@ Ref: registration_bulk_jobs.requested_by_account_id > accounts.account_id
 Ref: registration_bulk_job_items.bulk_job_id > registration_bulk_jobs.bulk_job_id
 Ref: registration_bulk_job_items.target_account_id > accounts.account_id
 Ref: registration_bulk_job_items.decision_audit_log_id > access_audit_logs.access_audit_log_id
+
+// ===== 8. IMPLEMENTED ACADEMIC, CLEARANCE AND FINANCE SCHEMA =====
+// IMPLEMENTED. Generated from the migrated disposable MySQL 8.4 schema (academic 0001-0006,
+// clearance 0001, finance 0001-0002) by apps.academic.test_schema_reconciliation
+// (CTUG_SCHEMA_DBML_OUT), which also asserts parity with the Django models. Do not edit by hand:
+// regenerate. CHECK names ending in _chk_N are MySQL's automatic non-negative checks of unsigned columns.
+// academic_offerings_semester_mis_unique (academic.0006) is a PROPOSED MIS-code policy, not yet
+// confirmed institutional policy. academic_subjects.classification is a retired column kept with its
+// legacy values. academic_sections.name holds the original legacy name (NULL for newer sections).
+
+Table school_years {
+  school_year_id int [pk, increment, not null]
+  start_year "smallint unsigned" [not null]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  created_by int [not null]
+
+  indexes {
+    start_year [unique, name: 'start_year']
+  }
+  Note: 'CHECK constraints: school_years_chk_1, school_years_start_year_range'
+}
+
+Table semesters {
+  semester_id int [pk, increment, not null]
+  term "smallint unsigned" [not null]
+  status enum('Draft','Active','Closed','Archived') [not null, default: 'Draft']
+  active_slot "smallint unsigned"
+  start_date date
+  end_date date
+  version "int unsigned" [not null, default: '1']
+  activated_at timestamp
+  closed_at timestamp
+  archived_at timestamp
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  school_year_id int [not null]
+
+  indexes {
+    active_slot [unique, name: 'active_slot']
+    (school_year_id, term) [unique, name: 'semesters_school_year_term_unique']
+  }
+  Note: 'CHECK constraints: semesters_active_slot_matches_status, semesters_chk_1, semesters_chk_2, semesters_chk_3, semesters_lifecycle_consistent, semesters_start_before_end, semesters_term_valid'
+}
+
+Table academic_period_audit_logs {
+  academic_period_audit_log_id int [pk, increment, not null]
+  acting_role_id "int unsigned"
+  action varchar(60) [not null]
+  school_year_id "int unsigned" [not null]
+  semester_id "int unsigned"
+  old_value json
+  new_value json
+  reason varchar(40) [not null]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  actor_account_id int [not null]
+  reason_note varchar(500)
+  Note: 'CHECK constraints: academic_period_audit_logs_chk_1, academic_period_audit_logs_chk_2, academic_period_audit_logs_chk_3'
+}
+
+Table academic_courses {
+  course_id int [pk, increment, not null]
+  code varchar(20) [not null]
+  name varchar(150) [not null]
+  status enum('Active','Inactive','Retired') [not null, default: 'Active']
+  version "int unsigned" [not null, default: '1']
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  created_by int [not null]
+
+  indexes {
+    code [unique, name: 'code']
+  }
+  Note: 'CHECK constraints: academic_courses_chk_1'
+}
+
+Table academic_subjects {
+  subject_id int [pk, increment, not null]
+  code varchar(20) [not null]
+  title varchar(200) [not null]
+  classification varchar(60)
+  lecture_units decimal(3,1)
+  lab_units decimal(3,1)
+  status enum('Active','Inactive','Retired') [not null, default: 'Active']
+  version "int unsigned" [not null, default: '1']
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  created_by int [not null]
+
+  indexes {
+    code [unique, name: 'code']
+  }
+  Note: 'CHECK constraints: academic_subjects_chk_1, academic_subjects_units_exclusive, academic_subjects_units_range'
+}
+
+Table academic_sections {
+  section_id int [pk, increment, not null]
+  year_level "smallint unsigned" [not null]
+  name varchar(20)
+  status enum('Active','Inactive','Retired') [not null, default: 'Active']
+  version "int unsigned" [not null, default: '1']
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  course_id int [not null]
+  created_by int [not null]
+  section_letter varchar(1) [not null]
+
+  indexes {
+    (course_id, year_level, section_letter) [unique, name: 'academic_sections_canonical_unique']
+  }
+  Note: 'CHECK constraints: academic_sections_chk_1, academic_sections_chk_2, academic_sections_letter_valid, academic_sections_year_level_range'
+}
+
+Table academic_curriculum_versions {
+  curriculum_id int [pk, increment, not null]
+  label varchar(40) [not null]
+  effective_start_year "smallint unsigned"
+  status enum('Draft','Published','Superseded') [not null, default: 'Draft']
+  version "int unsigned" [not null, default: '1']
+  published_at timestamp
+  superseded_at timestamp
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  course_id int [not null]
+  created_by int [not null]
+  year_level "smallint unsigned"
+
+  indexes {
+    (course_id, year_level, label) [unique, name: 'academic_curricula_plan_label_unique']
+  }
+  Note: 'CHECK constraints: academic_curricula_lifecycle_consistent, academic_curricula_start_year_range, academic_curricula_year_level_range, academic_curriculum_versions_chk_1, academic_curriculum_versions_chk_2, academic_curriculum_versions_chk_3'
+}
+
+Table academic_curriculum_subjects {
+  curriculum_subject_id int [pk, increment, not null]
+  year_level "smallint unsigned" [not null]
+  term "smallint unsigned" [not null]
+  curriculum_id int [not null]
+  subject_id int [not null]
+
+  indexes {
+    (curriculum_id, year_level, term, subject_id) [unique, name: 'academic_curriculum_plan_subject_unique']
+  }
+  Note: 'CHECK constraints: academic_curriculum_subjects_chk_1, academic_curriculum_subjects_chk_2, academic_curriculum_term_valid, academic_curriculum_year_level_range'
+}
+
+Table academic_subject_offerings {
+  offering_id int [pk, increment, not null]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  created_by int [not null]
+  curriculum_subject_id int [not null]
+  section_id int [not null]
+  semester_id int [not null]
+  subject_id int [not null]
+  mis_code varchar(20)
+
+  indexes {
+    (semester_id, section_id, subject_id) [unique, name: 'academic_offerings_natural_key']
+    (semester_id, mis_code) [unique, name: 'academic_offerings_semester_mis_unique']
+  }
+  Note: 'CHECK constraints: academic_offerings_mis_code_not_blank'
+}
+
+Table academic_teaching_assignments {
+  assignment_id int [pk, increment, not null]
+  status enum('Active','Ended') [not null, default: 'Active']
+  active_slot "smallint unsigned"
+  assigned_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  ended_at timestamp
+  end_reason varchar(40)
+  assigned_by int [not null]
+  ended_by int
+  instructor_account_id int [not null]
+  offering_id int [not null]
+
+  indexes {
+    (offering_id, active_slot) [unique, name: 'academic_teaching_one_active']
+  }
+  Note: 'CHECK constraints: academic_teaching_assignments_chk_1, academic_teaching_lifecycle_consistent'
+}
+
+Table academic_configuration_audit_logs {
+  academic_configuration_audit_log_id int [pk, increment, not null]
+  acting_role_id "int unsigned"
+  action varchar(60) [not null]
+  entity_type varchar(30) [not null]
+  entity_id "int unsigned" [not null]
+  old_value json
+  new_value json
+  reason varchar(40) [not null]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  actor_account_id int [not null]
+  Note: 'CHECK constraints: academic_configuration_audit_logs_chk_1, academic_configuration_audit_logs_chk_2'
+}
+
+Table academic_enrollment_evidence {
+  evidence_id int [pk, increment, not null]
+  source_type enum('in_person','ctu_integration') [not null]
+  source_reference varchar(80) [not null]
+  source_as_of date
+  entry_classification enum('continuing','returning','newcomer','transferee') [not null]
+  year_level "smallint unsigned" [not null]
+  status enum('Verified','Revoked') [not null, default: 'Verified']
+  active_slot "smallint unsigned"
+  verified_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  revoked_at timestamp
+  revoke_reason varchar(40)
+  version "int unsigned" [not null, default: '1']
+  course_id int [not null]
+  revoked_by int
+  semester_id int [not null]
+  student_account_id int [not null]
+  verified_by int
+
+  indexes {
+    (student_account_id, semester_id, active_slot) [unique, name: 'academic_evidence_one_verified']
+  }
+  Note: 'CHECK constraints: academic_enrollment_evidence_chk_1, academic_enrollment_evidence_chk_2, academic_enrollment_evidence_chk_3, academic_evidence_in_person_attributed, academic_evidence_lifecycle_consistent, academic_evidence_year_level_range'
+}
+
+Table academic_enrollment_evidence_subjects {
+  id bigint [pk, increment, not null]
+  evidence_id int [not null]
+  subject_id int [not null]
+
+  indexes {
+    (evidence_id, subject_id) [unique, name: 'academic_evidence_subject_unique']
+  }
+}
+
+Table academic_enrollment_gap_exceptions {
+  gap_id int [pk, increment, not null]
+  source_reference varchar(80) [not null]
+  status enum('Verified','Revoked') [not null, default: 'Verified']
+  active_slot "smallint unsigned"
+  verified_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  revoked_at timestamp
+  version "int unsigned" [not null, default: '1']
+  revoked_by int
+  semester_id int [not null]
+  student_account_id int [not null]
+  verified_by int [not null]
+
+  indexes {
+    (student_account_id, semester_id, active_slot) [unique, name: 'academic_gap_one_verified']
+  }
+  Note: 'CHECK constraints: academic_enrollment_gap_exceptions_chk_1, academic_enrollment_gap_exceptions_chk_2, academic_gap_lifecycle_consistent'
+}
+
+Table academic_semester_onboardings {
+  onboarding_id int [pk, increment, not null]
+  status enum('Draft','Completed') [not null, default: 'Draft']
+  student_type enum('Regular','Irregular')
+  year_level "smallint unsigned"
+  subjects_confirmed tinyint(1) [not null, default: '0']
+  course_confirmed tinyint(1) [not null, default: '0']
+  version "int unsigned" [not null, default: '1']
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  completed_at timestamp
+  course_id int
+  semester_id int [not null]
+  student_account_id int [not null]
+  section_id int
+
+  indexes {
+    (student_account_id, semester_id) [unique, name: 'academic_onboarding_unique']
+  }
+  Note: 'CHECK constraints: academic_onboarding_completed_consistent, academic_onboarding_year_level_range, academic_semester_onboardings_chk_1, academic_semester_onboardings_chk_2'
+}
+
+Table academic_semester_onboarding_subjects {
+  id bigint [pk, increment, not null]
+  offering_id int [not null]
+  onboarding_id int [not null]
+  subject_id int [not null]
+
+  indexes {
+    (onboarding_id, subject_id) [unique, name: 'academic_onboarding_subject_unique']
+  }
+}
+
+Table academic_semester_participations {
+  participation_id int [pk, increment, not null]
+  source enum('onboarding','historical_correction') [not null]
+  student_type enum('Regular','Irregular') [not null]
+  year_level "smallint unsigned" [not null]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  course_id int [not null]
+  created_by int [not null]
+  evidence_id int
+  onboarding_id int
+  semester_id int [not null]
+  student_account_id int [not null]
+  verification_basis enum('student_confirmed','verified_evidence') [not null]
+  section_id int
+
+  indexes {
+    (student_account_id, semester_id) [unique, name: 'academic_participation_unique']
+    onboarding_id [unique, name: 'onboarding_id']
+  }
+  Note: 'CHECK constraints: academic_participation_basis_consistent, academic_participation_onboarding_link, academic_participation_year_level_range, academic_semester_participations_chk_1'
+}
+
+Table academic_participation_subjects {
+  id bigint [pk, increment, not null]
+  instructor_account_id int [not null]
+  offering_id int [not null]
+  subject_id int [not null]
+  participation_id int [not null]
+
+  indexes {
+    (participation_id, subject_id) [unique, name: 'academic_participation_subject_unique']
+  }
+}
+
+Table clearance_semester_clearances {
+  clearance_id int [pk, increment, not null]
+  status enum('Uncleared','Cleared') [not null, default: 'Uncleared']
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  cleared_at timestamp
+  participation_id int [not null]
+  semester_id int [not null]
+  student_account_id int [not null]
+
+  indexes {
+    (student_account_id, semester_id) [unique, name: 'clearance_one_per_student_semester']
+    participation_id [unique, name: 'participation_id']
+  }
+  Note: 'CHECK constraints: clearance_status_consistent'
+}
+
+Table clearance_requirements {
+  requirement_id int [pk, increment, not null]
+  requirement_key varchar(40) [not null]
+  kind enum('subject_instructor','treasurer_fee','school_admin_final') [not null]
+  status enum('Pending','Signed') [not null, default: 'Pending']
+  signed_at timestamp
+  offering_id int
+  signatory_account_id int
+  subject_id int
+  clearance_id int [not null]
+
+  indexes {
+    (clearance_id, requirement_key) [unique, name: 'clearance_requirement_unique']
+  }
+  Note: 'CHECK constraints: clearance_requirement_shape, clearance_requirement_status_consistent'
+}
+
+Table finance_semester_fee_schedules {
+  schedule_id int [pk, increment, not null]
+  version "int unsigned" [not null, default: '1']
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  created_by int [not null]
+  current_approved_revision_id int
+  semester_id int [not null]
+
+  indexes {
+    current_approved_revision_id [unique, name: 'current_approved_revision_id']
+    semester_id [unique, name: 'semester_id']
+  }
+  Note: 'CHECK constraints: finance_semester_fee_schedules_chk_1'
+}
+
+Table finance_semester_fee_revisions {
+  revision_id int [pk, increment, not null]
+  revision_number "int unsigned" [not null]
+  currency varchar(3) [not null, default: 'PHP']
+  amount decimal(9,2) [not null]
+  status enum('Draft','Approved','Superseded','Withdrawn') [not null, default: 'Draft']
+  approved_slot "smallint unsigned"
+  draft_slot "smallint unsigned"
+  change_reason varchar(500)
+  version "int unsigned" [not null, default: '1']
+  configured_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  approved_at timestamp
+  superseded_at timestamp
+  withdrawn_at timestamp
+  approved_by int
+  configured_by int [not null]
+  schedule_id int [not null]
+
+  indexes {
+    (schedule_id, approved_slot) [unique, name: 'finance_fee_one_approved']
+    (schedule_id, draft_slot) [unique, name: 'finance_fee_one_open_draft']
+    (schedule_id, revision_number) [unique, name: 'finance_fee_revision_number_unique']
+  }
+  Note: 'CHECK constraints: finance_fee_amount_range, finance_fee_currency_php, finance_fee_revision_lifecycle_consistent, finance_fee_revision_number_positive, finance_semester_fee_revisions_chk_1, finance_semester_fee_revisions_chk_2, finance_semester_fee_revisions_chk_3, finance_semester_fee_revisions_chk_4'
+}
+
+Table finance_audit_logs {
+  finance_audit_log_id int [pk, increment, not null]
+  acting_role_id "int unsigned"
+  action varchar(60) [not null]
+  entity_type varchar(30) [not null]
+  entity_id "int unsigned" [not null]
+  semester_id "int unsigned"
+  old_value json
+  new_value json
+  reason varchar(40) [not null]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  actor_account_id int [not null]
+  Note: 'CHECK constraints: finance_audit_logs_chk_1, finance_audit_logs_chk_2, finance_audit_logs_chk_3'
+}
+
+Table finance_fee_obligations {
+  obligation_id int [pk, increment, not null]
+  currency varchar(3) [not null, default: 'PHP']
+  amount decimal(9,2) [not null]
+  status enum('Unpaid') [not null, default: 'Unpaid']
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  fee_revision_id int [not null]
+  participation_id int [not null]
+  semester_id int [not null]
+  student_account_id int [not null]
+
+  indexes {
+    (student_account_id, semester_id) [unique, name: 'finance_obligation_one_per_student_semester']
+    participation_id [unique, name: 'participation_id']
+  }
+  Note: 'CHECK constraints: finance_obligation_amount_range, finance_obligation_currency_php'
+}
+
+Ref: school_years.created_by > accounts.account_id
+Ref: semesters.school_year_id > school_years.school_year_id
+Ref: academic_period_audit_logs.actor_account_id > accounts.account_id
+Ref: academic_courses.created_by > accounts.account_id
+Ref: academic_subjects.created_by > accounts.account_id
+Ref: academic_sections.course_id > academic_courses.course_id
+Ref: academic_sections.created_by > accounts.account_id
+Ref: academic_curriculum_versions.course_id > academic_courses.course_id
+Ref: academic_curriculum_versions.created_by > accounts.account_id
+Ref: academic_curriculum_subjects.curriculum_id > academic_curriculum_versions.curriculum_id
+Ref: academic_curriculum_subjects.subject_id > academic_subjects.subject_id
+Ref: academic_subject_offerings.created_by > accounts.account_id
+Ref: academic_subject_offerings.curriculum_subject_id > academic_curriculum_subjects.curriculum_subject_id
+Ref: academic_subject_offerings.section_id > academic_sections.section_id
+Ref: academic_subject_offerings.semester_id > semesters.semester_id
+Ref: academic_subject_offerings.subject_id > academic_subjects.subject_id
+Ref: academic_teaching_assignments.assigned_by > accounts.account_id
+Ref: academic_teaching_assignments.ended_by > accounts.account_id
+Ref: academic_teaching_assignments.instructor_account_id > accounts.account_id
+Ref: academic_teaching_assignments.offering_id > academic_subject_offerings.offering_id
+Ref: academic_configuration_audit_logs.actor_account_id > accounts.account_id
+Ref: academic_enrollment_evidence.course_id > academic_courses.course_id
+Ref: academic_enrollment_evidence.revoked_by > accounts.account_id
+Ref: academic_enrollment_evidence.semester_id > semesters.semester_id
+Ref: academic_enrollment_evidence.student_account_id > accounts.account_id
+Ref: academic_enrollment_evidence.verified_by > accounts.account_id
+Ref: academic_enrollment_evidence_subjects.evidence_id > academic_enrollment_evidence.evidence_id
+Ref: academic_enrollment_evidence_subjects.subject_id > academic_subjects.subject_id
+Ref: academic_enrollment_gap_exceptions.revoked_by > accounts.account_id
+Ref: academic_enrollment_gap_exceptions.semester_id > semesters.semester_id
+Ref: academic_enrollment_gap_exceptions.student_account_id > accounts.account_id
+Ref: academic_enrollment_gap_exceptions.verified_by > accounts.account_id
+Ref: academic_semester_onboardings.course_id > academic_courses.course_id
+Ref: academic_semester_onboardings.section_id > academic_sections.section_id
+Ref: academic_semester_onboardings.semester_id > semesters.semester_id
+Ref: academic_semester_onboardings.student_account_id > accounts.account_id
+Ref: academic_semester_onboarding_subjects.offering_id > academic_subject_offerings.offering_id
+Ref: academic_semester_onboarding_subjects.onboarding_id > academic_semester_onboardings.onboarding_id
+Ref: academic_semester_onboarding_subjects.subject_id > academic_subjects.subject_id
+Ref: academic_semester_participations.course_id > academic_courses.course_id
+Ref: academic_semester_participations.created_by > accounts.account_id
+Ref: academic_semester_participations.evidence_id > academic_enrollment_evidence.evidence_id
+Ref: academic_semester_participations.onboarding_id > academic_semester_onboardings.onboarding_id
+Ref: academic_semester_participations.section_id > academic_sections.section_id
+Ref: academic_semester_participations.semester_id > semesters.semester_id
+Ref: academic_semester_participations.student_account_id > accounts.account_id
+Ref: academic_participation_subjects.instructor_account_id > accounts.account_id
+Ref: academic_participation_subjects.offering_id > academic_subject_offerings.offering_id
+Ref: academic_participation_subjects.participation_id > academic_semester_participations.participation_id
+Ref: academic_participation_subjects.subject_id > academic_subjects.subject_id
+Ref: clearance_semester_clearances.participation_id > academic_semester_participations.participation_id
+Ref: clearance_semester_clearances.semester_id > semesters.semester_id
+Ref: clearance_semester_clearances.student_account_id > accounts.account_id
+Ref: clearance_requirements.clearance_id > clearance_semester_clearances.clearance_id
+Ref: clearance_requirements.offering_id > academic_subject_offerings.offering_id
+Ref: clearance_requirements.signatory_account_id > accounts.account_id
+Ref: clearance_requirements.subject_id > academic_subjects.subject_id
+Ref: finance_semester_fee_schedules.created_by > accounts.account_id
+Ref: finance_semester_fee_schedules.current_approved_revision_id > finance_semester_fee_revisions.revision_id
+Ref: finance_semester_fee_schedules.semester_id > semesters.semester_id
+Ref: finance_semester_fee_revisions.approved_by > accounts.account_id
+Ref: finance_semester_fee_revisions.configured_by > accounts.account_id
+Ref: finance_semester_fee_revisions.schedule_id > finance_semester_fee_schedules.schedule_id
+Ref: finance_audit_logs.actor_account_id > accounts.account_id
+Ref: finance_fee_obligations.fee_revision_id > finance_semester_fee_revisions.revision_id
+Ref: finance_fee_obligations.participation_id > academic_semester_participations.participation_id
+Ref: finance_fee_obligations.semester_id > semesters.semester_id
+Ref: finance_fee_obligations.student_account_id > accounts.account_id

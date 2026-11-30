@@ -17,7 +17,7 @@ from rest_framework.response import Response
 from apps.accounts.session_auth import WorkspaceSessionAPI
 
 from . import historical_participation as hp
-from . import onboarding, services, verification
+from . import instructor_access, onboarding, services, verification
 from .api import AcademicPeriodsUnavailable, _AccountThrottle, _error
 from .configuration_api import ConfigurationAPI
 
@@ -27,6 +27,8 @@ FIELD_MESSAGES = {
     "year_level": "Choose your year level.",
     "section_id": "Choose your section.",
     "offering_ids": "Choose 1 to 20 different offered subjects.",
+    "expected_offering_ids": "Review your subjects again.",
+    "expected_semester_id": "Reload and try again.",
     "expected_version": "Reload and try again.",
     "expected_fee_revision_id": "Review the semester fee again.",
     "confirmed": "Confirm to continue.",
@@ -45,25 +47,30 @@ FIELD_MESSAGES = {
 }
 ONBOARDING_MESSAGES = {
     "no_active_semester": "There is no active semester right now.",
-    "semester_changed": "The active semester changed. Start onboarding for the current semester.",
-    "already_completed": "You already completed onboarding for this semester.",
-    "stale_version": "Your onboarding changed in another window. Reload and try again.",
+    "semester_changed": "The active semester changed. Start the setup for the current semester.",
+    "already_completed": "You already completed the academic setup for this semester.",
+    "stale_version": "Your setup changed in another window. Reload and try again.",
     "type_required": "Choose Regular or Irregular first.",
-    "subjects_required": "Confirm your subjects and your course and year level first.",
-    "course_required": "Confirm your course and year level first.",
-    "subjects_changed": "Your subjects no longer match your course or year level. Confirm your subjects again.",
-    "subject_unavailable": "A selected subject is no longer offered this semester. Confirm your subjects again.",
-    "instructor_unassigned": "A selected subject has no assigned instructor yet. Visit the School Admin in person.",
+    "academic_info_required": "Confirm your course, year level and section first.",
+    "subjects_required": "Confirm your enrolled subjects first.",
+    "subjects_changed": "Your subjects changed since you reviewed them. Review them again.",
+    "subject_unavailable": "A selected offering is no longer available this semester. Choose your subjects again.",
+    "instructor_unassigned": "A subject has no eligible assigned instructor yet. The School Admin must assign one.",
     "duplicate_subject": "Choose each subject only once.",
-    "section_mismatch": "The selected subjects do not belong to your course, year level or section.",
-    "incomplete_section": "Regular students confirm every subject prepared for their section. Confirm the full list again.",
+    "section_mismatch": "The section or offerings do not belong to your course or year level.",
+    "section_required": "Regular students must choose their section.",
     "course_unavailable": "This course is not available. Visit the School Admin in person.",
     "fee_unavailable": "The semester fee is not approved yet. Try again later.",
     "fee_changed": "The semester fee changed. Review it again before confirming.",
-    "eligibility_blocked": "Onboarding is not available until the previous requirement is resolved.",
-    "confirmation_required": "Confirm your onboarding to continue.",
-    "finalization_conflict": "Your onboarding could not be completed. Reload and try again.",
+    "eligibility_blocked": "The setup is not available until the previous requirement is resolved.",
+    "confirmation_required": "Confirm that your information is accurate to continue.",
+    "finalization_conflict": "Your setup could not be completed. Nothing was saved. Reload and try again.",
     "instructor_conflict": "You are the assigned instructor of a selected subject. Visit the School Admin in person.",
+    "mis_code_missing": "A subject offering has no official MIS code yet. The School Admin must complete it.",
+    "missing_offerings": "A prescribed curriculum subject is not offered to your section yet. The School Admin must complete the academic configuration.",
+    "ambiguous_curriculum": "Your section's offerings come from more than one curriculum version. The School Admin must correct the academic configuration.",
+    "no_offerings": "No subject offerings are configured for your section this semester yet. The School Admin must complete the academic configuration.",
+    "evidence_mismatch": "Your verified CTU enrollment record differs from these details. Correct them, or visit the School Admin in person.",
 }
 VERIFICATION_MESSAGES = {
     "period_not_open": "Records can be verified only for an Active, Closed or Archived semester.",
@@ -143,6 +150,11 @@ class OnboardingAPI(_BaseAPI):
     gate = staticmethod(onboarding.onboarding_enabled)
 
 
+class TeachingAPI(_BaseAPI):
+    gate = staticmethod(instructor_access.enabled)
+    unavailable = ("class_lists_unavailable", "Instructor class lists are unavailable.")
+
+
 class VerificationAPI(_BaseAPI):
     gate = staticmethod(verification.verification_enabled)
     unavailable = ("verification_unavailable", "Official verification recording is unavailable.")
@@ -179,30 +191,36 @@ OnboardingStatusView = _view(OnboardingAPI, "OnboardingStatusView", READ, get=la
 OnboardingContextView = _view(OnboardingAPI, "OnboardingContextView", READ,
                               get=lambda a: onboarding.context_options(actor=a))
 OnboardingSubjectOptionsView = _view(
-    OnboardingAPI, "OnboardingSubjectOptionsView", READ, query=("course_id", "year_level", "section_id"),
-    ints=("course_id", "year_level", "section_id"),
-    get=lambda a, **q: onboarding.subject_options(actor=a, course_id=q.get("course_id"), year_level=q.get("year_level"),
-                                                  section_id=q.get("section_id")))
+    OnboardingAPI, "OnboardingSubjectOptionsView", READ, query=("q",),
+    get=lambda a, **q: onboarding.subject_options(actor=a, q=q.get("q")))
 OnboardingTypeView = _view(
     OnboardingAPI, "OnboardingTypeView", WRITE, fields=("student_type", "expected_version"), required=("student_type",),
     post=lambda a, d: onboarding.save_student_type(actor=a, student_type=d["student_type"],
                                                    expected_version=d.get("expected_version")))
+OnboardingAcademicInfoView = _view(
+    OnboardingAPI, "OnboardingAcademicInfoView", WRITE, fields=("course_id", "year_level", "section_id", "expected_version"),
+    required=("course_id", "year_level", "expected_version"),
+    post=lambda a, d: onboarding.save_academic_info(actor=a, course_id=d["course_id"], year_level=d["year_level"],
+                                                    section_id=d.get("section_id"), expected_version=d["expected_version"]))
 OnboardingSubjectsView = _view(
-    OnboardingAPI, "OnboardingSubjectsView", WRITE, fields=("course_id", "year_level", "offering_ids", "expected_version"),
-    post=lambda a, d: onboarding.confirm_subjects(actor=a, course_id=d["course_id"], year_level=d["year_level"],
-                                                  offering_ids=d["offering_ids"], expected_version=d["expected_version"]))
-OnboardingCourseView = _view(
-    OnboardingAPI, "OnboardingCourseView", WRITE, fields=("course_id", "year_level", "expected_version"),
-    post=lambda a, d: onboarding.confirm_course(actor=a, course_id=d["course_id"], year_level=d["year_level"],
-                                                expected_version=d["expected_version"]))
+    OnboardingAPI, "OnboardingSubjectsView", WRITE, fields=("offering_ids", "expected_version"),
+    post=lambda a, d: onboarding.confirm_subjects(actor=a, offering_ids=d["offering_ids"],
+                                                  expected_version=d["expected_version"]))
 OnboardingReviewView = _view(OnboardingAPI, "OnboardingReviewView", READ, get=lambda a: onboarding.review(actor=a))
+FINALIZE_FIELDS = ("expected_version", "expected_fee_revision_id", "expected_semester_id", "expected_offering_ids",
+                   "confirmed")
 OnboardingFinalizeView = _view(
-    OnboardingAPI, "OnboardingFinalizeView", WRITE, fields=("expected_version", "expected_fee_revision_id", "confirmed"),
-    post=lambda a, d: onboarding.finalize(actor=a, expected_version=d["expected_version"],
-                                          expected_fee_revision_id=d["expected_fee_revision_id"],
-                                          confirmed=d["confirmed"]))
+    OnboardingAPI, "OnboardingFinalizeView", WRITE, fields=FINALIZE_FIELDS,
+    post=lambda a, d: onboarding.finalize(actor=a, **{k: d[k] for k in FINALIZE_FIELDS}))
 MySemesterView = _view(OnboardingAPI, "MySemesterView", READ, get=lambda a: onboarding.my_semester(actor=a))
 MyHistoryView = _view(OnboardingAPI, "MyHistoryView", READ, get=lambda a: onboarding.my_history(actor=a))
+
+# ---- Instructor: own current offerings and enrolled students (read only) ----------------------------
+MyTeachingOfferingsView = _view(TeachingAPI, "MyTeachingOfferingsView", READ,
+                                get=lambda a: instructor_access.my_offerings(actor=a))
+MyOfferingStudentsView = _view(TeachingAPI, "MyOfferingStudentsView", READ,
+                               get=lambda a, offering_id: instructor_access.offering_students(actor=a,
+                                                                                              offering_id=offering_id))
 
 # ---- School Admin: in-person verification records --------------------------------------------------
 EVIDENCE_FIELDS = ("student_account_id", "semester_id", "entry_classification", "course_id", "year_level", "subject_ids",

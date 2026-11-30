@@ -223,12 +223,19 @@ class Course(models.Model):
 
 
 class Subject(models.Model):
-    """clearance.subjects.manage: a reusable subject with optional lecture/lab units (admin-entered)."""
+    """clearance.subjects.manage: a reusable subject with optional lecture OR laboratory units.
+
+    Lecture and laboratory units are optional and mutually exclusive (database CHECK
+    ``academic_subjects_units_exclusive``): a subject with both components is two subject records
+    (for example CC 102 and CC 102L). MIS codes belong to subject offerings, never to subjects.
+    ``classification`` is a retired legacy column (academic.0005): it is no longer read or written by
+    any API and is kept only so existing values are preserved until an approved removal.
+    """
 
     subject_id = models.AutoField(primary_key=True)
     code = models.CharField(max_length=20, unique=True)
     title = models.CharField(max_length=200)
-    classification = models.CharField(max_length=60, null=True, blank=True)
+    classification = models.CharField(max_length=60, null=True, blank=True, editable=False)  # legacy, read-only
     lecture_units = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
     lab_units = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
     status = _status_field()
@@ -245,16 +252,27 @@ class Subject(models.Model):
                 condition=(Q(lecture_units__isnull=True) | Q(lecture_units__gte=0, lecture_units__lte=MAX_UNITS))
                 & (Q(lab_units__isnull=True) | Q(lab_units__gte=0, lab_units__lte=MAX_UNITS)),
                 name="academic_subjects_units_range"),
+            models.CheckConstraint(condition=Q(lecture_units__isnull=True) | Q(lab_units__isnull=True),
+                                   name="academic_subjects_units_exclusive"),
         ]
 
 
+SECTION_LETTERS = ("A", "B", "C", "D")
+
+
 class Section(models.Model):
-    """academic.sections.manage: a course/year-level section definition."""
+    """academic.sections.manage: a reusable course/year-level section (BSIT - 1A), across school years.
+
+    The canonical identity is (course, year level, section letter A-D); the display name is derived,
+    never stored. ``legacy_name`` (physical column ``name``) keeps the original free-text name of a
+    section created before academic.0005 and is NULL for newer sections.
+    """
 
     section_id = models.AutoField(primary_key=True)
     course = models.ForeignKey(Course, db_column="course_id", on_delete=models.PROTECT, related_name="sections")
     year_level = models.PositiveSmallIntegerField()
-    name = models.CharField(max_length=20)
+    section_letter = models.CharField(max_length=1)
+    legacy_name = models.CharField(max_length=20, db_column="name", null=True, blank=True, editable=False)
     status = _status_field()
     version = models.PositiveIntegerField(default=1, db_default=1)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, db_column="created_by", on_delete=models.PROTECT,
@@ -265,18 +283,38 @@ class Section(models.Model):
     class Meta:
         db_table = "academic_sections"
         constraints = [
-            models.UniqueConstraint(fields=["course", "year_level", "name"], name="academic_sections_unique"),
+            models.UniqueConstraint(fields=["course", "year_level", "section_letter"],
+                                    name="academic_sections_canonical_unique"),
             models.CheckConstraint(condition=Q(year_level__gte=MIN_YEAR_LEVEL, year_level__lte=MAX_YEAR_LEVEL),
                                    name="academic_sections_year_level_range"),
+            models.CheckConstraint(condition=Q(section_letter__in=SECTION_LETTERS),
+                                   name="academic_sections_letter_valid"),
         ]
+
+    @property
+    def short_name(self):
+        return f"{self.year_level}{self.section_letter}"
+
+    @property
+    def display_name(self):
+        return f"{self.course.code} - {self.short_name}"
 
 
 class CurriculumVersion(models.Model):
-    """A versioned curriculum of one course. Draft is editable; Published and Superseded are immutable."""
+    """A versioned curriculum plan of one course.
+
+    Since academic.0005 every new version belongs to one ``year_level`` and holds that year level's
+    First and Second semester subjects; it is reusable by every section of the course and year level
+    (BSIT - 1A ... 1D). Versions created earlier are course-wide (``year_level`` NULL) and keep their
+    per-entry year levels. New versions are created Published in one transaction (no user-facing
+    Draft); a referenced version is never edited in place: a replacement version is created instead.
+    """
 
     curriculum_id = models.AutoField(primary_key=True)
     course = models.ForeignKey(Course, db_column="course_id", on_delete=models.PROTECT, related_name="curricula")
+    year_level = models.PositiveSmallIntegerField(null=True, blank=True)
     label = models.CharField(max_length=40)
+    # Historical metadata only (no longer entered in the interface).
     effective_start_year = models.PositiveSmallIntegerField(null=True, blank=True)
     status = MySQLEnumField(max_length=10, choices=CurriculumStatus.choices, default=CurriculumStatus.DRAFT,
                             db_default=CurriculumStatus.DRAFT)
@@ -291,7 +329,10 @@ class CurriculumVersion(models.Model):
     class Meta:
         db_table = "academic_curriculum_versions"
         constraints = [
-            models.UniqueConstraint(fields=["course", "label"], name="academic_curricula_course_label_unique"),
+            models.UniqueConstraint(fields=["course", "year_level", "label"], name="academic_curricula_plan_label_unique"),
+            models.CheckConstraint(condition=Q(year_level__isnull=True)
+                                   | Q(year_level__gte=MIN_YEAR_LEVEL, year_level__lte=MAX_YEAR_LEVEL),
+                                   name="academic_curricula_year_level_range"),
             models.CheckConstraint(
                 condition=Q(effective_start_year__isnull=True)
                 | Q(effective_start_year__gte=MIN_START_YEAR, effective_start_year__lte=MAX_START_YEAR),
@@ -319,7 +360,10 @@ class CurriculumSubject(models.Model):
     class Meta:
         db_table = "academic_curriculum_subjects"
         constraints = [
-            models.UniqueConstraint(fields=["curriculum", "subject"], name="academic_curriculum_subject_unique"),
+            # One subject once per semester plan (year level + term) of a version; the same subject may
+            # legitimately appear in another year level or semester plan.
+            models.UniqueConstraint(fields=["curriculum", "year_level", "term", "subject"],
+                                    name="academic_curriculum_plan_subject_unique"),
             models.CheckConstraint(condition=Q(year_level__gte=MIN_YEAR_LEVEL, year_level__lte=MAX_YEAR_LEVEL),
                                    name="academic_curriculum_year_level_range"),
             models.CheckConstraint(condition=Q(term__in=[1, 2]), name="academic_curriculum_term_valid"),
@@ -327,8 +371,17 @@ class CurriculumSubject(models.Model):
         indexes = [models.Index(fields=["curriculum", "year_level", "term"], name="academic_curriculum_plan_idx")]
 
 
+MIS_CODE_MAX = 20
+
+
 class SubjectOffering(models.Model):
-    """An actual offering of a curriculum subject to one section in one semester (not the plan itself)."""
+    """An actual class: one curriculum subject offered to one section in one semester (not the plan).
+
+    ``mis_code`` is the official MIS code of the class, kept as text so leading zeros survive. It is
+    required for every offering created since academic.0005; an older offering without one is kept
+    as history but can never be used for new onboarding. Proposed uniqueness (academic.0006, NOT
+    confirmed institutional policy): one MIS code per semester.
+    """
 
     offering_id = models.AutoField(primary_key=True)
     semester = models.ForeignKey(Semester, db_column="semester_id", on_delete=models.PROTECT, related_name="offerings")
@@ -337,6 +390,7 @@ class SubjectOffering(models.Model):
                                            on_delete=models.PROTECT, related_name="offerings")
     # Denormalized from curriculum_subject so the natural key is enforced by the database.
     subject = models.ForeignKey(Subject, db_column="subject_id", on_delete=models.PROTECT, related_name="offerings")
+    mis_code = models.CharField(max_length=MIS_CODE_MAX, null=True, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, db_column="created_by", on_delete=models.PROTECT,
                                    related_name="academic_offerings_created", editable=False)
     created_at = MySQLTimestampField(db_default=CurrentTimestamp(), editable=False)
@@ -345,6 +399,10 @@ class SubjectOffering(models.Model):
         db_table = "academic_subject_offerings"
         constraints = [
             models.UniqueConstraint(fields=["semester", "section", "subject"], name="academic_offerings_natural_key"),
+            models.CheckConstraint(condition=Q(mis_code__isnull=True) | ~Q(mis_code=""),
+                                   name="academic_offerings_mis_code_not_blank"),
+            # Proposed policy (isolated implementation and testing only; see academic.0006).
+            models.UniqueConstraint(fields=["semester", "mis_code"], name="academic_offerings_semester_mis_unique"),
         ]
 
 
@@ -526,24 +584,33 @@ class EnrollmentGapException(models.Model):
 
 
 class OnboardingStatus(models.TextChoices):
+    """Draft until the atomic finalization completes it. The former ``PendingVerification`` waiting
+    state was removed by academic.0005 (legacy rows were returned to an editable Draft)."""
+
     DRAFT = "Draft", "Draft"
-    PENDING_VERIFICATION = "PendingVerification", "Pending verification"
     COMPLETED = "Completed", "Completed"
 
 
 class SemesterOnboarding(models.Model):
-    """The Student's recoverable Draft for one semester. A Draft is never participation."""
+    """The Student's recoverable wizard state for one semester. A Draft is never participation.
+
+    Step 1 ``student_type``; Step 2 academic information (``course``, ``year_level``, ``section``;
+    ``course_confirmed``); Step 3 enrolled offerings (``subjects_confirmed``); Step 4 review. Every
+    change advances ``version``, so a review confirmed against an older state is refused.
+    """
 
     onboarding_id = models.AutoField(primary_key=True)
     student = models.ForeignKey(settings.AUTH_USER_MODEL, db_column="student_account_id", on_delete=models.PROTECT,
                                 related_name="semester_onboardings")
     semester = models.ForeignKey(Semester, db_column="semester_id", on_delete=models.PROTECT, related_name="onboardings")
-    status = MySQLEnumField(max_length=19, choices=OnboardingStatus.choices, default=OnboardingStatus.DRAFT,
+    status = MySQLEnumField(max_length=9, choices=OnboardingStatus.choices, default=OnboardingStatus.DRAFT,
                             db_default=OnboardingStatus.DRAFT)
     student_type = MySQLEnumField(max_length=9, choices=StudentType.choices, null=True, blank=True)
     course = models.ForeignKey(Course, db_column="course_id", on_delete=models.PROTECT, null=True, blank=True,
                                related_name="onboardings")
     year_level = models.PositiveSmallIntegerField(null=True, blank=True)
+    section = models.ForeignKey(Section, db_column="section_id", on_delete=models.PROTECT, null=True, blank=True,
+                                related_name="onboardings")
     subjects_confirmed = models.BooleanField(default=False, db_default=False)
     course_confirmed = models.BooleanField(default=False, db_default=False)
     version = models.PositiveIntegerField(default=1, db_default=1)
@@ -581,6 +648,19 @@ class ParticipationSource(models.TextChoices):
     HISTORICAL_CORRECTION = "historical_correction", "Evidenced historical correction"
 
 
+class VerificationBasis(models.TextChoices):
+    """Provenance of a participation's academic information (academic.0005).
+
+    ``student_confirmed``: the Student's own explicit confirmation in onboarding, with no matching
+    verified CTU record. It is never presented as independently verified, and no evidence row is
+    created for it. ``verified_evidence``: backed by a Verified EnrollmentEvidence record (an approved
+    CTU integration or an in-person School Admin verification), as every historical correction is.
+    """
+
+    STUDENT_CONFIRMED = "student_confirmed", "Student-confirmed"
+    VERIFIED_EVIDENCE = "verified_evidence", "Independently verified"
+
+
 class SemesterParticipation(models.Model):
     participation_id = models.AutoField(primary_key=True)
     student = models.ForeignKey(settings.AUTH_USER_MODEL, db_column="student_account_id", on_delete=models.PROTECT,
@@ -588,11 +668,15 @@ class SemesterParticipation(models.Model):
     semester = models.ForeignKey(Semester, db_column="semester_id", on_delete=models.PROTECT, related_name="participations")
     onboarding = models.OneToOneField(SemesterOnboarding, db_column="onboarding_id", on_delete=models.PROTECT, null=True,
                                       blank=True, related_name="participation")
-    evidence = models.ForeignKey(EnrollmentEvidence, db_column="evidence_id", on_delete=models.PROTECT, related_name="participations")
+    evidence = models.ForeignKey(EnrollmentEvidence, db_column="evidence_id", on_delete=models.PROTECT,
+                                 related_name="participations", null=True, blank=True)
+    verification_basis = MySQLEnumField(max_length=17, choices=VerificationBasis.choices)
     source = MySQLEnumField(max_length=21, choices=ParticipationSource.choices)
     student_type = MySQLEnumField(max_length=9, choices=StudentType.choices)
     course = models.ForeignKey(Course, db_column="course_id", on_delete=models.PROTECT, related_name="participations")
     year_level = models.PositiveSmallIntegerField()
+    section = models.ForeignKey(Section, db_column="section_id", on_delete=models.PROTECT, null=True, blank=True,
+                                related_name="participations")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, db_column="created_by", on_delete=models.PROTECT,
                                    related_name="participations_created")
     created_at = MySQLTimestampField(db_default=CurrentTimestamp(), editable=False)
@@ -605,6 +689,13 @@ class SemesterParticipation(models.Model):
                                    name="academic_participation_year_level_range"),
             models.CheckConstraint(condition=~Q(source=ParticipationSource.ONBOARDING) | Q(onboarding__isnull=False),
                                    name="academic_participation_onboarding_link"),
+            # Honest provenance: verified means a real evidence row; student-confirmed means none, and only
+            # ordinary onboarding may be student-confirmed (a historical correction always needs evidence).
+            models.CheckConstraint(
+                condition=(Q(verification_basis=VerificationBasis.VERIFIED_EVIDENCE, evidence__isnull=False)
+                           | Q(verification_basis=VerificationBasis.STUDENT_CONFIRMED, evidence__isnull=True,
+                               source=ParticipationSource.ONBOARDING)),
+                name="academic_participation_basis_consistent"),
         ]
 
 

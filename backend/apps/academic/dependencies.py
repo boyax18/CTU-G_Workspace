@@ -76,16 +76,18 @@ class DatesPrerequisite:
 
 
 class OfferingPrerequisite:
-    """Real read-only check (academic configuration, migration 0003): at least one offering that is
-    valid for THIS semester. Every relationship is re-validated (term, curriculum course/year level,
-    Published/Superseded curriculum, Active subject and section). Instructor gaps do not block
-    activation: they block the individual Student's later subject confirmation instead."""
+    """Real read-only check (academic configuration, migrations 0003/0005): at least one offering that
+    is valid for THIS semester AND carries an official MIS code (a legacy offering without one can
+    never be used for onboarding, so it never makes a semester ready). Every relationship is
+    re-validated (term, curriculum course/year level, Published/Superseded curriculum, Active subject
+    and section). Instructor gaps do not block activation: they block the affected Students'
+    onboarding instead, with an academic configuration error."""
 
     key = "academic_offerings"
 
     def evaluate(self, semester):
-        from .configuration import valid_offerings
-        if not valid_offerings(semester.pk).exists():
+        from .configuration import onboarding_ready_offerings
+        if not onboarding_ready_offerings(semester.pk).exists():
             return CheckResult(self.key, MISSING, "no_valid_offerings")
         return CheckResult(self.key, READY)
 

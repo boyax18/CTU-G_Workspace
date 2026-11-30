@@ -45,7 +45,7 @@ def prepare(w, start=2026):
     services.update_semester_dates(actor=w.admin, semester_id=p["first"], start_date=f"{start}-08-10",
                                    end_date=f"{start}-12-18", expected_version=1)
     cfg.create_offering(actor=w.admin, semester_id=p["first"], section_id=p["section"]["section_id"],
-                        curriculum_subject_id=p["entries"]["MATH 101"])
+                        curriculum_subject_id=p["entries"]["MATH 101"], mis_code="10024")
     return p
 
 
@@ -131,7 +131,7 @@ class ReadinessAndLifecycleTests(TestCase):
         services.update_semester_dates(actor=self.w.admin, semester_id=p["first"], start_date="2026-08-10",
                                        end_date="2026-12-18", expected_version=1)
         cfg.create_offering(actor=self.w.admin, semester_id=p["first"], section_id=p["section"]["section_id"],
-                            curriculum_subject_id=p["entries"]["MATH 101"])
+                            curriculum_subject_id=p["entries"]["MATH 101"], mis_code="10024")
         fees.save_draft(actor=self.w.admin, semester_id=p["first"], amount="1500", expected_draft_version=None)
         _first, checks = self.checks()
         self.assertEqual(checks["approved_fee"], ("missing", "fee_awaiting_approval"))

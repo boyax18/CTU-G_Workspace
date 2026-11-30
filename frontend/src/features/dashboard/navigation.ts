@@ -21,7 +21,7 @@ import { ACCESS_AUDIT_ENABLED } from '../access-control/accessAuditConfig.ts';
 import { ACADEMIC_PERIODS_ENABLED } from '../academic/academicPeriodsConfig.ts';
 import { ACADEMIC_CONFIGURATION_ENABLED } from '../academic/academicConfigurationConfig.ts';
 import { SEMESTER_FEE_CONFIGURATION_ENABLED } from '../finance/semesterFeesConfig.ts';
-import { ENROLLMENT_VERIFICATION_ENABLED, STUDENT_ONBOARDING_ENABLED } from '../onboarding/onboardingConfig.ts';
+import { ENROLLMENT_VERIFICATION_ENABLED, INSTRUCTOR_CLASS_LISTS_ENABLED, STUDENT_ONBOARDING_ENABLED } from '../onboarding/onboardingConfig.ts';
 
 export type DashboardView =
   | 'overview'
@@ -38,6 +38,7 @@ export type DashboardView =
   // Finance (own)
   | 'my-payments'
   // Teaching and clearance duties
+  | 'my-classes'
   | 'student-lists'
   | 'clearance-reviews'
   | 'group-rating'
@@ -157,7 +158,7 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
   // (selected Student role context, exact code, Deny precedence) and gates the semester data itself.
   { id: 'semester-onboarding', label: 'Semester onboarding', icon: 'clipboard', group: 'academic',
     requiredAny: ['academic.profile.self.read'], integration: STUDENT_ONBOARDING_ENABLED ? 'shell' : planned,
-    description: 'Confirm your student type, subjects, course and year level for the active semester.' },
+    description: 'Set up your classification, academic information and enrolled subjects for the active semester.' },
   { id: 'my-subjects', label: 'My semester', icon: 'book', group: 'academic',
     requiredAny: ['academic.profile.self.read'], integration: STUDENT_ONBOARDING_ENABLED ? 'shell' : planned,
     description: 'Your confirmed subjects, clearance requirements and organizational fee for the active semester.' },
@@ -169,6 +170,10 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
     requiredAny: ['finance.payments.self.read', 'finance.receipts.self.read'], integration: planned,
     description: 'Your organizational-fee payments and receipts.' },
 
+  // Instructor read-only class lists: own current offerings and enrolled students (default-off switch).
+  { id: 'my-classes', label: 'My classes', icon: 'book', group: 'teaching',
+    requiredAny: ['clearance.assignments.self.read'], integration: INSTRUCTOR_CLASS_LISTS_ENABLED ? 'shell' : planned,
+    description: 'Your current subject offerings, enrolled students and their subject clearance status.' },
   { id: 'student-lists', label: 'Student lists', icon: 'users', group: 'teaching',
     requiredAny: ['academic.advisees.read'], integration: planned,
     description: 'Students assigned to you.' },
@@ -212,11 +217,11 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
     requiredAny: ['finance.fee_schedule.manage'], integration: SEMESTER_FEE_CONFIGURATION_ENABLED ? 'shell' : planned,
     description: 'The full organizational fee for each semester: draft, approval and history.' },
   // Academic configuration foundation: live only when its switch is on; each tab needs its exact code.
-  { id: 'academic-references', label: 'Academic settings', icon: 'book', group: 'academic-configuration',
+  { id: 'academic-references', label: 'Academic configuration', icon: 'book', group: 'academic-configuration',
     requiredAny: ['academic.courses.manage', 'academic.sections.manage', 'clearance.subjects.manage',
       'clearance.teaching_assignments.manage'],
     integration: ACADEMIC_CONFIGURATION_ENABLED ? 'shell' : planned,
-    description: 'Courses, subjects, sections, curriculum versions, offerings and instructor assignments.' },
+    description: 'Courses, subjects, sections, curriculum, subject offerings and instructor assignments.' },
 
   // WF-05.04 minimum (R-02 lane 2): School Admin in-person CTU verification; proposed academic.profiles.manage mapping.
   { id: 'student-verification', label: 'Enrollment verification', icon: 'users', group: 'academic-configuration',

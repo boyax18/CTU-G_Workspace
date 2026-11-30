@@ -1,4 +1,4 @@
-"""Academic configuration HTTP contract through the real config.urls.
+"""Academic Configuration HTTP contract through the real config.urls (six mini-features).
 
 Run: python manage.py test apps.academic.test_academic_configuration_http --settings=config.test_settings --noinput
 """
@@ -31,47 +31,76 @@ class ConfigurationHTTPTests(TestCase):
         self.assertIn("no-store", reply["Cache-Control"])
         return reply.json()
 
-    def test_end_to_end_plan_offering_and_instructor(self):
+    def test_end_to_end_curriculum_generation_and_bulk_assignment(self):
         course = self.ok(post(self.client, ROOT + "courses/", {"code": "bsit", "name": "Information Technology"}), 201)
-        subject = self.ok(post(self.client, ROOT + "subjects/", {"code": "IT 101", "title": "Introduction to Computing",
-                                                                 "lecture_units": 2, "lab_units": "1.0"}), 201)
-        self.assertEqual((subject["lecture_units"], subject["lab_units"]), ("2.0", "1.0"))
+        lecture = self.ok(post(self.client, ROOT + "subjects/", {"code": "CC 102", "title": "Computer Programming 1",
+                                                                 "lecture_units": "3"}), 201)
+        lab = self.ok(post(self.client, ROOT + "subjects/", {"code": "CC 102L", "title": "Computer Programming 1 Laboratory",
+                                                             "lab_units": "1"}), 201)
+        self.assertEqual((lecture["lecture_units"], lecture["lab_units"], lab["lab_units"]), ("3.0", None, "1.0"))
+        self.assertNotIn("classification", lecture)
+        partial = self.ok(post(self.client, f"{ROOT}subjects/{lab['subject_id']}/",
+                               {"title": "Programming 1 Laboratory", "expected_version": 1}))  # partial update
+        self.assertEqual((partial["title"], partial["lab_units"]), ("Programming 1 Laboratory", "1.0"))
+        both = post(self.client, f"{ROOT}subjects/{lab['subject_id']}/", {"lecture_units": "2", "expected_version": 2})
+        self.assertEqual((both.status_code, both.json()["error"]["fields"]["lecture_units"]),
+                         (400, ["Choose lecture units or laboratory units, not both."]))
         section = self.ok(post(self.client, ROOT + "sections/", {"course_id": course["course_id"], "year_level": 1,
-                                                                 "name": "1-A"}), 201)
-        cur = self.ok(post(self.client, ROOT + "curricula/", {"course_id": course["course_id"], "label": "2024"}), 201)
-        cid = cur["curriculum_id"]
-        cur = self.ok(post(self.client, f"{ROOT}curricula/{cid}/entries/", {"subject_id": subject["subject_id"],
-                                                                            "year_level": 1, "term": "first",
-                                                                            "expected_version": 1}))
-        cur = self.ok(post(self.client, f"{ROOT}curricula/{cid}/publish/", {"expected_version": 2, "confirmed": True}))
-        self.assertEqual(cur["status"], "Published")
-        detail = self.ok(self.client.get(f"{ROOT}curricula/{cid}/"))
-        self.assertEqual(detail["features"], {"curriculum_writes": True, "offering_writes": True,
-                                              "teaching_assignments": True})
+                                                                 "section_letter": "A"}), 201)
+        self.assertEqual(section["name"], "BSIT - 1A")
+        found = self.ok(self.client.get(ROOT + "sections/", {"q": "BSIT - 1A"}))
+        self.assertEqual((found["total"], found["results"][0]["section_id"]), (1, section["section_id"]))
+        cur = self.ok(post(self.client, ROOT + "curricula/", {
+            "section_id": section["section_id"], "label": "BSIT Curriculum 2026",
+            "first_term_subject_ids": [lecture["subject_id"], lab["subject_id"]], "second_term_subject_ids": []}), 201)
+        self.assertEqual((cur["status"], cur["first_count"], cur["year_level"]), ("Published", 2, 1))
+        detail = self.ok(self.client.get(f"{ROOT}curricula/{cur['curriculum_id']}/"))
+        self.assertEqual(detail["features"], {"curriculum_writes": True, "offering_writes": True, "teaching_assignments": True})
         year = services.create_school_year(actor=self.w.admin, start_year=2026)
         first = year["semesters"][0]["semester_id"]
-        semesters = self.ok(self.client.get(ROOT + "semesters/"))["results"]
-        self.assertEqual(semesters[0]["semester_id"], first)
-        candidates = self.ok(self.client.get(ROOT + "offerings/candidates/",
-                                             {"semester_id": first, "section_id": section["section_id"]}))["results"]
-        self.assertEqual(len(candidates), 1)
-        offering = self.ok(post(self.client, ROOT + "offerings/", {
-            "semester_id": first, "section_id": section["section_id"],
-            "curriculum_subject_id": candidates[0]["curriculum_subject_id"]}), 201)
-        listing = self.ok(self.client.get(ROOT + "offerings/", {"semester_id": first}))
-        self.assertEqual((listing["valid_offering_count"], len(listing["results"])), (1, 1))
-        instructors = self.ok(self.client.get(ROOT + "instructors/", {"q": "WF1101-INST"}))["results"]
-        self.assertEqual(set(instructors[0]), {"account_id", "ctug_id", "full_name"})  # minimized
-        assigned = self.ok(post(self.client, f"{ROOT}offerings/{offering['offering_id']}/instructor/", {
-            "instructor_account_id": instructors[0]["account_id"], "expected_assignment_id": None}))
-        self.assertTrue(assigned["ready_for_confirmation"])
+        applicable = self.ok(self.client.get(ROOT + "offerings/curricula/", {"section_id": section["section_id"]}))["results"]
+        self.assertEqual([c["curriculum_id"] for c in applicable], [cur["curriculum_id"]])
+        preview = self.ok(self.client.get(ROOT + "offerings/preview/", {"semester_id": first, "section_id": section["section_id"],
+                                                                        "curriculum_id": cur["curriculum_id"]}))
+        rows = [{"curriculum_subject_id": r["curriculum_subject_id"], "mis_code": code}
+                for r, code in zip(preview["rows"], ("010021", "10027"))]
+        bad = post(self.client, ROOT + "offerings/generate/", {"semester_id": first, "section_id": section["section_id"],
+                                                                "curriculum_id": cur["curriculum_id"],
+                                                                "rows": [rows[0], {**rows[1], "mis_code": "no spaces!"}]})
+        self.assertEqual((bad.status_code, list(bad.json()["error"]["fields"])), (400, ["rows.1.mis_code"]))
+        self.assertEqual(SubjectOffering.objects.count(), 0)  # nothing partial
+        generated = self.ok(post(self.client, ROOT + "offerings/generate/", {
+            "semester_id": first, "section_id": section["section_id"], "curriculum_id": cur["curriculum_id"], "rows": rows}))
+        self.assertEqual(sorted(o["mis_code"] for o in generated["results"]), ["010021", "10027"])
+        listing = self.ok(self.client.get(ROOT + "offerings/", {"semester_id": first, "q": "010021"}))
+        self.assertEqual((listing["counts"], len(listing["results"])), ({"total": 1, "assigned": 0, "unassigned": 1}, 1))
+        instructors = self.ok(self.client.get(ROOT + "instructors/", {"q": "INST1", "semester_id": first}))["results"]
+        self.assertEqual(set(instructors[0]), {"account_id", "ctug_id", "full_name", "workload"})  # minimized
+        ids = [o["offering_id"] for o in generated["results"]]
+        assigned = self.ok(post(self.client, ROOT + "assignments/", {"instructor_account_id": instructors[0]["account_id"],
+                                                                     "semester_id": first, "offering_ids": ids}), 201)
+        self.assertEqual(assigned["assigned"], 2)
+        again = post(self.client, ROOT + "assignments/", {"instructor_account_id": self.w.instructor2.pk,
+                                                          "semester_id": first, "offering_ids": ids[:1]})
+        self.assertEqual((again.status_code, again.json()["error"]["reason"], again.json()["error"]["details"]),
+                         (409, "already_assigned", ["010021"]))
+        workloads = self.ok(self.client.get(ROOT + "assignments/", {"semester_id": first}))["results"]
+        self.assertEqual([(w["ctug_id"], w["offering_count"], w["subject_count"]) for w in workloads if w["offering_count"]],
+                         [("WF1101-INST1", 2, 2)])
+        mine = self.ok(self.client.get(f"{ROOT}assignments/instructors/{instructors[0]['account_id']}/",
+                                       {"semester_id": first}))
+        self.assertEqual(len(mine["results"]), 2)
+        offering = mine["results"][0]
+        reassigned = self.ok(post(self.client, f"{ROOT}offerings/{offering['offering_id']}/instructor/", {
+            "instructor_account_id": self.w.instructor2.pk, "expected_assignment_id": offering["assignment"]["assignment_id"]}))
+        self.assertEqual(reassigned["assignment"]["instructor"]["ctug_id"], "WF1101-INST2")
         history = self.ok(self.client.get(f"{ROOT}offerings/{offering['offering_id']}/instructor/history/"))
-        self.assertEqual(len(history["results"]), 1)
+        self.assertEqual([h["status"] for h in history["results"]], ["Active", "Ended"])
         record = self.ok(self.client.get(f"{ROOT}history/courses/{course['course_id']}/"))
         self.assertEqual((record["results"][0]["event"], record["results"][0]["actor"]), ("academic.course.create", "You"))
         self.assertNotIn(self.w.admin.school_id, str(record))
         self.assertEqual(self.client.get(f"{ROOT}history/accounts/1/").status_code, 404)
-        self.assertEqual(TeachingAssignment.objects.count(), 1)
+        self.assertEqual(TeachingAssignment.objects.count(), 3)
 
     def test_errors_are_fixed_and_minimized(self):
         reply = post(self.client, ROOT + "courses/", {"code": "<script>", "name": "X"})
@@ -80,6 +109,8 @@ class ConfigurationHTTPTests(TestCase):
                          {"code": ["Use 1 to 20 letters, digits, spaces, dots, hyphens or slashes."]})
         self.assertNotIn("<script>", reply.content.decode())
         self.assertEqual(post(self.client, ROOT + "courses/", {"code": "BSIT", "name": "IT", "status": "Active"}).status_code, 400)
+        self.assertEqual(post(self.client, ROOT + "subjects/", {"code": "GE 1", "title": "Self",
+                                                                "classification": "GE"}).status_code, 400)  # retired field
         self.ok(post(self.client, ROOT + "courses/", {"code": "BSIT", "name": "IT"}), 201)
         reply = post(self.client, ROOT + "courses/", {"code": "bsit", "name": "Again"})
         self.assertEqual((reply.status_code, reply.json()["error"]["reason"]), (409, "code_exists"))
@@ -87,6 +118,8 @@ class ConfigurationHTTPTests(TestCase):
         self.assertEqual(self.client.get(ROOT + "courses/", {"sort": "code"}).status_code, 400)
         self.assertEqual(self.client.get(ROOT + "offerings/").status_code, 400)  # a semester is required
         self.assertEqual(post(self.client, ROOT + "offerings/999999/remove/", {}).status_code, 404)
+        self.assertEqual(post(self.client, ROOT + "sections/", {"course_id": 1, "year_level": 1, "name": "1-A"}).status_code, 400)
+        self.assertEqual(self.client.get(ROOT + "curricula/1/entries/").status_code, 404)  # Draft entry editing removed
 
     def test_unauthenticated_csrf_and_role_refusals_change_nothing(self):
         anonymous = Client(enforce_csrf_checks=True)
@@ -95,23 +128,30 @@ class ConfigurationHTTPTests(TestCase):
         self.assertEqual((reply.status_code, reply.json()["error"]["code"]), (403, "csrf_failed"))
         for role in ("Student", "Instructor", "Treasurer"):
             client = signed_in(self.w.account(f"WF1101-H{role[:3].upper()}", role))
-            for path in ("courses/", "subjects/", "sections/", "curricula/", "semesters/", "instructors/"):
+            for path in ("courses/", "subjects/", "sections/", "curricula/", "semesters/", "instructors/",
+                         "assignments/?semester_id=1"):
                 with self.subTest(role=role, path=path):
                     self.assertEqual(client.get(ROOT + path).status_code, 403)
             self.assertEqual(post(client, ROOT + "courses/", {"code": "BSIT", "name": "IT"}).status_code, 403)
+            self.assertEqual(post(client, ROOT + "assignments/", {"instructor_account_id": 1, "semester_id": 1,
+                                                                  "offering_ids": [1]}).status_code, 403)
         self.assertEqual((Course.objects.count(), AcademicConfigurationAuditLog.objects.count()), (0, 0))
 
     def test_area_write_switches_answer_feature_disabled_while_reads_work(self):
-        course = self.ok(post(self.client, ROOT + "courses/", {"code": "BSIT", "name": "IT"}), 201)
         with override_settings(WORKSPACE_ACADEMIC_CURRICULUM_WRITES_ENABLED=False,
                                WORKSPACE_ACADEMIC_OFFERING_WRITES_ENABLED=False,
                                WORKSPACE_ACADEMIC_TEACHING_ASSIGNMENTS_ENABLED=False):
             listing = self.ok(self.client.get(ROOT + "curricula/"))
             self.assertEqual(listing["features"], {"curriculum_writes": False, "offering_writes": False,
                                                    "teaching_assignments": False})
-            for path, body in (("curricula/", {"course_id": course["course_id"], "label": "2024"}),
-                               ("offerings/", {"semester_id": 1, "section_id": 1, "curriculum_subject_id": 1}),
-                               ("offerings/1/instructor/", {"instructor_account_id": 1, "expected_assignment_id": None})):
+            for path, body in (
+                    ("curricula/", {"section_id": 1, "label": "2024", "first_term_subject_ids": [1],
+                                    "second_term_subject_ids": []}),
+                    ("offerings/", {"semester_id": 1, "section_id": 1, "curriculum_subject_id": 1, "mis_code": "1"}),
+                    ("offerings/generate/", {"semester_id": 1, "section_id": 1, "curriculum_id": 1,
+                                             "rows": [{"curriculum_subject_id": 1, "mis_code": "1"}]}),
+                    ("assignments/", {"instructor_account_id": 1, "semester_id": 1, "offering_ids": [1]}),
+                    ("offerings/1/instructor/", {"instructor_account_id": 1, "expected_assignment_id": None})):
                 reply = post(self.client, ROOT + path, body)
                 self.assertEqual((reply.status_code, reply.json()["error"]["code"]), (503, "feature_disabled"), path)
         self.assertEqual(SubjectOffering.objects.count(), 0)
@@ -126,11 +166,14 @@ class ConfigurationDefaultOffTests(TestCase):
         cache.clear()
         client = signed_in(self.w.admin)
         gets = ("courses/", "subjects/", "sections/", "curricula/", "curricula/1/", "semesters/", "offerings/?semester_id=1",
-                "offerings/candidates/?semester_id=1&section_id=1", "instructors/", "offerings/1/instructor/history/",
-                "history/courses/1/")
-        posts = ("courses/", "courses/1/", "courses/1/status/", "subjects/", "sections/", "curricula/",
-                 "curricula/1/entries/", "curricula/1/publish/", "offerings/", "offerings/1/remove/",
-                 "offerings/1/instructor/", "offerings/1/instructor/end/")
+                "offerings/candidates/?semester_id=1&section_id=1", "offerings/curricula/?section_id=1",
+                "offerings/preview/?semester_id=1&section_id=1&curriculum_id=1", "offerings/1/", "instructors/",
+                "assignments/?semester_id=1", "assignments/instructors/1/?semester_id=1",
+                "offerings/1/instructor/history/", "history/courses/1/")
+        posts = ("courses/", "courses/1/", "courses/1/status/", "courses/1/delete/", "subjects/", "subjects/1/delete/",
+                 "sections/", "sections/1/delete/", "curricula/", "curricula/1/", "curricula/1/publish/",
+                 "curricula/1/retire/", "curricula/1/delete/", "offerings/", "offerings/generate/", "offerings/1/",
+                 "offerings/1/remove/", "assignments/", "offerings/1/instructor/", "offerings/1/instructor/end/")
         with override_settings(WORKSPACE_ACADEMIC_PERIODS_ENABLED=True):  # the period switch enables none of this
             for path in gets:
                 reply = client.get(ROOT + path)

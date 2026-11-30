@@ -1,11 +1,11 @@
-"""Academic configuration foundation: courses, subjects, sections, curricula and semester offerings.
+"""Academic Configuration (WF-11): courses, subjects, sections, curricula and subject offerings.
 
-Owner-authorized restricted local development (25 Nov 2026). These are CTU-G Workspace's own
-configuration records used by WF-11.01 activation and the future WF-05.05 onboarding. They never
-claim to change, or to prove, institutional CTU enrollment.
+Owner-authorized restricted local development (25 Nov 2026; revised 30 Nov 2026). These are
+CTU-G Workspace's own configuration records, used by semester activation and Student Semester
+Onboarding. They never claim to change, or to prove, institutional CTU enrollment.
 
 Authorization: every call goes through apps.academic.services.authorize with the area's EXACT
-catalogue code (pinned v2.0; the v2.1/v2.2 overlays do not change these codes):
+catalogue code (pinned v2.0 codes; the v2.3 clarifications are under independent review):
 
 =========  ========================================  =====================================
 Area       Code                                      Scope basis
@@ -13,15 +13,25 @@ Area       Code                                      Scope basis
 courses    academic.courses.manage                   "Maintain approved course definitions"
 subjects   clearance.subjects.manage                 "Maintain subjects and lecture/lab units"
 sections   academic.sections.manage                  "course/year/section definitions"
-curricula  academic.courses.manage  (PROPOSED)       no approved curriculum-specific code
-offerings  academic.periods.manage  (PROPOSED)       WF-11.01 step 2 only; no exact code
+curricula  academic.courses.manage  (v2.3 clarified) course curriculum definitions
+offerings  academic.periods.manage  (v2.3 clarified) semester subject offerings
 teaching   clearance.teaching_assignments.manage     "subject/period/section" instructors
 =========  ========================================  =====================================
 
-Areas with a PROPOSED mapping, and teaching assignments, have their own default-off write switch
-(``write_setting``); the governance dependency is reported in docs. academic.advisers.manage
-(section advisers) is never used here. Writes re-authorize under the shared academic locks and
-commit with an append-only AcademicConfigurationAuditLog row.
+Curricula, offerings and teaching assignments keep their own default-off write switch
+(``write_setting``). Writes re-authorize under the shared academic locks and commit with an
+append-only AcademicConfigurationAuditLog row; a referenced record is retired, never deleted.
+
+Revision (30 Nov 2026):
+* Subjects: lecture and laboratory units are optional and mutually exclusive (also a database
+  CHECK); updates validate the effective final values; classification is retired from the API.
+* Sections: course + year level + canonical letter A-D; the name is derived ("BSIT - 1A").
+* Curricula: created directly (Published) from a section, for that section's course and year level,
+  with First and Second semester subject lists in one transaction. Reusable by every section of the
+  same course and year level. A referenced version is protected: create a replacement version.
+* Offerings: bulk generation from one applicable curriculum with an official MIS code per row (text;
+  leading zeros kept), atomically; a section's offerings in one semester never mix curriculum
+  versions. MIS uniqueness per semester is a PROPOSED policy (academic.0006), not confirmed.
 """
 
 import re
@@ -31,13 +41,13 @@ from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.db import DEFAULT_DB_ALIAS, IntegrityError, transaction
-from django.db.models import F, Q
+from django.db.models import Count, F, Q
 
 from apps.accounts.fields import CurrentTimestamp
 
 from . import services
 from .models import (
-    MAX_START_YEAR, MAX_UNITS, MAX_YEAR_LEVEL, MIN_START_YEAR, MIN_YEAR_LEVEL, AcademicConfigurationAuditLog, Course,
+    MAX_UNITS, MAX_YEAR_LEVEL, MIN_YEAR_LEVEL, SECTION_LETTERS, AcademicConfigurationAuditLog, Course,
     CurriculumStatus, CurriculumSubject, CurriculumVersion, DefinitionStatus, Section, Semester, SemesterStatus,
     SemesterTerm, Subject, SubjectOffering,
 )
@@ -45,8 +55,11 @@ from .periods import term_key
 
 CONFIG_SETTING = "WORKSPACE_ACADEMIC_CONFIGURATION_ENABLED"
 PAGE_SIZE = 50
+MAX_PLAN_SUBJECTS = 30
+MAX_BATCH = 30
 MAX_ID = services.MAX_ID
 DB = DEFAULT_DB_ALIAS
+UNSET = object()
 
 
 @dataclass(frozen=True)
@@ -69,17 +82,19 @@ AREAS = {
 
 
 class ConfigurationConflict(Exception):
-    """A fixed, non-sensitive refusal (409); nothing changed."""
+    """A fixed, non-sensitive refusal (409); nothing changed. ``details`` are record codes only."""
 
     REASONS = frozenset({
         "code_exists", "label_exists", "section_exists", "entry_exists", "offering_exists", "stale_version",
         "in_use", "invalid_transition", "not_available", "not_draft", "not_published", "curriculum_empty",
         "period_closed", "period_not_draft", "reference_mismatch", "offering_in_use", "assignment_changed",
-        "no_change", "instructor_ineligible", "constraint_conflict",
+        "no_change", "instructor_ineligible", "constraint_conflict", "mis_code_exists", "version_mixing",
+        "not_applicable", "already_assigned", "cross_semester", "legacy_curriculum",
     })
 
-    def __init__(self, reason):
+    def __init__(self, reason, details=()):
         self.reason = reason if reason in self.REASONS else "constraint_conflict"
+        self.details = tuple(str(d)[:40] for d in details)[:30]
         super().__init__("The academic configuration could not be changed.")
 
 
@@ -133,6 +148,7 @@ def audit(auth, action, entity_type, entity_id, old=None, new=None, reason="conf
 # ---- Input normalization (fixed field codes; submitted values are never echoed) ----------------
 
 _CODE = re.compile(r"[A-Z0-9](?:[A-Z0-9 .\-/]{0,18}[A-Z0-9])?", re.ASCII)
+_MIS = re.compile(r"[A-Z0-9](?:[A-Z0-9\-]{0,18}[A-Z0-9])?", re.ASCII)
 
 
 def _invalid(field, code="invalid"):
@@ -144,6 +160,18 @@ def normalize_code(raw, field):
         _invalid(field)
     text = " ".join(unicodedata.normalize("NFKC", raw).split()).upper()
     if not _CODE.fullmatch(text):
+        _invalid(field)
+    return text
+
+
+def parse_mis_code(raw, field="mis_code"):
+    """Official MIS code: kept as text (leading zeros preserved), 1-20 letters, digits or inner hyphens."""
+    if type(raw) is not str:
+        _invalid(field, "required" if raw is None else "invalid")
+    text = unicodedata.normalize("NFKC", raw).strip().upper()
+    if not text:
+        _invalid(field, "required")
+    if not _MIS.fullmatch(text):
         _invalid(field)
     return text
 
@@ -166,8 +194,10 @@ def clean_text(raw, field, max_len, required=True):
 def parse_units(raw, field):
     if raw is None:
         return None
-    if type(raw) not in (int, float, str):
+    if type(raw) not in (int, float, str) or type(raw) is bool:
         _invalid(field)
+    if type(raw) is str and not raw.strip():
+        return None
     try:
         value = Decimal(str(raw).strip())
     except InvalidOperation:
@@ -177,10 +207,22 @@ def parse_units(raw, field):
     return value.quantize(Decimal("0.1"))
 
 
+def check_units_exclusive(lecture, lab):
+    """Business rule: lecture-only, laboratory-only or neither; never both (also a DB CHECK)."""
+    if lecture is not None and lab is not None:
+        raise services.AcademicPeriodInvalid({"lecture_units": "exclusive", "lab_units": "exclusive"})
+
+
 def parse_year_level(raw, field="year_level"):
     if type(raw) is not int or not MIN_YEAR_LEVEL <= raw <= MAX_YEAR_LEVEL:
         _invalid(field)
     return raw
+
+
+def parse_letter(raw, field="section_letter"):
+    if type(raw) is not str or raw.strip().upper() not in SECTION_LETTERS:
+        _invalid(field)
+    return raw.strip().upper()
 
 
 def parse_term(raw):
@@ -194,6 +236,15 @@ def parse_id(raw, field):
     if type(raw) is not int or not 1 <= raw <= MAX_ID:
         _invalid(field)
     return raw
+
+
+def parse_id_list(raw, field, max_items, allow_empty=True):
+    if (type(raw) is not list or len(raw) > max_items or (not allow_empty and not raw)
+            or any(type(i) is not int or not 1 <= i <= MAX_ID for i in raw)):
+        _invalid(field)
+    if len(set(raw)) != len(raw):
+        _invalid(field, "duplicate")
+    return list(raw)
 
 
 def parse_version(raw):
@@ -239,6 +290,12 @@ def _page(qs, page):
     return rows[:PAGE_SIZE], len(rows) > PAGE_SIZE
 
 
+def _listing(qs, page, payload, **extra):
+    rows, has_next = _page(qs, page)
+    return {"results": [payload(r) for r in rows], "page": page, "page_size": PAGE_SIZE, "has_next": has_next,
+            "total": qs.count(), **extra}
+
+
 def _locked(model, pk):
     row = model.objects.using(DB).select_for_update().filter(pk=pk).first()
     if row is None:
@@ -278,7 +335,33 @@ def _set_status(auth, model, row, status, expected_version, entity_type):
     return row
 
 
+def _delete(auth, model, row, expected_version, entity_type, snapshot, references):
+    """Hard-delete a never-referenced definition (audit keeps the snapshot); otherwise ``in_use``."""
+    _check_version(row, expected_version)
+    if any(references.values()):
+        raise ConfigurationConflict("in_use")
+    pk = row.pk
+    row.delete(using=DB)  # PROTECT foreign keys are the database backstop
+    audit(auth, f"academic.{entity_type}.delete", entity_type, pk, snapshot, None)
+    return pk
+
+
+def _ref_counts(**querysets):
+    return {name: qs.count() for name, qs in querysets.items()}
+
+
 # ---- Courses (academic.courses.manage) --------------------------------------------------------
+
+def course_references(course):
+    from .models import EnrollmentEvidence, SemesterOnboarding, SemesterParticipation
+    return _ref_counts(
+        curricula=CurriculumVersion.objects.using(DB).filter(course=course),
+        sections=Section.objects.using(DB).filter(course=course),
+        offerings=SubjectOffering.objects.using(DB).filter(section__course=course),
+        onboardings=SemesterOnboarding.objects.using(DB).filter(course=course),
+        participations=SemesterParticipation.objects.using(DB).filter(course=course),
+        evidence=EnrollmentEvidence.objects.using(DB).filter(course=course))
+
 
 def course_in_use(course):
     return (CurriculumVersion.objects.using(DB).filter(course=course).exclude(status=CurriculumStatus.DRAFT).exists()
@@ -286,11 +369,11 @@ def course_in_use(course):
 
 
 def course_payload(course):
-    references = {"curricula": CurriculumVersion.objects.using(DB).filter(course=course).count(),
-                  "sections": Section.objects.using(DB).filter(course=course).count(),
-                  "offerings": SubjectOffering.objects.using(DB).filter(section__course=course).count()}
+    references = course_references(course)
     return {"course_id": course.pk, "code": course.code, "name": course.name, "status": course.status,
-            "version": course.version, "in_use": course_in_use(course), "references": references,
+            "version": course.version, "in_use": course_in_use(course),
+            "references": {k: references[k] for k in ("curricula", "sections", "offerings")},
+            "can_delete": not any(references.values()),
             "created_at": _iso(course.created_at), "updated_at": _iso(course.updated_at)}
 
 
@@ -301,9 +384,8 @@ def list_courses(*, actor, q=None, status=None, page=1):
     if status is not None:
         qs = qs.filter(status=parse_status(status))
     if q:
-        qs = qs.filter(Q(code__istartswith=q) | Q(name__icontains=q))
-    rows, has_next = _page(qs, page)
-    return {"results": [course_payload(c) for c in rows], "page": page, "page_size": PAGE_SIZE, "has_next": has_next}
+        qs = qs.filter(Q(code__icontains=q) | Q(name__icontains=q))
+    return _listing(qs, page, course_payload)
 
 
 def create_course(*, actor, code, name):
@@ -348,20 +430,47 @@ def set_course_status(*, actor, course_id, status, expected_version):
     return course_payload(Course.objects.using(DB).get(pk=write(actor, "courses", apply)))
 
 
+def delete_course(*, actor, course_id, expected_version):
+    course_id, expected_version = parse_id(course_id, "course_id"), parse_version(expected_version)
+
+    def apply(auth):
+        course = _locked(Course, course_id)
+        return _delete(auth, Course, course, expected_version, "course", {"code": course.code, "name": course.name},
+                       course_references(course))
+    return {"deleted": True, "course_id": write(actor, "courses", apply)}
+
+
 # ---- Subjects (clearance.subjects.manage) -----------------------------------------------------
+
+def subject_references(subject):
+    from apps.clearance.models import ClearanceRequirement
+    from .models import EnrollmentEvidenceSubject, ParticipationSubject, SemesterOnboardingSubject
+    return _ref_counts(
+        curriculum_entries=CurriculumSubject.objects.using(DB).filter(subject=subject),
+        offerings=SubjectOffering.objects.using(DB).filter(subject=subject),
+        evidence=EnrollmentEvidenceSubject.objects.using(DB).filter(subject=subject),
+        onboarding=SemesterOnboardingSubject.objects.using(DB).filter(subject=subject),
+        participations=ParticipationSubject.objects.using(DB).filter(subject=subject),
+        requirements=ClearanceRequirement.objects.using(DB).filter(subject=subject))
+
 
 def subject_in_use(subject):
     return (CurriculumSubject.objects.using(DB).filter(subject=subject).exists()
             or SubjectOffering.objects.using(DB).filter(subject=subject).exists())
 
 
-def subject_payload(subject):
-    references = {"curriculum_entries": CurriculumSubject.objects.using(DB).filter(subject=subject).count(),
-                  "offerings": SubjectOffering.objects.using(DB).filter(subject=subject).count()}
+def subject_ref(subject):
     return {"subject_id": subject.pk, "code": subject.code, "title": subject.title,
-            "classification": subject.classification, "lecture_units": _units(subject.lecture_units),
-            "lab_units": _units(subject.lab_units), "status": subject.status, "version": subject.version,
-            "in_use": references["curriculum_entries"] > 0 or references["offerings"] > 0, "references": references,
+            "lecture_units": _units(subject.lecture_units), "lab_units": _units(subject.lab_units),
+            "status": subject.status}
+
+
+def subject_payload(subject):
+    references = subject_references(subject)
+    return {**subject_ref(subject), "version": subject.version,
+            "in_use": references["curriculum_entries"] > 0 or references["offerings"] > 0,
+            "references": {k: references[k] for k in ("curriculum_entries", "offerings")},
+            "can_delete": not any(references.values()),
             "created_at": _iso(subject.created_at), "updated_at": _iso(subject.updated_at)}
 
 
@@ -372,56 +481,59 @@ def list_subjects(*, actor, q=None, status=None, page=1):
     if status is not None:
         qs = qs.filter(status=parse_status(status))
     if q:
-        qs = qs.filter(Q(code__istartswith=q) | Q(title__icontains=q))
-    rows, has_next = _page(qs, page)
-    return {"results": [subject_payload(s) for s in rows], "page": page, "page_size": PAGE_SIZE, "has_next": has_next}
+        qs = qs.filter(Q(code__icontains=q) | Q(title__icontains=q))
+    return _listing(qs, page, subject_payload)
 
 
-def _subject_fields(code, title, classification, lecture_units, lab_units):
-    return (normalize_code(code, "code"), clean_text(title, "title", 200),
-            clean_text(classification, "classification", 60, required=False),
-            parse_units(lecture_units, "lecture_units"), parse_units(lab_units, "lab_units"))
-
-
-def create_subject(*, actor, code, title, classification=None, lecture_units=None, lab_units=None):
-    code, title, classification, lecture, lab = _subject_fields(code, title, classification, lecture_units, lab_units)
+def create_subject(*, actor, code, title, lecture_units=None, lab_units=None):
+    code, title = normalize_code(code, "code"), clean_text(title, "title", 200)
+    lecture, lab = parse_units(lecture_units, "lecture_units"), parse_units(lab_units, "lab_units")
+    check_units_exclusive(lecture, lab)
 
     def apply(auth):
         if Subject.objects.using(DB).filter(code=code).exists():
             raise ConfigurationConflict("code_exists")
-        subject = Subject.objects.using(DB).create(code=code, title=title, classification=classification,
-                                                   lecture_units=lecture, lab_units=lab, created_by=auth.account)
+        subject = Subject.objects.using(DB).create(code=code, title=title, lecture_units=lecture, lab_units=lab,
+                                                   created_by=auth.account)
         audit(auth, "academic.subject.create", "subject", subject.pk, None,
-              {"code": code, "title": title, "classification": classification,
-               "lecture_units": _units(lecture), "lab_units": _units(lab)})
+              {"code": code, "title": title, "lecture_units": _units(lecture), "lab_units": _units(lab)})
         return subject.pk
     return subject_payload(Subject.objects.using(DB).get(pk=write(actor, "subjects", apply)))
 
 
-def update_subject(*, actor, subject_id, code, title, classification=None, lecture_units=None, lab_units=None,
-                   expected_version):
+def update_subject(*, actor, subject_id, expected_version, code=UNSET, title=UNSET, lecture_units=UNSET,
+                   lab_units=UNSET):
+    """Partial update: an omitted field keeps its stored value. The EFFECTIVE final values are
+    validated (so a partial update can never pair lecture and laboratory units)."""
     subject_id, expected_version = parse_id(subject_id, "subject_id"), parse_version(expected_version)
-    code, title, classification, lecture, lab = _subject_fields(code, title, classification, lecture_units, lab_units)
+    given = {"code": None if code is UNSET else normalize_code(code, "code"),
+             "title": None if title is UNSET else clean_text(title, "title", 200),
+             "lecture_units": UNSET if lecture_units is UNSET else parse_units(lecture_units, "lecture_units"),
+             "lab_units": UNSET if lab_units is UNSET else parse_units(lab_units, "lab_units")}
 
     def apply(auth):
         subject = _locked(Subject, subject_id)
         _check_version(subject, expected_version)
-        current = (subject.code, subject.title, subject.classification, subject.lecture_units, subject.lab_units)
-        if current == (code, title, classification, lecture, lab):
+        current = {"code": subject.code, "title": subject.title, "lecture_units": subject.lecture_units,
+                   "lab_units": subject.lab_units}
+        final = {"code": given["code"] or current["code"], "title": given["title"] or current["title"],
+                 "lecture_units": current["lecture_units"] if given["lecture_units"] is UNSET else given["lecture_units"],
+                 "lab_units": current["lab_units"] if given["lab_units"] is UNSET else given["lab_units"]}
+        check_units_exclusive(final["lecture_units"], final["lab_units"])
+        if final == current:
             raise ConfigurationConflict("no_change")
         # Version-safe references: a referenced subject keeps its code, title and units.
-        if subject_in_use(subject) and current[:2] + current[3:] != (code, title, lecture, lab):
+        if subject_in_use(subject):
             raise ConfigurationConflict("in_use")
-        if code != subject.code and Subject.objects.using(DB).filter(code=code).exclude(pk=subject.pk).exists():
+        if final["code"] != subject.code and Subject.objects.using(DB).filter(code=final["code"]).exclude(
+                pk=subject.pk).exists():
             raise ConfigurationConflict("code_exists")
-        before = {"code": subject.code, "title": subject.title, "classification": subject.classification,
-                  "lecture_units": _units(subject.lecture_units), "lab_units": _units(subject.lab_units),
-                  "version": subject.version}
-        _bump(Subject, subject, code=code, title=title, classification=classification, lecture_units=lecture,
-              lab_units=lab)
+        before = {**current, "lecture_units": _units(current["lecture_units"]),
+                  "lab_units": _units(current["lab_units"]), "version": subject.version}
+        _bump(Subject, subject, **final)
         audit(auth, "academic.subject.update", "subject", subject.pk, before,
-              {"code": code, "title": title, "classification": classification, "lecture_units": _units(lecture),
-               "lab_units": _units(lab), "version": subject.version})
+              {**final, "lecture_units": _units(final["lecture_units"]), "lab_units": _units(final["lab_units"]),
+               "version": subject.version})
         return subject.pk
     return subject_payload(Subject.objects.using(DB).get(pk=write(actor, "subjects", apply)))
 
@@ -434,33 +546,79 @@ def set_subject_status(*, actor, subject_id, status, expected_version):
     return subject_payload(Subject.objects.using(DB).get(pk=write(actor, "subjects", apply)))
 
 
+def delete_subject(*, actor, subject_id, expected_version):
+    subject_id, expected_version = parse_id(subject_id, "subject_id"), parse_version(expected_version)
+
+    def apply(auth):
+        subject = _locked(Subject, subject_id)
+        return _delete(auth, Subject, subject, expected_version, "subject",
+                       {"code": subject.code, "title": subject.title, "lecture_units": _units(subject.lecture_units),
+                        "lab_units": _units(subject.lab_units)}, subject_references(subject))
+    return {"deleted": True, "subject_id": write(actor, "subjects", apply)}
+
+
 # ---- Sections (academic.sections.manage) ------------------------------------------------------
 
+def section_ref(section):
+    return {"section_id": section.pk, "name": section.display_name, "short_name": section.short_name,
+            "year_level": section.year_level, "section_letter": section.section_letter,
+            "course_id": section.course_id, "course_code": section.course.code}
+
+
+def section_references(section):
+    from .models import SemesterOnboarding, SemesterParticipation
+    return _ref_counts(offerings=SubjectOffering.objects.using(DB).filter(section=section),
+                       onboardings=SemesterOnboarding.objects.using(DB).filter(section=section),
+                       participations=SemesterParticipation.objects.using(DB).filter(section=section))
+
+
 def section_payload(section):
-    offerings = SubjectOffering.objects.using(DB).filter(section=section).count()
-    return {"section_id": section.pk, "course": {"course_id": section.course_id, "code": section.course.code},
-            "year_level": section.year_level, "name": section.name, "status": section.status,
-            "version": section.version, "in_use": offerings > 0, "references": {"offerings": offerings},
+    references = section_references(section)
+    return {**section_ref(section), "course": {"course_id": section.course_id, "code": section.course.code,
+                                               "name": section.course.name},
+            "legacy_name": section.legacy_name, "status": section.status, "version": section.version,
+            "in_use": any(references.values()), "references": references, "can_delete": not any(references.values()),
             "created_at": _iso(section.created_at), "updated_at": _iso(section.updated_at)}
 
 
-def list_sections(*, actor, course_id=None, year_level=None, status=None, page=1):
+_SECTION_QUERY = re.compile(r"(?P<code>[A-Z0-9./]*?)-?(?P<year>[1-6])(?P<letter>[A-D])?")
+
+
+def _section_search(qs, q):
+    """'BSIT - 1A', 'BSIT 1', '1A' or a course code/name fragment."""
+    compact = re.sub(r"\s+", "", q).upper()
+    match = _SECTION_QUERY.fullmatch(compact)
+    if match:
+        if match.group("code"):
+            qs = qs.filter(course__code__istartswith=match.group("code"))
+        qs = qs.filter(year_level=int(match.group("year")))
+        return qs.filter(section_letter=match.group("letter")) if match.group("letter") else qs
+    return qs.filter(Q(course__code__icontains=q) | Q(course__name__icontains=q))
+
+
+def list_sections(*, actor, q=None, course_id=None, year_level=None, status=None, page=1):
     authorize_read(actor, "sections")
-    page = parse_page(page)
-    qs = Section.objects.using(DB).select_related("course").order_by("course__code", "year_level", "name", "section_id")
+    q, page = parse_search(q), parse_page(page)
+    qs = Section.objects.using(DB).select_related("course").order_by("course__code", "year_level", "section_letter",
+                                                                     "section_id")
     if course_id is not None:
         qs = qs.filter(course_id=parse_id(course_id, "course_id"))
     if year_level is not None:
         qs = qs.filter(year_level=parse_year_level(year_level))
     if status is not None:
         qs = qs.filter(status=parse_status(status))
-    rows, has_next = _page(qs, page)
-    return {"results": [section_payload(s) for s in rows], "page": page, "page_size": PAGE_SIZE, "has_next": has_next}
+    if q:
+        qs = _section_search(qs, q)
+    return _listing(qs, page, section_payload)
 
 
-def create_section(*, actor, course_id, year_level, name):
+def _section_snapshot(section):
+    return {"course_id": section.course_id, "year_level": section.year_level, "section_letter": section.section_letter}
+
+
+def create_section(*, actor, course_id, year_level, section_letter):
     course_id, year_level = parse_id(course_id, "course_id"), parse_year_level(year_level)
-    name = normalize_code(name, "name")
+    letter = parse_letter(section_letter)
 
     def apply(auth):
         course = Course.objects.using(DB).select_for_update().filter(pk=course_id).first()
@@ -468,34 +626,33 @@ def create_section(*, actor, course_id, year_level, name):
             raise services.AcademicPeriodNotFound()
         if course.status != DefinitionStatus.ACTIVE:
             raise ConfigurationConflict("not_available")
-        if Section.objects.using(DB).filter(course=course, year_level=year_level, name=name).exists():
+        if Section.objects.using(DB).filter(course=course, year_level=year_level, section_letter=letter).exists():
             raise ConfigurationConflict("section_exists")
-        section = Section.objects.using(DB).create(course=course, year_level=year_level, name=name,
+        section = Section.objects.using(DB).create(course=course, year_level=year_level, section_letter=letter,
                                                    created_by=auth.account)
-        audit(auth, "academic.section.create", "section", section.pk, None,
-              {"course_id": course.pk, "year_level": year_level, "name": name})
+        audit(auth, "academic.section.create", "section", section.pk, None, _section_snapshot(section))
         return section.pk
     return section_payload(Section.objects.using(DB).select_related("course").get(pk=write(actor, "sections", apply)))
 
 
-def update_section(*, actor, section_id, year_level, name, expected_version):
+def update_section(*, actor, section_id, year_level, section_letter, expected_version):
     section_id, expected_version = parse_id(section_id, "section_id"), parse_version(expected_version)
-    year_level, name = parse_year_level(year_level), normalize_code(name, "name")
+    year_level, letter = parse_year_level(year_level), parse_letter(section_letter)
 
     def apply(auth):
         section = _locked(Section, section_id)
         _check_version(section, expected_version)
-        if (section.year_level, section.name) == (year_level, name):
+        if (section.year_level, section.section_letter) == (year_level, letter):
             raise ConfigurationConflict("no_change")
-        if SubjectOffering.objects.using(DB).filter(section=section).exists():
-            raise ConfigurationConflict("in_use")  # never silently moves historical offerings
-        if Section.objects.using(DB).filter(course_id=section.course_id, year_level=year_level, name=name).exclude(
-                pk=section.pk).exists():
+        if any(section_references(section).values()):
+            raise ConfigurationConflict("in_use")  # never silently moves historical offerings or students
+        if Section.objects.using(DB).filter(course_id=section.course_id, year_level=year_level,
+                                            section_letter=letter).exclude(pk=section.pk).exists():
             raise ConfigurationConflict("section_exists")
-        before = {"year_level": section.year_level, "name": section.name, "version": section.version}
-        _bump(Section, section, year_level=year_level, name=name)
+        before = {**_section_snapshot(section), "version": section.version}
+        _bump(Section, section, year_level=year_level, section_letter=letter)
         audit(auth, "academic.section.update", "section", section.pk, before,
-              {"year_level": year_level, "name": name, "version": section.version})
+              {**_section_snapshot(section), "version": section.version})
         return section.pk
     return section_payload(Section.objects.using(DB).select_related("course").get(pk=write(actor, "sections", apply)))
 
@@ -508,25 +665,61 @@ def set_section_status(*, actor, section_id, status, expected_version):
     return section_payload(Section.objects.using(DB).select_related("course").get(pk=write(actor, "sections", apply)))
 
 
-# ---- Curriculum versions (PROPOSED academic.courses.manage; separate write switch) -------------
+def delete_section(*, actor, section_id, expected_version):
+    section_id, expected_version = parse_id(section_id, "section_id"), parse_version(expected_version)
+
+    def apply(auth):
+        section = _locked(Section, section_id)
+        return _delete(auth, Section, section, expected_version, "section", _section_snapshot(section),
+                       section_references(section))
+    return {"deleted": True, "section_id": write(actor, "sections", apply)}
+
+
+# ---- Curricula (academic.courses.manage; curriculum write switch) ------------------------------
 
 def entry_payload(entry):
-    subject = entry.subject
     return {"curriculum_subject_id": entry.pk, "year_level": entry.year_level, "term": term_key(entry.term),
-            "subject": {"subject_id": subject.pk, "code": subject.code, "title": subject.title,
-                        "lecture_units": _units(subject.lecture_units), "lab_units": _units(subject.lab_units),
-                        "status": subject.status}}
+            "subject": subject_ref(entry.subject)}
+
+
+def _plan_counts(curriculum):
+    rows = (CurriculumSubject.objects.using(DB).filter(curriculum=curriculum).values("year_level", "term")
+            .annotate(n=Count("pk")).order_by("year_level", "term"))
+    plans = {}
+    for row in rows:
+        plan = plans.setdefault(row["year_level"], {"year_level": row["year_level"], "first_count": 0, "second_count": 0})
+        plan["first_count" if row["term"] == SemesterTerm.FIRST else "second_count"] = row["n"]
+    return list(plans.values())
+
+
+def applies_to(curriculum, year_level):
+    if curriculum.year_level is not None:
+        return curriculum.year_level == year_level
+    return CurriculumSubject.objects.using(DB).filter(curriculum=curriculum, year_level=year_level).exists()
 
 
 def curriculum_payload(curriculum, entries=False):
     offerings = SubjectOffering.objects.using(DB).filter(curriculum_subject__curriculum=curriculum).count()
+    plans = _plan_counts(curriculum)
+    years = [curriculum.year_level] if curriculum.year_level is not None else [p["year_level"] for p in plans]
+    sections = (Section.objects.using(DB).select_related("course")
+                .filter(course_id=curriculum.course_id, year_level__in=years).order_by("year_level", "section_letter"))
+    plan = next((p for p in plans if p["year_level"] == curriculum.year_level), None)
+    legacy = curriculum.year_level is None
     payload = {"curriculum_id": curriculum.pk,
                "course": {"course_id": curriculum.course_id, "code": curriculum.course.code,
                           "name": curriculum.course.name},
-               "label": curriculum.label, "effective_start_year": curriculum.effective_start_year,
-               "status": curriculum.status, "version": curriculum.version,
-               "entry_count": CurriculumSubject.objects.using(DB).filter(curriculum=curriculum).count(),
-               "offering_count": offerings, "can_edit": curriculum.status == CurriculumStatus.DRAFT,
+               "year_level": curriculum.year_level, "label": curriculum.label,
+               "effective_start_year": curriculum.effective_start_year, "status": curriculum.status,
+               "version": curriculum.version, "legacy_course_wide": legacy, "plans": plans,
+               "first_count": plan["first_count"] if plan else 0, "second_count": plan["second_count"] if plan else 0,
+               "entry_count": sum(p["first_count"] + p["second_count"] for p in plans),
+               "applicable_sections": [{"section_id": s.pk, "name": s.display_name, "status": s.status} for s in sections],
+               "offering_count": offerings,
+               "can_edit": not legacy and offerings == 0 and curriculum.status != CurriculumStatus.SUPERSEDED,
+               "can_delete": offerings == 0,
+               "can_retire": curriculum.status == CurriculumStatus.PUBLISHED,
+               "can_publish": curriculum.status == CurriculumStatus.DRAFT,
                "published_at": _iso(curriculum.published_at), "superseded_at": _iso(curriculum.superseded_at),
                "created_at": _iso(curriculum.created_at), "updated_at": _iso(curriculum.updated_at)}
     if entries:
@@ -540,19 +733,23 @@ def _load_curriculum(pk):
     return CurriculumVersion.objects.using(DB).select_related("course").get(pk=pk)
 
 
-def list_curricula(*, actor, course_id=None, status=None, page=1):
+def list_curricula(*, actor, q=None, course_id=None, year_level=None, status=None, page=1):
     authorize_read(actor, "curricula")
-    page = parse_page(page)
-    qs = CurriculumVersion.objects.using(DB).select_related("course").order_by("course__code", "-curriculum_id")
+    q, page = parse_search(q), parse_page(page)
+    qs = CurriculumVersion.objects.using(DB).select_related("course").order_by(
+        "course__code", F("year_level").asc(nulls_last=True), "label", "-curriculum_id")
     if course_id is not None:
         qs = qs.filter(course_id=parse_id(course_id, "course_id"))
+    if year_level is not None:
+        level = parse_year_level(year_level)
+        qs = qs.filter(Q(year_level=level) | Q(year_level__isnull=True, entries__year_level=level)).distinct()
     if status is not None:
         if type(status) is not str or status not in CurriculumStatus.values:
             _invalid("status")
         qs = qs.filter(status=status)
-    rows, has_next = _page(qs, page)
-    return {"results": [curriculum_payload(c) for c in rows], "page": page, "page_size": PAGE_SIZE,
-            "has_next": has_next, "features": feature_flags()}
+    if q:
+        qs = qs.filter(Q(label__icontains=q) | Q(course__code__icontains=q))
+    return _listing(qs, page, curriculum_payload, features=feature_flags())
 
 
 def get_curriculum(*, actor, curriculum_id):
@@ -564,100 +761,112 @@ def get_curriculum(*, actor, curriculum_id):
     return {**curriculum_payload(curriculum, entries=True), "features": feature_flags()}
 
 
-def _parse_start_year(raw):
-    if raw is None:
-        return None
-    if type(raw) is not int or not MIN_START_YEAR <= raw <= MAX_START_YEAR:
-        _invalid("effective_start_year")
-    return raw
+def applicable_curricula(*, actor, section_id):
+    """Published versions applicable to a section's course and year level (for offering generation)."""
+    authorize_read(actor, "offerings")
+    section = Section.objects.using(DB).select_related("course").filter(pk=parse_id(section_id, "section_id")).first()
+    if section is None:
+        raise services.AcademicPeriodNotFound()
+    rows = [c for c in CurriculumVersion.objects.using(DB).select_related("course").filter(
+        course_id=section.course_id, status=CurriculumStatus.PUBLISHED).order_by("label", "curriculum_id")
+        if applies_to(c, section.year_level)]
+    return {"section": section_ref(section), "results": [curriculum_payload(c) for c in rows]}
 
 
-def create_curriculum(*, actor, course_id, label, effective_start_year=None):
-    course_id = parse_id(course_id, "course_id")
-    label, start = clean_text(label, "label", 40), _parse_start_year(effective_start_year)
+def _plan_subjects(first_ids, second_ids):
+    first = parse_id_list(first_ids, "first_term_subject_ids", MAX_PLAN_SUBJECTS)
+    second = parse_id_list(second_ids, "second_term_subject_ids", MAX_PLAN_SUBJECTS)
+    if not first and not second:
+        raise services.AcademicPeriodInvalid({"first_term_subject_ids": "required",
+                                              "second_term_subject_ids": "required"})
+    return first, second
+
+
+def _locked_active_subjects(ids):
+    subjects = {s.pk: s for s in Subject.objects.using(DB).select_for_update().filter(pk__in=ids).order_by("subject_id")}
+    missing = [i for i in ids if i not in subjects]
+    if missing:
+        raise services.AcademicPeriodNotFound()
+    inactive = [s.code for s in subjects.values() if s.status != DefinitionStatus.ACTIVE]
+    if inactive:
+        raise ConfigurationConflict("not_available", inactive)
+    return subjects
+
+
+def _label_taken(course_id, year_level, label, exclude=None):
+    qs = CurriculumVersion.objects.using(DB).filter(course_id=course_id, label__iexact=label).filter(
+        Q(year_level=year_level) | Q(year_level__isnull=True))
+    return qs.exclude(pk=exclude).exists() if exclude else qs.exists()
+
+
+def _write_plan(curriculum, year_level, first, second):
+    for term, ids in ((SemesterTerm.FIRST, first), (SemesterTerm.SECOND, second)):
+        for subject_id in ids:
+            CurriculumSubject.objects.using(DB).create(curriculum=curriculum, subject_id=subject_id,
+                                                       year_level=year_level, term=term)
+
+
+def create_curriculum(*, actor, section_id, label, first_term_subject_ids, second_term_subject_ids):
+    """Direct creation: the version and every selected subject commit together, Published (usable
+    immediately). The section only identifies the course and year level; every section of that
+    course and year level reuses the version."""
+    section_id, label = parse_id(section_id, "section_id"), clean_text(label, "label", 40)
+    first, second = _plan_subjects(first_term_subject_ids, second_term_subject_ids)
 
     def apply(auth):
-        course = Course.objects.using(DB).select_for_update().filter(pk=course_id).first()
-        if course is None:
+        section = Section.objects.using(DB).select_related("course").filter(pk=section_id).first()
+        if section is None:
             raise services.AcademicPeriodNotFound()
-        if course.status != DefinitionStatus.ACTIVE:
+        course = Course.objects.using(DB).select_for_update().get(pk=section.course_id)
+        if course.status != DefinitionStatus.ACTIVE or section.status != DefinitionStatus.ACTIVE:
             raise ConfigurationConflict("not_available")
-        if CurriculumVersion.objects.using(DB).filter(course=course, label__iexact=label).exists():
+        if _label_taken(course.pk, section.year_level, label):
             raise ConfigurationConflict("label_exists")
-        curriculum = CurriculumVersion.objects.using(DB).create(course=course, label=label, effective_start_year=start,
-                                                                created_by=auth.account)
+        _locked_active_subjects(first + second)
+        curriculum = CurriculumVersion.objects.using(DB).create(
+            course=course, year_level=section.year_level, label=label, status=CurriculumStatus.PUBLISHED,
+            published_at=CurrentTimestamp(), created_by=auth.account)
+        _write_plan(curriculum, section.year_level, first, second)
         audit(auth, "academic.curriculum.create", "curriculum", curriculum.pk, None,
-              {"course_id": course.pk, "label": label, "effective_start_year": start, "status": "Draft"})
+              {"course_id": course.pk, "year_level": section.year_level, "label": label, "status": "Published",
+               "from_section_id": section.pk, "first_term_subject_ids": first, "second_term_subject_ids": second})
         return curriculum.pk
     return curriculum_payload(_load_curriculum(write(actor, "curricula", apply)), entries=True)
 
 
-def _draft(curriculum_id, expected_version):
-    curriculum = _locked(CurriculumVersion, curriculum_id)
-    _check_version(curriculum, expected_version)
-    if curriculum.status != CurriculumStatus.DRAFT:
-        raise ConfigurationConflict("not_draft")  # Published/Superseded definitions are never edited silently
-    return curriculum
-
-
-def update_curriculum(*, actor, curriculum_id, label, effective_start_year, expected_version):
+def update_curriculum(*, actor, curriculum_id, label, first_term_subject_ids, second_term_subject_ids,
+                      expected_version):
+    """Replace an UNREFERENCED year-level version's label and plan atomically. A version used by any
+    offering is protected (``in_use``): create a replacement version instead."""
     curriculum_id, expected_version = parse_id(curriculum_id, "curriculum_id"), parse_version(expected_version)
-    label, start = clean_text(label, "label", 40), _parse_start_year(effective_start_year)
+    label = clean_text(label, "label", 40)
+    first, second = _plan_subjects(first_term_subject_ids, second_term_subject_ids)
 
     def apply(auth):
-        curriculum = _draft(curriculum_id, expected_version)
-        if (curriculum.label, curriculum.effective_start_year) == (label, start):
+        curriculum = _locked(CurriculumVersion, curriculum_id)
+        _check_version(curriculum, expected_version)
+        if curriculum.year_level is None:
+            raise ConfigurationConflict("legacy_curriculum")
+        if curriculum.status == CurriculumStatus.SUPERSEDED:
+            raise ConfigurationConflict("invalid_transition")
+        if SubjectOffering.objects.using(DB).filter(curriculum_subject__curriculum=curriculum).exists():
+            raise ConfigurationConflict("in_use")
+        entries = CurriculumSubject.objects.using(DB).filter(curriculum=curriculum)
+        before_first = sorted(entries.filter(term=SemesterTerm.FIRST).values_list("subject_id", flat=True))
+        before_second = sorted(entries.filter(term=SemesterTerm.SECOND).values_list("subject_id", flat=True))
+        if (curriculum.label, before_first, before_second) == (label, sorted(first), sorted(second)):
             raise ConfigurationConflict("no_change")
-        if CurriculumVersion.objects.using(DB).filter(course_id=curriculum.course_id, label__iexact=label).exclude(
-                pk=curriculum.pk).exists():
+        if _label_taken(curriculum.course_id, curriculum.year_level, label, exclude=curriculum.pk):
             raise ConfigurationConflict("label_exists")
-        before = {"label": curriculum.label, "effective_start_year": curriculum.effective_start_year,
-                  "version": curriculum.version}
-        _bump(CurriculumVersion, curriculum, label=label, effective_start_year=start)
+        _locked_active_subjects(first + second)
+        entries.delete()  # unreferenced plan rows only (offerings PROTECT referenced ones)
+        _write_plan(curriculum, curriculum.year_level, first, second)
+        before = {"label": curriculum.label, "first_term_subject_ids": before_first,
+                  "second_term_subject_ids": before_second, "version": curriculum.version}
+        _bump(CurriculumVersion, curriculum, label=label)
         audit(auth, "academic.curriculum.update", "curriculum", curriculum.pk, before,
-              {"label": label, "effective_start_year": start, "version": curriculum.version})
-        return curriculum.pk
-    return curriculum_payload(_load_curriculum(write(actor, "curricula", apply)), entries=True)
-
-
-def add_curriculum_entry(*, actor, curriculum_id, subject_id, year_level, term, expected_version):
-    curriculum_id, expected_version = parse_id(curriculum_id, "curriculum_id"), parse_version(expected_version)
-    subject_id, year_level, term = parse_id(subject_id, "subject_id"), parse_year_level(year_level), parse_term(term)
-
-    def apply(auth):
-        curriculum = _draft(curriculum_id, expected_version)
-        subject = Subject.objects.using(DB).select_for_update().filter(pk=subject_id).first()
-        if subject is None:
-            raise services.AcademicPeriodNotFound()
-        if subject.status != DefinitionStatus.ACTIVE:
-            raise ConfigurationConflict("not_available")
-        if CurriculumSubject.objects.using(DB).filter(curriculum=curriculum, subject=subject).exists():
-            raise ConfigurationConflict("entry_exists")
-        entry = CurriculumSubject.objects.using(DB).create(curriculum=curriculum, subject=subject,
-                                                           year_level=year_level, term=term)
-        _bump(CurriculumVersion, curriculum)
-        audit(auth, "academic.curriculum.entry.add", "curriculum", curriculum.pk, None,
-              {"curriculum_subject_id": entry.pk, "subject_id": subject.pk, "year_level": year_level,
-               "term": term_key(term), "version": curriculum.version})
-        return curriculum.pk
-    return curriculum_payload(_load_curriculum(write(actor, "curricula", apply)), entries=True)
-
-
-def remove_curriculum_entry(*, actor, curriculum_id, curriculum_subject_id, expected_version):
-    curriculum_id, expected_version = parse_id(curriculum_id, "curriculum_id"), parse_version(expected_version)
-    entry_id = parse_id(curriculum_subject_id, "curriculum_subject_id")
-
-    def apply(auth):
-        curriculum = _draft(curriculum_id, expected_version)
-        entry = CurriculumSubject.objects.using(DB).select_for_update().filter(pk=entry_id, curriculum=curriculum).first()
-        if entry is None:
-            raise services.AcademicPeriodNotFound()
-        before = {"curriculum_subject_id": entry.pk, "subject_id": entry.subject_id, "year_level": entry.year_level,
-                  "term": term_key(entry.term), "version": curriculum.version}
-        entry.delete(using=DB)  # Draft entries are never referenced by offerings (Published only)
-        _bump(CurriculumVersion, curriculum)
-        audit(auth, "academic.curriculum.entry.remove", "curriculum", curriculum.pk, before,
-              {"version": curriculum.version})
+              {"label": label, "first_term_subject_ids": first, "second_term_subject_ids": second,
+               "version": curriculum.version})
         return curriculum.pk
     return curriculum_payload(_load_curriculum(write(actor, "curricula", apply)), entries=True)
 
@@ -668,13 +877,15 @@ def _confirm(confirmed):
 
 
 def publish_curriculum(*, actor, curriculum_id, expected_version, confirmed):
-    """Explicit, audited publication. The definition is immutable afterwards; nothing is auto-superseded
-    and no Student record is changed (existing student-confirmed records keep their own version)."""
+    """Compatibility path for a pre-0005 Draft version (new versions are created Published)."""
     curriculum_id, expected_version = parse_id(curriculum_id, "curriculum_id"), parse_version(expected_version)
     _confirm(confirmed)
 
     def apply(auth):
-        curriculum = _draft(curriculum_id, expected_version)
+        curriculum = _locked(CurriculumVersion, curriculum_id)
+        _check_version(curriculum, expected_version)
+        if curriculum.status != CurriculumStatus.DRAFT:
+            raise ConfigurationConflict("not_draft")
         course = Course.objects.using(DB).select_for_update().get(pk=curriculum.course_id)
         if course.status != DefinitionStatus.ACTIVE:
             raise ConfigurationConflict("not_available")
@@ -691,8 +902,8 @@ def publish_curriculum(*, actor, curriculum_id, expected_version, confirmed):
     return curriculum_payload(_load_curriculum(write(actor, "curricula", apply)), entries=True)
 
 
-def supersede_curriculum(*, actor, curriculum_id, expected_version, confirmed):
-    """Published -> Superseded: preserved for history, no new offerings. Existing offerings stay."""
+def retire_curriculum(*, actor, curriculum_id, expected_version, confirmed):
+    """Published -> Superseded: preserved for history; no new offerings. Existing offerings stay."""
     curriculum_id, expected_version = parse_id(curriculum_id, "curriculum_id"), parse_version(expected_version)
     _confirm(confirmed)
 
@@ -709,24 +920,36 @@ def supersede_curriculum(*, actor, curriculum_id, expected_version, confirmed):
     return curriculum_payload(_load_curriculum(write(actor, "curricula", apply)), entries=True)
 
 
-def delete_draft_curriculum(*, actor, curriculum_id, expected_version):
+supersede_curriculum = retire_curriculum  # compatibility name
+
+
+def delete_curriculum(*, actor, curriculum_id, expected_version):
+    """Delete a version that no offering ever used (any status); its audit history is kept."""
     curriculum_id, expected_version = parse_id(curriculum_id, "curriculum_id"), parse_version(expected_version)
 
     def apply(auth):
-        curriculum = _draft(curriculum_id, expected_version)
-        entries = list(CurriculumSubject.objects.using(DB).filter(curriculum=curriculum).values_list("subject_id", flat=True))
-        snapshot = {"course_id": curriculum.course_id, "label": curriculum.label, "status": "Draft",
-                    "subject_ids": entries[:100], "version": curriculum.version}
-        CurriculumSubject.objects.using(DB).filter(curriculum=curriculum).delete()
+        curriculum = _locked(CurriculumVersion, curriculum_id)
+        _check_version(curriculum, expected_version)
+        if SubjectOffering.objects.using(DB).filter(curriculum_subject__curriculum=curriculum).exists():
+            raise ConfigurationConflict("in_use")
+        entries = CurriculumSubject.objects.using(DB).filter(curriculum=curriculum)
+        snapshot = {"course_id": curriculum.course_id, "year_level": curriculum.year_level, "label": curriculum.label,
+                    "status": curriculum.status, "subject_ids": list(entries.values_list("subject_id", flat=True))[:100],
+                    "version": curriculum.version}
+        entries.delete()
         curriculum.delete(using=DB)
-        audit(auth, "academic.curriculum.delete_draft", "curriculum", curriculum_id, snapshot, None)
+        audit(auth, "academic.curriculum.delete", "curriculum", curriculum_id, snapshot, None)
         return curriculum_id
     return {"deleted": True, "curriculum_id": write(actor, "curricula", apply)}
 
 
-# ---- Semester subject offerings (PROPOSED academic.periods.manage; separate write switch) ------
+delete_draft_curriculum = delete_curriculum  # compatibility name
+
+
+# ---- Semester subject offerings (academic.periods.manage; offering write switch) ---------------
 
 OPEN_FOR_OFFERINGS = (SemesterStatus.DRAFT, SemesterStatus.ACTIVE)
+ASSIGNMENT_FILTERS = ("assigned", "unassigned")
 
 
 def semester_ref(semester):
@@ -736,7 +959,7 @@ def semester_ref(semester):
 
 
 def list_semesters(*, actor):
-    """Lookup for offerings: newest school years first (bounded)."""
+    """Lookup for offerings and assignments: newest school years first (bounded)."""
     authorize_read(actor, "offerings")
     rows = (Semester.objects.using(DB).select_related("school_year")
             .order_by("-school_year__start_year", "term")[:40])
@@ -754,26 +977,38 @@ def valid_offerings(semester_id):
                     subject__status=DefinitionStatus.ACTIVE, section__status=DefinitionStatus.ACTIVE))
 
 
-def offering_payload(offering, assignment=None, eligible=None):
+def onboarding_ready_offerings(semester_id):
+    """Valid offerings that also carry an official MIS code (legacy offerings without one never count)."""
+    return valid_offerings(semester_id).filter(mis_code__isnull=False)
+
+
+def offering_references(offering):
+    from apps.clearance.models import ClearanceRequirement
+    from .models import ParticipationSubject, SemesterOnboardingSubject, TeachingAssignment
+    return _ref_counts(assignments=TeachingAssignment.objects.using(DB).filter(offering=offering),
+                       onboardings=SemesterOnboardingSubject.objects.using(DB).filter(offering=offering),
+                       participations=ParticipationSubject.objects.using(DB).filter(offering=offering),
+                       requirements=ClearanceRequirement.objects.using(DB).filter(offering=offering))
+
+
+def offering_payload(offering, assignment=UNSET, eligible=None):
     from . import teaching
-    if assignment is None:
+    if assignment is UNSET:
         assignment = teaching.current_assignment(offering)
-    current = None
-    if assignment is not None:
-        current = teaching.assignment_payload(assignment, eligible)
-    removable = (offering.semester.status == SemesterStatus.DRAFT
-                 and not offering.teaching_assignments.using(DB).exists())
-    return {"offering_id": offering.pk, "semester": semester_ref(offering.semester),
-            "section": {"section_id": offering.section_id, "name": offering.section.name,
-                        "year_level": offering.section.year_level, "course_code": offering.section.course.code},
-            "subject": {"subject_id": offering.subject_id, "code": offering.subject.code,
-                        "title": offering.subject.title},
+    current = teaching.assignment_payload(assignment, eligible) if assignment is not None else None
+    references = offering_references(offering)
+    open_period = offering.semester.status in OPEN_FOR_OFFERINGS
+    status = "unassigned" if current is None else "assigned" if current["eligible"] else "ineligible"
+    return {"offering_id": offering.pk, "mis_code": offering.mis_code, "semester": semester_ref(offering.semester),
+            "section": section_ref(offering.section), "subject": subject_ref(offering.subject),
             "curriculum": {"curriculum_id": offering.curriculum_subject.curriculum_id,
                            "label": offering.curriculum_subject.curriculum.label},
-            "assignment": current,
-            # WF-05.05 contract: a Student may confirm this subject only when this is true.
-            "ready_for_confirmation": bool(current and current["eligible"]),
-            "can_remove": removable, "created_at": _iso(offering.created_at)}
+            "assignment": current, "assignment_status": status,
+            # WF-05.05 contract: a Student may confirm this offering only when this is true.
+            "ready_for_confirmation": bool(offering.mis_code and current and current["eligible"]),
+            "can_edit": open_period and references["participations"] == 0,
+            "can_remove": open_period and not any(references.values()),
+            "created_at": _iso(offering.created_at)}
 
 
 def _offerings_qs():
@@ -781,91 +1016,280 @@ def _offerings_qs():
         "semester__school_year", "section__course", "subject", "curriculum_subject__curriculum")
 
 
-def list_offerings(*, actor, semester_id, page=1):
+def _assignment_filter(qs, assignment):
+    from .models import AssignmentStatus, TeachingAssignment
+    active = TeachingAssignment.objects.using(DB).filter(status=AssignmentStatus.ACTIVE).values("offering_id")
+    return qs.filter(pk__in=active) if assignment == "assigned" else qs.exclude(pk__in=active)
+
+
+def list_offerings(*, actor, semester_id, section_id=None, q=None, assignment=None, page=1):
     authorize_read(actor, "offerings")
-    semester_id, page = parse_id(semester_id, "semester_id"), parse_page(page)
+    semester_id, page, q = parse_id(semester_id, "semester_id"), parse_page(page), parse_search(q)
+    if assignment is not None and assignment not in ASSIGNMENT_FILTERS:
+        _invalid("assignment")
     semester = Semester.objects.using(DB).select_related("school_year").filter(pk=semester_id).first()
     if semester is None:
         raise services.AcademicPeriodNotFound()
-    qs = _offerings_qs().filter(semester=semester).order_by("section__course__code", "section__year_level",
-                                                               "section__name", "subject__code", "offering_id")
-    rows, has_next = _page(qs, page)
-    return {"semester": semester_ref(semester), "results": [offering_payload(o) for o in rows],
-            "valid_offering_count": valid_offerings(semester.pk).count(), "page": page, "page_size": PAGE_SIZE,
-            "has_next": has_next, "features": feature_flags()}
+    base = _offerings_qs().filter(semester=semester)
+    if section_id is not None:
+        base = base.filter(section_id=parse_id(section_id, "section_id"))
+    if q:
+        from .models import AssignmentStatus
+        base = base.filter(Q(mis_code__icontains=q) | Q(subject__code__icontains=q) | Q(subject__title__icontains=q)
+                           | Q(section__course__code__icontains=q)
+                           | Q(pk__in=_teacher_matches(q, AssignmentStatus.ACTIVE)))
+    counts = {"total": base.count(), "assigned": _assignment_filter(base, "assigned").count()}
+    counts["unassigned"] = counts["total"] - counts["assigned"]
+    qs = _assignment_filter(base, assignment) if assignment else base
+    qs = qs.order_by("section__course__code", "section__year_level", "section__section_letter", "subject__code",
+                     "offering_id")
+    body = _listing(qs, page, offering_payload, semester=semester_ref(semester), counts=counts,
+                    valid_offering_count=valid_offerings(semester.pk).count(), features=feature_flags())
+    return body
 
 
-def _candidate_entries(semester, section):
+def _teacher_matches(q, status):
+    from .models import TeachingAssignment
+    return (TeachingAssignment.objects.using(DB).filter(status=status)
+            .filter(Q(instructor__school_id__icontains=q) | Q(instructor__profile__first_name__icontains=q)
+                    | Q(instructor__profile__last_name__icontains=q)).values("offering_id"))
+
+
+def get_offering(*, actor, offering_id):
+    authorize_read(actor, "offerings")
+    offering = _offerings_qs().filter(pk=parse_id(offering_id, "offering_id")).first()
+    if offering is None:
+        raise services.AcademicPeriodNotFound()
+    return offering_payload(offering)
+
+
+def _locked_period_and_section(semester_id, section_id):
+    semester = Semester.objects.using(DB).select_for_update().filter(pk=semester_id).first()
+    section = Section.objects.using(DB).select_for_update().select_related("course").filter(pk=section_id).first()
+    if semester is None or section is None:
+        raise services.AcademicPeriodNotFound()
+    if semester.status not in OPEN_FOR_OFFERINGS:
+        raise ConfigurationConflict("period_closed")  # historical offerings are never added to
+    if section.status != DefinitionStatus.ACTIVE or section.course.status != DefinitionStatus.ACTIVE:
+        raise ConfigurationConflict("not_available")
+    return semester, section
+
+
+def _check_no_mixing(semester, section, curriculum_id):
+    """A section's offerings in one semester all come from ONE curriculum version."""
+    others = (SubjectOffering.objects.using(DB).filter(semester=semester, section=section)
+              .exclude(curriculum_subject__curriculum_id=curriculum_id))
+    if others.exists():
+        raise ConfigurationConflict("version_mixing")
+
+
+def _create_offerings(auth, semester, section, entries_with_codes):
+    """Validated rows -> offerings (all or nothing in the caller's transaction)."""
+    codes = [code for _entry, code in entries_with_codes]
+    taken = set(SubjectOffering.objects.using(DB).filter(semester=semester, mis_code__in=codes)
+                .values_list("mis_code", flat=True))
+    if taken:
+        raise ConfigurationConflict("mis_code_exists", sorted(taken))
+    existing = set(SubjectOffering.objects.using(DB).filter(semester=semester, section=section)
+                   .values_list("subject_id", flat=True))
+    duplicates = [entry.subject.code for entry, _code in entries_with_codes if entry.subject_id in existing]
+    if duplicates:
+        raise ConfigurationConflict("offering_exists", duplicates)
+    created = []
+    for entry, code in entries_with_codes:
+        offering = SubjectOffering.objects.using(DB).create(
+            semester=semester, section=section, curriculum_subject=entry, subject_id=entry.subject_id, mis_code=code,
+            created_by=auth.account)
+        audit(auth, "academic.offering.create", "offering", offering.pk, None,
+              {"semester_id": semester.pk, "section_id": section.pk, "curriculum_subject_id": entry.pk,
+               "subject_id": entry.subject_id, "mis_code": code, "semester_status": semester.status})
+        created.append(offering.pk)
+    return created
+
+
+def _plan_entries(curriculum, section, semester):
     return (CurriculumSubject.objects.using(DB).select_related("subject", "curriculum")
-            .filter(curriculum__course_id=section.course_id, curriculum__status=CurriculumStatus.PUBLISHED,
-                    year_level=section.year_level, term=semester.term, subject__status=DefinitionStatus.ACTIVE)
-            .exclude(subject_id__in=SubjectOffering.objects.using(DB).filter(semester=semester, section=section)
-                     .values("subject_id"))
-            .order_by("subject__code", "curriculum_id"))
+            .filter(curriculum=curriculum, year_level=section.year_level, term=semester.term)
+            .order_by("subject__code", "curriculum_subject_id"))
 
 
-def offering_candidates(*, actor, semester_id, section_id):
+def _applicable_curriculum(curriculum_id, section, lock=False):
+    qs = CurriculumVersion.objects.using(DB).select_related("course")
+    curriculum = (qs.select_for_update() if lock else qs).filter(pk=curriculum_id).first()
+    if curriculum is None:
+        raise services.AcademicPeriodNotFound()
+    if curriculum.status != CurriculumStatus.PUBLISHED:
+        raise ConfigurationConflict("not_published")
+    if curriculum.course_id != section.course_id or not applies_to(curriculum, section.year_level):
+        raise ConfigurationConflict("not_applicable")
+    return curriculum
+
+
+def generation_preview(*, actor, semester_id, section_id, curriculum_id):
+    """The prescribed subjects of the selected version for the section's year level and the semester term."""
     authorize_read(actor, "offerings")
     semester = Semester.objects.using(DB).select_related("school_year").filter(pk=parse_id(semester_id, "semester_id")).first()
     section = Section.objects.using(DB).select_related("course").filter(pk=parse_id(section_id, "section_id")).first()
     if semester is None or section is None:
         raise services.AcademicPeriodNotFound()
+    curriculum = _applicable_curriculum(parse_id(curriculum_id, "curriculum_id"), section)
+    existing = {o.curriculum_subject_id: o for o in SubjectOffering.objects.using(DB).filter(semester=semester,
+                                                                                             section=section)}
+    mixing = SubjectOffering.objects.using(DB).filter(semester=semester, section=section).exclude(
+        curriculum_subject__curriculum=curriculum).exists()
+    rows = [{"curriculum_subject_id": e.pk, "subject": subject_ref(e.subject),
+             "existing_offering": ({"offering_id": existing[e.pk].pk, "mis_code": existing[e.pk].mis_code}
+                                   if e.pk in existing else None)}
+            for e in _plan_entries(curriculum, section, semester)]
+    pending = [r for r in rows if r["existing_offering"] is None]
+    blockers = []
+    if semester.status not in OPEN_FOR_OFFERINGS:
+        blockers.append("period_closed")
+    if mixing:
+        blockers.append("version_mixing")
+    if not rows:
+        blockers.append("curriculum_empty")
+    return {"semester": semester_ref(semester), "section": section_ref(section),
+            "curriculum": {"curriculum_id": curriculum.pk, "label": curriculum.label}, "rows": rows,
+            "pending_count": len(pending), "blockers": blockers, "can_generate": not blockers and bool(pending),
+            "features": feature_flags()}
+
+
+def _parse_rows(raw):
+    if type(raw) is not list or not 1 <= len(raw) <= MAX_BATCH:
+        _invalid("rows")
+    parsed, errors = [], {}
+    for index, row in enumerate(raw):
+        if type(row) is not dict or set(row) != {"curriculum_subject_id", "mis_code"}:
+            _invalid("rows")
+        entry_id = parse_id(row["curriculum_subject_id"], "rows")
+        try:
+            code = parse_mis_code(row["mis_code"])
+        except services.AcademicPeriodInvalid:
+            errors[f"rows.{index}.mis_code"] = "invalid"
+            continue
+        parsed.append((entry_id, code))
+    if errors:
+        raise services.AcademicPeriodInvalid(errors)
+    if len({e for e, _c in parsed}) != len(parsed):
+        _invalid("rows", "duplicate")
+    if len({c for _e, c in parsed}) != len(parsed):
+        raise services.AcademicPeriodInvalid({"rows": "duplicate_mis_code"})
+    return parsed
+
+
+def generate_offerings(*, actor, semester_id, section_id, curriculum_id, rows):
+    """Bulk generation: every row is validated, then the whole batch is created atomically (any invalid
+    row refuses the batch; nothing partial remains)."""
+    semester_id, section_id = parse_id(semester_id, "semester_id"), parse_id(section_id, "section_id")
+    curriculum_id, parsed = parse_id(curriculum_id, "curriculum_id"), _parse_rows(rows)
+
+    def apply(auth):
+        semester, section = _locked_period_and_section(semester_id, section_id)
+        curriculum = _applicable_curriculum(curriculum_id, section, lock=True)
+        _check_no_mixing(semester, section, curriculum.pk)
+        plan = {e.pk: e for e in _plan_entries(curriculum, section, semester)}
+        foreign = [entry_id for entry_id, _code in parsed if entry_id not in plan]
+        if foreign:
+            raise ConfigurationConflict("reference_mismatch")
+        inactive = [plan[e].subject.code for e, _c in parsed if plan[e].subject.status != DefinitionStatus.ACTIVE]
+        if inactive:
+            raise ConfigurationConflict("not_available", inactive)
+        return _create_offerings(auth, semester, section, [(plan[e], code) for e, code in parsed])
+    ids = write(actor, "offerings", apply)
+    return {"created": len(ids), "results": [offering_payload(o) for o in _offerings_qs().filter(pk__in=ids)
+                                             .order_by("subject__code")]}
+
+
+def offering_candidates(*, actor, semester_id, section_id):
+    """Individual creation: plan entries of applicable Published versions not yet offered to the section."""
+    authorize_read(actor, "offerings")
+    semester = Semester.objects.using(DB).select_related("school_year").filter(pk=parse_id(semester_id, "semester_id")).first()
+    section = Section.objects.using(DB).select_related("course").filter(pk=parse_id(section_id, "section_id")).first()
+    if semester is None or section is None:
+        raise services.AcademicPeriodNotFound()
+    offered = SubjectOffering.objects.using(DB).filter(semester=semester, section=section)
+    used = set(offered.values_list("curriculum_subject__curriculum_id", flat=True))
+    rows = (CurriculumSubject.objects.using(DB).select_related("subject", "curriculum")
+            .filter(curriculum__course_id=section.course_id, curriculum__status=CurriculumStatus.PUBLISHED,
+                    year_level=section.year_level, term=semester.term, subject__status=DefinitionStatus.ACTIVE)
+            .exclude(subject_id__in=offered.values("subject_id")).order_by("subject__code", "curriculum_id"))
+    if used:
+        rows = rows.filter(curriculum_id__in=used)  # never mix versions within one section and semester
     return {"semester": semester_ref(semester), "section_id": section.pk,
             "results": [{"curriculum_subject_id": e.pk, "curriculum": {"curriculum_id": e.curriculum_id,
                                                                        "label": e.curriculum.label},
-                         "subject": {"subject_id": e.subject_id, "code": e.subject.code, "title": e.subject.title}}
-                        for e in _candidate_entries(semester, section)[:100]]}
+                         "subject": subject_ref(e.subject)} for e in rows[:100]]}
 
 
-def create_offering(*, actor, semester_id, section_id, curriculum_subject_id):
+def create_offering(*, actor, semester_id, section_id, curriculum_subject_id, mis_code):
     semester_id, section_id = parse_id(semester_id, "semester_id"), parse_id(section_id, "section_id")
-    entry_id = parse_id(curriculum_subject_id, "curriculum_subject_id")
+    entry_id, code = parse_id(curriculum_subject_id, "curriculum_subject_id"), parse_mis_code(mis_code)
 
     def apply(auth):
-        semester = Semester.objects.using(DB).select_for_update().filter(pk=semester_id).first()
-        section = Section.objects.using(DB).select_for_update().filter(pk=section_id).first()
-        entry = (CurriculumSubject.objects.using(DB).select_related("curriculum", "subject")
-                 .filter(pk=entry_id).first())
-        if semester is None or section is None or entry is None:
+        semester, section = _locked_period_and_section(semester_id, section_id)
+        entry = CurriculumSubject.objects.using(DB).select_related("curriculum", "subject").filter(pk=entry_id).first()
+        if entry is None:
             raise services.AcademicPeriodNotFound()
-        if semester.status not in OPEN_FOR_OFFERINGS:
-            raise ConfigurationConflict("period_closed")  # historical offerings are never added to
-        if section.status != DefinitionStatus.ACTIVE or entry.subject.status != DefinitionStatus.ACTIVE:
+        if entry.subject.status != DefinitionStatus.ACTIVE:
             raise ConfigurationConflict("not_available")
         if entry.curriculum.status != CurriculumStatus.PUBLISHED:
             raise ConfigurationConflict("not_published")
         if (entry.curriculum.course_id != section.course_id or entry.year_level != section.year_level
                 or entry.term != semester.term):
             raise ConfigurationConflict("reference_mismatch")  # the plan must fit this section and semester
-        if SubjectOffering.objects.using(DB).filter(semester=semester, section=section, subject_id=entry.subject_id).exists():
-            raise ConfigurationConflict("offering_exists")
-        offering = SubjectOffering.objects.using(DB).create(semester=semester, section=section, curriculum_subject=entry,
-                                                            subject_id=entry.subject_id, created_by=auth.account)
-        audit(auth, "academic.offering.create", "offering", offering.pk, None,
-              {"semester_id": semester.pk, "section_id": section.pk, "curriculum_subject_id": entry.pk,
-               "subject_id": entry.subject_id, "semester_status": semester.status})
+        _check_no_mixing(semester, section, entry.curriculum_id)
+        return _create_offerings(auth, semester, section, [(entry, code)])[0]
+    return offering_payload(_offerings_qs().get(pk=write(actor, "offerings", apply)))
+
+
+def update_offering(*, actor, offering_id, mis_code, expected_mis_code):
+    """Correct an offering's MIS code while no participation uses it (historical records keep theirs)."""
+    offering_id, code = parse_id(offering_id, "offering_id"), parse_mis_code(mis_code)
+    if expected_mis_code is not None:
+        expected_mis_code = parse_mis_code(expected_mis_code, "expected_mis_code")
+
+    def apply(auth):
+        offering = _locked(SubjectOffering, offering_id)
+        semester = Semester.objects.using(DB).select_for_update().get(pk=offering.semester_id)
+        if offering.mis_code != expected_mis_code:
+            raise ConfigurationConflict("stale_version")
+        if semester.status not in OPEN_FOR_OFFERINGS:
+            raise ConfigurationConflict("period_closed")
+        if code == offering.mis_code:
+            raise ConfigurationConflict("no_change")
+        if offering_references(offering)["participations"]:
+            raise ConfigurationConflict("offering_in_use")
+        if SubjectOffering.objects.using(DB).filter(semester=semester, mis_code=code).exclude(pk=offering.pk).exists():
+            raise ConfigurationConflict("mis_code_exists", [code])
+        SubjectOffering.objects.using(DB).filter(pk=offering.pk).update(mis_code=code)
+        audit(auth, "academic.offering.update", "offering", offering.pk, {"mis_code": offering.mis_code},
+              {"mis_code": code})
         return offering.pk
     return offering_payload(_offerings_qs().get(pk=write(actor, "offerings", apply)))
 
 
 def remove_offering(*, actor, offering_id):
+    """Cancel an UNUSED offering of a Draft or Active semester (no assignment history, no student record)."""
     offering_id = parse_id(offering_id, "offering_id")
 
     def apply(auth):
-        offering = SubjectOffering.objects.using(DB).select_for_update().filter(pk=offering_id).first()
-        if offering is None:
-            raise services.AcademicPeriodNotFound()
+        offering = _locked(SubjectOffering, offering_id)
         semester = Semester.objects.using(DB).select_for_update().get(pk=offering.semester_id)
-        if semester.status != SemesterStatus.DRAFT:
+        if semester.status not in OPEN_FOR_OFFERINGS:
             raise ConfigurationConflict("period_not_draft")
-        if offering.teaching_assignments.using(DB).exists():
-            raise ConfigurationConflict("offering_in_use")  # assignment history is never destroyed
+        if any(offering_references(offering).values()):
+            raise ConfigurationConflict("offering_in_use")  # history is never destroyed
         snapshot = {"semester_id": offering.semester_id, "section_id": offering.section_id,
-                    "curriculum_subject_id": offering.curriculum_subject_id, "subject_id": offering.subject_id}
+                    "curriculum_subject_id": offering.curriculum_subject_id, "subject_id": offering.subject_id,
+                    "mis_code": offering.mis_code}
         offering.delete(using=DB)
         audit(auth, "academic.offering.remove", "offering", offering_id, snapshot, None)
         return offering_id
     return {"deleted": True, "offering_id": write(actor, "offerings", apply)}
+
+
+cancel_offering = remove_offering
 
 
 def configuration_history(*, actor, area_key, entity_type, entity_id):

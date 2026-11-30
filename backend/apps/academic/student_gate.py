@@ -13,6 +13,8 @@ the decision. Classes:
 * ``account`` - sign-in, session, logout, role context, password, email verification and
   registration; never gated (WF11-D17 keeps account, help and logout available).
 * ``staff`` - School Admin and governance operations, not reachable by a Student context.
+* ``instructor`` - an Instructor's own current offerings and enrolled students (selected Instructor
+  context); never reachable by a Student context and never gated by Student onboarding.
 
 Inspected 26 Nov 2026: the announcements, notifications, group_rating, support, reports and
 clearance apps expose no routes, so no existing policy is changed for them. Non-Student role
@@ -23,9 +25,9 @@ from .onboarding import (  # re-exported for semester-dependent operations
     OnboardingRequired, active_semester, dashboard_route, require_completed, state_for,
 )
 
-SEMESTER_DEPENDENT, ONBOARDING, HISTORICAL, PERIOD, ACCOUNT, STAFF = (
-    "semester_dependent", "onboarding", "historical", "period", "account", "staff")
-CLASSES = frozenset({SEMESTER_DEPENDENT, ONBOARDING, HISTORICAL, PERIOD, ACCOUNT, STAFF})
+SEMESTER_DEPENDENT, ONBOARDING, HISTORICAL, PERIOD, ACCOUNT, STAFF, INSTRUCTOR = (
+    "semester_dependent", "onboarding", "historical", "period", "account", "staff", "instructor")
+CLASSES = frozenset({SEMESTER_DEPENDENT, ONBOARDING, HISTORICAL, PERIOD, ACCOUNT, STAFF, INSTRUCTOR})
 
 ROUTE_POLICY = {
     # Account functions (WF-01 / WF-02 / WF-03 role context): always available.
@@ -42,12 +44,14 @@ ROUTE_POLICY = {
     # The onboarding flow.
     "academic-onboarding-status": ONBOARDING, "academic-onboarding-context": ONBOARDING,
     "academic-onboarding-subject-options": ONBOARDING, "academic-onboarding-type": ONBOARDING,
-    "academic-onboarding-subjects": ONBOARDING, "academic-onboarding-course": ONBOARDING,
+    "academic-onboarding-subjects": ONBOARDING, "academic-onboarding-academic-info": ONBOARDING,
     "academic-onboarding-review": ONBOARDING, "academic-onboarding-finalize": ONBOARDING,
     # Current-semester Student data: gated on the finalized participation.
     "academic-onboarding-my-semester": SEMESTER_DEPENDENT,
     # Own historical clearance and fee information: always available.
     "academic-onboarding-my-history": HISTORICAL,
+    # An Instructor's own class lists (instructor context only).
+    "academic-teaching-my-offerings": INSTRUCTOR, "academic-teaching-offering-students": INSTRUCTOR,
 }
 STAFF_PREFIXES = ("registration-review-", "bulk-registration-review", "school-accounts-", "academic-config-", "academic-school-year",
                   "academic-semester-", "academic-verification-", "academic-historical-", "finance-semester-fee")

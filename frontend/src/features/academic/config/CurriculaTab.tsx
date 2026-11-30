@@ -1,242 +1,301 @@
-/** Curriculum versions: Course → version → year level → semester → subjects.
- * Draft is editable; publishing is explicit; Published and Superseded versions are read-only history.
- * Writes need the server's curriculum switch (no approved exact permission yet) and this build's flag. */
+/** Curriculum (academic.courses.manage + curriculum write switch).
+ *
+ * A curriculum is a reusable academic template for one course and year level, created directly
+ * (immediately usable) from a chosen section with its First and Second semester subjects. Every
+ * section of the same course and year level reuses it. A version already used by offerings is
+ * protected: create a replacement version instead of editing it. */
 import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ACADEMIC_CURRICULUM_WRITES_ENABLED } from '../academicConfigurationConfig.ts';
 import {
-  addCurriculumEntry, configErrorText, createCurriculum, deleteDraftCurriculum, getCurriculum, listCourses, listCurricula,
-  listSubjects, publishCurriculum, removeCurriculumEntry, supersedeCurriculum,
+  configErrorText, createCurriculum, deleteCurriculum, formatUnits, getCurriculum, listCurricula, listSubjects,
+  publishCurriculum, retireCurriculum, updateCurriculum,
 } from '../academicConfigurationApi.ts';
-import type { Course, Curriculum, Features, Subject } from '../academicConfigurationApi.ts';
-import { compactButton, primaryButton, secondaryButton } from '../academicStyles.ts';
-import { ConfirmDialog, FieldGroup, LoadFailure, NoticeBlock, StatusBadge } from './configUi.tsx';
-import { TERM_OPTIONS, YEAR_LEVEL_OPTIONS, fieldErrors, toInt } from './configHelpers.ts';
+import type { Curriculum, SubjectRef } from '../academicConfigurationApi.ts';
+import { compactButton, fieldClass, primaryButton, secondaryButton } from '../academicStyles.ts';
+import {
+  ConfirmDialog, DataTable, DetailsDialog, FailureText, Field, LoadFailure, NoticeBlock, Pager, SearchableSelect, StatusBadge,
+} from './configUi.tsx';
 import type { Notice } from './configUi.tsx';
+import { YEAR_LEVEL_OPTIONS, describedBy, fieldErrors } from './configHelpers.ts';
+import { useActiveCourses, useAllSections, useDebounced } from './configHooks.ts';
 
-type Pending = { kind: 'publish' | 'supersede' | 'delete' } | { kind: 'remove'; entryId: number; label: string } | null;
+const unitsText = (s: SubjectRef) => (s.lecture_units ? `${formatUnits(s.lecture_units)} lec`
+  : s.lab_units ? `${formatUnits(s.lab_units)} lab` : 'No units recorded');
 
-function CurriculumDetail({ curriculumId, writable, subjects, onChanged, onDeleted }: {
-  curriculumId: number; writable: boolean; subjects: Subject[]; onChanged: (text: string) => void; onDeleted: (text: string) => void;
-}) {
-  const ids = useId();
-  const [state, setState] = useState<{ status: 'loading' } | { status: 'failed'; error: unknown } | { status: 'ready'; data: Curriculum }>({ status: 'loading' });
-  const [version, setVersion] = useState(0);
-  const [values, setValues] = useState<Record<string, string>>({ term: 'first', year_level: '1' });
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<Notice>(null);
-  const [pending, setPending] = useState<Pending>(null);
-
+/** Independent searchable multiple selection; chosen subjects stay listed when the search is cleared. */
+export function SubjectPicker({ id, label, selected, onChange, disabled, error }: { id: string; label: string;
+  selected: SubjectRef[]; onChange: (next: SubjectRef[]) => void; disabled: boolean; error?: string }) {
+  const [query, setQuery] = useState('');
+  const q = useDebounced(query.trim());
+  const [results, setResults] = useState<SubjectRef[] | null>(null);
+  const [failure, setFailure] = useState('');
   useEffect(() => {
     let cancelled = false;
-    getCurriculum(curriculumId).then(({ curriculum }) => { if (!cancelled) setState({ status: 'ready', data: curriculum }); })
-      .catch((error: unknown) => { if (!cancelled) setState({ status: 'failed', error }); });
+    listSubjects({ q: q || undefined, status: 'Active' })
+      .then((page) => { if (!cancelled) { setResults(page.results); setFailure(''); } })
+      .catch((e: unknown) => { if (!cancelled) setFailure(configErrorText(e)); });
     return () => { cancelled = true; };
-  }, [curriculumId, version]);
-
-  function reload() { setState({ status: 'loading' }); setVersion((v) => v + 1); }
-
-  if (state.status === 'loading') return <p role="status" className="dashboard-muted mt-4 text-sm">Loading curriculum…</p>;
-  if (state.status === 'failed') return <LoadFailure error={state.error} onRetry={reload} />;
-  const cur = state.data;
-  const editable = writable && cur.can_edit;
-  const groups = new Map<string, NonNullable<Curriculum['entries']>>();
-  for (const entry of cur.entries ?? []) {
-    const key = `Year ${entry.year_level} · ${entry.term === 'first' ? 'First' : 'Second'} semester`;
-    groups.set(key, [...(groups.get(key) ?? []), entry]);
-  }
-
-  async function addEntry(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true); setErrors({}); setNotice(null);
-    try {
-      await addCurriculumEntry(cur.curriculum_id, { subject_id: toInt(values.subject_id), year_level: toInt(values.year_level),
-        term: values.term === 'second' ? 'second' : 'first', expected_version: cur.version });
-      setValues((v) => ({ ...v, subject_id: '' }));
-      setNotice({ kind: 'success', text: 'The subject was added to this Draft curriculum.' });
-      reload();
-    } catch (error: unknown) {
-      const fields = fieldErrors(error);
-      if (Object.keys(fields).length) setErrors(fields); else setNotice({ kind: 'error', text: configErrorText(error) });
-    } finally { setBusy(false); }
-  }
-
-  const subjectOptions = subjects.map((s) => ({ value: String(s.subject_id), label: `${s.code} · ${s.title}` }));
+  }, [q]);
+  const chosen = new Set(selected.map((s) => s.subject_id));
+  const toggle = (subject: SubjectRef, on: boolean) =>
+    onChange(on ? [...selected, subject] : selected.filter((s) => s.subject_id !== subject.subject_id));
   return (
-    <section className="dashboard-panel mt-4 rounded-2xl border p-4 sm:p-5" aria-labelledby={`${ids}-title`}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 id={`${ids}-title`} className="dashboard-heading text-base font-semibold">{cur.course.code} · {cur.label}</h3>
-          <p className="dashboard-muted text-xs">{cur.course.name}{cur.effective_start_year ? ` · from S.Y. ${cur.effective_start_year}` : ''}
-            {' '}· {cur.entry_count} subjects · {cur.offering_count} offerings</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge status={cur.status} />
-          {editable && <button type="button" className={compactButton} onClick={() => setPending({ kind: 'publish' })}>Publish</button>}
-          {editable && <button type="button" className={compactButton} onClick={() => setPending({ kind: 'delete' })}>Delete draft</button>}
-          {writable && cur.status === 'Published' && (
-            <button type="button" className={compactButton} onClick={() => setPending({ kind: 'supersede' })}>Mark superseded</button>)}
-        </div>
+    <fieldset className="min-w-0 space-y-2 rounded-xl border p-3" aria-describedby={error ? `${id}-error` : undefined}>
+      <legend className="dashboard-heading px-1 text-sm font-semibold">{label} <span className="dashboard-muted font-normal">({selected.length} selected)</span></legend>
+      <label className="dashboard-muted flex flex-col gap-1 text-xs font-medium" htmlFor={`${id}-search`}>Search subjects
+        <input id={`${id}-search`} type="search" value={query} maxLength={50} disabled={disabled} placeholder="Code or description"
+          onChange={(e) => setQuery(e.target.value)} className={fieldClass} /></label>
+      {failure && <p role="alert" className="dashboard-error text-xs">{failure}</p>}
+      {results === null && !failure && <p role="status" className="dashboard-muted text-xs">Loading subjects…</p>}
+      {results && results.length === 0 && <p className="dashboard-muted text-xs">No active subject matches.</p>}
+      {results && results.length > 0 && (
+        <ul className="max-h-56 space-y-1 overflow-y-auto" aria-label={`${label} search results`}>
+          {results.map((s) => (
+            <li key={s.subject_id}>
+              <label className="flex min-h-11 items-start gap-2 rounded-lg px-1 py-1 text-sm">
+                <input type="checkbox" className="mt-1 h-4 w-4" disabled={disabled} checked={chosen.has(s.subject_id)}
+                  onChange={(e) => toggle(s, e.target.checked)} />
+                <span className="min-w-0"><span className="dashboard-heading font-semibold">{s.code}</span>
+                  <span className="dashboard-muted"> · {s.title} · {unitsText(s)}</span></span>
+              </label>
+            </li>))}
+        </ul>)}
+      <div>
+        <p className="dashboard-muted text-xs font-medium">Selected</p>
+        {selected.length === 0 ? <p className="dashboard-muted text-xs">None yet.</p> : (
+          <ul className="mt-1 space-y-1" aria-label={`${label} selected subjects`}>
+            {selected.map((s) => (
+              <li key={s.subject_id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-2 py-1 text-sm">
+                <span className="min-w-0"><span className="dashboard-heading font-semibold">{s.code}</span><span className="dashboard-muted"> · {s.title}</span></span>
+                <button type="button" className={compactButton} disabled={disabled} onClick={() => toggle(s, false)}>
+                  Remove<span className="sr-only"> {s.code}</span></button>
+              </li>))}
+          </ul>)}
       </div>
-      {!cur.can_edit && <p className="dashboard-muted mt-2 text-xs">{cur.status} versions are read-only history. Create a new version to change the plan.</p>}
-      <NoticeBlock notice={notice} />
-      {groups.size === 0 && <p className="dashboard-muted mt-4 rounded-xl border border-dashed p-4 text-center text-sm">No subjects in this curriculum yet.</p>}
-      {[...groups.entries()].map(([group, entries]) => (
-        <div key={group} className="mt-4">
-          <h4 className="dashboard-eyebrow">{group}</h4>
-          <ul aria-label={group} className="mt-2 divide-y">
-            {entries.map((entry) => (
-              <li key={entry.curriculum_subject_id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                <span className="dashboard-heading">{entry.subject.code} <span className="dashboard-muted">· {entry.subject.title}</span></span>
-                {editable && (
-                  <button type="button" className={compactButton}
-                    onClick={() => setPending({ kind: 'remove', entryId: entry.curriculum_subject_id, label: entry.subject.code })}>
-                    Remove<span className="sr-only"> {entry.subject.code}</span></button>)}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-      {editable && (
-        <form noValidate onSubmit={(e) => void addEntry(e)} className="mt-5 space-y-3 border-t pt-4" aria-label="Add a subject to this curriculum">
-          <FieldGroup idPrefix={`${ids}-entry`} disabled={busy} values={values} errors={errors}
-            onChange={(name, value) => { setValues((v) => ({ ...v, [name]: value })); setErrors((e) => ({ ...e, [name]: '' })); }}
-            fields={[{ name: 'subject_id', label: 'Subject', kind: 'select', options: subjectOptions },
-              { name: 'year_level', label: 'Year level', kind: 'select', options: YEAR_LEVEL_OPTIONS },
-              { name: 'term', label: 'Semester', kind: 'select', options: TERM_OPTIONS }]} />
-          <div className="flex justify-end"><button type="submit" className={primaryButton} disabled={busy}>{busy ? 'Adding…' : 'Add subject'}</button></div>
-        </form>
-      )}
-      {pending?.kind === 'publish' && (
-        <ConfirmDialog title="Publish this curriculum?" confirmLabel="Publish curriculum" busyLabel="Publishing…"
-          body={<p>After publishing, this version can be used for offerings and can no longer be edited. Existing student
-            records are not changed. This action is audited.</p>}
-          onClose={() => setPending(null)} confirm={async () => { await publishCurriculum(cur.curriculum_id, cur.version); }}
-          onDone={() => { setPending(null); onChanged(`${cur.label} was published.`); reload(); }} />
-      )}
-      {pending?.kind === 'supersede' && (
-        <ConfirmDialog title="Mark this curriculum superseded?" confirmLabel="Mark superseded" busyLabel="Saving…"
-          body={<p>The version and its existing offerings stay in history, but no new offerings can use it. This action is audited.</p>}
-          onClose={() => setPending(null)} confirm={async () => { await supersedeCurriculum(cur.curriculum_id, cur.version); }}
-          onDone={() => { setPending(null); onChanged(`${cur.label} is now superseded.`); reload(); }} />
-      )}
-      {pending?.kind === 'delete' && (
-        <ConfirmDialog title="Delete this Draft curriculum?" destructive confirmLabel="Delete draft" busyLabel="Deleting…"
-          body={<p>The unpublished Draft and its subject list are permanently deleted. Its audit history is kept.</p>}
-          onClose={() => setPending(null)} confirm={async () => { await deleteDraftCurriculum(cur.curriculum_id, cur.version); }}
-          onDone={() => { setPending(null); onDeleted(`${cur.label} was deleted.`); }} />
-      )}
-      {pending?.kind === 'remove' && (
-        <ConfirmDialog title={`Remove ${pending.label}?`} confirmLabel="Remove subject" busyLabel="Removing…"
-          body={<p>The subject is removed from this Draft curriculum only. The subject definition is not changed.</p>}
-          onClose={() => setPending(null)} confirm={async () => { await removeCurriculumEntry(cur.curriculum_id, pending.entryId, cur.version); }}
-          onDone={() => { setPending(null); reload(); }} />
-      )}
-    </section>
+      {error && <p id={`${id}-error`} className="dashboard-error text-xs">{error}</p>}
+    </fieldset>
   );
 }
 
+type PlanState = { label: string; first: SubjectRef[]; second: SubjectRef[] };
+const termSubjects = (cur: Curriculum, term: 'first' | 'second') =>
+  (cur.entries ?? []).filter((e) => e.term === term && e.year_level === cur.year_level).map((e) => e.subject);
+
+function PlanFields({ ids, plan, setPlan, errors, disabled }: { ids: string; plan: PlanState; setPlan: (p: PlanState) => void;
+  errors: Record<string, string>; disabled: boolean }) {
+  return (<>
+    <Field id={`${ids}-label`} label="Version label" error={errors.label} hint="For example, BSIT Curriculum 2026.">
+      <input id={`${ids}-label`} value={plan.label} maxLength={40} disabled={disabled} autoComplete="off"
+        aria-invalid={errors.label ? true : undefined} aria-describedby={describedBy(`${ids}-label`, errors.label, 'x')}
+        onChange={(e) => setPlan({ ...plan, label: e.target.value })} className={fieldClass} />
+    </Field>
+    <div className="grid gap-3 lg:grid-cols-2">
+      <SubjectPicker id={`${ids}-first`} label="First semester subjects" selected={plan.first} disabled={disabled}
+        error={errors.first_term_subject_ids} onChange={(first) => setPlan({ ...plan, first })} />
+      <SubjectPicker id={`${ids}-second`} label="Second semester subjects" selected={plan.second} disabled={disabled}
+        error={errors.second_term_subject_ids} onChange={(second) => setPlan({ ...plan, second })} />
+    </div>
+    <p className="dashboard-muted text-xs" aria-live="polite">First semester: {plan.first.length} · Second semester: {plan.second.length} ·
+      Total: <strong className="dashboard-heading">{plan.first.length + plan.second.length}</strong> subjects</p>
+  </>);
+}
+
+function EditDialog({ cur, onClose, onSaved }: { cur: Curriculum; onClose: () => void; onSaved: (c: Curriculum) => void }) {
+  const ids = useId();
+  const [plan, setPlan] = useState<PlanState>({ label: cur.label, first: termSubjects(cur, 'first'), second: termSubjects(cur, 'second') });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [failure, setFailure] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setBusy(true); setErrors({}); setFailure('');
+    try {
+      onSaved(await updateCurriculum(cur.curriculum_id, { label: plan.label, first_term_subject_ids: plan.first.map((s) => s.subject_id),
+        second_term_subject_ids: plan.second.map((s) => s.subject_id), expected_version: cur.version }));
+    } catch (error: unknown) {
+      const found = fieldErrors(error);
+      if (Object.keys(found).length) setErrors(found); else setFailure(configErrorText(error));
+    } finally { setBusy(false); }
+  }
+  return (
+    <ConfirmDialog title={`Edit ${cur.label}?`} confirmLabel="Save curriculum" busyLabel="Saving…" onClose={onClose}
+      confirm={save} onDone={() => undefined}
+      body={<div className="space-y-3">
+        <p className="dashboard-muted text-xs">{cur.course.code} · Year {cur.year_level}. No offering uses this version yet, so its plan
+          can be replaced. Saving is audited.</p>
+        <PlanFields ids={ids} plan={plan} setPlan={setPlan} errors={errors} disabled={busy} />
+        <FailureText text={failure} />
+      </div>} />
+  );
+}
+
+type Pending = { kind: 'view' | 'edit' | 'delete' | 'retire' | 'publish'; cur: Curriculum } | null;
+
 export default function CurriculaTab({ canWrite }: { canWrite: boolean }) {
   const ids = useId();
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [list, setList] = useState<{ status: 'loading' } | { status: 'failed'; error: unknown } | { status: 'ready'; data: Curriculum[]; features: Features }>({ status: 'loading' });
-  const [version, setVersion] = useState(0);
-  const [selected, setSelected] = useState<number | null>(null);
-  const [values, setValues] = useState<Record<string, string>>({});
+  const sections = useAllSections();
+  const courses = useActiveCourses();
+  const [sectionId, setSectionId] = useState('');
+  const [plan, setPlan] = useState<PlanState>({ label: '', first: [], second: [] });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [creating, setCreating] = useState(false);
+  const [createFailure, setCreateFailure] = useState('');
   const [notice, setNotice] = useState<Notice>(null);
+  const [query, setQuery] = useState('');
+  const q = useDebounced(query.trim());
+  const [courseFilter, setCourseFilter] = useState('');
+  const [yearFilter, setYearFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [version, setVersion] = useState(0);
+  const [list, setList] = useState<{ status: 'loading' } | { status: 'failed'; error: unknown }
+    | { status: 'ready'; rows: Curriculum[]; hasNext: boolean; total: number; writes: boolean }>({ status: 'loading' });
+  const [pending, setPending] = useState<Pending>(null);
+  const [loaded, setLoaded] = useState<Curriculum | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    listCurricula().then((page) => { if (!cancelled) setList({ status: 'ready', data: page.results, features: page.features }); })
+    listCurricula({ q: q || undefined, page, course_id: courseFilter ? Number(courseFilter) : undefined,
+      year_level: yearFilter ? Number(yearFilter) : undefined })
+      .then((r) => { if (!cancelled) setList({ status: 'ready', rows: r.results, hasNext: r.has_next, total: r.total, writes: r.features.curriculum_writes }); })
       .catch((error: unknown) => { if (!cancelled) setList({ status: 'failed', error }); });
     return () => { cancelled = true; };
-  }, [version]);
-  useEffect(() => {
-    let cancelled = false;
-    listCourses({ status: 'Active' }).then((p) => { if (!cancelled) setCourses(p.results); }).catch(() => undefined);
-    listSubjects({ status: 'Active' }).then((p) => { if (!cancelled) setSubjects(p.results); }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, []);
+  }, [q, page, courseFilter, yearFilter, version]);
 
-  const serverWrites = list.status === 'ready' && list.features.curriculum_writes;
-  const writable = canWrite && serverWrites && ACADEMIC_CURRICULUM_WRITES_ENABLED;
-  function reload() { setList({ status: 'loading' }); setVersion((v) => v + 1); }
+  const wanted = pending?.kind === 'view' || pending?.kind === 'edit' ? pending.cur.curriculum_id : null;
+  const detail = loaded && loaded.curriculum_id === wanted ? loaded : null; // never a stale record for another row
+  useEffect(() => {
+    if (wanted === null) return undefined;
+    let cancelled = false;
+    getCurriculum(wanted).then(({ curriculum }) => { if (!cancelled) setLoaded(curriculum); })
+      .catch((e: unknown) => { if (!cancelled) { setPending(null); setNotice({ kind: 'error', text: configErrorText(e) }); } });
+    return () => { cancelled = true; };
+  }, [wanted]);
+
+  const writable = canWrite && list.status === 'ready' && list.writes && ACADEMIC_CURRICULUM_WRITES_ENABLED;
+  const section = sections.find((s) => String(s.section_id) === sectionId);
+  function reload() { setVersion((v) => v + 1); }
+  function clear() { setSectionId(''); setPlan({ label: '', first: [], second: [] }); setErrors({}); setCreateFailure(''); }
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setCreating(true); setErrors({}); setNotice(null);
+    setCreating(true); setErrors({}); setCreateFailure(''); setNotice(null);
     try {
-      const start = values.effective_start_year?.trim();
-      const created = await createCurriculum({ course_id: toInt(values.course_id), label: values.label ?? '',
-        effective_start_year: start ? toInt(start) : null });
-      setValues({});
-      setNotice({ kind: 'success', text: `${created.label} was created as a Draft.` });
-      setSelected(created.curriculum_id);
-      reload();
+      const made = await createCurriculum({ section_id: Number(sectionId) || 0, label: plan.label,
+        first_term_subject_ids: plan.first.map((s) => s.subject_id), second_term_subject_ids: plan.second.map((s) => s.subject_id) });
+      clear();
+      setNotice({ kind: 'success', text: `${made.label} was created for ${made.course.code} year ${made.year_level} and can be used for offerings now.` });
+      setPage(1); reload();
     } catch (error: unknown) {
-      const fields = fieldErrors(error);
-      if (Object.keys(fields).length) setErrors(fields); else setNotice({ kind: 'error', text: configErrorText(error) });
+      const found = fieldErrors(error);
+      if (Object.keys(found).length) setErrors(found); else setCreateFailure(configErrorText(error));
     } finally { setCreating(false); }
   }
 
+  const close = (text?: string) => { setPending(null); if (text) { setNotice({ kind: 'success', text }); reload(); } };
+  const yearLabel = (c: Curriculum) => (c.year_level ? `Year ${c.year_level}` : `Years ${c.plans.map((p) => p.year_level).join(', ')} (earlier course-wide version)`);
   return (
     <div className="space-y-4">
       {list.status === 'ready' && !writable && (
         <p role="status" className="dashboard-warning rounded-xl border p-3 text-sm">
-          <span aria-hidden="true" className="mr-2 font-bold">!</span>Curriculum changes are not enabled. Their permission
-          mapping is awaiting access-control review, so curricula are read-only here.
-        </p>
-      )}
+          <span aria-hidden="true" className="mr-2 font-bold">!</span>Curriculum changes are not enabled in this session, so curricula are read-only here.
+        </p>)}
       {writable && (
         <section className="dashboard-panel rounded-2xl border p-4 sm:p-5" aria-labelledby={`${ids}-create`}>
-          <h3 id={`${ids}-create`} className="dashboard-heading text-base font-semibold">Create a curriculum version</h3>
+          <h3 id={`${ids}-create`} className="dashboard-heading text-base font-semibold">Create a curriculum</h3>
+          <p className="dashboard-muted mt-1 text-xs">Choose any section of the course and year level. Every section of that course and
+            year level (for example BSIT - 1A to 1D) reuses the same curriculum.</p>
           <form noValidate onSubmit={(e) => void create(e)} className="mt-3 space-y-3">
-            <FieldGroup idPrefix={`${ids}-new`} disabled={creating} values={values} errors={errors}
-              onChange={(name, value) => { setValues((v) => ({ ...v, [name]: value })); setErrors((e) => ({ ...e, [name]: '' })); }}
-              fields={[{ name: 'course_id', label: 'Course', kind: 'select',
-                options: courses.map((c) => ({ value: String(c.course_id), label: `${c.code} · ${c.name}` })) },
-              { name: 'label', label: 'Version label', maxLength: 40, hint: 'For example, 2024 Revised.' },
-              { name: 'effective_start_year', label: 'First school year (optional)', maxLength: 4, inputMode: 'numeric' }]} />
-            <div className="flex justify-end"><button type="submit" className={primaryButton} disabled={creating}>{creating ? 'Creating…' : 'Create draft'}</button></div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <SearchableSelect id={`${ids}-section`} label="Section" value={sectionId} disabled={creating} error={errors.section_id}
+                options={sections.map((s) => ({ value: String(s.section_id), label: s.name }))} onChange={setSectionId} />
+              <Field id={`${ids}-applies`} label="Applies to">
+                <p id={`${ids}-applies`} className="dashboard-heading min-h-11 py-2 text-sm">
+                  {section ? `${section.course.code} · Year ${section.year_level}` : 'Choose a section first'}</p>
+              </Field>
+            </div>
+            <PlanFields ids={ids} plan={plan} setPlan={setPlan} errors={errors} disabled={creating} />
+            <FailureText text={createFailure} />
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" className={secondaryButton} disabled={creating} onClick={clear}>Clear</button>
+              <button type="submit" className={primaryButton} disabled={creating}>{creating ? 'Creating…' : 'Create curriculum'}</button>
+            </div>
           </form>
-        </section>
-      )}
+        </section>)}
       <NoticeBlock notice={notice} />
-      <section className="dashboard-panel rounded-2xl border p-4 sm:p-5" aria-labelledby={`${ids}-list`} aria-busy={list.status === 'loading'}>
-        <div className="flex flex-wrap items-start justify-between gap-2">
+      <section className="dashboard-panel rounded-2xl border p-4 sm:p-5" aria-labelledby={`${ids}-list`}>
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h3 id={`${ids}-list`} className="dashboard-heading text-base font-semibold">Curriculum versions</h3>
-            <p className="dashboard-muted mt-1 text-xs">A new version never replaces records students already confirmed.</p>
+            <h3 id={`${ids}-list`} className="dashboard-heading text-base font-semibold">Curricula</h3>
+            <p className="dashboard-muted mt-1 text-xs">A curriculum used by offerings is protected. Retire it and create a replacement version.</p>
           </div>
-          <button type="button" className={secondaryButton} onClick={reload}>Refresh</button>
+          <div role="search" aria-label="Curricula" className="flex flex-wrap items-end gap-3">
+            <label className="dashboard-muted flex flex-col gap-1 text-xs font-medium">Search label or course
+              <input type="search" value={query} maxLength={50} onChange={(e) => { setQuery(e.target.value); setPage(1); }} className={`${fieldClass} sm:w-52`} /></label>
+            <label className="dashboard-muted flex flex-col gap-1 text-xs font-medium">Course
+              <select value={courseFilter} onChange={(e) => { setCourseFilter(e.target.value); setPage(1); }} className={`${fieldClass} sm:w-36`}>
+                <option value="">All</option>{courses.map((c) => <option key={c.course_id} value={c.course_id}>{c.code}</option>)}</select></label>
+            <label className="dashboard-muted flex flex-col gap-1 text-xs font-medium">Year level
+              <select value={yearFilter} onChange={(e) => { setYearFilter(e.target.value); setPage(1); }} className={`${fieldClass} sm:w-32`}>
+                <option value="">All</option>{YEAR_LEVEL_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
+          </div>
         </div>
         {list.status === 'loading' && <p role="status" className="dashboard-muted mt-4 text-sm">Loading curricula…</p>}
         {list.status === 'failed' && <LoadFailure error={list.error} onRetry={reload} />}
-        {list.status === 'ready' && list.data.length === 0 && (
-          <p className="dashboard-muted mt-4 rounded-xl border border-dashed p-4 text-center text-sm">No curriculum versions yet.</p>)}
-        {list.status === 'ready' && list.data.length > 0 && (
-          <ul aria-label="Curriculum versions" className="mt-4 divide-y">
-            {list.data.map((cur) => (
-              <li key={cur.curriculum_id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                <span className="text-sm"><span className="dashboard-heading font-semibold">{cur.course.code} · {cur.label}</span>
-                  <span className="dashboard-muted"> · {cur.entry_count} subjects</span></span>
-                <span className="flex items-center gap-2"><StatusBadge status={cur.status} />
-                  <button type="button" className={compactButton} aria-pressed={selected === cur.curriculum_id}
-                    onClick={() => setSelected(cur.curriculum_id)}>Open<span className="sr-only"> {cur.course.code} {cur.label}</span></button></span>
-              </li>
-            ))}
-          </ul>
-        )}
+        {list.status === 'ready' && list.rows.length === 0 && (
+          <p className="dashboard-muted mt-4 rounded-xl border border-dashed p-4 text-center text-sm">{q || courseFilter || yearFilter ? 'Nothing matches this search.' : 'No curricula yet.'}</p>)}
+        {list.status === 'ready' && list.rows.length > 0 && (
+          <DataTable caption="Curricula" rows={list.rows} keyOf={(c) => c.curriculum_id}
+            columns={[{ header: 'Version label', key: true, cell: (c) => <>{c.label} <StatusBadge status={c.status} /></> },
+              { header: 'Course and year level', cell: (c) => `${c.course.code} · ${yearLabel(c)}` },
+              { header: 'Applicable sections', cell: (c) => c.applicable_sections.map((s) => s.name.split(' - ')[1]).join(', ') || '—' },
+              { header: 'First semester', cell: (c) => <span className="tabular-nums">{c.legacy_course_wide ? c.plans.reduce((n, p) => n + p.first_count, 0) : c.first_count}</span> },
+              { header: 'Second semester', cell: (c) => <span className="tabular-nums">{c.legacy_course_wide ? c.plans.reduce((n, p) => n + p.second_count, 0) : c.second_count}</span> }]}
+            actions={(c) => (<>
+              <button type="button" className={compactButton} onClick={() => setPending({ kind: 'view', cur: c })}>View<span className="sr-only"> {c.label}</span></button>
+              {writable && c.can_edit && <button type="button" className={compactButton} onClick={() => setPending({ kind: 'edit', cur: c })}>Edit<span className="sr-only"> {c.label}</span></button>}
+              {writable && c.can_publish && <button type="button" className={compactButton} onClick={() => setPending({ kind: 'publish', cur: c })}>Publish<span className="sr-only"> {c.label}</span></button>}
+              {writable && c.can_delete && <button type="button" className={compactButton} onClick={() => setPending({ kind: 'delete', cur: c })}>Delete<span className="sr-only"> {c.label}</span></button>}
+              {writable && !c.can_delete && c.can_retire && <button type="button" className={compactButton} onClick={() => setPending({ kind: 'retire', cur: c })}>Retire<span className="sr-only"> {c.label}</span></button>}
+            </>)} />)}
+        {list.status === 'ready' && <Pager label="Curricula" page={page} hasNext={list.hasNext} total={list.total} onPage={setPage} />}
       </section>
-      {selected !== null && (
-        <CurriculumDetail key={selected} curriculumId={selected} writable={writable} subjects={subjects}
-          onChanged={(text) => { setNotice({ kind: 'success', text }); reload(); }}
-          onDeleted={(text) => { setSelected(null); setNotice({ kind: 'success', text }); reload(); }} />
-      )}
+      {pending?.kind === 'view' && detail && (
+        <DetailsDialog title={`${detail.label} · ${detail.course.code}`} onClose={() => setPending(null)}
+          rows={[{ label: 'Course', value: `${detail.course.code} · ${detail.course.name}` }, { label: 'Year level', value: yearLabel(detail) },
+            { label: 'Status', value: detail.status === 'Superseded' ? 'Retired' : detail.status },
+            { label: 'Applicable sections', value: detail.applicable_sections.map((s) => s.name).join(', ') || '—' },
+            { label: 'Offerings using it', value: String(detail.offering_count) },
+            ...(detail.effective_start_year ? [{ label: 'Effective from (historical)', value: `S.Y. ${detail.effective_start_year}` }] : [])]}>
+          {(['first', 'second'] as const).map((term) => {
+            const entries = (detail.entries ?? []).filter((e) => e.term === term);
+            return (
+              <div key={term} className="mt-3">
+                <h4 className="dashboard-eyebrow">{term === 'first' ? 'First' : 'Second'} semester ({entries.length})</h4>
+                {entries.length === 0 ? <p className="dashboard-muted text-sm">No subjects.</p> : (
+                  <ul className="mt-1 space-y-1 text-sm">{entries.map((e) => (
+                    <li key={e.curriculum_subject_id}><span className="dashboard-heading font-semibold">{e.subject.code}</span>
+                      <span className="dashboard-muted"> · {e.subject.title} · {unitsText(e.subject)}{detail.legacy_course_wide ? ` · Year ${e.year_level}` : ''}</span></li>))}</ul>)}
+              </div>);
+          })}
+        </DetailsDialog>)}
+      {pending?.kind === 'edit' && detail && (
+        <EditDialog cur={detail} onClose={() => setPending(null)} onSaved={(c) => close(`${c.label} was updated. This change is audited.`)} />)}
+      {pending?.kind === 'delete' && (
+        <ConfirmDialog title={`Delete ${pending.cur.label}?`} destructive confirmLabel="Delete curriculum" busyLabel="Deleting…"
+          body={<p>No offering uses this curriculum, so it and its subject plan are permanently deleted. Its audit history is kept.</p>}
+          onClose={() => setPending(null)} confirm={() => deleteCurriculum(pending.cur.curriculum_id, pending.cur.version)}
+          onDone={() => close(`${pending.cur.label} was deleted.`)} />)}
+      {pending?.kind === 'retire' && (
+        <ConfirmDialog title={`Retire ${pending.cur.label}?`} destructive confirmLabel="Retire curriculum" busyLabel="Saving…"
+          body={<p>Offerings already use this version, so it cannot be changed or deleted. Retiring keeps it and its offerings in history,
+            and no new offerings can use it. Create a replacement version for new offerings. This action is audited.</p>}
+          onClose={() => setPending(null)} confirm={async () => { await retireCurriculum(pending.cur.curriculum_id, pending.cur.version); }}
+          onDone={() => close(`${pending.cur.label} was retired.`)} />)}
+      {pending?.kind === 'publish' && (
+        <ConfirmDialog title={`Publish ${pending.cur.label}?`} confirmLabel="Publish curriculum" busyLabel="Publishing…"
+          body={<p>This earlier unpublished curriculum becomes usable for offerings and can no longer be edited. This action is audited.</p>}
+          onClose={() => setPending(null)} confirm={async () => { await publishCurriculum(pending.cur.curriculum_id, pending.cur.version); }}
+          onDone={() => close(`${pending.cur.label} was published.`)} />)}
     </div>
   );
 }

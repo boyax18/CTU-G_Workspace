@@ -25,11 +25,18 @@ hooks.deregister();
 const ON = { root: '/api/v1/academic/onboarding/', enabled: true, unavailable: 'student_onboarding_unavailable' };
 const semester = { semester_id: 9, label: 'First Semester', status: 'Active', school_year_label: '2026–2027',
   start_date: '2026-08-10', end_date: '2026-12-18' };
-const option = (overrides = {}) => ({ offering_id: 5, subject: { subject_id: 3, code: 'MATH 101', title: 'Mathematics', lecture_units: '3.0',
-  lab_units: null }, section: { section_id: 2, name: '1-A', year_level: 1, course_code: 'BSIT' }, instructor: 'Ana Cruz',
-  instructor_assigned: true, ready_for_confirmation: true, ...overrides });
+const option = (overrides = {}) => ({ offering_id: 5, mis_code: '010024', subject: { subject_id: 3, code: 'MATH 101', title: 'Mathematics',
+  lecture_units: '3.0', lab_units: null }, section: { section_id: 2, name: 'BSIT - 1A', year_level: 1, course_code: 'BSIT' },
+  instructor: 'Ana Cruz', instructor_assigned: true, ready_for_confirmation: true, problem: null, ...overrides });
+const sectionChoice = { section_id: 2, name: 'BSIT - 1A', short_name: '1A', year_level: 1 };
 const draft = (overrides = {}) => ({ status: 'Draft', student_type: 'Regular', course: { course_id: 1, code: 'BSIT', name: 'IT' }, year_level: 1,
-  subjects: [option()], subjects_confirmed: true, course_confirmed: true, version: 4, next_step: 4, ...overrides });
+  section: sectionChoice, subjects: [option()], subjects_confirmed: true, course_confirmed: true, version: 4, next_step: 4, ...overrides });
+const units = { lecture: '3.0', laboratory: '0.0', total: '3.0', unknown_count: 0 };
+const review = (overrides = {}) => ({ state: 'review', semester, student: { ctug_id: 'STU-1', full_name: null }, onboarding: draft(),
+  subject_count: 1, units, expected_offering_ids: [5], fee: { revision_id: 7, amount: '1500.00', currency: 'PHP' }, fee_status: 'ready',
+  verification_basis: 'student_confirmed', mismatched: [], problem_details: [], eligibility: null, blockers: [], can_confirm: true,
+  confirmation_text: 'I confirm that my academic information and enrolled subject offerings are accurate and match my official enrolled subjects.',
+  correction_instructions: 'Visit the School Admin office.', ...overrides });
 const status = (overrides = {}) => ({ state: 'onboarding', semester, dashboard_unlocked: false, student: { ctug_id: 'STU-1', full_name: null },
   features: { finalization_enabled: true }, eligibility: { status: 'eligible', basis: 'no_prior_period', previous_semester: null,
     missing_gaps: [], older_uncleared: [] }, correction_instructions: 'Visit the School Admin office in person.', onboarding: draft(),
@@ -71,7 +78,8 @@ test('no request is sent while switched off, including finalization and School A
   await withFetch(() => { throw new Error('must not fetch'); }, async (calls) => {
     await assert.rejects(api.getStatus(), (e) => e.code === 'student_onboarding_unavailable');
     await assert.rejects(api.saveStudentType('Regular', null), (e) => e.code === 'student_onboarding_unavailable');
-    await assert.rejects(api.finalizeOnboarding({ fee: { revision_id: 1 }, onboarding: draft() }), (e) => e.code === 'feature_disabled');
+    await assert.rejects(api.finalizeOnboarding(api.parseReview(review())), (e) => e.code === 'feature_disabled');
+    await assert.rejects(api.getMyOfferings(), (e) => e.code === 'class_lists_unavailable');
     await assert.rejects(api.searchStudents('STU'), (e) => e.code === 'verification_unavailable');
     await assert.rejects(api.getHistoricalPreview(1, 2), (e) => e.code === 'historical_correction_unavailable');
     assert.equal(calls.length, 0);
@@ -91,8 +99,12 @@ test('responses are parsed strictly and fail closed', () => {
   assert.equal(parsed.finalization_enabled, false); // the build switch is off, whatever the server says
   assert.equal(parsed.onboarding.subjects[0].ready_for_confirmation, true);
   assert.equal(api.parseOption(option({ instructor_assigned: false })).ready_for_confirmation, false);
+  assert.equal(api.parseOption(option({ problem: 'mis_code_missing', mis_code: null })).ready_for_confirmation, false);
+  assert.equal(parsed.onboarding.section.name, 'BSIT - 1A');
+  assert.equal(parsed.onboarding.subjects[0].mis_code, '010024'); // MIS codes are text: the leading zero survives
   for (const bad of [{ state: 'cleared' }, { semester: { ...semester, status: 'Open' } }, { onboarding: draft({ next_step: 5 }) },
-    { onboarding: draft({ subjects: [option({ offering_id: 0 })] }) }]) {
+    { onboarding: draft({ subjects: [option({ offering_id: 0 })] }) }, { state: 'pending_verification' },
+    { onboarding: draft({ status: 'PendingVerification' }) }, { onboarding: draft({ subjects: [option({ mis_code: 'bad code' })] }) }]) {
     assert.throws(() => api.parseStatus(status(bad)), (e) => e.code === 'invalid_response', JSON.stringify(bad));
   }
   assert.throws(() => api.parseFee({ amount: '1500.00', currency: 'USD', status: 'Unpaid' }), (e) => e.code === 'invalid_response');
@@ -115,7 +127,11 @@ test('errors map to fixed copy and never echo server text', () => {
   const context = api.parseOnboardingError(403, { error: { code: 'access_denied', reason: 'student_context_required' } });
   const text = (detail) => api.onboardingErrorText(new api.OnboardingApiError('x', detail));
   assert.equal(text(context), 'Switch to your Student role, then try again.');
-  assert.equal(text(conflict), 'A selected subject has no assigned instructor yet. Visit the School Admin in person.');
+  assert.equal(text(conflict), 'A subject has no eligible assigned instructor yet. The School Admin must assign one.');
+  const missing = api.parseOnboardingError(409, { error: { code: 'onboarding_conflict', reason: 'missing_offerings', details: ['IT 101', '<b>'] } });
+  assert.equal(text(missing), 'A prescribed curriculum subject is not offered to your section yet. The School Admin must complete the academic configuration. (IT 101)');
+  assert.equal(text(api.parseOnboardingError(403, { error: { code: 'access_denied', reason: 'instructor_context_required' } })),
+    'Switch to your Instructor role, then try again.');
   assert.equal(text(api.parseOnboardingError(409, { error: { code: 'historical_correction_conflict', reason: 'second_admin_required' } })),
     'A different School Admin from the one who recorded the enrollment evidence must record the historical participation.');
   assert.equal(text(api.parseOnboardingError(409, { error: { code: 'onboarding_conflict', reason: '<script>' } })),
@@ -147,7 +163,7 @@ test('the dashboard boundary routes only Student semester views and fails closed
   assert.equal(rules.exclusiveStudentSession([...student, 'academic.periods.manage'], false), false);
   assert.equal(rules.exclusiveStudentSession(student, true), true); // role context scopes permissions to the Student role
   for (const [state, route] of [['completed', 'dashboard'], ['no_active_semester', 'period_unavailable'],
-    ['clearance_required', 'clearance_required'], ['onboarding', 'onboarding'], ['pending_verification', 'onboarding'],
+    ['clearance_required', 'clearance_required'], ['onboarding', 'onboarding'], ['verification_required', 'verification_required'],
     ['gap_verification_required', 'verification_required'], ['history_unverified', 'verification_required'],
     ['evidence_conflict', 'verification_required']]) assert.equal(api.routeForState(state), route, state);
   assert.throws(() => api.parseStatus(status({ state: 'onboarding', dashboard_route: 'dashboard' })), (e) => e.code === 'invalid_response');
@@ -178,4 +194,45 @@ test('a write is sent once with CSRF and an uncertain outcome is never retried',
     assert.equal(api.parseStatus(await api.get(ON, 'status/')).state, 'onboarding');
     assert.equal(calls[0].path, '/api/v1/academic/onboarding/status/');
   });
+});
+
+test('the review and completed result are parsed strictly and never claim verification', () => {
+  const parsed = api.parseReview(review());
+  assert.deepEqual([parsed.verification_basis, parsed.subject_count, parsed.expected_offering_ids, parsed.units.unknown_count],
+    ['student_confirmed', 1, [5], 0]);
+  for (const bad of [review({ verification_basis: 'verified' }), review({ expected_offering_ids: [0] }), review({ units: { ...units, total: 3 } }),
+    review({ confirmation_text: '' })]) {
+    assert.throws(() => api.parseReview(bad), (e) => e.code === 'invalid_response');
+  }
+  const result = api.parseResult({ participation_id: 1, student_type: 'Irregular', course: { course_id: 1, code: 'BSIT', name: 'IT' },
+    year_level: 1, verification_basis: 'student_confirmed', section: null, subject_count: 1, units,
+    subjects: [{ subject_id: 3, code: 'MATH 101', title: 'Math', mis_code: '010024', lecture_units: '3.0', lab_units: null,
+      section: 'BSIT - 1B', instructor: 'Ana Cruz' }], clearance: null, fee: { amount: '1500.00', currency: 'PHP', status: 'Unpaid' } });
+  assert.deepEqual([result.verification_basis, result.subjects[0].mis_code, result.section], ['student_confirmed', '010024', null]);
+  const panel = readFileSync(new URL('../src/features/onboarding/StudentOnboardingPanel.tsx', import.meta.url), 'utf8');
+  assert.match(panel, /'Student classification', 'Academic information', 'Enrolled subjects', 'Review and submit'/);
+  assert.match(panel, /Semester academic information setup/);
+  assert.match(panel, /Academic setup completed/);
+  assert.match(panel, /Confirm and submit/);
+  assert.match(panel, /Proceed to dashboard/);
+  assert.doesNotMatch(panel, /[Pp]ending verification|pending_verification/); // the waiting stage is gone
+});
+
+test('the submission is bound to the reviewed semester, offerings, fee and version and is sent once', async () => {
+  const body = { expected_version: 4, expected_fee_revision_id: 7, expected_semester_id: 9, expected_offering_ids: [5], confirmed: true };
+  await withFetch(async () => { throw new TypeError('network down'); }, async (calls) => {
+    await assert.rejects(api.send(ON, 'finalize/', body), (e) => e.code === 'outcome_unknown');
+    const posts = calls.filter((c) => c.method === 'POST');
+    assert.deepEqual(posts.map((c) => JSON.parse(c.body)), [body]);
+  });
+  const source = readFileSync(new URL('../src/features/onboarding/onboardingApi.ts', import.meta.url), 'utf8');
+  assert.match(source, /expected_semester_id: review\.semester\.semester_id/);
+  assert.match(source, /expected_offering_ids: review\.expected_offering_ids/);
+});
+
+test('My classes is an Instructor read-only view gated by the exact pinned code', () => {
+  const item = navigation.getDashboardItem('my-classes');
+  assert.deepEqual([item.integration, item.group, item.requiredAny], ['planned', 'teaching', ['clearance.assignments.self.read']]);
+  assert.equal(config.INSTRUCTOR_CLASS_LISTS_ENABLED, false);
+  assert.equal(navigation.canOpenDashboardView('my-classes', ['academic.profile.self.read']), false);
 });

@@ -106,3 +106,28 @@ review remains **OPEN**. Phase one still requires separate approval and provisio
 services, five existing v2.2 permission definitions and five Admin bindings, followed by the
 launcher and operational acceptance gates. Existing phase-specific policy decisions still apply.
 [School Admin phase-one minimum](../operations/WF11_Migration_and_Activation_Runbook_2026-11-26.md#reviewed-minimum-for-phase-1).
+
+## Academic Configuration revision and onboarding provenance, 30 November 2026
+
+Branch `ronald` from `466da16`. Implementation commit: [[IMPL_SHA]]. Forward-only, hand-written
+migrations (no applied migration was edited). **Not applied to `ctug_workspace`**: the only contact
+with that database was the read-only `academic_legacy_preflight` (READ ONLY transaction, rolled back),
+which reported `schema: pre_0005` and no blocking conflict.
+
+| App / migration | Tables and columns | Constraints | Legacy handling | Depends on | Isolated result | Applied to `ctug_workspace` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `academic.0005_configuration_revision_and_onboarding_provenance` | `academic_subjects` (no column change; `classification` retired from the API, kept); `academic_sections` + `section_letter` varchar(1) NOT NULL, `name` nullable (legacy text); `academic_curriculum_versions` + `year_level` nullable; `academic_subject_offerings` + `mis_code` varchar(20) nullable; `academic_semester_onboardings` + `section_id` FK, status ENUM `Draft`/`Completed`; `academic_semester_participations` + `verification_basis` ENUM, + `section_id` FK, `evidence_id` nullable | Added: CHECK `academic_subjects_units_exclusive`, UNIQUE `academic_sections_canonical_unique`, CHECK `academic_sections_letter_valid`, CHECK `academic_curricula_year_level_range`, UNIQUE `academic_curricula_plan_label_unique`, UNIQUE `academic_curriculum_plan_subject_unique`, CHECK `academic_offerings_mis_code_not_blank`, CHECK `academic_participation_basis_consistent`. Replaced: `academic_sections_unique`, `academic_curricula_course_label_unique`, `academic_curriculum_subject_unique` (new unique indexes are created before the old ones are dropped, so the course/curriculum foreign keys stay indexed). All new FKs PROTECT | Read-only preflight first (`apps.academic.legacy`): subjects with both units, invalid/ambiguous section names and canonical duplicates refuse **before any DDL**. Section letters backfilled from unambiguous legacy names (same primary keys). PendingVerification onboardings → editable Draft with Step 2/3 cleared and version advanced; nothing else created. Existing participations → `verified_evidence` (each has evidence). No MIS code invented | `academic.0004` | Applied on every isolated run (fresh install); upgrade, refusal and enforcement tests 4/4 passed (`apps.academic.test_academic_migration_0005`) | **No** |
+| `academic.0006_offering_mis_code_semester_unique` | `academic_subject_offerings` | UNIQUE `academic_offerings_semester_mis_unique` (`semester_id`, `mis_code`) — **PROPOSED, unconfirmed MIS-code policy** | Legacy NULL MIS codes never collide | `academic.0005` | Applied on every isolated run | **No** — needs owner confirmation of the MIS rule first |
+
+Isolated MySQL 8.4 results: full backend regression on disposable MySQL 8.4 `test_ctug_registration_4c86cfb9907cfa67` (145 explicit modules): 2476 run, 2472 passed, 4 failed, 0 errors, 0 skipped (exit 1). The 4 failures are the pre-existing stale `apps.accounts` tests (`test_wf0201_pending_list` ×2, `test_wf0202_applicant_detail` ×1, `test_registration_review_p3c_authenticated_boundary` ×1), reproduced identically at baseline `466da16`. Academic 208/208 (configuration 37, configuration HTTP 6, onboarding 41, onboarding HTTP 6, onboarding concurrency 7, dashboard boundary 12, migration 4, instructor access 3, schema reconciliation 2), finance 24/24.. Schema reconciliation: Django models ↔ migrations (autodetector: no
+changes), models ↔ migrated MySQL (`apps.academic.test_schema_reconciliation`, every academic, clearance and
+finance table: columns, nullability, named UNIQUE/CHECK constraints, foreign keys), and `full_schema.dbml`
+section 8 regenerated from the migrated schema; superseded design tables are marked and planned modules kept.
+No global parity is claimed for planned or unrelated modules.
+
+Read-only preflight of `ctug_workspace` (30 Nov 2026): `pending_verification_onboardings` 0,
+`offerings_without_mis_code` 1, `draft_curricula` 1, `subjects_with_classification` 1, every blocking list
+empty. Backup, rehearsal, application order and restoration:
+[migration runbook](../operations/WF11_Academic_Configuration_Revision_Migration_Runbook_2026-11-30.md).
+Until 0005 is applied, the revised academic pages answer "unavailable" against the 0004 development
+database; the academic switches stay as provisioned and production activation is not authorized.

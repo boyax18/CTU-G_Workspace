@@ -1,7 +1,7 @@
-"""WF-05.05 / WF-05.04 / WF11-D14 HTTP contract and the full isolated end-to-end flow through config.urls.
+"""WF-05.05 / WF-11 HTTP contract and the integrated isolated end-to-end scenario through config.urls.
 
 Run: python manage.py test apps.academic.test_student_onboarding_http --settings=config.test_settings --noinput
-Disposable MySQL only. Every request goes through the real routes, session, CSRF and HDAC.
+Disposable MySQL only; synthetic data. Every request goes through the real routes, session, CSRF and HDAC.
 """
 
 from django.core.cache import cache
@@ -11,40 +11,45 @@ from apps.accounts.active_role_context import SESSION_ROLE_KEY
 from apps.clearance.models import ClearanceRequirement, SemesterClearance
 from apps.finance.models import FeeObligation
 
-from .models import SemesterOnboarding, SemesterParticipation
+from .instructor_access import ASSIGNMENTS_CODE, STUDENTS_CODE
+from .models import EnrollmentEvidence, SemesterOnboarding, SemesterParticipation
 from .test_student_onboarding import (
-    ONBOARD, OnboardingBase, OnboardingWorld, build_catalogue, open_semester, prepare_semester, record, record_counts,
-    ZERO,
+    ONBOARD, OnboardingBase, OnboardingWorld, approve_fee, build_catalogue, open_semester, record, record_counts, ZERO,
 )
 from .test_wf1101_http import ROLE_CONTEXT, TOKEN, post, signed_in
 
 ON = "/api/v1/academic/onboarding/"
 VER = "/api/v1/academic/verification/"
+CFG = "/api/v1/academic/config/"
+TEACH = "/api/v1/academic/teaching/"
 ROOT = "/api/v1/academic/"
+FULL = dict(ONBOARD, WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED=True)
 
 
-def steps_over_http(test, client, cat, section="1-A"):
-    reply = post(client, ON + "type/", {"student_type": "Regular"})
-    test.assertEqual(reply.status_code, 200, reply.content)
-    bsit = cat["courses"]["BSIT"]
-    options = client.get(ON + "subject-options/", {"course_id": bsit, "year_level": 1,
-                                                    "section_id": cat["sections"][section]})
-    test.assertEqual(options.status_code, 200, options.content)
-    ids = [o["offering_id"] for o in options.json()["options"]]
-    reply = post(client, ON + "subjects/", {"course_id": bsit, "year_level": 1, "offering_ids": ids,
-                                            "expected_version": reply.json()["onboarding"]["version"]})
-    test.assertEqual(reply.status_code, 200, reply.content)
-    reply = post(client, ON + "course/", {"course_id": bsit, "year_level": 1,
-                                          "expected_version": reply.json()["onboarding"]["version"]})
-    test.assertEqual((reply.status_code, reply.json()["onboarding"]["next_step"]), (200, 4), reply.content)
-    review = client.get(ON + "review/")
-    test.assertEqual(review.status_code, 200, review.content)
-    return review.json()
+def ok(test, reply, status=200):
+    test.assertEqual(reply.status_code, status, reply.content)
+    return reply.json()
 
 
-def confirm(client, review):
+def regular_over_http(test, client, cat, section="1-A", year=1):
+    state = ok(test, post(client, ON + "type/", {"student_type": "Regular"}))
+    state = ok(test, post(client, ON + "academic-info/", {"course_id": cat["courses"]["BSIT"], "year_level": year,
+                                                          "section_id": cat["sections"][section],
+                                                          "expected_version": state["onboarding"]["version"]}))
+    options = ok(test, client.get(ON + "subject-options/"))
+    test.assertTrue(options["complete"], options)
+    state = ok(test, post(client, ON + "subjects/", {"offering_ids": [o["offering_id"] for o in options["options"]],
+                                                     "expected_version": state["onboarding"]["version"]}))
+    test.assertEqual(state["onboarding"]["next_step"], 4)
+    return ok(test, client.get(ON + "review/"))
+
+
+def confirm(client, review, **overrides):
     return post(client, ON + "finalize/", {"expected_version": review["onboarding"]["version"],
-                                           "expected_fee_revision_id": review["fee"]["revision_id"], "confirmed": True})
+                                           "expected_fee_revision_id": review["fee"]["revision_id"],
+                                           "expected_semester_id": review["semester"]["semester_id"],
+                                           "expected_offering_ids": review["expected_offering_ids"],
+                                           "confirmed": True, **overrides})
 
 
 @override_settings(**ONBOARD)
@@ -60,8 +65,6 @@ class OnboardingHTTPTests(OnboardingBase):
             self.assertEqual((reply.status_code, reply.json()["error"]["code"]), (503, "student_onboarding_unavailable"))
         with override_settings(WORKSPACE_ENROLLMENT_VERIFICATION_ENABLED=False):
             self.assertEqual(signed_in(self.w.admin).get(VER + "students/").status_code, 503)
-        with override_settings(WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED=False):
-            self.assertEqual(signed_in(self.w.admin).get(VER + "historical-participation/").status_code, 503)
         anonymous = signed_in(self.w.student)
         anonymous.logout()
         self.assertEqual(anonymous.get(ON + "status/").status_code, 401)
@@ -75,7 +78,8 @@ class OnboardingHTTPTests(OnboardingBase):
                 self.assertEqual(post(self.student, ON + "type/", body).status_code, 400)
         bad = post(self.student, ON + "type/", {"student_type": "regular"})
         self.assertEqual(bad.json()["error"]["fields"], {"student_type": ["Choose Regular or Irregular."]})
-        self.assertEqual(self.student.get(ON + "subject-options/", {"course_id": "x"}).status_code, 400)
+        self.assertEqual(self.student.get(ON + "subject-options/", {"course_id": "1"}).status_code, 400)  # retired query
+        self.assertEqual(self.student.get(ON + "course/").status_code, 404)  # the old Step 3 route is gone
         self.assertEqual(self.student.delete(ON + "status/", HTTP_X_CSRFTOKEN=TOKEN).status_code, 405)
         self.assertEqual(SemesterOnboarding.objects.count(), 0)
 
@@ -89,49 +93,42 @@ class OnboardingHTTPTests(OnboardingBase):
         reply = signed_in(self.w.instructor).get(ON + "status/")
         self.assertEqual((reply.status_code, reply.json()["error"]["code"]), (403, "access_denied"))
 
-    def test_pending_then_verified_then_completed_over_http(self):
-        review = steps_over_http(self, self.student, self.cat)
-        self.assertEqual(review["verification"], "not_recorded")
-        reply = confirm(self.student, review)
-        self.assertEqual((reply.status_code, reply.json()["outcome"], reply.json()["state"]),
-                         (200, "pending_verification", "pending_verification"))
-        self.assertEqual(record_counts(), ZERO)
+    def test_self_confirmed_submission_completes_over_http_without_any_verification(self):
+        review = regular_over_http(self, self.student, self.cat)
+        self.assertEqual((review["verification_basis"], review["can_confirm"], review["subject_count"]),
+                         ("student_confirmed", True, 2))
+        missing = confirm(self.student, review, confirmed=False)
+        self.assertEqual(missing.json()["error"]["reason"], "confirmation_required")
+        done = ok(self, confirm(self.student, review))
+        self.assertEqual((done["outcome"], done["dashboard_route"], done["result"]["verification_basis"]),
+                         ("completed", "dashboard", "student_confirmed"))
+        self.assertFalse(EnrollmentEvidence.objects.exists())
+        mine = ok(self, self.student.get(ON + "my-semester/"))
+        self.assertEqual((mine["result"]["fee"]["amount"], mine["result"]["clearance"]["status"],
+                          [s["mis_code"] is not None for s in mine["result"]["subjects"]]), ("1500.00", "Uncleared", [True, True]))
+        again = ok(self, confirm(self.student, review))  # idempotent retry
+        self.assertEqual(again["result"]["participation_id"], done["result"]["participation_id"])
         admin = signed_in(self.w.admin)
-        found = admin.get(VER + "students/", {"q": "WF0505-STU1"}).json()["results"]
-        self.assertEqual([r["account_id"] for r in found], [self.w.student.pk])
-        body = {"student_account_id": self.w.student.pk, "semester_id": self.sem, "entry_classification": "continuing",
-                "course_id": self.cat["courses"]["BSIT"], "year_level": 1,
-                "subject_ids": [self.cat["subjects"]["MATH 101"], self.cat["subjects"]["IT 101"]],
-                "source_reference": "CTU-REG 2026-0042", "expected_evidence_id": None}
-        reply = post(admin, VER + "evidence/", body)
-        self.assertEqual((reply.status_code, reply.json()["status"]), (200, "Verified"), reply.content)
-        self.assertNotIn("CTU-REG 2026-0042", reply.content.decode())
-        review = self.student.get(ON + "review/").json()
-        self.assertEqual(review["verification"], "verified")
-        reply = confirm(self.student, review)
-        self.assertEqual((reply.status_code, reply.json()["outcome"]), (200, "completed"), reply.content)
-        mine = self.student.get(ON + "my-semester/")
-        self.assertEqual((mine.status_code, mine.json()["result"]["fee"]["amount"]), (200, "1500.00"))
-        record_view = admin.get(f"{VER}students/{self.w.student.pk}/").json()
-        self.assertEqual(record_view["periods"][0]["clearance_status"], "Uncleared")
-        self.assertEqual(set(record_view["periods"][0]["fee"]), {"obligation_id", "amount", "currency", "status"})
-        evidence_id = record_view["periods"][0]["evidence"]["evidence_id"]
-        revoke = post(admin, f"{VER}evidence/{evidence_id}/revoke/", {"expected_version": 1, "reason_code": "recorded_in_error"})
-        self.assertEqual((revoke.status_code, revoke.json()["error"]["reason"]), (409, "evidence_in_use"))
+        record_view = ok(self, admin.get(f"{VER}students/{self.w.student.pk}/"))
+        self.assertEqual((record_view["periods"][0]["clearance_status"],
+                          record_view["periods"][0]["participation"]["verification_basis"]), ("Uncleared", "student_confirmed"))
 
     def test_conflicts_map_to_messages(self):
-        steps = post(self.student, ON + "type/", {"student_type": "Regular"})
-        reply = post(self.student, ON + "subjects/", {"course_id": self.cat["courses"]["BSIT"], "year_level": 1,
-                                                       "offering_ids": [999_999],
-                                                       "expected_version": steps.json()["onboarding"]["version"]})
+        steps = ok(self, post(self.student, ON + "type/", {"student_type": "Regular"}))
+        reply = post(self.student, ON + "academic-info/", {"course_id": self.cat["courses"]["BSIT"], "year_level": 1,
+                                                            "expected_version": steps["onboarding"]["version"]})
+        self.assertEqual((reply.status_code, reply.json()["error"]["reason"], reply.json()["error"]["message"]),
+                         (409, "section_required", "Regular students must choose their section."))
+        reply = post(self.student, ON + "subjects/", {"offering_ids": [999_999],
+                                                       "expected_version": steps["onboarding"]["version"]})
         self.assertEqual((reply.status_code, reply.json()["error"]["code"], reply.json()["error"]["reason"]),
-                         (409, "onboarding_conflict", "subject_unavailable"))
-        reply = post(self.student, ON + "finalize/", {"expected_version": 1, "expected_fee_revision_id": 1,
-                                                       "confirmed": False})
-        self.assertEqual(reply.json()["error"]["reason"], "confirmation_required")
+                         (409, "onboarding_conflict", "academic_info_required"))
+        body = {"expected_version": 1, "expected_fee_revision_id": 1, "expected_semester_id": 1,
+                "expected_offering_ids": [1], "confirmed": True}
+        self.assertEqual(post(self.student, ON + "finalize/", {k: v for k, v in body.items()
+                                                                if k != "expected_offering_ids"}).status_code, 400)
         with override_settings(WORKSPACE_STUDENT_ONBOARDING_FINALIZATION_ENABLED=False):
-            reply = post(self.student, ON + "finalize/", {"expected_version": 1, "expected_fee_revision_id": 1,
-                                                           "confirmed": True})
+            reply = post(self.student, ON + "finalize/", body)
             self.assertEqual((reply.status_code, reply.json()["error"]["code"]), (503, "feature_disabled"))
 
 
@@ -160,76 +157,122 @@ class OnboardingRoleContextHTTPTests(OnboardingBase):
         self.assertEqual(SemesterOnboarding.objects.get().student_id, self.dual.pk)
 
 
-@override_settings(**ONBOARD)
-class EndToEndOnboardingTests(TestCase):
-    """The complete isolated flow (18 steps), School Admin and Student over HTTP, real services only."""
+@override_settings(**FULL)
+class IntegratedEndToEndTests(TestCase):
+    """§33: School Admin configures everything over HTTP; a Regular and an Irregular Student onboard; an
+    Instructor sees only their own offerings and students; School Admin reads the created records."""
 
-    def test_full_semester_onboarding_flow(self):
+    def test_full_academic_configuration_and_semester_onboarding(self):
         cache.clear()
         w = OnboardingWorld()
-        admin, student = signed_in(w.admin), signed_in(w.student)
-        # 1-5. School Admin: school year, course/subjects/curriculum/sections, dates, offerings, instructors.
-        cat = build_catalogue(w)
-        prepared = prepare_semester(w, cat, 2026, 1, fee="1500.00", approve=False)
-        sem = prepared["semester_id"]
-        # 6. Before the fee is approved the semester cannot be activated (real prerequisite).
-        preview = admin.get(f"{ROOT}semesters/{sem}/activation/").json()
-        self.assertIn("prerequisites_missing", preview["blockers"])
-        # 7. Approve the semester fee over HTTP.
-        fee = admin.get(f"/api/v1/finance/semester-fees/{sem}/approval/").json()
-        reply = post(admin, f"/api/v1/finance/semester-fees/{sem}/approval/",
-                     {"revision_id": fee["proposed"]["revision_id"], "expected_version": fee["proposed"]["version"],
-                      "expected_current_approved_revision_id": None, "acknowledged_warnings": fee["warnings"],
-                      "confirmed": True, "confirm_zero_amount": False})
-        self.assertEqual(reply.status_code, 200, reply.content)
-        # 8. Before activation: no Active semester for the Student.
-        self.assertEqual(student.get(ON + "status/").json()["state"], "no_active_semester")
-        # 9. Explicit activation with the real prerequisites. No participation, clearance or fee is created.
-        preview = admin.get(f"{ROOT}semesters/{sem}/activation/").json()
+        w.grant_admin_fee()
+        w._perm(w.clearance, ASSIGNMENTS_CODE, "Instructor")  # pinned v2.0 Instructor defaults
+        w._perm(w.clearance, STUDENTS_CODE, "Instructor")
+        irregular = w.account("WF0505-IRR1", "Student")
+        admin = signed_in(w.admin)
+        # School Admin: course, lecture-only / laboratory-only / no-unit subjects.
+        course = ok(self, post(admin, CFG + "courses/", {"code": "BSIT", "name": "Bachelor of Science in Information Technology"}), 201)
+        subjects = {}
+        for code, lec, lab in (("CC 101", "3", None), ("CC 102", "3", None), ("CC 102L", None, "1"), ("GE 01", "3", None),
+                               ("NSTP 1", None, None), ("CC 103", "3", None)):
+            body = {"code": code, "title": f"{code} description", "lecture_units": lec, "lab_units": lab}
+            subjects[code] = ok(self, post(admin, CFG + "subjects/", body), 201)["subject_id"]
+        both = post(admin, CFG + "subjects/", {"code": "CC 199", "title": "Both", "lecture_units": "3", "lab_units": "1"})
+        self.assertEqual((both.status_code, both.json()["error"]["fields"]["lab_units"]),
+                         (400, ["Choose lecture units or laboratory units, not both."]))
+        # Sections BSIT - 1A and 1B; one reusable curriculum created directly from 1A.
+        sections = {letter: ok(self, post(admin, CFG + "sections/", {"course_id": course["course_id"], "year_level": 1,
+                                                                     "section_letter": letter}), 201)
+                    for letter in ("A", "B")}
+        self.assertEqual([s["name"] for s in sections.values()], ["BSIT - 1A", "BSIT - 1B"])
+        first = [subjects[c] for c in ("CC 101", "CC 102", "CC 102L", "GE 01", "NSTP 1")]
+        curriculum = ok(self, post(admin, CFG + "curricula/", {"section_id": sections["A"]["section_id"],
+                                                               "label": "BSIT Curriculum 2026", "first_term_subject_ids": first,
+                                                               "second_term_subject_ids": [subjects["CC 103"]]}), 201)
+        self.assertEqual((curriculum["status"], curriculum["first_count"], len(curriculum["applicable_sections"])),
+                         ("Published", 5, 2))
+        # School year, dates, and offerings generated with distinct MIS codes for both sections.
+        year = ok(self, post(admin, ROOT + "school-years/", {"start_year": 2026}), 201)
+        sem = year["semesters"][0]["semester_id"]
+        ok(self, post(admin, f"{ROOT}semesters/{sem}/dates/", {"start_date": "2026-08-10", "end_date": "2026-12-18",
+                                                               "expected_version": 1}))
+        mis = iter(range(10021, 10100))
+        for letter in ("A", "B"):
+            preview = ok(self, admin.get(CFG + "offerings/preview/", {"semester_id": sem, "section_id": sections[letter]["section_id"],
+                                                                     "curriculum_id": curriculum["curriculum_id"]}))
+            rows = [{"curriculum_subject_id": r["curriculum_subject_id"], "mis_code": f"{next(mis):05d}"} for r in preview["rows"]]
+            generated = ok(self, post(admin, CFG + "offerings/generate/", {"semester_id": sem,
+                                                                          "section_id": sections[letter]["section_id"],
+                                                                          "curriculum_id": curriculum["curriculum_id"],
+                                                                          "rows": rows}))
+            self.assertEqual(generated["created"], 5)
+        listing = ok(self, admin.get(CFG + "offerings/", {"semester_id": sem}))
+        self.assertEqual(listing["counts"], {"total": 10, "assigned": 0, "unassigned": 10})
+        by_section = {}
+        for o in listing["results"]:
+            by_section.setdefault(o["section"]["name"], []).append(o["offering_id"])
+        # Bulk assignment: Instructor A teaches all of 1A, Instructor B all of 1B.
+        for teacher, name in ((w.instructor, "BSIT - 1A"), (w.instructor2, "BSIT - 1B")):
+            assigned = ok(self, post(admin, CFG + "assignments/", {"instructor_account_id": teacher.pk, "semester_id": sem,
+                                                                   "offering_ids": by_section[name]}), 201)
+            self.assertEqual(assigned["assigned"], 5)
+        workloads = ok(self, admin.get(CFG + "assignments/", {"semester_id": sem}))["results"]
+        self.assertEqual({r["ctug_id"]: (r["offering_count"], r["subject_count"]) for r in workloads if r["offering_count"]},
+                         {"WF1101-INST1": (5, 5), "WF1101-INST2": (5, 5)})
+        # Semester fee approved and the semester activated through the protected lifecycle.
+        from apps.finance import fees
+        fees.save_draft(actor=w.admin, semester_id=sem, amount="1500.00", expected_draft_version=None)
+        approve_fee(w, sem)
+        preview = ok(self, admin.get(f"{ROOT}semesters/{sem}/activation/"))
         self.assertEqual(preview["blockers"], [])
-        reply = post(admin, f"{ROOT}semesters/{sem}/activation/",
-                     {"confirmed": True, "expected_version": preview["semester"]["version"],
-                      "expected_active_semester_id": None, "acknowledged_warnings": preview["warnings"]})
-        self.assertEqual((reply.status_code, reply.json()["status"]), (200, "Active"), reply.content)
+        ok(self, post(admin, f"{ROOT}semesters/{sem}/activation/", {"confirmed": True, "expected_version": preview["semester"]["version"],
+                                                                   "expected_active_semester_id": None,
+                                                                   "acknowledged_warnings": preview["warnings"]}))
         self.assertEqual(record_counts(), ZERO)
-        # 10. Student login: onboarding is required and the dashboard data is gated on the backend.
-        status = student.get(ON + "status/").json()
-        self.assertEqual((status["state"], status["dashboard_unlocked"], status["student"]["ctug_id"]),
-                         ("onboarding", False, "WF0505-STU1"))
-        self.assertEqual(student.get(ON + "my-semester/").status_code, 409)
-        # 11-14. Steps 1-4 (type, subjects, course/year, review with the approved fee).
-        review = steps_over_http(self, student, cat)
-        self.assertEqual((review["fee"]["amount"], review["can_confirm"]), ("1500.00", True))
-        self.assertEqual(record_counts(), ZERO)
-        # 15. Confirmation without official evidence: Pending Verification only.
-        self.assertEqual(confirm(student, review).json()["outcome"], "pending_verification")
-        self.assertEqual(record_counts(), ZERO)
-        # 16. School Admin records the in-person CTU verification.
-        record(w, w.student, sem, cat, ["MATH 101", "IT 101"])
-        # 17. Student confirms again: one atomic set of records; the dashboard unlocks.
-        review = student.get(ON + "review/").json()
-        done = confirm(student, review).json()
-        self.assertEqual(done["outcome"], "completed")
-        self.assertEqual(record_counts(), {"participations": 1, "subjects": 2, "clearances": 1, "requirements": 4,
-                                           "obligations": 1})
-        mine = student.get(ON + "my-semester/").json()["result"]
-        self.assertEqual((mine["clearance"]["status"], mine["fee"]["status"], len(mine["subjects"])),
-                         ("Uncleared", "Unpaid", 2))
-        self.assertEqual(confirm(student, review).json()["result"]["participation_id"], done["result"]["participation_id"])
-        self.assertEqual(SemesterParticipation.objects.count(), 1)
-        # 18. Closure shows the real outstanding records; the next semester requires the old clearance.
-        closure = admin.get(f"{ROOT}semesters/{sem}/closure/").json()
-        self.assertEqual({o["key"]: o["count"] for o in closure["obligations"]},
-                         {"outstanding_clearance_signatures": 4, "unpaid_fee_obligations": 1, "incomplete_onboarding": 0})
-        reply = post(admin, f"{ROOT}semesters/{sem}/closure/", {"confirmed": True, "expected_version":
-                                                                 closure["semester"]["version"],
-                                                                 "acknowledged_warnings": closure["warnings"]})
-        self.assertEqual(reply.status_code, 200, reply.content)
-        self.assertEqual((SemesterClearance.objects.get().status, FeeObligation.objects.get().status,
-                          ClearanceRequirement.objects.filter(status="Pending").count()), ("Uncleared", "Unpaid", 4))
-        open_semester(w, cat, 2026, 2, fee="1500.00")
-        status = student.get(ON + "status/").json()
-        self.assertEqual((status["state"], status["previous_clearance"]["clearance"]["status"]),
-                         ("clearance_required", "Uncleared"))
-        self.assertEqual(len(student.get(ON + "my-history/").json()["results"]), 1)
+        # Regular Student: the full prescribed plan of 1A, immediate completion, dashboard unlocked.
+        student = signed_in(w.student)
+        self.assertEqual(ok(self, student.get(ON + "status/"))["dashboard_route"], "onboarding")
+        cat = {"courses": {"BSIT": course["course_id"]}, "sections": {"1-A": sections["A"]["section_id"]}}
+        review = regular_over_http(self, student, cat)
+        self.assertEqual((review["subject_count"], review["units"]["unknown_count"], review["fee"]["amount"]), (5, 1, "1500.00"))
+        done = ok(self, confirm(student, review))
+        self.assertEqual((done["outcome"], len(done["result"]["subjects"])), ("completed", 5))
+        self.assertEqual(ok(self, student.get(ON + "status/"))["dashboard_route"], "dashboard")
+        # Irregular Student: offerings from both sections; one replaced before submission.
+        other = signed_in(irregular)
+        state = ok(self, post(other, ON + "type/", {"student_type": "Irregular"}))
+        state = ok(self, post(other, ON + "academic-info/", {"course_id": course["course_id"], "year_level": 1,
+                                                             "expected_version": state["onboarding"]["version"]}))
+        options = ok(self, other.get(ON + "subject-options/", {"q": "CC 10"}))["options"]
+        pick = {(o["subject"]["code"], o["section"]["name"]): o["offering_id"] for o in options}
+        chosen = [pick[("CC 101", "BSIT - 1A")], pick[("CC 102", "BSIT - 1B")], pick[("CC 102L", "BSIT - 1A")]]
+        state = ok(self, post(other, ON + "subjects/", {"offering_ids": chosen, "expected_version": state["onboarding"]["version"]}))
+        chosen[2] = pick[("CC 102L", "BSIT - 1B")]  # replace one selection
+        state = ok(self, post(other, ON + "subjects/", {"offering_ids": chosen, "expected_version": state["onboarding"]["version"]}))
+        review = ok(self, other.get(ON + "review/"))
+        self.assertEqual(sorted(s["section"]["name"] for s in review["onboarding"]["subjects"]),
+                         ["BSIT - 1A", "BSIT - 1B", "BSIT - 1B"])
+        self.assertEqual(ok(self, confirm(other, review))["outcome"], "completed")
+        self.assertEqual(record_counts(), {"participations": 2, "subjects": 8, "clearances": 2, "requirements": 12,
+                                           "obligations": 2})
+        # Instructor A: only their own offerings and the students enrolled in them.
+        teacher = signed_in(w.instructor)
+        mine = ok(self, teacher.get(TEACH + "my-offerings/"))["results"]
+        self.assertEqual(sorted(o["section"]["name"] for o in mine), ["BSIT - 1A"] * 5)
+        cc101 = next(o for o in mine if o["subject"]["code"] == "CC 101")
+        roster = ok(self, teacher.get(f"{TEACH}my-offerings/{cc101['offering_id']}/students/"))
+        self.assertEqual(sorted((s["ctug_id"], s["requirement"]["status"], s["requirement"]["signatory_is_you"])
+                                for s in roster["students"]),
+                         [("WF0505-IRR1", "Pending", True), ("WF0505-STU1", "Pending", True)])
+        foreign = by_section["BSIT - 1B"][0]
+        self.assertEqual(teacher.get(f"{TEACH}my-offerings/{foreign}/students/").status_code, 404)  # not theirs
+        self.assertEqual(signed_in(w.student).get(TEACH + "my-offerings/").status_code, 403)
+        # School Admin reads the created clearance and fee records through the existing verification view.
+        view = ok(self, signed_in(w.admin).get(f"{VER}students/{irregular.pk}/"))
+        self.assertEqual((view["periods"][0]["clearance_status"], view["periods"][0]["fee"]["status"]), ("Uncleared", "Unpaid"))
+        self.assertEqual((SemesterClearance.objects.count(), FeeObligation.objects.filter(status="Unpaid").count(),
+                          ClearanceRequirement.objects.filter(kind="treasurer_fee").count()), (2, 2, 2))
+        self.assertEqual(SemesterParticipation.objects.filter(verification_basis="student_confirmed").count(), 2)
+        # Treasurer: no obligation-reading route exists yet (later WF-07 slices); access stays refused.
+        self.assertEqual(signed_in(w.treasurer).get(TEACH + "my-offerings/").status_code, 403)
         self.assertTrue(TOKEN)

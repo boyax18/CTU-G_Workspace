@@ -1,27 +1,32 @@
 /** Student Semester Onboarding and CTU-verification client: strict parsing, fixed error copy and
  * single-send POSTs (never retried). The server decides everything; nothing here infers enrollment.
+ * A finalized participation is "student_confirmed" unless a verified CTU record backs it; the client never
+ * presents a student-confirmed record as independently verified.
  */
 import { ApiError, initializeCSRF, timeoutSignal } from '../../api/client.ts';
 import { notifyAuthenticationRequired } from '../../utils/sessionSignals.ts';
 import {
-  ENROLLMENT_VERIFICATION_ENABLED, HISTORICAL_PARTICIPATION_CORRECTION_ENABLED, ONBOARDING_ROUTE_ROOT,
-  STUDENT_ONBOARDING_ENABLED, STUDENT_ONBOARDING_FINALIZATION_ENABLED, VERIFICATION_ROUTE_ROOT,
+  ENROLLMENT_VERIFICATION_ENABLED, HISTORICAL_PARTICIPATION_CORRECTION_ENABLED, INSTRUCTOR_CLASS_LISTS_ENABLED, ONBOARDING_ROUTE_ROOT,
+  STUDENT_ONBOARDING_ENABLED, STUDENT_ONBOARDING_FINALIZATION_ENABLED, TEACHING_ROUTE_ROOT, VERIFICATION_ROUTE_ROOT,
 } from './onboardingConfig.ts';
 
 export type OnboardingState = 'no_active_semester' | 'clearance_required' | 'gap_verification_required' | 'history_unverified'
-  | 'evidence_conflict' | 'onboarding' | 'pending_verification' | 'completed';
+  | 'evidence_conflict' | 'verification_required' | 'onboarding' | 'completed';
+export type VerificationBasis = 'student_confirmed' | 'verified_evidence';
 export type StudentType = 'Regular' | 'Irregular';
 /** Server-decided Student dashboard routing (WF11-D17). */
 export type DashboardRoute = 'dashboard' | 'onboarding' | 'clearance_required' | 'verification_required' | 'period_unavailable';
 export interface PeriodRef { semester_id: number; label: string; status: string; school_year_label: string;
   start_date: string | null; end_date: string | null }
 export interface CourseRef { course_id: number; code: string; name: string }
-export interface Option { offering_id: number; subject: { subject_id: number; code: string; title: string; lecture_units: string | null;
-  lab_units: string | null }; section: { section_id: number; name: string; year_level: number; course_code: string };
-  instructor: string | null; ready_for_confirmation: boolean }
-export interface Draft { status: 'Draft' | 'PendingVerification' | 'Completed' | null; student_type: StudentType | null;
-  course: CourseRef | null; year_level: number | null; subjects: Option[]; subjects_confirmed: boolean; course_confirmed: boolean;
-  version: number | null; next_step: 1 | 2 | 3 | 4 }
+export interface Option { offering_id: number; mis_code: string | null; subject: { subject_id: number; code: string; title: string;
+  lecture_units: string | null; lab_units: string | null }; section: { section_id: number; name: string; year_level: number;
+  course_code: string }; instructor: string | null; ready_for_confirmation: boolean; problem: string | null }
+export interface SectionChoice { section_id: number; name: string; short_name: string; year_level: number }
+export interface Draft { status: 'Draft' | 'Completed' | null; student_type: StudentType | null;
+  course: CourseRef | null; year_level: number | null; section: SectionChoice | null; subjects: Option[]; subjects_confirmed: boolean;
+  course_confirmed: boolean; version: number | null; next_step: 1 | 2 | 3 | 4 }
+export interface Units { lecture: string; laboratory: string; total: string; unknown_count: number }
 export interface Eligibility { status: string; basis: string; previous_semester: PeriodRef | null; missing_gaps: PeriodRef[];
   older_uncleared: PeriodRef[] }
 export interface Requirement { kind: 'subject_instructor' | 'treasurer_fee' | 'school_admin_final'; status: 'Pending' | 'Signed';
@@ -29,22 +34,29 @@ export interface Requirement { kind: 'subject_instructor' | 'treasurer_fee' | 's
 export interface Clearance { status: 'Uncleared' | 'Cleared'; requirements: Requirement[]; pending_count: number }
 export interface Fee { amount: string; currency: 'PHP'; status: string }
 export interface Result { participation_id: number; student_type: StudentType; course: CourseRef; year_level: number;
-  subjects: { subject_id: number; code: string; title: string; section: string; instructor: string | null }[];
-  clearance: Clearance | null; fee: Fee | null }
+  verification_basis: VerificationBasis; section: SectionChoice | null;
+  subjects: { subject_id: number; code: string; title: string; mis_code: string | null; lecture_units: string | null;
+    lab_units: string | null; section: string; instructor: string | null }[];
+  subject_count: number; units: Units; clearance: Clearance | null; fee: Fee | null }
 export interface Status { state: OnboardingState; dashboard_route: DashboardRoute; semester: PeriodRef | null; dashboard_unlocked: boolean;
   student: { ctug_id: string; full_name: string | null } | null; finalization_enabled: boolean;
   eligibility: Eligibility | null; correction_instructions: string; previous_clearance: { semester: PeriodRef; clearance: Clearance | null;
     fee: Fee | null } | null; onboarding: Draft | null; prefill: { course_id: number; year_level: number; source: string } | null;
   verified_record_available: boolean; result: Result | null; outcome: string | null }
-export interface ContextCourse extends CourseRef { year_levels: number[]; sections: { section_id: number; name: string; year_level: number }[] }
+export interface ContextCourse extends CourseRef { year_levels: number[];
+  sections: { section_id: number; name: string; short_name: string; year_level: number; has_offerings: boolean }[] }
+export interface SubjectOptions { student_type: StudentType; section: SectionChoice | null; options: Option[];
+  problems: { reason: string; subject_code: string }[]; complete: boolean; plan: { code: string; title: string; option: Option | null }[] }
 export interface Review { semester: PeriodRef; student: { ctug_id: string; full_name: string | null }; onboarding: Draft;
-  fee: { revision_id: number; amount: string; currency: 'PHP' } | null; verification: 'verified' | 'mismatch' | 'not_recorded';
-  mismatched: string[]; blockers: string[]; can_confirm: boolean; correction_instructions: string }
+  subject_count: number; units: Units; expected_offering_ids: number[];
+  fee: { revision_id: number; amount: string; currency: 'PHP' } | null; verification_basis: VerificationBasis;
+  mismatched: string[]; problem_details: string[]; blockers: string[]; can_confirm: boolean; confirmation_text: string;
+  correction_instructions: string }
 
 // ---- Errors --------------------------------------------------------------------------------------
 
 export interface OnboardingErrorDetail { status: number; code: string; reason: string; state: string; fields: Record<string, string>;
-  route?: DashboardRoute }
+  details?: string[]; route?: DashboardRoute }
 export class OnboardingApiError extends ApiError {
   detail: OnboardingErrorDetail;
   constructor(message: string, detail: OnboardingErrorDetail, outcomeUnknown = false) {
@@ -56,24 +68,30 @@ export class OnboardingApiError extends ApiError {
 
 export const REASON_TEXT: Record<string, string> = {
   no_active_semester: 'There is no active semester right now.',
-  semester_changed: 'The active semester changed. Start onboarding for the current semester.',
-  already_completed: 'You already completed onboarding for this semester.',
-  stale_version: 'Your onboarding changed in another window. Reload and try again.',
+  semester_changed: 'The active semester changed. Start the setup for the current semester.',
+  already_completed: 'You already completed the academic setup for this semester.',
+  stale_version: 'Your setup changed in another window. Reload and try again.',
   type_required: 'Choose Regular or Irregular first.',
-  subjects_required: 'Confirm your subjects and your course and year level first.',
-  subjects_changed: 'Your subjects no longer match your course or year level. Confirm your subjects again.',
-  subject_unavailable: 'A selected subject is no longer offered this semester. Confirm your subjects again.',
-  instructor_unassigned: 'A selected subject has no assigned instructor yet. Visit the School Admin in person.',
+  academic_info_required: 'Confirm your course, year level and section first.',
+  subjects_required: 'Confirm your enrolled subjects first.',
+  subjects_changed: 'Your subjects changed since you reviewed them. Review them again.',
+  subject_unavailable: 'A selected offering is no longer available this semester. Choose your subjects again.',
+  instructor_unassigned: 'A subject has no eligible assigned instructor yet. The School Admin must assign one.',
   instructor_conflict: 'You are the assigned instructor of a selected subject. Visit the School Admin in person.',
   duplicate_subject: 'Choose each subject only once.',
-  section_mismatch: 'The selected subjects do not belong to your course, year level or section.',
-  incomplete_section: 'Regular students confirm every subject prepared for their section. Confirm the full list again.',
+  section_mismatch: 'The section or offerings do not belong to your course or year level.',
+  section_required: 'Regular students must choose their section.',
   course_unavailable: 'This course is not available. Visit the School Admin in person.',
   fee_unavailable: 'The semester fee is not approved yet. Try again later.',
   fee_changed: 'The semester fee changed. Review it again before confirming.',
-  eligibility_blocked: 'Onboarding is not available until the previous requirement is resolved.',
-  confirmation_required: 'Confirm your onboarding to continue.',
-  finalization_conflict: 'Your onboarding could not be completed. Reload and try again.',
+  eligibility_blocked: 'The setup is not available until the previous requirement is resolved.',
+  confirmation_required: 'Confirm that your information is accurate to continue.',
+  finalization_conflict: 'Your setup could not be completed. Nothing was saved. Reload and try again.',
+  mis_code_missing: 'A subject offering has no official MIS code yet. The School Admin must complete it.',
+  missing_offerings: 'A prescribed curriculum subject is not offered to your section yet. The School Admin must complete the academic configuration.',
+  ambiguous_curriculum: "Your section's offerings come from more than one curriculum version. The School Admin must correct the academic configuration.",
+  no_offerings: 'No subject offerings are configured for your section this semester yet. The School Admin must complete the academic configuration.',
+  evidence_mismatch: 'Your verified CTU enrollment record differs from these details. Correct them, or visit the School Admin in person.',
   // School Admin verification and historical correction
   period_not_open: 'Records can be verified only for an Active, Closed or Archived semester.',
   period_not_historical: 'Only a Closed or Archived semester can be used here.',
@@ -95,11 +113,12 @@ export const ROUTES = ['dashboard', 'onboarding', 'clearance_required', 'verific
 /** Same mapping as the server (apps.academic.onboarding.dashboard_route), used only if a reply omits it. */
 export function routeForState(state: OnboardingState): DashboardRoute {
   return state === 'completed' ? 'dashboard' : state === 'no_active_semester' ? 'period_unavailable'
-    : state === 'clearance_required' ? 'clearance_required' : state === 'onboarding' || state === 'pending_verification' ? 'onboarding'
-      : 'verification_required';
+    : state === 'clearance_required' ? 'clearance_required' : state === 'onboarding' ? 'onboarding' : 'verification_required';
 }
-const UNAVAILABLE_CODES = new Set(['student_onboarding_unavailable', 'verification_unavailable', 'historical_correction_unavailable']);
+const UNAVAILABLE_CODES = new Set(['student_onboarding_unavailable', 'verification_unavailable', 'historical_correction_unavailable',
+  'class_lists_unavailable']);
 const FIELDS = ['student_type', 'course_id', 'year_level', 'section_id', 'offering_ids', 'expected_version', 'expected_fee_revision_id',
+  'expected_semester_id', 'expected_offering_ids',
   'confirmed', 'student_account_id', 'semester_id', 'entry_classification', 'subject_ids', 'source_reference', 'source_as_of',
   'expected_evidence_id', 'reason_code', 'reason_note', 'q'];
 const FIELD_TEXT: Record<string, string> = {
@@ -120,7 +139,10 @@ export function parseOnboardingError(status: number, body: unknown, unavailable 
   if (status === 409 && (CONFLICT_CODES.has(raw) || raw === 'onboarding_required')) code = raw;
   if (status === 503) code = raw === 'feature_disabled' ? 'feature_disabled' : UNAVAILABLE_CODES.has(raw) ? raw : unavailable;
   const reason = status === 409 && typeof error.reason === 'string' && error.reason in REASON_TEXT ? error.reason
-    : status === 403 && (error.reason === 'student_context_required' || error.reason === 'admin_context_required') ? error.reason : '';
+    : status === 403 && (error.reason === 'student_context_required' || error.reason === 'admin_context_required'
+      || error.reason === 'instructor_context_required') ? error.reason : '';
+  const details = status === 409 && Array.isArray(error.details)
+    ? error.details.filter((d): d is string => typeof d === 'string' && /^[A-Za-z0-9 .\-/_]{1,40}$/.test(d)).slice(0, 20) : [];
   const state = code === 'onboarding_required' && typeof error.state === 'string' && /^[a-z_]{1,40}$/.test(error.state) ? error.state : '';
   const route = code === 'onboarding_required' && typeof error.route === 'string' && (ROUTES as readonly string[]).includes(error.route)
     ? error.route as DashboardRoute : undefined;
@@ -131,7 +153,7 @@ export function parseOnboardingError(status: number, body: unknown, unavailable 
       if (Array.isArray(values) && values.length) fields[name] = FIELD_TEXT[name] ?? 'Check this value.';
     }
   }
-  return { status, code, reason, state, fields, ...(route ? { route } : {}) };
+  return { status, code, reason, state, fields, details, ...(route ? { route } : {}) };
 }
 
 export function onboardingErrorText(error: unknown): string {
@@ -142,19 +164,24 @@ export function onboardingErrorText(error: unknown): string {
     case 'authentication_required': return 'Your session has ended. Sign in again to continue.';
     case 'access_denied': return detail.reason === 'student_context_required' ? 'Switch to your Student role, then try again.'
       : detail.reason === 'admin_context_required' ? 'Switch to your School Admin role, then try again.'
+        : detail.reason === 'instructor_context_required' ? 'Switch to your Instructor role, then try again.'
         : 'Your current access does not include this action.';
     case 'csrf_failed': return 'Security check failed. Refresh the page and try again.';
     case 'feature_disabled': return 'This action is not enabled on the server.';
     case 'student_onboarding_unavailable': return 'Student Semester Onboarding is not available right now.';
     case 'verification_unavailable': return 'Official verification recording is not available right now.';
     case 'historical_correction_unavailable': return 'Historical participation correction is not available right now.';
+    case 'class_lists_unavailable': return 'Class lists are not available right now.';
     case 'onboarding_required': return 'Complete Student Semester Onboarding first.';
     case 'rate_limited': return 'Too many requests. Wait a minute, then try again.';
     case 'not_found': return 'The requested record is unavailable. Reload and try again.';
     case 'invalid_request': return 'Check the highlighted details.';
-    default: return CONFLICT_CODES.has(detail.code)
-      ? REASON_TEXT[detail.reason] ?? 'The change conflicts with the current records. Reload and try again.'
-      : 'The request could not be completed. Reload and try again.';
+    default: {
+      if (!CONFLICT_CODES.has(detail.code)) return 'The request could not be completed. Reload and try again.';
+      const text = REASON_TEXT[detail.reason] ?? 'The change conflicts with the current records. Reload and try again.';
+      const shown = detail.reason === 'evidence_mismatch' ? [] : detail.details ?? [];
+      return shown.length ? `${text} (${shown.join(', ')})` : text;
+    }
   }
 }
 
@@ -182,6 +209,7 @@ async function read(response: Response, mutation: boolean, unavailable: string):
 interface Target { root: string; enabled: boolean; unavailable: string }
 const STUDENT = (): Target => ({ root: ONBOARDING_ROUTE_ROOT, enabled: STUDENT_ONBOARDING_ENABLED, unavailable: 'student_onboarding_unavailable' });
 const ADMIN = (): Target => ({ root: VERIFICATION_ROUTE_ROOT, enabled: ENROLLMENT_VERIFICATION_ENABLED, unavailable: 'verification_unavailable' });
+const TEACHING = (): Target => ({ root: TEACHING_ROUTE_ROOT, enabled: INSTRUCTOR_CLASS_LISTS_ENABLED, unavailable: 'class_lists_unavailable' });
 const HISTORICAL = (): Target => ({ root: VERIFICATION_ROUTE_ROOT, enabled: HISTORICAL_PARTICIPATION_CORRECTION_ENABLED,
   unavailable: 'historical_correction_unavailable' });
 
@@ -234,7 +262,21 @@ const amount = (v: unknown) => { if (typeof v !== 'string' || !AMOUNT.test(v)) t
 const CODE = /^[a-z][a-z_]{0,59}$/;
 const codes = (v: unknown) => list(v, (x) => { if (typeof x !== 'string' || !CODE.test(x)) throw invalid(); return x; }, 10);
 const STATES = ['no_active_semester', 'clearance_required', 'gap_verification_required', 'history_unverified', 'evidence_conflict',
-  'onboarding', 'pending_verification', 'completed'] as const;
+  'verification_required', 'onboarding', 'completed'] as const;
+const BASES = ['student_confirmed', 'verified_evidence'] as const;
+const MIS = /^[A-Z0-9](?:[A-Z0-9-]{0,18}[A-Z0-9])?$/;
+const mis = (v: unknown) => { if (v === null || v === undefined) return null; if (typeof v !== 'string' || !MIS.test(v)) throw invalid(); return v; };
+const UNITS = /^\d{1,3}\.\d$/;
+const unitText = (v: unknown) => { if (typeof v !== 'string' || !UNITS.test(v)) throw invalid(); return v; };
+export function parseUnits(value: unknown): Units {
+  const v = rec(value);
+  return { lecture: unitText(v.lecture), laboratory: unitText(v.laboratory), total: unitText(v.total), unknown_count: int(v.unknown_count, 0, 40) };
+}
+export function parseSectionChoice(value: unknown): SectionChoice | null {
+  if (value === null || value === undefined) return null;
+  const v = rec(value);
+  return { section_id: id(v.section_id), name: text(v.name, 40), short_name: text(v.short_name, 2), year_level: int(v.year_level, 1, 6) };
+}
 
 export function parsePeriod(value: unknown): PeriodRef {
   const v = rec(value);
@@ -246,18 +288,21 @@ const parseCourse = (value: unknown): CourseRef => {
 };
 export function parseOption(value: unknown): Option {
   const v = rec(value); const s = rec(v.subject); const sec = rec(v.section);
-  return { offering_id: id(v.offering_id),
+  const problem = typeof v.problem === 'string' && /^[a-z_]{1,40}$/.test(v.problem) ? v.problem : null;
+  return { offering_id: id(v.offering_id), mis_code: mis(v.mis_code),
     subject: { subject_id: id(s.subject_id), code: text(s.code, 20), title: text(s.title), lecture_units: optText(s.lecture_units, 6),
       lab_units: optText(s.lab_units, 6) },
-    section: { section_id: id(sec.section_id), name: text(sec.name, 20), year_level: int(sec.year_level, 1, 6),
+    section: { section_id: id(sec.section_id), name: text(sec.name, 40), year_level: int(sec.year_level, 1, 6),
       course_code: text(sec.course_code, 20) },
-    instructor: optText(v.instructor), ready_for_confirmation: bool(v.ready_for_confirmation) && v.instructor_assigned === true };
+    instructor: optText(v.instructor), problem,
+    ready_for_confirmation: bool(v.ready_for_confirmation) && v.instructor_assigned === true && problem === null };
 }
 export function parseDraft(value: unknown): Draft {
   const v = rec(value);
-  return { status: v.status === null ? null : oneOf(v.status, ['Draft', 'PendingVerification', 'Completed'] as const),
+  return { status: v.status === null ? null : oneOf(v.status, ['Draft', 'Completed'] as const),
     student_type: v.student_type === null ? null : oneOf(v.student_type, ['Regular', 'Irregular'] as const),
     course: v.course === null ? null : parseCourse(v.course), year_level: v.year_level === null ? null : int(v.year_level, 1, 6),
+    section: parseSectionChoice(v.section),
     subjects: list(v.subjects, parseOption, 20), subjects_confirmed: bool(v.subjects_confirmed), course_confirmed: bool(v.course_confirmed),
     version: v.version === null ? null : id(v.version), next_step: int(v.next_step, 1, 4) as Draft['next_step'] };
 }
@@ -288,12 +333,15 @@ export function parseFee(value: unknown): Fee | null {
 export function parseResult(value: unknown): Result {
   const v = rec(value);
   return { participation_id: id(v.participation_id), student_type: oneOf(v.student_type, ['Regular', 'Irregular'] as const),
-    course: parseCourse(v.course), year_level: int(v.year_level, 1, 6),
+    course: parseCourse(v.course), year_level: int(v.year_level, 1, 6), verification_basis: oneOf(v.verification_basis, BASES),
+    section: parseSectionChoice(v.section),
     subjects: list(v.subjects, (item) => {
       const s = rec(item);
-      return { subject_id: id(s.subject_id), code: text(s.code, 20), title: text(s.title), section: text(s.section, 20),
+      return { subject_id: id(s.subject_id), code: text(s.code, 20), title: text(s.title), mis_code: mis(s.mis_code),
+        lecture_units: optText(s.lecture_units, 6), lab_units: optText(s.lab_units, 6), section: text(s.section, 40),
         instructor: optText(s.instructor) };
     }, 20),
+    subject_count: int(v.subject_count, 0, 20), units: parseUnits(v.units),
     clearance: parseClearance(v.clearance ?? null), fee: parseFee(v.fee) };
 }
 const parseStudent = (value: unknown) => {
@@ -321,7 +369,7 @@ export function parseStatus(value: unknown): Status {
       source: oneOf(prefill.source, ['verified_record', 'previous_semester'] as const) } : null,
     verified_record_available: bool(v.verified_record_available),
     result: v.result ? parseResult(v.result) : null,
-    outcome: v.outcome === 'completed' || v.outcome === 'pending_verification' ? v.outcome : null };
+    outcome: v.outcome === 'completed' ? v.outcome : null };
 }
 
 export function parseReview(value: unknown): Review {
@@ -329,10 +377,13 @@ export function parseReview(value: unknown): Review {
   const fee = v.fee === null ? null : rec(v.fee);
   if (fee && fee.currency !== 'PHP') throw invalid();
   return { semester: parsePeriod(v.semester), student: parseStudent(v.student) ?? { ctug_id: '', full_name: null },
-    onboarding: parseDraft(v.onboarding),
+    onboarding: parseDraft(v.onboarding), subject_count: int(v.subject_count, 0, 20), units: parseUnits(v.units),
+    expected_offering_ids: list(v.expected_offering_ids, id, 20),
     fee: fee ? { revision_id: id(fee.revision_id), amount: amount(fee.amount), currency: 'PHP' } : null,
-    verification: oneOf(v.verification, ['verified', 'mismatch', 'not_recorded'] as const),
-    mismatched: codes(v.mismatched), blockers: codes(v.blockers), can_confirm: bool(v.can_confirm),
+    verification_basis: oneOf(v.verification_basis, BASES),
+    mismatched: codes(v.mismatched), problem_details: list(v.problem_details, (x) => text(x, 40), 20),
+    blockers: codes(v.blockers), can_confirm: bool(v.can_confirm),
+    confirmation_text: text(v.confirmation_text, 300),
     correction_instructions: typeof v.correction_instructions === 'string' ? v.correction_instructions.slice(0, 500) : '' };
 }
 
@@ -344,21 +395,26 @@ export async function getContext(): Promise<ContextCourse[]> {
   return list(v.courses, (item) => {
     const c = rec(item);
     return { ...parseCourse(c), year_levels: list(c.year_levels, (y) => int(y, 1, 6), 6),
-      sections: list(c.sections, (s) => { const r = rec(s); return { section_id: id(r.section_id), name: text(r.name, 20),
-        year_level: int(r.year_level, 1, 6) }; }, 100) };
+      sections: list(c.sections, (s) => { const r = rec(s); return { section_id: id(r.section_id), name: text(r.name, 40),
+        short_name: text(r.short_name, 2), year_level: int(r.year_level, 1, 6), has_offerings: bool(r.has_offerings) }; }, 100) };
   }, 100);
 }
-export async function getSubjectOptions(query: { course_id: number; year_level?: number; section_id?: number }) {
-  const v = rec(await get(STUDENT(), 'subject-options/', query));
-  return { options: list(v.options, parseOption, 200), complete: bool(v.complete) };
+export async function getSubjectOptions(q?: string): Promise<SubjectOptions> {
+  const v = rec(await get(STUDENT(), 'subject-options/', q ? { q } : {}));
+  return { student_type: oneOf(v.student_type, ['Regular', 'Irregular'] as const), section: parseSectionChoice(v.section),
+    options: list(v.options, parseOption, 200), complete: bool(v.complete),
+    problems: list(v.problems, (p) => { const r = rec(p); return { reason: text(r.reason, 40), subject_code: text(r.subject_code, 40) }; }, 40),
+    plan: v.plan === undefined ? [] : list(v.plan, (p) => { const r = rec(p); const s = rec(r.subject);
+      return { code: text(s.code, 20), title: text(s.title), option: r.option ? parseOption(r.option) : null }; }, 40) };
 }
 export const saveStudentType = async (studentType: StudentType, expectedVersion: number | null) =>
   parseStatus(await send(STUDENT(), 'type/', expectedVersion === null ? { student_type: studentType }
     : { student_type: studentType, expected_version: expectedVersion }));
-export const confirmSubjects = async (body: { course_id: number; year_level: number; offering_ids: number[]; expected_version: number }) =>
+export const saveAcademicInfo = async (body: { course_id: number; year_level: number; section_id: number | null; expected_version: number }) =>
+  parseStatus(await send(STUDENT(), 'academic-info/', body.section_id === null
+    ? { course_id: body.course_id, year_level: body.year_level, expected_version: body.expected_version } : body));
+export const confirmSubjects = async (body: { offering_ids: number[]; expected_version: number }) =>
   parseStatus(await send(STUDENT(), 'subjects/', body));
-export const confirmCourse = async (body: { course_id: number; year_level: number; expected_version: number }) =>
-  parseStatus(await send(STUDENT(), 'course/', body));
 /** null when the server reports the onboarding already completed (the caller reloads the status). */
 export async function getReview(): Promise<Review | null> {
   const v = rec(await get(STUDENT(), 'review/'));
@@ -367,8 +423,10 @@ export async function getReview(): Promise<Review | null> {
 export async function finalizeOnboarding(review: Review): Promise<Status> {
   if (!STUDENT_ONBOARDING_FINALIZATION_ENABLED) throw fail('feature_disabled');
   if (!review.fee || review.onboarding.version === null) throw invalid();
+  // Bound to exactly what the Student reviewed: version, fee revision, semester and offerings.
   return parseStatus(await send(STUDENT(), 'finalize/', { expected_version: review.onboarding.version,
-    expected_fee_revision_id: review.fee.revision_id, confirmed: true }));
+    expected_fee_revision_id: review.fee.revision_id, expected_semester_id: review.semester.semester_id,
+    expected_offering_ids: review.expected_offering_ids, confirmed: true }));
 }
 export async function getMySemester() {
   const v = rec(await get(STUDENT(), 'my-semester/'));
@@ -390,7 +448,8 @@ export interface Evidence { evidence_id: number; semester_id: number; source_typ
   entry_classification: string; course: { course_id: number; code: string }; year_level: number; status: string; version: number;
   subjects: { subject_id: number; code: string; title: string }[]; verified_by: string }
 export interface PeriodRecord { semester: PeriodRef; evidence: Evidence | null; gap: { gap_id: number; version: number } | null;
-  participation: { participation_id: number; source: string } | null; clearance_status: string | null; fee: Fee | null;
+  participation: { participation_id: number; source: string; verification_basis: VerificationBasis | null } | null;
+  clearance_status: string | null; fee: Fee | null;
   onboarding_status: string | null }
 
 const parseStudentRef = (value: unknown): StudentRef => {
@@ -417,7 +476,8 @@ export async function getStudentRecord(studentId: number): Promise<{ student: St
     const r = rec(item); const gap = r.gap === null ? null : rec(r.gap); const p = r.participation === null ? null : rec(r.participation);
     return { semester: parsePeriod(r.semester), evidence: parseEvidence(r.evidence ?? null),
       gap: gap ? { gap_id: id(gap.gap_id), version: id(gap.version) } : null,
-      participation: p ? { participation_id: id(p.participation_id), source: text(p.source, 30) } : null,
+      participation: p ? { participation_id: id(p.participation_id), source: text(p.source, 30),
+        verification_basis: p.verification_basis === undefined ? null : oneOf(p.verification_basis, BASES) } : null,
       clearance_status: optText(r.clearance_status, 20), fee: parseFee(r.fee), onboarding_status: optText(r.onboarding_status, 30) };
   }, 20) };
 }
@@ -447,4 +507,29 @@ export const correctHistoricalParticipation = async (body: { student_account_id:
 export function peso(value: string): string {
   const [whole, fraction = '00'] = value.split('.');
   return `₱${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`;
+}
+
+// ---- Instructor: own current offerings and enrolled students (read only) ---------------------------
+
+export interface TeachingOffering { offering_id: number; mis_code: string | null; semester_label: string; school_year_label: string;
+  section: string; subject: { code: string; title: string }; student_count: number }
+export interface ClassStudent { ctug_id: string; full_name: string | null; student_type: StudentType; year_level: number;
+  requirement: { status: 'Pending' | 'Signed'; signatory_is_you: boolean } | null }
+const parseTeachingOffering = (value: unknown): TeachingOffering => {
+  const v = rec(value); const sem = rec(v.semester); const sec = rec(v.section); const sub = rec(v.subject);
+  return { offering_id: id(v.offering_id), mis_code: mis(v.mis_code), semester_label: text(sem.label, 40),
+    school_year_label: text(sem.school_year_label, 20), section: text(sec.name, 40),
+    subject: { code: text(sub.code, 20), title: text(sub.title) }, student_count: int(v.student_count, 0, 1000) };
+};
+export async function getMyOfferings(): Promise<TeachingOffering[]> {
+  return list(rec(await get(TEACHING(), 'my-offerings/')).results, parseTeachingOffering, 200);
+}
+export async function getOfferingStudents(offeringId: number) {
+  const v = rec(await get(TEACHING(), `my-offerings/${offeringId}/students/`));
+  return { offering: parseTeachingOffering(v), students: list(v.students, (item): ClassStudent => {
+    const s = rec(item); const r = s.requirement === null ? null : rec(s.requirement);
+    return { ctug_id: text(s.ctug_id, 40), full_name: optText(s.full_name), student_type: oneOf(s.student_type, ['Regular', 'Irregular'] as const),
+      year_level: int(s.year_level, 1, 6),
+      requirement: r ? { status: oneOf(r.status, ['Pending', 'Signed'] as const), signatory_is_you: bool(r.signatory_is_you) } : null };
+  }, 200) };
 }

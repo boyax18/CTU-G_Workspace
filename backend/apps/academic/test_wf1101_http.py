@@ -66,7 +66,7 @@ class RouteSurfaceTests(SimpleTestCase):
         routes = self.academic_routes()
         # Student onboarding and School Admin verification are separate, separately gated surfaces
         # (asserted exactly in test_exact_onboarding_and_verification_routes).
-        student_prefixes = ("api/v1/academic/onboarding/", "api/v1/academic/verification/")
+        student_prefixes = ("api/v1/academic/onboarding/", "api/v1/academic/verification/", "api/v1/academic/teaching/")
         for route in routes:
             if route.startswith(student_prefixes):
                 continue
@@ -101,7 +101,7 @@ class RouteSurfaceTests(SimpleTestCase):
         self.assertEqual(routes, {
             on + "status/": st.OnboardingStatusView, on + "context/": st.OnboardingContextView,
             on + "subject-options/": st.OnboardingSubjectOptionsView, on + "type/": st.OnboardingTypeView,
-            on + "subjects/": st.OnboardingSubjectsView, on + "course/": st.OnboardingCourseView,
+            on + "subjects/": st.OnboardingSubjectsView, on + "academic-info/": st.OnboardingAcademicInfoView,
             on + "review/": st.OnboardingReviewView, on + "finalize/": st.OnboardingFinalizeView,
             on + "my-semester/": st.MySemesterView, on + "my-history/": st.MyHistoryView,
             ver + "students/": st.StudentSearchView, ver + "students/<int:student_account_id>/": st.StudentRecordView,
@@ -116,6 +116,12 @@ class RouteSurfaceTests(SimpleTestCase):
             self.assertIn(view.http_method_names, (["get", "head", "options"], ["post", "options"]), route)
             for word in ("payment", "receipt", "sign", "approve", "pay"):
                 self.assertNotIn(word, route)  # nothing signs, approves, clears or records a payment
+        teaching = {r: v for r, v in self.academic_routes().items() if r.startswith("api/v1/academic/teaching/")}
+        self.assertEqual(teaching, {"api/v1/academic/teaching/my-offerings/": st.MyTeachingOfferingsView,
+                                    "api/v1/academic/teaching/my-offerings/<int:offering_id>/students/":
+                                        st.MyOfferingStudentsView})
+        for view in teaching.values():
+            self.assertEqual(view.http_method_names, ["get", "head", "options"])  # instructor access is read only
 
     def test_existing_review_release_safeguard_still_holds(self):
         self.assertEqual(p1.unexpected_review_routes("config.urls"), [])

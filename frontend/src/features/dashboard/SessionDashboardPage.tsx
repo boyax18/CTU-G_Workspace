@@ -40,10 +40,11 @@ import { REGISTRATION_REVIEW_UI_PREVIEW_ENABLED } from '../admin/registrationRev
 import StudentOnboardingPanel from '../onboarding/StudentOnboardingPanel';
 import MySemesterPanel from '../onboarding/MySemesterPanel';
 import EnrollmentVerificationPanel from '../onboarding/EnrollmentVerificationPanel';
+import MyClassesPanel from '../onboarding/MyClassesPanel';
 import OnboardingNotice from '../onboarding/OnboardingNotice';
 import { GATE_TARGET, guardFor, useStudentGate } from '../onboarding/studentGateRules';
 import { useEffect } from 'react';
-import { ENROLLMENT_VERIFICATION_ENABLED, STUDENT_ONBOARDING_ENABLED } from '../onboarding/onboardingConfig';
+import { ENROLLMENT_VERIFICATION_ENABLED, INSTRUCTOR_CLASS_LISTS_ENABLED, STUDENT_ONBOARDING_ENABLED } from '../onboarding/onboardingConfig';
 
 const primaryLink = 'dashboard-primary-link inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)]';
 
@@ -119,7 +120,7 @@ function Overview() {
         <div aria-hidden="true" className="dashboard-hero-ring absolute -right-20 -top-32 h-96 w-96 rounded-full" />
       </section>
 
-      <OnboardingNotice onOpen={() => navigate('semester-onboarding')} />
+      <OnboardingNotice onOpen={() => navigate('semester-onboarding')} onOpenSemester={() => navigate('my-subjects')} />
 
       {widgets.length > 0 && (
         <section aria-labelledby="dashboard-glance">
@@ -255,6 +256,7 @@ export default function SessionDashboardPage() {
   // WF-05.05: the Student's own onboarding and semester data; Django gates the data on finalization.
   if (view === 'semester-onboarding' && STUDENT_ONBOARDING_ENABLED) return <StudentOnboardingPanel />;
   if (view === 'my-subjects' && STUDENT_ONBOARDING_ENABLED) return <MySemesterPanel />;
+  if (view === 'my-classes' && INSTRUCTOR_CLASS_LISTS_ENABLED) return <MyClassesPanel />;
   // WF-05.04 minimum: School Admin in-person CTU verification; Django authorizes every request.
   if (view === 'student-verification' && ENROLLMENT_VERIFICATION_ENABLED) return <EnrollmentVerificationPanel />;
 

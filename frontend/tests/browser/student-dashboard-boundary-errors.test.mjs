@@ -13,16 +13,19 @@ const semester = { semester_id: 9, label: 'First Semester', status: 'Active', sc
   start_date: '2026-08-10', end_date: '2026-12-18' };
 const previous = { semester_id: 8, label: 'Second Semester', status: 'Closed', school_year_label: '2025–2026' };
 const course = { course_id: 1, code: 'BSIT', name: 'Bachelor of Science in Information Technology' };
-const option = { offering_id: 5, subject: { subject_id: 105, code: 'IT 101', title: 'Introduction to Computing', lecture_units: '3.0',
-  lab_units: null }, section: { section_id: 2, name: '1-A', year_level: 1, course_code: 'BSIT' }, instructor: 'Ana Cruz',
-  instructor_assigned: true, ready_for_confirmation: true };
+const option = { offering_id: 5, mis_code: '010024', subject: { subject_id: 105, code: 'IT 101', title: 'Introduction to Computing',
+  lecture_units: '3.0', lab_units: null }, section: { section_id: 2, name: 'BSIT - 1A', year_level: 1, course_code: 'BSIT' },
+  instructor: 'Ana Cruz', instructor_assigned: true, ready_for_confirmation: true, problem: null };
+const sectionChoice = { section_id: 2, name: 'BSIT - 1A', short_name: '1A', year_level: 1 };
+const UNITS = { lecture: '3.0', laboratory: '0.0', total: '3.0', unknown_count: 0 };
+const CONFIRMATION = 'I confirm that my academic information and enrolled subject offerings are accurate and match my official enrolled subjects.';
 const clearance = { clearance_id: 3, status: 'Uncleared', pending_count: 3, requirements: [
   { kind: 'subject_instructor', status: 'Pending', subject: { subject_id: 105, code: 'IT 101', title: 'Intro' }, signatory: 'Ana Cruz' },
   { kind: 'treasurer_fee', status: 'Pending', subject: null, signatory: null },
   { kind: 'school_admin_final', status: 'Pending', subject: null, signatory: null }] };
 const fee = { obligation_id: 1, amount: '1500.00', currency: 'PHP', status: 'Unpaid' };
 const ROUTE = { completed: 'dashboard', no_active_semester: 'period_unavailable', clearance_required: 'clearance_required',
-  onboarding: 'onboarding', pending_verification: 'onboarding' };
+  onboarding: 'onboarding' };
 const roleContext = (active) => ({ enabled: true, active_role_id: active, choices: [{ role_id: 1, role_name: 'Student' }, { role_id: 2, role_name: 'Instructor' }] });
 const studentSession = () => ({ authenticated: true, account: { school_id: 'STU-0001', roles: ['Student', 'Instructor'] },
   permissions: STUDENT_CODES, role_context: roleContext(1) });
@@ -33,13 +36,15 @@ const instructorSession = () => ({ authenticated: true, account: { school_id: 'S
 function server({ state = 'onboarding', step = 1, session = studentSession(), statusError = null } = {}) {
   const s = { state, step, session, statusError, counts: { status: 0, mySemester: 0, posts: 0 } };
   const draft = () => (s.step === 1 && s.state === 'onboarding'
-    ? { status: null, student_type: null, course: null, year_level: null, subjects: [], subjects_confirmed: false, course_confirmed: false,
-      version: null, next_step: 1 }
-    : { status: s.state === 'pending_verification' ? 'PendingVerification' : 'Draft', student_type: 'Regular',
-      course: s.step >= 3 ? course : null, year_level: s.step >= 3 ? 1 : null, subjects: s.step >= 3 ? [option] : [],
-      subjects_confirmed: s.step >= 3, course_confirmed: s.step >= 4, version: s.step, next_step: s.step });
-  const result = () => ({ participation_id: 1, source: 'onboarding', student_type: 'Regular', course, year_level: 1,
-    subjects: [{ subject_id: 105, code: 'IT 101', title: 'Introduction to Computing', section: '1-A', instructor: 'Ana Cruz' }], clearance, fee });
+    ? { status: null, student_type: null, course: null, year_level: null, section: null, subjects: [], subjects_confirmed: false,
+      course_confirmed: false, version: null, next_step: 1 }
+    : { status: 'Draft', student_type: 'Regular', course: s.step >= 3 ? course : null, year_level: s.step >= 3 ? 1 : null,
+      section: s.step >= 3 ? sectionChoice : null, subjects: s.step >= 4 ? [option] : [], subjects_confirmed: s.step >= 4,
+      course_confirmed: s.step >= 3, version: s.step, next_step: s.step });
+  const result = () => ({ participation_id: 1, source: 'onboarding', verification_basis: 'student_confirmed', student_type: 'Regular', course,
+    year_level: 1, section: sectionChoice, subject_count: 1, units: UNITS,
+    subjects: [{ subject_id: 105, code: 'IT 101', title: 'Introduction to Computing', mis_code: '010024', lecture_units: '3.0', lab_units: null,
+      section: 'BSIT - 1A', instructor: 'Ana Cruz' }], clearance, fee });
   const status = () => {
     const base = { state: s.state, dashboard_route: ROUTE[s.state] ?? 'verification_required', semester: s.state === 'no_active_semester' ? null : semester,
       dashboard_unlocked: s.state === 'completed', student: { ctug_id: 'STU-0001', full_name: null }, features: { finalization_enabled: true },
@@ -71,17 +76,20 @@ function server({ state = 'onboarding', step = 1, session = studentSession(), st
       if (s.state !== 'completed') return respond({ error: { code: 'onboarding_required', state: s.state, route: ROUTE[s.state] } }, 409);
       return respond({ semester, student: { ctug_id: 'STU-0001', full_name: null }, result: result() });
     }
-    if (path === `${ON}context/`) return respond({ semester, courses: [{ ...course, year_levels: [1], sections: [{ section_id: 2, name: '1-A', year_level: 1 }] }] });
+    if (path === `${ON}context/`) return respond({ semester, courses: [{ ...course, year_levels: [1], sections: [{ ...sectionChoice, has_offerings: true }] }] });
+    if (path === `${ON}subject-options/`) return respond({ semester, student_type: 'Regular', section: sectionChoice, options: [option], problems: [],
+      complete: true, plan: [{ subject: { code: 'IT 101', title: 'Introduction to Computing' }, option }], correction_instructions: 'x' });
     if (path === `${ON}review/`) {
       if (s.state === 'completed') return respond({ state: 'completed', semester, result: result() });
-      return respond({ state: 'review', semester, student: { ctug_id: 'STU-0001', full_name: null }, onboarding: draft(),
-        fee: { revision_id: 7, amount: '1500.00', currency: 'PHP' }, fee_status: 'ready', verification: 'verified', mismatched: [],
-        eligibility: {}, blockers: [], can_confirm: true, correction_instructions: 'x' });
+      return respond({ state: 'review', semester, student: { ctug_id: 'STU-0001', full_name: null }, onboarding: draft(), subject_count: 1,
+        units: UNITS, expected_offering_ids: [5], fee: { revision_id: 7, amount: '1500.00', currency: 'PHP' }, fee_status: 'ready',
+        verification_basis: 'student_confirmed', mismatched: [], problem_details: [], eligibility: {}, blockers: [], can_confirm: true,
+        confirmation_text: CONFIRMATION, correction_instructions: 'x' });
     }
     if (path === `${ON}finalize/`) {
       s.counts.posts++;
       s.state = 'completed';
-      return respond({ ...status(), outcome: 'completed' });
+      return respond({ ...status(), outcome: 'completed', dashboard_route: 'dashboard' });
     }
     return respond({ error: { code: 'not_found' } }, 404);
   };
@@ -97,24 +105,24 @@ const pushView = (page, view) => page.evaluate((v) => {
 test('an eligible Student is routed to onboarding from home, direct URLs and Back, without loops', async () => {
   const fake = server();
   await scene(fake.handle, async (page) => {
-    await page.getByRole('heading', { name: 'Step 1: Student type' }).waitFor();
+    await page.getByRole('heading', { name: 'Step 1: Student classification' }).waitFor();
     assert.equal(await search(page), '?view=semester-onboarding');
     const length = await page.evaluate(() => window.history.length);
     await pushView(page, 'my-subjects');
-    await page.getByRole('heading', { name: 'Step 1: Student type' }).waitFor();
+    await page.getByRole('heading', { name: 'Step 1: Student classification' }).waitFor();
     assert.equal(await page.evaluate(() => window.history.length), length + 1); // one push; each redirect replaced its entry
     await page.goto(new URL(page.url()).origin + '/dashboard?view=my-subjects');
-    await page.getByRole('heading', { name: 'Step 1: Student type' }).waitFor();
+    await page.getByRole('heading', { name: 'Step 1: Student classification' }).waitFor();
     assert.equal(await search(page), '?view=semester-onboarding');
     assert.equal(fake.s.counts.mySemester, 0); // the protected view never mounted, so its data was never requested
     await pushView(page, 'account');
     await page.getByRole('heading', { name: 'Account details' }).waitFor(); // profile stays available
     await pushView(page, 'my-subjects'); // a stale or bookmarked protected entry
-    await page.getByRole('heading', { name: 'Step 1: Student type' }).waitFor();
+    await page.getByRole('heading', { name: 'Step 1: Student classification' }).waitFor();
     await page.goBack(); // back to the profile, then back again lands on the permitted onboarding view
     await page.getByRole('heading', { name: 'Account details' }).waitFor();
     await page.goBack();
-    await page.getByRole('heading', { name: 'Step 1: Student type' }).waitFor();
+    await page.getByRole('heading', { name: 'Step 1: Student classification' }).waitFor();
     const before = fake.s.counts.status;
     await page.waitForTimeout(600);
     assert.equal(await search(page), '?view=semester-onboarding');
@@ -141,30 +149,33 @@ test('Clearance Required is the routed view and own history stays available', as
   }, '/dashboard');
 });
 
-test('Pending Verification keeps the Draft, and a refresh resumes the server Draft', async () => {
-  const fake = server({ state: 'pending_verification', step: 4 });
+test('the saved wizard state is resumed from the server after a refresh (there is no waiting stage)', async () => {
+  // CHANGED EXPECTATION (30 Nov 2026): the Pending Verification stage was removed; a refresh resumes the server state.
+  const fake = server({ step: 4 });
   await scene(fake.handle, async (page) => {
-    await page.getByText(/Pending verification: no verified CTU enrollment record/).waitFor();
-    await page.getByRole('heading', { name: 'Step 4: Final review' }).waitFor();
-    fake.s.state = 'onboarding'; fake.s.step = 3;
+    await page.getByRole('heading', { name: 'Step 4: Review and submit' }).waitFor();
+    assert.equal(await page.getByText(/[Pp]ending verification/).count(), 0);
+    fake.s.step = 3;
     await page.reload();
-    await page.getByRole('heading', { name: 'Step 3: Course and year level' }).waitFor(); // recovered from the server
+    await page.getByRole('heading', { name: 'Step 3: Enrolled subjects' }).waitFor(); // recovered from the server
   }, '/dashboard');
 });
 
 test('completion opens the normal dashboard once, then never redirects back', async () => {
   const fake = server({ step: 4 });
   await scene(fake.handle, async (page) => {
-    await page.getByRole('heading', { name: 'Step 4: Final review' }).waitFor();
-    await page.getByLabel('I confirm these details are correct').check();
-    await page.getByRole('button', { name: 'Confirm onboarding' }).click();
-    await page.getByRole('status').filter({ hasText: 'Your semester onboarding is complete.' }).waitFor();
+    await page.getByRole('heading', { name: 'Step 4: Review and submit' }).waitFor();
+    await page.getByLabel(CONFIRMATION).check();
+    await page.getByRole('button', { name: 'Confirm and submit' }).click();
+    await page.getByRole('heading', { name: 'Academic setup completed' }).waitFor(); // shown only after the server confirmed
+    await page.getByRole('button', { name: 'Proceed to dashboard' }).click();
+    await page.getByRole('status').filter({ hasText: 'Your academic setup is complete.' }).waitFor();
     assert.equal(await search(page), '');
     await page.getByRole('heading', { name: 'Student workspace' }).waitFor();
     await pushView(page, 'my-subjects');
-    await page.getByRole('table', { name: 'Confirmed subjects' }).waitFor();
+    await page.getByRole('table', { name: 'Enrolled subject offerings' }).waitFor();
     await page.reload();
-    await page.getByRole('table', { name: 'Confirmed subjects' }).waitFor();
+    await page.getByRole('table', { name: 'Enrolled subject offerings' }).waitFor();
     assert.equal(await search(page), '?view=my-subjects');
     assert.equal(fake.s.counts.posts, 1);
   }, '/dashboard');
@@ -176,7 +187,7 @@ test('a newly activated semester and another tab are picked up from the server, 
     await page.getByRole('heading', { name: 'Student workspace' }).waitFor();
     fake.s.state = 'onboarding'; // the School Admin activated a new semester
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await page.getByRole('heading', { name: 'Step 1: Student type' }).waitFor();
+    await page.getByRole('heading', { name: 'Step 1: Student classification' }).waitFor();
     assert.equal(await search(page), '?view=semester-onboarding');
 
     // Second tab of the same browser: it stays routed until this tab's finalization pings it.
@@ -192,13 +203,13 @@ test('a newly activated semester and another tab are picked up from the server, 
     });
     fake.s.step = 4;
     await other.goto(new URL(page.url()).origin + '/dashboard');
-    await other.getByRole('heading', { name: 'Step 4: Final review' }).waitFor();
+    await other.getByRole('heading', { name: 'Step 4: Review and submit' }).waitFor();
     await page.reload();
-    await page.getByRole('heading', { name: 'Step 4: Final review' }).waitFor();
-    await page.getByLabel('I confirm these details are correct').check();
+    await page.getByRole('heading', { name: 'Step 4: Review and submit' }).waitFor();
+    await page.getByLabel(CONFIRMATION).check();
     const reads = otherReads;
-    await page.getByRole('button', { name: 'Confirm onboarding' }).click();
-    await page.getByRole('heading', { name: 'Student workspace' }).waitFor();
+    await page.getByRole('button', { name: 'Confirm and submit' }).click();
+    await page.getByRole('heading', { name: 'Academic setup completed' }).waitFor();
     const deadline = Date.now() + 5000;
     while (otherReads === reads && Date.now() < deadline) await other.waitForTimeout(50);
     assert.ok(otherReads > reads, 'the other tab re-read the server after the ping');
@@ -217,13 +228,13 @@ test('other role contexts and multi-role sessions keep their own modules', async
 
   const switching = server();
   await scene(switching.handle, async (page) => {
-    await page.getByRole('heading', { name: 'Step 1: Student type' }).waitFor();
+    await page.getByRole('heading', { name: 'Step 1: Student classification' }).waitFor();
     await page.getByLabel('Active role').selectOption('2');
     await page.getByRole('heading', { name: 'Instructor workspace' }).waitFor();
     await page.waitForTimeout(300);
     assert.equal(await search(page), '');
     await page.getByLabel('Active role').selectOption('1');
-    await page.getByRole('heading', { name: 'Step 1: Student type' }).waitFor(); // the Student context is gated again
+    await page.getByRole('heading', { name: 'Step 1: Student classification' }).waitFor(); // the Student context is gated again
   }, '/dashboard');
 
   const refused = server({ session: { ...instructorSession(), permissions: STUDENT_CODES },
@@ -245,17 +256,17 @@ test('other role contexts and multi-role sessions keep their own modules', async
   const multi = server({ session: { authenticated: true, account: { school_id: 'ADM-STU', roles: ['Student', 'Admin'] },
     permissions: [...STUDENT_CODES, 'academic.periods.manage'] } });
   await scene(multi.handle, async (page) => {
-    await page.getByRole('heading', { name: 'Complete your semester onboarding' }).waitFor(); // a notice, not a redirect
+    await page.getByRole('heading', { name: 'Complete your semester academic setup' }).waitFor(); // a notice, not a redirect
     assert.equal(await search(page), '');
     await pushView(page, 'my-subjects');
-    await page.getByRole('heading', { name: 'Step 1: Student type' }).waitFor();
+    await page.getByRole('heading', { name: 'Step 1: Student classification' }).waitFor();
   }, '/dashboard');
 });
 
 test('a selected Student stays gated with additional assignments and a refused or missing read permission', async () => {
   const additional = server({ session: { ...studentSession(), permissions: [...STUDENT_CODES, 'academic.periods.manage'] } });
   await scene(additional.handle, async (page) => {
-    await page.getByRole('heading', { name: 'Step 1: Student type' }).waitFor();
+    await page.getByRole('heading', { name: 'Step 1: Student classification' }).waitFor();
     assert.equal(await search(page), '?view=semester-onboarding');
     assert.equal(additional.s.counts.mySemester, 0);
   }, '/dashboard');
@@ -313,7 +324,7 @@ test('a role context roundtrip never reuses an earlier completion while the fres
         'the earlier context completion must not expose the Student home while the new read is pending');
       await page.getByRole('status').filter({ hasText: 'Checking your semester onboarding' }).waitFor();
       release();
-      await page.getByRole('heading', { name: 'Step 1: Student type' }).waitFor();
+      await page.getByRole('heading', { name: 'Step 1: Student classification' }).waitFor();
     } finally { release(); }
   }, '/dashboard');
 });
@@ -328,6 +339,6 @@ test('an unconfirmable onboarding state fails closed for semester views only', a
     fake.s.statusError = null;
     await pushView(page, '');
     await page.getByRole('button', { name: 'Try again' }).click();
-    await page.getByRole('heading', { name: 'Step 1: Student type' }).waitFor();
+    await page.getByRole('heading', { name: 'Step 1: Student classification' }).waitFor();
   }, '/dashboard');
 });

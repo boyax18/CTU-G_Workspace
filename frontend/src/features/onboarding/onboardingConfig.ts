@@ -15,7 +15,11 @@ export const ENROLLMENT_VERIFICATION_ENABLED: boolean = flag(import.meta.env?.VI
 export const HISTORICAL_PARTICIPATION_CORRECTION_ENABLED: boolean = ENROLLMENT_VERIFICATION_ENABLED
   && flag(import.meta.env?.VITE_WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED);
 
+/** Instructor read-only class lists (own current offerings and enrolled students). */
+export const INSTRUCTOR_CLASS_LISTS_ENABLED: boolean = flag(import.meta.env?.VITE_WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED);
+
 export const ONBOARDING_ROUTE_ROOT = '/api/v1/academic/onboarding/';
+export const TEACHING_ROUTE_ROOT = '/api/v1/academic/teaching/';
 export const VERIFICATION_ROUTE_ROOT = '/api/v1/academic/verification/';
 
 /** Exact catalogue codes (presentation hints only; the server decides). */
@@ -23,3 +27,5 @@ export const ONBOARDING_READ_CODE = 'academic.profile.self.read';
 export const ONBOARDING_WRITE_CODE = 'academic.semester_onboarding.self.submit';
 export const HISTORICAL_CORRECTION_CODE = 'academic.historical_participation.correct';
 export const VERIFICATION_CODE = 'academic.enrollment_verifications.record';
+export const TEACHING_ASSIGNMENTS_READ_CODE = 'clearance.assignments.self.read';
+export const ASSIGNED_STUDENTS_READ_CODE = 'clearance.requests.assigned.read';

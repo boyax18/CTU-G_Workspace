@@ -106,3 +106,32 @@ letters and digits. Legacy NULLs are retained, and authorized correction remains
 The institutional format and uniqueness scope still need confirmation from CTU. See the
 [isolated maintenance verification](../testing/TEST_RESULTS.md#30-november-2026--maintenance-tasks-26) and
 [authorized local execution](../database/MIGRATION_LOG.md#local-academic-migration-and-loopback-activation).
+
+## 8. Local Instructor class-list activation (30 November 2026)
+
+The owner approved the two existing Instructor clearance reads for loopback development from
+`913f2023b4b3503c02172cd47219676003d04292` on `ronald`. The fixed-scope command uses the existing
+academic provisioning target and lock, a named approved School Admin with no Instructor assignment,
+active academic and clearance services, and definitions and Instructor defaults from the pinned chain.
+The command uses the local provisioning settings with academic feature switches and the protected
+writer off. Verify with the application processes quiesced and the database identity confirmed.
+
+These are the equivalent commands from `backend` with the academic provisioning environment loaded.
+
+```powershell
+.venv\Scripts\python.exe manage.py provision_instructor_class_lists_local_dev --actor-account-id 3
+.venv\Scripts\python.exe manage.py provision_instructor_class_lists_local_dev --actor-account-id 3 --apply --confirm ctug_workspace:WF-06:INSTRUCTOR-CLASS-LISTS
+.venv\Scripts\python.exe manage.py provision_instructor_class_lists_local_dev --actor-account-id 3
+```
+
+The expected sequence for an empty scope is `NOT_STARTED`, `ACTIVATED`, `VERIFIED`. The transaction
+commits precisely two permission definitions, two Instructor bindings and their four audit receipts.
+A repeat of a receipted activation verifies the completed state. Partial or unattributed state is
+refused. Start the verified development instance with `Start-CTUG-LAN.ps1 -Local` from the repository
+root. The Instructor class list requires the selected Instructor context and shows current assigned
+offerings in the Active semester. An empty class list is expected before semester activation.
+
+Student onboarding and finalization remain enabled. Semester configuration and activation belong to
+School Admin through the existing Academic Settings interface. The owner approved keeping the legacy
+curriculum and archived offering pending authoritative academic information. Workflow Human Approval
+awaits user acceptance testing. [Execution and focused verification](../database/MIGRATION_LOG.md#owner-authorized-instructor-class-list-activation)

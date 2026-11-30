@@ -185,13 +185,13 @@ FEATURES = (
             frontend_flags=("VITE_WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED",),
             requires=("wf05.enrollment_verification", "wf11.semester_fee_configuration"),
             note="Two different School Admins; needs the original-period approved fee; never reopens the semester."),
-    # Instructor read-only class lists (pinned v2.0 Instructor codes clearance.assignments.self.read and
-    # clearance.requests.assigned.read): registered, NOT approved for any launcher mode.
+    # Instructor read-only class lists, authorized for loopback development on 30 Nov 2026.
     Feature("wf06.instructor_class_lists", "WF-06 / WF-11 integration", "Instructor class lists (own offerings and students)",
+            modes=frozenset({LOCAL}),
             backend_env={"WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED": "1"},
             frontend_flags=("VITE_WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED",),
             requires=("wf05.student_onboarding",),
-            note="Read only; needs its own approval before any launcher mode."),
+            note="Requires the two stored Instructor clearance read bindings."),
 )
 
 # One-time, explicit opt-in for real email in -Local mode (all three, in backend/.env).

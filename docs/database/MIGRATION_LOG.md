@@ -220,7 +220,7 @@ remain unverified. Windows Computer Use stopped when it could not verify the bro
 | Current period | `WORKSPACE_ACADEMIC_CATALOGUE_ENABLED` | On → On | Authorized role metadata includes `academic.catalogue.read`. |
 | Student Semester Onboarding | `WORKSPACE_STUDENT_ONBOARDING_ENABLED` | On → On | Both eligible Student contexts returned `no_active_semester`. First semester is Archived and Second semester is Draft. |
 | Finalization, clearance creation and fee-obligation creation | `WORKSPACE_STUDENT_ONBOARDING_FINALIZATION_ENABLED` | On → On | These share the finalization gate. No Student was eligible to reach finalization in development. |
-| Instructor class lists | `WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED` | Off → Off | The local registry still excludes this feature. Both `clearance.assignments.self.read` and `clearance.requests.assigned.read` are missing as stored definitions and Instructor bindings. |
+| Instructor class lists | `WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED` | Off → Off | At this smoke check, both definitions and Instructor bindings were absent. [Later local activation](#owner-authorized-instructor-class-list-activation) |
 
 Both eligible School Admins had the required exact academic codes. The Technical Super Admin inherited
 those codes through its stored Admin assignment. Instructor and Student contexts were refused academic
@@ -233,8 +233,42 @@ for smoke testing. [Previous isolated verification](../testing/TEST_RESULTS.md#3
 
 | Record | Observed state | Authorized resolution | Status |
 | --- | --- | --- | --- |
-| Curriculum 1, BSIT year 1, `2026 Revised` | Published course-wide legacy version. The First semester contains `CC-212` Computer Programming. The Second semester has no entries. Offering 1 references the existing version. | Obtain the campus-approved BSIT year 1 Second semester list for the applicable revision, with official subject codes, titles and units. Create a properly scoped replacement curriculum through Curriculum with both approved semester plans, preserving the referenced version. | BLOCKED |
-| Offering 1, BSIT - 1A, `CC-212` Computer Programming | First semester of S.Y. 2026–2027, semester 1 is Archived. MIS is NULL. Teaching assignment 1 is recorded as Active. No onboarding, participation or clearance requirement references. | Obtain the official MIS code for that section, subject and semester. The ordinary MIS correction service only accepts Draft or Active semesters. The archive needs an approved historical handling decision to correct this record. | BLOCKED |
+| Curriculum 1, BSIT year 1, `2026 Revised` | Published course-wide legacy version. The First semester contains `CC-212` Computer Programming. The Second semester has no entries. Offering 1 references the existing version. | Preserve the published version. Reconciliation requires the official BSIT year 1 Second semester subjects and a properly scoped replacement curriculum. | Deferred by owner |
+| Offering 1, BSIT - 1A, `CC-212` Computer Programming | First semester of S.Y. 2026–2027, semester 1 is Archived. MIS is NULL. Teaching assignment 1 is recorded as Active. No onboarding, participation or clearance requirement references. | Keep the archived record and its assignment history. Reconciliation requires the official MIS code and an approved historical correction path. | Deferred by owner |
 
 No authoritative curriculum or offering identifier was found in the available project and campus references.
 Both records, their relationships and assignment history remain intact. [CTU Ginatilan Registrar](https://www.ctu.edu.ph/ginatilan/student-life/registrar/)
+
+### Owner-authorized Instructor class-list activation
+
+On 30 November 2026 the owner accepted the backup, restoration verification and both applied migrations
+and authorized the two pending Instructor reads for loopback development. The validated catalogue v2.3
+chain retains both v2.0 definitions as ordinary, assignment-scoped reads and includes both Instructor
+defaults. The academic provisioning operator, application Admin account 3, has no Instructor assignment.
+
+At 21:51 Asia/Manila, `provision_instructor_class_lists_local_dev` verified the starting state, then
+created `clearance.assignments.self.read` and `clearance.requests.assigned.read` and their two active
+Instructor bindings in one transaction. It appended four attributable receipts. Read-only verification
+returned `VERIFIED`. Row counts changed from 23 to 25 in `permissions`, 26 to 28 in `role_permissions`,
+and 94 to 98 in `access_audit_logs`. Every prior row in those three tables and all other 43 tables
+matched their pre-change snapshots. The database still has 40 migration entries and zero account
+overrides. [Local provisioning procedure](../operations/WF11_Academic_Configuration_Revision_Migration_Runbook_2026-11-30.md#8-local-instructor-class-list-activation-30-november-2026)
+
+The loopback launcher enabled the Django and Vite class-list switches. Both eligible Instructor
+contexts passed the live service check and received empty current class lists. Requests for the archived
+roster and a missing roster produced the same not-found result. Admin, Technical Super Admin and Student
+contexts were refused class-list access. Authorized School Admin and Technical Super Admin contexts
+passed configuration, teaching workload, readiness, fee and lifecycle reads. Both class-list routes
+and the other probed academic routes returned HTTP 401 to anonymous requests. Session and CSRF
+initialization returned 200 through Vite and Django.
+
+Onboarding and finalization are enabled. Both eligible Student contexts returned `no_active_semester`.
+School Admin will configure and activate the appropriate semester. The owner approved keeping curriculum
+1 and archived offering 1, including its NULL MIS code and assignment history, until official information
+is available. That reconciliation is deferred and local academic features are available.
+
+Focused checks passed on disposable MySQL (13 tests), in the launcher registry (8 tests) and in the
+onboarding frontend suite (11 tests). These cover the audited provisioning, rollback and retry behavior,
+Explicit Deny, selected role, assignment-scoped reads and onboarding through the application routes.
+The browser access host was unavailable for live interactive verification. Workflow Human Approval awaits
+user acceptance testing. Independent governance review remains open.

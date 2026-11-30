@@ -60,6 +60,15 @@ class ModeEnvironmentTests(unittest.TestCase):
         self.assertEqual(result["frontend_env"]["VITE_WORKSPACE_REGISTRATION_APPROVAL_ENABLED"], "0")
         self.assertNotIn("WORKSPACE_BULK_REGISTRATION_REVIEW_ENABLED", result["backend_env"])
 
+    def test_instructor_class_lists_are_loopback_only(self):
+        local = registry.mode_environment("local", env={})
+        lan = registry.mode_environment("lan", lan_ip="192.168.7.20", env={})
+        switch = "WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED"
+        self.assertEqual(local["backend_env"][switch], "1")
+        self.assertEqual(local["frontend_env"][f"VITE_{switch}"], "1")
+        self.assertNotIn(switch, lan["backend_env"])
+        self.assertEqual(lan["frontend_env"][f"VITE_{switch}"], "0")
+
     def test_invalid_mode_or_ip_refused(self):
         with self.assertRaises(ValueError):
             registry.mode_environment("production")

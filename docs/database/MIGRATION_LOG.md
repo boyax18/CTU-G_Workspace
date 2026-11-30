@@ -272,3 +272,64 @@ onboarding frontend suite (11 tests). These cover the audited provisioning, roll
 Explicit Deny, selected role, assignment-scoped reads and onboarding through the application routes.
 The browser access host was unavailable for live interactive verification. Workflow Human Approval awaits
 user acceptance testing. Independent governance review remains open.
+
+## Academic Configuration data reset assessment
+
+**30 November 2026, 22:12–22:13 Asia/Manila. Verdict BLOCKED.** The owner authorized a data-only
+reset on `ronald` at `6796ffa3d6c2cdca8394749734c59378eb27bcbc`, subject to retaining Academic
+Configuration records referenced by protected data. The verified target was `ctug_workspace` on
+loopback MySQL 8.4.13, port 3306, server UUID `572f22ac-f59d-11f0-9fed-47ab84955e15`. The
+operator connected over TLS with foreign-key checks enabled. Django models, the applied migration
+ledger, Full Schema and live MySQL agreed on the nine in-scope tables and their 29 incoming foreign
+keys. All 29 use MySQL `NO ACTION` and Django `PROTECT`.
+
+| In-scope table | Before | After | Protected reference |
+| --- | ---: | ---: | --- |
+| `school_years` | 1 | 1 | Year 1 is referenced by both retained semesters and `academic_period_audit_logs.school_year_id`. |
+| `semesters` | 2 | 2 | `finance_semester_fee_schedules.semester_id` references both. `academic_enrollment_evidence.semester_id` also references semester 1. |
+| `academic_courses` | 2 | 2 | `academic_enrollment_evidence.course_id` references course 1. Configuration audit entity IDs reference both courses. |
+| `academic_subjects` | 1 | 1 | `academic_enrollment_evidence_subjects.subject_id` references subject 1. |
+| `academic_sections` | 1 | 1 | Configuration audit entity IDs and the offering creation audit payload reference section 1. |
+| `academic_curriculum_versions` | 2 | 2 | `academic_configuration_audit_logs.entity_id` references versions 1 and 3 as curriculum entities. |
+| `academic_curriculum_subjects` | 1 | 1 | Configuration audit payloads record `curriculum_subject_id=2`. The retained offering also references it. |
+| `academic_subject_offerings` | 1 | 1 | Configuration audit entity IDs reference archived offering 1. |
+| `academic_teaching_assignments` | 1 | 1 | The protected teaching audit payload records `new_value.assignment_id=1`. |
+
+The reset's protected-reference rule was applied to explicit academic IDs in audit fields and payloads.
+All 12 rows had a protected reference. The operation deleted zero rows.
+
+### Fresh encrypted backup and integrity
+
+The loopback app was quiesced for backup and final comparison. The fresh consistent backup was
+captured at 22:12:14 in the owner-protected Windows DPAPI vault
+`.local/wf11-inventory-private/wf11-academic-reset-20261130-221214-44924607.sql.dpapi` (150,086 bytes).
+Ciphertext SHA-256 `2cae9eba398aad143542448b9465db460621ce181affe16d92aae2139b8a43c8`.
+All 46 table counts and row hashes are recorded in the companion encrypted baseline.
+
+Restoration was verified at 22:12:53 on independent MySQL instance
+`1e51df8e-ecc8-11f1-8eb9-36d6d7d82b35`, using a named pipe with TCP, MySQL X and scheduled events off.
+The restore installed foreign keys with checks enabled and matched all table counts, row hashes,
+schema metadata and 40 migration entries. The comparison normalized 36 equivalent character-set
+spellings in DDL text. The disposable instance was shut down and its working directory was removed.
+
+At 22:13:09, all 46 live tables matched their baseline contents, row counts, schema and
+auto-increment values. This included the 6 accounts, 7 role assignments, 28 permission bindings,
+both Instructor class-list permissions and bindings, audit trails, enrollment evidence, clearance,
+finances, notifications and sessions. The migration ledger still contained 40 entries. Django checks
+confirmed no pending migrations or model drift. Both source and restore passed 103 foreign-key checks,
+95 unique-index checks and validation of 78 enforced CHECK constraints, with zero violations.
+
+### Application verification
+
+`Start-CTUG-LAN.ps1 -Local` restarted Django and Vite on `127.0.0.1:8000` and `127.0.0.1:5173`.
+All 19 feature entries matched the previous launch. CSRF and anonymous session initialization returned 200.
+Ten anonymous Academic Settings, class-list, onboarding and Account Management requests returned 401.
+Live read-only checks confirmed that both School Admin contexts and the Technical Super Admin context
+could read the existing academic setup. The Technical Super Admin context retained its six effective
+governance codes. Both eligible Instructors could be selected for assignments and had empty current
+class lists. Both Student contexts returned `no_active_semester`.
+
+An isolated copy of the verified backup passed normal School Admin sign-in, active-role session
+selection and ten authenticated route checks for Academic Settings and Account Management. The
+synthetic test account rolled back and the disposable instance was removed. The retained configuration
+is still visible in development, so a blank Academic Configuration setup could not be verified there.

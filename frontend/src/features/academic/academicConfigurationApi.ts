@@ -6,6 +6,7 @@
 import { ApiError, initializeCSRF, timeoutSignal } from '../../api/client.ts';
 import { notifyAuthenticationRequired } from '../../utils/sessionSignals.ts';
 import { ACADEMIC_CONFIGURATION_ENABLED, ACADEMIC_CONFIGURATION_ROUTE_ROOT } from './academicConfigurationConfig.ts';
+import { MIS_CODE_RULE, isRecordedMisCode } from './misCode.ts';
 
 export type DefinitionStatus = 'Active' | 'Inactive' | 'Retired';
 export type CurriculumStatus = 'Draft' | 'Published' | 'Superseded';
@@ -58,7 +59,8 @@ export interface AcademicReadiness { semester: SemesterRef;
   activation: { available: boolean; missing: string[]; status: string };
   fee: { key: string; status: string; reason: string } | null;
   counts: { ready: number; incomplete: number; not_configured: number; total: number };
-  sections: ReadinessRow[]; participation_recorded: boolean; warnings: string[] }
+  sections: ReadinessRow[]; page: number; page_size: number; has_next: boolean;
+  participation_recorded: boolean; warnings: string[] }
 export interface Workload { account_id: number; ctug_id: string; full_name: string | null; eligible: boolean;
   offering_count: number; subject_count: number }
 export interface Features { curriculum_writes: boolean; offering_writes: boolean; teaching_assignments: boolean }
@@ -272,11 +274,9 @@ const units = (v: unknown): string | null => {
   if (typeof v !== 'string' || !/^\d{1,2}\.\d$/.test(v)) throw invalid();
   return v;
 };
-/** Provisional MIS-code format (stored as entered: leading zeros and letter case kept). */
-export const MIS_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,18}[A-Za-z0-9])?$/;
-const misCode = (v: unknown): string | null => {
+const misCode = (v: unknown, ready: unknown): string | null => {
   if (v === null) return null;
-  if (typeof v !== 'string' || !MIS_PATTERN.test(v)) throw invalid();
+  if (!isRecordedMisCode(v) || (ready === true && !MIS_CODE_RULE.test(v))) throw invalid();
   return v;
 };
 const STATUSES = ['Active', 'Inactive', 'Retired'] as const;
@@ -370,7 +370,7 @@ function parseAssignment(value: unknown): Assignment {
 
 export function parseOffering(value: unknown): Offering {
   const v = rec(value); const cur = rec(v.curriculum);
-  return { offering_id: id(v.offering_id), mis_code: misCode(v.mis_code), semester: parseSemesterRef(v.semester),
+  return { offering_id: id(v.offering_id), mis_code: misCode(v.mis_code, v.ready_for_confirmation), semester: parseSemesterRef(v.semester),
     section: parseSectionRef(v.section), subject: parseSubjectRef(v.subject),
     curriculum: { curriculum_id: id(cur.curriculum_id), label: text(cur.label, 40) },
     assignment: v.assignment === null ? null : parseAssignment(v.assignment),
@@ -481,7 +481,7 @@ export function parseGenerationPreview(value: unknown): GenerationPreview {
       const status = oneOf(row.status, ['existing', 'missing'] as const);
       if ((status === 'existing') !== (ex !== null)) throw invalid();
       return { curriculum_subject_id: id(row.curriculum_subject_id), subject: parseSubjectRef(row.subject), status,
-        existing_offering: ex ? { offering_id: id(ex.offering_id), mis_code: misCode(ex.mis_code),
+        existing_offering: ex ? { offering_id: id(ex.offering_id), mis_code: misCode(ex.mis_code, ex.ready_for_confirmation),
           assignment_status: oneOf(ex.assignment_status, ['assigned', 'unassigned', 'ineligible'] as const),
           ready_for_confirmation: bool(ex.ready_for_confirmation), can_edit: bool(ex.can_edit) } : null };
     }, 60),
@@ -492,28 +492,37 @@ export function parseGenerationPreview(value: unknown): GenerationPreview {
 }
 
 const READINESS_REASONS = ['no_curriculum', 'ambiguous_curriculum', 'no_offerings', 'version_mixing', 'curriculum_term_empty',
-  'missing_offerings', 'subject_unavailable', 'mis_code_missing', 'instructor_unassigned', 'instructor_ineligible'] as const;
-export async function getReadiness(semesterId: number): Promise<AcademicReadiness> {
-  return parseReadiness(await configGet('readiness/', { semester_id: semesterId }));
+  'missing_offerings', 'subject_unavailable', 'mis_code_missing', 'mis_code_invalid', 'instructor_unassigned', 'instructor_ineligible'] as const;
+export async function getReadiness(semesterId: number, page = 1): Promise<AcademicReadiness> {
+  const result = parseReadiness(await configGet('readiness/', { semester_id: semesterId, page }));
+  if (result.semester.semester_id !== semesterId || result.page !== Math.min(page, Math.max(1, Math.ceil(result.counts.total / result.page_size)))) throw invalid();
+  return result;
 }
 export function parseReadiness(value: unknown): AcademicReadiness {
   const v = rec(value);
   const a = rec(v.activation); const c = rec(v.counts);
   const fee = v.fee === null ? null : rec(v.fee);
+  const counts = { ready: count(c.ready), incomplete: count(c.incomplete), not_configured: count(c.not_configured), total: count(c.total) };
+  const page = id(v.page); const pageSize = id(v.page_size); const hasNext = bool(v.has_next);
+  const remaining = counts.total - (page - 1) * pageSize;
+  if (pageSize > 50 || page > Math.max(1, Math.ceil(counts.total / pageSize))
+    || counts.ready + counts.incomplete + counts.not_configured !== counts.total || hasNext !== (remaining > pageSize)) throw invalid();
+  const sections = list(v.sections, (item): ReadinessRow => {
+    const r = rec(item); const cur = r.curriculum === null ? null : rec(r.curriculum);
+    return { section: parseSectionRef(r.section), status: oneOf(r.status, ['ready', 'incomplete', 'not_configured'] as const),
+      curriculum: cur ? { curriculum_id: id(cur.curriculum_id), label: text(cur.label, 40) } : null,
+      required_subjects: r.required_subjects === null ? null : count(r.required_subjects),
+      valid_offerings: count(r.valid_offerings), assigned_offerings: count(r.assigned_offerings),
+      reasons: list(r.reasons, (x) => { const reason = rec(x);
+        return { reason: oneOf(reason.reason, READINESS_REASONS), subjects: list(reason.subjects, (code) => text(code, 20), 20) };
+      }, READINESS_REASONS.length) };
+  }, pageSize);
+  if (sections.length !== Math.min(pageSize, remaining)) throw invalid();
   return { semester: parseSemesterRef(v.semester),
     activation: { available: bool(a.available), missing: list(a.missing, (m) => text(m, 40), 10), status: text(a.status, 20) },
     fee: fee ? { key: text(fee.key, 40), status: oneOf(fee.status, ['ready', 'missing', 'unavailable'] as const),
       reason: typeof fee.reason === 'string' ? fee.reason.slice(0, 40) : '' } : null,
-    counts: { ready: count(c.ready), incomplete: count(c.incomplete), not_configured: count(c.not_configured), total: count(c.total) },
-    sections: list(v.sections, (item): ReadinessRow => {
-      const r = rec(item); const cur = r.curriculum === null ? null : rec(r.curriculum);
-      return { section: parseSectionRef(r.section), status: oneOf(r.status, ['ready', 'incomplete', 'not_configured'] as const),
-        curriculum: cur ? { curriculum_id: id(cur.curriculum_id), label: text(cur.label, 40) } : null,
-        required_subjects: r.required_subjects === null ? null : count(r.required_subjects),
-        valid_offerings: count(r.valid_offerings), assigned_offerings: count(r.assigned_offerings),
-        reasons: list(r.reasons, (x) => { const reason = rec(x);
-          return { reason: oneOf(reason.reason, READINESS_REASONS), subjects: list(reason.subjects, (code) => text(code, 20), 20) }; }, 10) };
-    }, 300),
+    counts, sections, page, page_size: pageSize, has_next: hasNext,
     participation_recorded: bool(v.participation_recorded),
     warnings: list(v.warnings, (w) => oneOf(w, ['incomplete_sections', 'unconfigured_sections'] as const), 2) };
 }

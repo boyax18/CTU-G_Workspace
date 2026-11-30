@@ -197,16 +197,24 @@ async function adminPhase() {
     for (const [subject, mis] of Object.entries(codes)) await page.getByLabel(`MIS code for ${subject}`, { exact: true }).fill(mis);
     return expected;
   };
-  await generate('BSIT - 1A', { 'CC 101': '010021', 'CC 102': '10022', 'CC 102L': '10023', 'GE 01': '10024', 'NSTP 1': '10025' });
+  await generate('BSIT - 1A', { 'CC 101': ' 010021 ', 'CC 102': '10022', 'CC 102L': '10023', 'GE 01': '10024', 'NSTP 1': '10025' });
   await evidence(page, 'live-04a-generate-complete-section');
   await page.getByRole('button', { name: 'Generate 5 missing offerings' }).click();
   await page.getByText('5 missing offerings were created for BSIT - 1A. This change is audited.').waitFor();
   await page.getByText(/All 5 prescribed offerings of BSIT Curriculum 2026 already exist for BSIT - 1A/).waitFor();
   await chooseText(individual.getByLabel('Section', { exact: true }), 'BSIT - 1B');
   await chooseText(individual.getByLabel('Prescribed subject', { exact: true }), 'CC 101');
-  await individual.getByLabel('MIS code', { exact: true }).fill('10031');
-  await individual.getByRole('button', { name: 'Add offering' }).click();
-  await page.getByText('CC 101 (BSIT - 1B) was added with MIS code 10031. This change is audited.').waitFor();
+  const individualCode = individual.getByLabel('MIS code', { exact: true });
+  const addOffering = individual.getByRole('button', { name: 'Add offering' });
+  await individualCode.fill('０１００２１');
+  await addOffering.click();
+  await individual.getByText('Use 1 to 20 ASCII letters, digits or internal hyphens.').waitFor();
+  await individualCode.fill('010021');
+  await addOffering.click();
+  await individual.getByText(/This MIS code is already used by another offering this semester/).waitFor();
+  await individualCode.fill('  aB-10031  ');
+  await addOffering.click();
+  await page.getByText('CC 101 (BSIT - 1B) was added with MIS code aB-10031. This change is audited.').waitFor();
   await generate('BSIT - 1B', { 'CC 102': '10032', 'CC 102L': '10033', 'GE 01': '10034', 'NSTP 1': '10035' });
   const table1b = page.getByRole('table', { name: /for BSIT - 1B/ });
   assert.equal(await table1b.getByText('Already generated').count(), 1);
@@ -216,6 +224,13 @@ async function adminPhase() {
   const s1b = sections.find((x) => x.name === 'BSIT - 1B').section_id;
   const curriculumId = (await api(page, 'GET', `${CONFIG}curricula/`)).body.results[0].curriculum_id;
   const p1b = (await api(page, 'GET', `${CONFIG}offerings/preview/?semester_id=${DATA.semester_id}&section_id=${s1b}&curriculum_id=${curriculumId}`)).body;
+  const next = { semester_id: DATA.semester_id, section_id: sections.find((x) => x.name === 'BSIT - 1C').section_id,
+    curriculum_subject_id: p1b.rows[0].curriculum_subject_id };
+  const unsupported = await api(page, 'POST', `${CONFIG}offerings/`, { ...next, mis_code: 'Ｋ-1031' });
+  assert.equal(unsupported.status, 400);
+  assert.deepEqual(unsupported.body.error.fields.mis_code, ['Use 1 to 20 ASCII letters, digits or internal hyphens for the official MIS code.']);
+  const duplicate = await api(page, 'POST', `${CONFIG}offerings/`, { ...next, mis_code: 'AB-10031' });
+  assert.deepEqual([duplicate.status, duplicate.body.error.reason], [409, 'mis_code_exists']);
   const subset = await api(page, 'POST', `${CONFIG}offerings/generate/`, { semester_id: DATA.semester_id, section_id: s1b,
     curriculum_id: curriculumId, rows: [{ curriculum_subject_id: p1b.rows.find((r) => r.status === 'missing').curriculum_subject_id, mis_code: '19999' }] });
   assert.deepEqual([subset.status, subset.body.error.reason], [409, 'incomplete_batch']); // a client subset is refused
@@ -240,7 +255,7 @@ async function adminPhase() {
     await page.getByText(new RegExp(`${codes.length} offerings were assigned to`)).waitFor();
   };
   await assign(DATA.accounts.instructor, ['010021', '10022', '10023', '10024', '10025']);
-  await assign(DATA.accounts.instructor2, ['10031', '10032', '10033', '10034', '10035', '10041', '10042', '10043', '10044']);
+  await assign(DATA.accounts.instructor2, ['aB-10031', '10032', '10033', '10034', '10035', '10041', '10042', '10043', '10044']);
   await evidence(page, 'live-05-instructor-assignments');
 
   // Academic readiness.
@@ -254,6 +269,20 @@ async function adminPhase() {
   assert.match((await cells('BSIT - 1C'))[3], /Incomplete.*No instructor assigned: 10045/s);
   await page.getByText(/This semester cannot be activated yet/).waitFor(); // dates and fee are still missing
   await evidence(page, 'live-06a-readiness-before-activation');
+  const readinessPager = page.getByRole('navigation', { name: 'Academic readiness pages' });
+  const summary = page.getByText(/2 ready · 1 incomplete · 48 not configured, of 51 active sections assessed/);
+  await summary.waitFor();
+  assert.equal(await readiness.locator('tbody tr').count(), 50);
+  await readinessPager.getByRole('button', { name: 'Next' }).click();
+  await readinessPager.getByText('51 records · page 2').waitFor();
+  await summary.waitFor();
+  assert.equal(await readiness.locator('tbody tr').count(), 1);
+  assert.equal(await readinessPager.getByRole('button', { name: 'Next' }).isDisabled(), true);
+  await evidence(page, 'live-06d-readiness-second-page');
+  await readinessPager.getByRole('button', { name: 'Previous' }).click();
+  await readinessPager.getByText('51 records · page 1').waitFor();
+  await summary.waitFor();
+  results.readiness = { assessed: 51, ready: 2, incomplete: 1, not_configured: 48, pages: 2 };
 
   // Semester fee (existing WF-07 functionality) and activation (existing WF-11.01 lifecycle).
   await page.goto(`${origin}/dashboard?view=semester-fees`);
@@ -403,14 +432,14 @@ async function instructorPhase() {
   await classes.waitFor();
   const listed = await classes.innerText();
   for (const mis of ['010021', '10022', '10023', '10024', '10025']) assert.ok(listed.includes(mis), mis);
-  assert.ok(!listed.includes('10031')); // another instructor's offering is not listed
+  assert.ok(!listed.includes('aB-10031')); // another instructor's offering is not listed
   await classes.getByRole('button', { name: /View students of CC 101/ }).click();
   const roster = page.getByRole('table', { name: 'Enrolled students' });
   await roster.waitFor();
   const students = await roster.innerText();
   assert.ok(students.includes(DATA.accounts.student) && students.includes(DATA.accounts.student2), students);
   await evidence(page, 'live-10-instructor-class-list');
-  const foreign = await api(page, 'GET', `${TEACHING}my-offerings/${DATA.offerings['10031']}/students/`);
+  const foreign = await api(page, 'GET', `${TEACHING}my-offerings/${DATA.offerings['aB-10031']}/students/`);
   assert.equal(foreign.status, 404); // unrelated offerings are indistinguishable from missing ones
   await teacher.context.close();
 

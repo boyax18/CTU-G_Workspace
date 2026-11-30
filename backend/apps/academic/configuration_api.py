@@ -40,7 +40,7 @@ FIELD_MESSAGES = {
     "q": "Use up to 50 plain characters.",
     "page": "Invalid page.",
     "assignment": "Choose assigned or unassigned.",
-    "mis_code": "Enter the official MIS code: 1 to 20 letters, digits or hyphens.",
+    "mis_code": "Use 1 to 20 ASCII letters, digits or internal hyphens for the official MIS code.",
     "rows": "Review the generated offerings and try again.",
     "first_term_subject_ids": "Choose up to 30 different subjects.",
     "second_term_subject_ids": "Choose up to 30 different subjects.",
@@ -295,8 +295,8 @@ OfferingPreview = _view(
     get=lambda a, **q: cfg.generation_preview(actor=a, semester_id=q.get("semester_id"), section_id=q.get("section_id"),
                                               curriculum_id=q.get("curriculum_id")))
 AcademicReadiness = _view(
-    "AcademicReadiness", READ, query=("semester_id",), ints=("semester_id",),
-    get=lambda a, **q: readiness.academic_readiness(actor=a, semester_id=q.get("semester_id")))
+    "AcademicReadiness", READ, query=("semester_id", "page"), ints=("semester_id", "page"),
+    get=lambda a, **q: readiness.academic_readiness(actor=a, semester_id=q.get("semester_id"), page=q.get("page", 1)))
 OfferingGenerate = _view(
     "OfferingGenerate", WRITE, fields=("semester_id", "section_id", "curriculum_id", "rows"),
     post=lambda a, d: cfg.generate_offerings(actor=a, semester_id=d["semester_id"], section_id=d["section_id"],

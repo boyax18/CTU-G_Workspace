@@ -545,9 +545,17 @@ class OnboardingStepTests(OnboardingBase):
                                  onboarding.subject_options(actor=self.w.student, q=q)["options"])
         self.assertEqual(codes("math"), [("MATH 101", "BSIT - 1A"), ("MATH 101", "BSIT - 1B")])
         self.assertEqual(codes("BSIT - 1B"), [("IT 101", "BSIT - 1B"), ("MATH 101", "BSIT - 1B")])
-        mis = next(o["mis_code"] for o in options if o["section"]["name"] == "BSIT - 2A")
-        self.assertEqual(codes(mis), [("IT 201", "BSIT - 2A")])
+        SubjectOffering.objects.filter(pk=self.off[("2-A", "IT 201")]).update(mis_code="0Ab-201")
+        self.assertEqual(codes("\x850aB-201\u3000"), [("IT 201", "BSIT - 2A")])
+        self.invalid("q", onboarding.subject_options, actor=self.w.student, q="０ＡＢ-２０１")
         version = state["onboarding"]["version"]
+        unselectable = self.off[("1-A", "IT 101")]
+        SubjectOffering.objects.filter(pk=unselectable).update(mis_code="ＩＴ-101")
+        legacy = next(o for o in onboarding.subject_options(actor=self.w.student)["options"] if o["offering_id"] == unselectable)
+        self.assertEqual((legacy["mis_code"], legacy["problem"], legacy["ready_for_confirmation"]),
+                         ("ＩＴ-101", "mis_code_invalid", False))
+        self.conflict("mis_code_invalid", onboarding.confirm_subjects, actor=self.w.student,
+                      offering_ids=[unselectable], expected_version=version)
         self.conflict("duplicate_subject", onboarding.confirm_subjects, actor=self.w.student,
                       offering_ids=[self.off[("1-A", "MATH 101")], self.off[("1-B", "MATH 101")]], expected_version=version)
         self.conflict("section_mismatch", onboarding.confirm_subjects, actor=self.w.student,
@@ -590,6 +598,11 @@ class OnboardingStepTests(OnboardingBase):
         version, options = regular_options(self.cat["sections"]["1-A"])
         self.assertEqual(options["problems"], [{"reason": "mis_code_missing", "subject_code": "IT 101"}])
         self.conflict("mis_code_missing", onboarding.confirm_subjects, actor=self.w.student,
+                      offering_ids=[o["offering_id"] for o in options["options"]], expected_version=version)
+        SubjectOffering.objects.filter(pk=self.off[("1-A", "IT 101")]).update(mis_code="ＩＴ-101")
+        options = onboarding.subject_options(actor=self.w.student)
+        self.assertEqual(options["problems"], [{"reason": "mis_code_invalid", "subject_code": "IT 101"}])
+        self.conflict("mis_code_invalid", onboarding.confirm_subjects, actor=self.w.student,
                       offering_ids=[o["offering_id"] for o in options["options"]], expected_version=version)
         assignment = teaching.current_assignment(cfg._offerings_qs().get(pk=self.off[("1-B", "IT 101")]))
         teaching.end_assignment(actor=self.w.admin, offering_id=self.off[("1-B", "IT 101")],

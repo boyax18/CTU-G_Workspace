@@ -67,6 +67,7 @@ ONBOARDING_MESSAGES = {
     "finalization_conflict": "Your setup could not be completed. Nothing was saved. Reload and try again.",
     "instructor_conflict": "You are the assigned instructor of a selected subject. Visit the School Admin in person.",
     "mis_code_missing": "A subject offering has no official MIS code yet. The School Admin must complete it.",
+    "mis_code_invalid": "A subject offering has an invalid MIS code. The School Admin must correct it.",
     "missing_offerings": "A prescribed curriculum subject is not offered to your section yet. The School Admin must complete the academic configuration.",
     "ambiguous_curriculum": "Your section's offerings come from more than one curriculum version. The School Admin must correct the academic configuration.",
     "no_offerings": "No subject offerings are configured for your section this semester yet. The School Admin must complete the academic configuration.",

@@ -86,7 +86,7 @@ class OnboardingConflict(Exception):
         "academic_info_required", "subjects_required", "subjects_changed", "subject_unavailable",
         "instructor_unassigned", "duplicate_subject", "section_mismatch", "section_required", "course_unavailable",
         "fee_unavailable", "fee_changed", "eligibility_blocked", "confirmation_required", "finalization_conflict",
-        "instructor_conflict", "mis_code_missing", "missing_offerings", "ambiguous_curriculum", "no_offerings",
+        "instructor_conflict", "mis_code_missing", "mis_code_invalid", "missing_offerings", "ambiguous_curriculum", "no_offerings",
         "evidence_mismatch",
     })
 
@@ -189,13 +189,20 @@ def _instructor(offering):
 def _offering_option(offering, student=None, instructor=False):
     """Presentation of one offering; ``ready_for_confirmation`` needs a MIS code and an eligible
     instructor who is not the Student (nobody signs their own clearance requirement)."""
+    from .configuration import valid_mis_code
     from .teaching import _full_name
     teacher = _instructor(offering) if instructor is False else instructor
     subject = offering.subject
     self_taught = teacher is not None and student is not None and teacher.pk == student.pk
-    problem = (None if offering.mis_code and teacher is not None and not self_taught
-               else "mis_code_missing" if not offering.mis_code
-               else "instructor_unassigned" if teacher is None else "instructor_conflict")
+    problem = None
+    if not offering.mis_code:
+        problem = "mis_code_missing"
+    elif not valid_mis_code(offering.mis_code):
+        problem = "mis_code_invalid"
+    elif teacher is None:
+        problem = "instructor_unassigned"
+    elif self_taught:
+        problem = "instructor_conflict"
     return {"offering_id": offering.pk, "mis_code": offering.mis_code,
             "subject": {"subject_id": subject.pk, "code": subject.code, "title": subject.title,
                         "lecture_units": _units(subject.lecture_units), "lab_units": _units(subject.lab_units)},
@@ -208,7 +215,8 @@ def _offering_option(offering, student=None, instructor=False):
 
 def _context_options(semester):
     """Existing Active courses with their Active sections (never fabricated from letters)."""
-    ready = set(_valid(semester).filter(mis_code__isnull=False).values_list("section_id", flat=True))
+    from .configuration import onboarding_ready_offerings
+    ready = set(onboarding_ready_offerings(semester.pk).values_list("section_id", flat=True))
     courses = {}
     sections = (Section.objects.using(DB).select_related("course")
                 .filter(status=DefinitionStatus.ACTIVE, course__status=DefinitionStatus.ACTIVE)
@@ -488,21 +496,21 @@ def context_options(*, actor):
     return {"semester": semester_ref(semester), "courses": _context_options(semester)}
 
 
-def _search(qs, q):
+def _search(qs, q, mis_match):
     if not q:
         return qs
     from .configuration import _section_search
     sections = _section_search(Section.objects.using(DB), q).values("pk")
-    return qs.filter(Q(mis_code__icontains=q) | Q(subject__code__icontains=q) | Q(subject__title__icontains=q)
+    return qs.filter(mis_match | Q(subject__code__icontains=q) | Q(subject__title__icontains=q)
                      | Q(section_id__in=sections))
 
 
 def subject_options(*, actor, q=None):
     """Step 3 choices for the saved Step 2 context. Regular: the complete prescribed plan with any
     configuration problem. Irregular: searchable valid offerings of the course (read only)."""
-    from .configuration import parse_search
+    from .configuration import offering_search_terms
     auth = _read(actor)
-    q = parse_search(q)
+    q, mis_match = offering_search_terms(q)
     semester = active_semester()
     if semester is None:
         raise OnboardingConflict("no_active_semester")
@@ -523,7 +531,7 @@ def subject_options(*, actor, q=None):
         body["problems"] = [{"reason": reason, "subject_code": code} for reason, code in problems]
         body["complete"] = not problems and bool(rows)
         return body
-    qs = _search(_valid(semester).filter(section__course_id=onboarding.course_id), q).order_by(
+    qs = _search(_valid(semester).filter(section__course_id=onboarding.course_id), q, mis_match).order_by(
         "subject__code", "section__year_level", "section__section_letter", "offering_id")
     body["options"] = [_offering_option(o, student) for o in qs[:MAX_OPTIONS]]
     body["problems"], body["complete"] = [], True

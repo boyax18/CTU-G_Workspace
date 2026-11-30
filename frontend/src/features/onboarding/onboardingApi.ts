@@ -5,6 +5,7 @@
  */
 import { ApiError, initializeCSRF, timeoutSignal } from '../../api/client.ts';
 import { notifyAuthenticationRequired } from '../../utils/sessionSignals.ts';
+import { MIS_CODE_RULE, isRecordedMisCode } from '../academic/misCode.ts';
 import {
   ENROLLMENT_VERIFICATION_ENABLED, HISTORICAL_PARTICIPATION_CORRECTION_ENABLED, INSTRUCTOR_CLASS_LISTS_ENABLED, ONBOARDING_ROUTE_ROOT,
   STUDENT_ONBOARDING_ENABLED, STUDENT_ONBOARDING_FINALIZATION_ENABLED, TEACHING_ROUTE_ROOT, VERIFICATION_ROUTE_ROOT,
@@ -92,6 +93,7 @@ export const REASON_TEXT: Record<string, string> = {
   confirmation_required: 'Confirm that your information is accurate to continue.',
   finalization_conflict: 'Your setup could not be completed. Nothing was saved. Reload and try again.',
   mis_code_missing: 'A subject offering has no official MIS code yet. The School Admin must complete it.',
+  mis_code_invalid: 'A subject offering has an invalid MIS code. The School Admin must correct it.',
   missing_offerings: 'A prescribed curriculum subject is not offered to your section yet. The School Admin must complete the academic configuration.',
   ambiguous_curriculum: "Your section's offerings come from more than one curriculum version. The School Admin must correct the academic configuration.",
   no_offerings: 'No subject offerings are configured for your section this semester yet. The School Admin must complete the academic configuration.',
@@ -268,9 +270,7 @@ const codes = (v: unknown) => list(v, (x) => { if (typeof x !== 'string' || !COD
 const STATES = ['no_active_semester', 'clearance_required', 'gap_verification_required', 'history_unverified', 'evidence_conflict',
   'verification_required', 'onboarding', 'completed'] as const;
 const BASES = ['student_confirmed', 'verified_evidence'] as const;
-/** Provisional MIS-code format, kept as entered (AC-R04: leading zeros and letter case preserved). */
-const MIS = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,18}[A-Za-z0-9])?$/;
-const mis = (v: unknown) => { if (v === null || v === undefined) return null; if (typeof v !== 'string' || !MIS.test(v)) throw invalid(); return v; };
+const mis = (v: unknown) => { if (v === null || v === undefined) return null; if (!isRecordedMisCode(v)) throw invalid(); return v; };
 const UNITS = /^\d{1,3}\.\d$/;
 const unitText = (v: unknown) => { if (typeof v !== 'string' || !UNITS.test(v)) throw invalid(); return v; };
 export function parseUnits(value: unknown): Units {
@@ -294,13 +294,15 @@ const parseCourse = (value: unknown): CourseRef => {
 export function parseOption(value: unknown): Option {
   const v = rec(value); const s = rec(v.subject); const sec = rec(v.section);
   const problem = typeof v.problem === 'string' && /^[a-z_]{1,40}$/.test(v.problem) ? v.problem : null;
-  return { offering_id: id(v.offering_id), mis_code: mis(v.mis_code),
+  const misCode = mis(v.mis_code);
+  if (v.ready_for_confirmation === true && misCode !== null && !MIS_CODE_RULE.test(misCode)) throw invalid();
+  return { offering_id: id(v.offering_id), mis_code: misCode,
     subject: { subject_id: id(s.subject_id), code: text(s.code, 20), title: text(s.title), lecture_units: optText(s.lecture_units, 6),
       lab_units: optText(s.lab_units, 6) },
     section: { section_id: id(sec.section_id), name: text(sec.name, 40), year_level: int(sec.year_level, 1, 6),
       course_code: text(sec.course_code, 20) },
     instructor: optText(v.instructor), instructor_assigned: v.instructor_assigned === true, problem,
-    ready_for_confirmation: bool(v.ready_for_confirmation) && v.instructor_assigned === true && problem === null };
+    ready_for_confirmation: bool(v.ready_for_confirmation) && v.instructor_assigned === true && problem === null && misCode !== null };
 }
 export function parseDraft(value: unknown): Draft {
   const v = rec(value);

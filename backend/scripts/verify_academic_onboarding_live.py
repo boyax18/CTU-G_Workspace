@@ -89,7 +89,8 @@ def _failing(step):
 from apps.academic import configuration as cfg  # noqa: E402
 from apps.academic import dependencies, instructor_access as ia, services, teaching  # noqa: E402
 from apps.academic.models import (  # noqa: E402
-    ParticipationSubject, Semester, SemesterOnboarding, SemesterParticipation, Subject, SubjectOffering, TeachingAssignment,
+    MAX_YEAR_LEVEL, SECTION_LETTERS, Course, ParticipationSubject, Section, Semester, SemesterOnboarding,
+    SemesterParticipation, Subject, SubjectOffering, TeachingAssignment,
 )
 from apps.academic.test_academic_configuration import CONFIG  # noqa: E402
 from apps.academic.test_student_onboarding import ONBOARD, OnboardingWorld, approve_fee  # noqa: E402
@@ -142,6 +143,12 @@ class AcademicOnboardingLiveAcceptance(LiveServerTestCase):
             UserProfile.objects.update_or_create(account=account, defaults={"first_name": first_name, "last_name": last_name})
         year = services.create_school_year(actor=w.admin, start_year=2026)
         first, second = (s["semester_id"] for s in year["semesters"])
+        # Two synthetic courses contribute 48 active section definitions with unknown participation.
+        # The three sections configured in the UI make this a two-page readiness result.
+        for code in ("ZZREADY1", "ZZREADY2"):
+            course = Course.objects.create(code=code, name="Readiness fixture", created_by=w.admin)
+            Section.objects.bulk_create([Section(course=course, year_level=level, section_letter=letter, created_by=w.admin)
+                for level in range(1, MAX_YEAR_LEVEL + 1) for letter in SECTION_LETTERS])
         accounts = {"admin": w.admin.school_id, "student": w.student.school_id, "student2": w.student2.school_id,
                     "student3": student3.school_id, "instructor": w.instructor.school_id,
                     "instructor2": w.instructor2.school_id}
@@ -157,7 +164,8 @@ class AcademicOnboardingLiveAcceptance(LiveServerTestCase):
         offerings = SubjectOffering.objects.filter(semester_id=first)
         self.assertEqual(offerings.count(), 15)  # three sections x five prescribed subjects
         self.assertEqual(offerings.filter(mis_code__isnull=True).count(), 0)
-        self.assertTrue(offerings.filter(mis_code="010021").exists())  # leading zero preserved
+        self.assertEqual(offerings.get(mis_code="010021").mis_code, "010021")
+        self.assertEqual(offerings.get(mis_code="AB-10031").mis_code, "aB-10031")
         self.assertEqual(TeachingAssignment.objects.filter(status="Active").count(), 14)  # one 1C offering unassigned
         self.assertEqual(Semester.objects.get(pk=first).status, "Active")
 

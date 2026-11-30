@@ -64,11 +64,6 @@ export function subjectUnitErrors(values: Record<string, string>): Record<string
 export const blankToNull = (value: string | undefined) => (value && value.trim() ? value.trim() : null);
 export const toInt = (value: string | undefined) => (value && /^\d+$/.test(value.trim()) ? Number(value.trim()) : NaN);
 
-/** Client-side MIS check mirrors the server rule (the server still decides). */
-export const MIS_CODE_RULE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,18}[A-Za-z0-9])?$/;
-/** MIS codes are kept as entered (AC-R04): only surrounding spaces are removed; the case is never changed. */
-export const normalizeMis = (value: string) => value.trim();
-
 export const describedBy = (id: string, error?: string, hint?: string) => (error ? `${id}-error` : hint ? `${id}-hint` : undefined);
 export const instructorName = (i: Instructor) => `${i.full_name ?? 'Name not recorded'} (CTU-G ID ${i.ctug_id})`;
 export const offeringLabel = (o: Offering) => `${o.mis_code ?? 'No MIS code'} · ${o.subject.code} · ${o.section.name}`;

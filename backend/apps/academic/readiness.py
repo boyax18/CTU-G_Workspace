@@ -14,28 +14,31 @@ The summary separates three different questions so that one MIS-coded offering i
 The Workspace does not record which sections run in a given semester. A section without any offering is
 therefore reported ``not_configured`` and counted separately from ``incomplete``; it is never called
 ready, and ``participation_recorded`` is False so the UI does not claim campus-wide readiness.
-Counts come only from stored records; nothing is estimated.
+Rows are paginated in section order and counts cover the complete assessed population.
 """
+
+from collections import defaultdict
 
 from django.db import DEFAULT_DB_ALIAS
 
-from . import configuration, services
+from . import configuration, services, teaching
 from .models import (
-    CurriculumStatus, CurriculumSubject, CurriculumVersion, DefinitionStatus, Section, Semester, SemesterStatus,
-    SubjectOffering,
+    AssignmentStatus, CurriculumStatus, CurriculumSubject, CurriculumVersion, DefinitionStatus, Section, Semester,
+    SemesterStatus, SubjectOffering, TeachingAssignment,
 )
 
 DB = DEFAULT_DB_ALIAS
 READY, INCOMPLETE, NOT_CONFIGURED = "ready", "incomplete", "not_configured"
 REASONS = ("no_curriculum", "ambiguous_curriculum", "no_offerings", "version_mixing", "curriculum_term_empty",
-           "missing_offerings", "subject_unavailable", "mis_code_missing", "instructor_unassigned",
+           "missing_offerings", "subject_unavailable", "mis_code_missing", "mis_code_invalid", "instructor_unassigned",
            "instructor_ineligible")
 MAX_CODES = 20
 
 
 def _published_by_course():
     by_course = {}
-    for curriculum in (CurriculumVersion.objects.using(DB).filter(status=CurriculumStatus.PUBLISHED)
+    for curriculum in (CurriculumVersion.objects.using(DB).filter(status=CurriculumStatus.PUBLISHED,
+                                                                  course__status=DefinitionStatus.ACTIVE)
                        .order_by("label", "curriculum_id")):
         by_course.setdefault(curriculum.course_id, []).append(curriculum)
     return by_course
@@ -47,10 +50,7 @@ def _reason(reasons, key, code=None):
         entry.append(code)
 
 
-def _section_row(semester, section, published, valid_ids):
-    from .teaching import current_assignment, instructor_eligible
-    offerings = list(SubjectOffering.objects.using(DB).select_related("subject", "curriculum_subject__curriculum")
-                     .filter(semester=semester, section=section))
+def _section_row(section, offerings, published, plans, valid_ids, assignment_gaps):
     reasons, required, curriculum = {}, None, None
     if not offerings:
         applicable = [c for c in published.get(section.course_id, [])
@@ -61,9 +61,10 @@ def _section_row(semester, section, published, valid_ids):
             _reason(reasons, "ambiguous_curriculum")
         else:
             curriculum = applicable[0]
-            required = CurriculumSubject.objects.using(DB).filter(
-                curriculum=curriculum, year_level=section.year_level, term=semester.term).count()
+            required = len(plans.get((curriculum.pk, section.year_level), ()))
             _reason(reasons, "no_offerings")
+            if required == 0:
+                _reason(reasons, "curriculum_term_empty")
         return _payload(section, NOT_CONFIGURED, curriculum, required, 0, 0, reasons)
 
     versions = {o.curriculum_subject.curriculum_id for o in offerings}
@@ -71,9 +72,7 @@ def _section_row(semester, section, published, valid_ids):
         _reason(reasons, "version_mixing")
         return _payload(section, INCOMPLETE, None, None, 0, 0, reasons)
     curriculum = offerings[0].curriculum_subject.curriculum
-    expected = list(CurriculumSubject.objects.using(DB).select_related("subject")
-                    .filter(curriculum=curriculum, year_level=section.year_level, term=semester.term)
-                    .order_by("subject__code"))
+    expected = plans.get((curriculum.pk, section.year_level), ())
     by_subject = {o.subject_id: o for o in offerings}
     valid = assigned = 0
     for entry in expected:
@@ -88,12 +87,13 @@ def _section_row(semester, section, published, valid_ids):
         if not offering.mis_code:
             _reason(reasons, "mis_code_missing", code)
             continue
+        if not configuration.valid_mis_code(offering.mis_code):
+            _reason(reasons, "mis_code_invalid", code)
+            continue
         valid += 1
-        assignment = current_assignment(offering)
-        if assignment is None:
-            _reason(reasons, "instructor_unassigned", offering.mis_code)
-        elif not instructor_eligible(assignment.instructor_id):
-            _reason(reasons, "instructor_ineligible", offering.mis_code)
+        gap = assignment_gaps.get(offering.pk, "instructor_unassigned")
+        if gap:
+            _reason(reasons, gap, offering.mis_code)
         else:
             assigned += 1
     for stray in by_subject.values():  # an offering outside the plan never counts
@@ -111,19 +111,44 @@ def _payload(section, status, curriculum, required, valid, assigned, reasons):
             "reasons": [{"reason": key, "subjects": reasons[key]} for key in REASONS if key in reasons]}
 
 
-def academic_readiness(*, actor, semester_id):
+def academic_readiness(*, actor, semester_id, page=1):
     configuration.authorize_read(actor, "offerings")
+    page = configuration.parse_id(page, "page")
     semester = (Semester.objects.using(DB).select_related("school_year")
                 .filter(pk=configuration.parse_id(semester_id, "semester_id")).first())
     if semester is None:
         raise services.AcademicPeriodNotFound()
+    active = Section.objects.using(DB).filter(status=DefinitionStatus.ACTIVE, course__status=DefinitionStatus.ACTIVE)
+    sections = list(active.select_related("course").order_by("course__code", "year_level", "section_letter", "section_id"))
     published = _published_by_course()
+    curricula = {c.pk for versions in published.values() for c in versions}
+    scoped_offerings = SubjectOffering.objects.using(DB).filter(semester=semester, section__in=active)
+    by_section = defaultdict(list)
+    for offering in scoped_offerings.select_related("subject", "curriculum_subject__curriculum"):
+        by_section[offering.section_id].append(offering)
+        curricula.add(offering.curriculum_subject.curriculum_id)
+    plans = defaultdict(list)
+    entries = (CurriculumSubject.objects.using(DB).select_related("subject")
+               .filter(curriculum_id__in=curricula, term=semester.term).order_by("subject__code", "pk"))
+    for entry in entries:
+        plans[entry.curriculum_id, entry.year_level].append(entry)
     valid_ids = set(configuration.valid_offerings(semester.pk).values_list("pk", flat=True))
-    sections = (Section.objects.using(DB).select_related("course")
-                .filter(status=DefinitionStatus.ACTIVE, course__status=DefinitionStatus.ACTIVE)
-                .order_by("course__code", "year_level", "section_letter", "section_id"))
-    rows = [_section_row(semester, section, published, valid_ids) for section in sections[:300]]
-    counts = {key: sum(1 for r in rows if r["status"] == key) for key in (READY, INCOMPLETE, NOT_CONFIGURED)}
+    assignments = list(TeachingAssignment.objects.using(DB).filter(offering__in=scoped_offerings,
+        status=AssignmentStatus.ACTIVE).values_list("offering_id", "instructor_id"))
+    eligibility = {i: teaching.instructor_eligible(i) for i in {instructor_id for _, instructor_id in assignments}}
+    assignment_gaps = {offering_id: None if eligibility[instructor_id] else "instructor_ineligible"
+                       for offering_id, instructor_id in assignments}
+
+    size, total = configuration.PAGE_SIZE, len(sections)
+    page = min(page, max(1, (total + size - 1) // size))
+    start, end = (page - 1) * size, page * size
+    counts = {key: 0 for key in (READY, INCOMPLETE, NOT_CONFIGURED)}
+    rows = []
+    for index, section in enumerate(sections):
+        row = _section_row(section, by_section.get(section.pk, ()), published, plans, valid_ids, assignment_gaps)
+        counts[row["status"]] += 1
+        if start <= index < end:
+            rows.append(row)
     activation = services.activation_readiness(semester)
     fee = next((c for c in activation["checks"] if c["key"] == "approved_fee"), None)
     activatable = activation["available"] or semester.status == SemesterStatus.ACTIVE
@@ -135,5 +160,6 @@ def academic_readiness(*, actor, semester_id):
     return {"semester": configuration.semester_ref(semester),
             "activation": {"available": activation["available"], "missing": activation["missing"],
                            "status": semester.status},
-            "fee": fee, "counts": {**counts, "total": len(rows)}, "sections": rows,
+            "fee": fee, "counts": {**counts, "total": total}, "sections": rows,
+            "page": page, "page_size": size, "has_next": end < total,
             "participation_recorded": False, "warnings": warnings}

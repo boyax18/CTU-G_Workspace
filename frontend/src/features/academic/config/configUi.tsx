@@ -90,15 +90,15 @@ export function SearchableSelect({ id, label, value, options, onChange, disabled
   );
 }
 
-export function Pager({ label, page, hasNext, total, onPage }: { label: string; page: number; hasNext: boolean; total: number;
-  onPage: (page: number) => void }) {
+export function Pager({ label, page, hasNext, total, loading = false, onPage }: { label: string; page: number; hasNext: boolean; total: number;
+  loading?: boolean; onPage: (page: number) => void }) {
   if (page <= 1 && !hasNext) return <p className="dashboard-muted mt-3 text-xs">{total} record{total === 1 ? '' : 's'}</p>;
   return (
     <nav aria-label={`${label} pages`} className="mt-3 flex flex-wrap items-center justify-between gap-3">
       <span className="dashboard-muted text-xs">{total} record{total === 1 ? '' : 's'} · page {page}</span>
       <span className="flex gap-2">
-        <button type="button" className={compactButton} disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</button>
-        <button type="button" className={compactButton} disabled={!hasNext} onClick={() => onPage(page + 1)}>Next</button>
+        <button type="button" className={compactButton} disabled={page <= 1 || loading} onClick={() => onPage(page - 1)}>Previous</button>
+        <button type="button" className={compactButton} disabled={!hasNext || loading} onClick={() => onPage(page + 1)}>Next</button>
       </span>
     </nav>
   );

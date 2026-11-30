@@ -79,7 +79,7 @@ def assignment_payload(assignment, eligible=None):
 def offering_ready_for_confirmation(offering):
     """WF-05.05 contract: True only with a MIS code and a current assignment whose instructor is eligible NOW."""
     assignment = current_assignment(offering)
-    return bool(offering.mis_code) and assignment is not None and instructor_eligible(assignment.instructor_id)
+    return configuration.valid_mis_code(offering.mis_code) and assignment is not None and instructor_eligible(assignment.instructor_id)
 
 
 def _semester(semester_id):

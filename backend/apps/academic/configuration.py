@@ -42,6 +42,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.db import DEFAULT_DB_ALIAS, IntegrityError, transaction
 from django.db.models import Count, F, Q
+from django.db.models.functions import Collate
 
 from apps.accounts.fields import CurrentTimestamp
 
@@ -135,6 +136,9 @@ def write(actor, area_key, fn):
             return fn(auth)
     except IntegrityError as exc:
         # Natural keys are checked under the lock first; this is the database backstop.
+        if (area_key == "offerings" and len(exc.args) >= 2 and exc.args[0] == 1062 and str(exc.args[1]).endswith((
+                ".academic_offerings_semester_mis_unique'", "'academic_offerings_semester_mis_unique'"))):
+            raise ConfigurationConflict("mis_code_exists") from exc
         raise ConfigurationConflict("constraint_conflict") from exc
 
 
@@ -149,11 +153,11 @@ def audit(auth, action, entity_type, entity_id, old=None, new=None, reason="conf
 # ---- Input normalization (fixed field codes; submitted values are never echoed) ----------------
 
 _CODE = re.compile(r"[A-Z0-9](?:[A-Z0-9 .\-/]{0,18}[A-Z0-9])?", re.ASCII)
-# PROVISIONAL MIS-code format (no institutional rule confirmed): 1-20 ASCII letters or digits with inner
-# hyphens. The code is stored exactly as entered apart from surrounding whitespace (no case change);
-# the column collation (utf8mb4_unicode_ci) compares case-insensitively, so "ab-1" and "AB-1" are the
-# same code for duplicate checks.
-_MIS = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9\-]{0,18}[A-Za-z0-9])?", re.ASCII)
+# Workspace format, pending institutional confirmation. Use Unicode White_Space (as in the frontend)
+# at the edges only. MySQL uses the column collation for identity, separately from this input rule.
+_MIS_WHITESPACE = "\t\n\v\f\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
+_MIS = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,18}[A-Za-z0-9])?")
+_MIS_FRAGMENT = re.compile(r"[A-Za-z0-9-]{1,20}")
 # Subject units: plain decimal notation only (no sign, exponent or inner spaces).
 _UNITS = re.compile(r"\d{1,3}(?:\.\d{1,6})?", re.ASCII)
 UNITS_STEP = Decimal("0.1")
@@ -172,15 +176,19 @@ def normalize_code(raw, field):
     return text
 
 
+def valid_mis_code(value):
+    """Check a stored code without rewriting a historical value."""
+    return isinstance(value, str) and _MIS.fullmatch(value) is not None
+
+
 def parse_mis_code(raw, field="mis_code"):
-    """Official MIS code: kept as text exactly as entered (leading zeros and letter case preserved;
-    surrounding whitespace removed), 1-20 letters, digits or inner hyphens. Provisional format."""
+    """Trim surrounding whitespace and validate the preserved identifier."""
     if type(raw) is not str:
         _invalid(field, "required" if raw is None else "invalid")
-    text = unicodedata.normalize("NFKC", raw).strip()
+    text = raw.strip(_MIS_WHITESPACE)
     if not text:
         _invalid(field, "required")
-    if not _MIS.fullmatch(text):
+    if not valid_mis_code(text):
         _invalid(field)
     return text
 
@@ -289,6 +297,13 @@ def parse_search(raw):
     if len(text) > 50 or not all(" " <= ch <= "~" for ch in text):
         _invalid("q")
     return text
+
+
+def offering_search_terms(raw):
+    """Keep the general search and match MIS fragments with the identifier's own trim rule."""
+    text = parse_search(raw)
+    fragment = raw.strip(_MIS_WHITESPACE) if text else ""
+    return text, Q(mis_code__icontains=fragment) if _MIS_FRAGMENT.fullmatch(fragment) else Q()
 
 
 def _iso(value):
@@ -995,8 +1010,11 @@ def valid_offerings(semester_id):
 
 
 def onboarding_ready_offerings(semester_id):
-    """Valid offerings that also carry an official MIS code (legacy offerings without one never count)."""
-    return valid_offerings(semester_id).filter(mis_code__isnull=False)
+    """Valid offerings with a MIS code in the supported format."""
+    # Use a case-sensitive text collation for format validation. Identity comparisons still use
+    # the field collation. ICU's \A and \z anchor to the entire value, including trailing newlines.
+    return (valid_offerings(semester_id).alias(mis_code_format=Collate("mis_code", "utf8mb4_bin"))
+            .filter(mis_code_format__regex=rf"\A{_MIS.pattern}\z"))
 
 
 def offering_references(offering):
@@ -1026,7 +1044,7 @@ def offering_payload(offering, assignment=UNSET, eligible=None):
             # while non-zero the instructor cannot be revoked or replaced by someone else.
             "unresolved_requirements": unresolved_requirement_count(offering.pk),
             # WF-05.05 contract: a Student may confirm this offering only when this is true.
-            "ready_for_confirmation": bool(offering.mis_code and current and current["eligible"]),
+            "ready_for_confirmation": bool(valid_mis_code(offering.mis_code) and current and current["eligible"]),
             "can_edit": open_period and references["participations"] == 0,
             "can_remove": open_period and not any(references.values()),
             "created_at": _iso(offering.created_at)}
@@ -1045,7 +1063,8 @@ def _assignment_filter(qs, assignment):
 
 def list_offerings(*, actor, semester_id, section_id=None, q=None, assignment=None, page=1):
     authorize_read(actor, "offerings")
-    semester_id, page, q = parse_id(semester_id, "semester_id"), parse_page(page), parse_search(q)
+    semester_id, page = parse_id(semester_id, "semester_id"), parse_page(page)
+    q, mis_match = offering_search_terms(q)
     if assignment is not None and assignment not in ASSIGNMENT_FILTERS:
         _invalid("assignment")
     semester = Semester.objects.using(DB).select_related("school_year").filter(pk=semester_id).first()
@@ -1056,7 +1075,7 @@ def list_offerings(*, actor, semester_id, section_id=None, q=None, assignment=No
         base = base.filter(section_id=parse_id(section_id, "section_id"))
     if q:
         from .models import AssignmentStatus
-        base = base.filter(Q(mis_code__icontains=q) | Q(subject__code__icontains=q) | Q(subject__title__icontains=q)
+        base = base.filter(mis_match | Q(subject__code__icontains=q) | Q(subject__title__icontains=q)
                            | Q(section__course__code__icontains=q)
                            | Q(pk__in=_teacher_matches(q, AssignmentStatus.ACTIVE)))
     counts = {"total": base.count(), "assigned": _assignment_filter(base, "assigned").count()}
@@ -1161,7 +1180,7 @@ def _existing_row(offering):
     eligible = assignment is not None and teaching.instructor_eligible(assignment.instructor_id)
     return {"offering_id": offering.pk, "mis_code": offering.mis_code,
             "assignment_status": "unassigned" if assignment is None else "assigned" if eligible else "ineligible",
-            "ready_for_confirmation": bool(offering.mis_code and eligible),
+            "ready_for_confirmation": valid_mis_code(offering.mis_code) and eligible,
             "can_edit": offering.semester.status in OPEN_FOR_OFFERINGS
             and offering_references(offering)["participations"] == 0}
 
@@ -1199,7 +1218,7 @@ def generation_preview(*, actor, semester_id, section_id, curriculum_id):
     return {"semester": semester_ref(semester), "section": section_ref(section),
             "curriculum": {"curriculum_id": curriculum.pk, "label": curriculum.label}, "rows": rows,
             "prescribed_count": len(plan), "pending_count": len(missing), "unavailable_subjects": unavailable,
-            "existing_without_mis_code": sum(1 for r in existing_rows if not r["mis_code"]),
+            "existing_without_mis_code": sum(1 for r in existing_rows if not valid_mis_code(r["mis_code"])),
             "existing_without_instructor": sum(1 for r in existing_rows if r["assignment_status"] != "assigned"),
             "complete": bool(plan) and not missing and not mixing,
             "blockers": blockers, "can_generate": not blockers and bool(missing), "features": feature_flags()}
@@ -1223,8 +1242,8 @@ def _parse_rows(raw):
         raise services.AcademicPeriodInvalid(errors)
     if len({e for e, _c in parsed}) != len(parsed):
         _invalid("rows", "duplicate")
-    # The column collation compares case-insensitively, so the batch check does too.
-    if len({c.casefold() for _e, c in parsed}) != len(parsed):
+    # Only validated ASCII codes enter a new batch. Existing values and final inserts use MySQL.
+    if len({c.lower() for _e, c in parsed}) != len(parsed):
         raise services.AcademicPeriodInvalid({"rows": "duplicate_mis_code"})
     return parsed
 
@@ -1307,8 +1326,9 @@ def create_offering(*, actor, semester_id, section_id, curriculum_subject_id, mi
 def update_offering(*, actor, offering_id, mis_code, expected_mis_code):
     """Correct an offering's MIS code while no participation uses it (historical records keep theirs)."""
     offering_id, code = parse_id(offering_id, "offering_id"), parse_mis_code(mis_code)
-    if expected_mis_code is not None:
-        expected_mis_code = parse_mis_code(expected_mis_code, "expected_mis_code")
+    # The version check must accept the exact value returned by the server, including a legacy one.
+    if expected_mis_code is not None and (type(expected_mis_code) is not str or len(expected_mis_code) > 20):
+        _invalid("expected_mis_code")
 
     def apply(auth):
         offering = _locked(SubjectOffering, offering_id)

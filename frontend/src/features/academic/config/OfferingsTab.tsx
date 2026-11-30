@@ -7,6 +7,7 @@ import { ACADEMIC_OFFERING_WRITES_ENABLED, ACADEMIC_TEACHING_ASSIGNMENTS_ENABLED
 import { formatUnits, listOfferings, removeOffering } from '../academicConfigurationApi.ts';
 import type { Offering } from '../academicConfigurationApi.ts';
 import { compactButton, fieldClass } from '../academicStyles.ts';
+import { normalizeMis } from '../misCode.ts';
 import { ConfirmDialog, DataTable, DetailsDialog, LoadFailure, NoticeBlock, Pager, StatusBadge } from './configUi.tsx';
 import type { Notice } from './configUi.tsx';
 import { instructorName, offeringLabel } from './configHelpers.ts';
@@ -24,7 +25,7 @@ export default function OfferingsTab({ canWriteOfferings, canAssign }: { canWrit
   const period = usePeriodSelection();
   const sections = useAllSections();
   const [query, setQuery] = useState('');
-  const q = useDebounced(query.trim());
+  const q = useDebounced(normalizeMis(query));
   const [sectionFilter, setSectionFilter] = useState('');
   const [assignment, setAssignment] = useState('');
   const [page, setPage] = useState(1);
@@ -59,7 +60,7 @@ export default function OfferingsTab({ canWriteOfferings, canAssign }: { canWrit
         <p className="dashboard-muted mt-1 mb-3 text-xs">Offerings are actual MIS-coded classes for one semester. They do not prove any student's CTU enrollment.</p>
         <PeriodPicker period={period} />
       </section>
-      {period.semester && <ReadinessPanel semesterId={Number(semesterId)} reloadKey={version} />}
+      {period.semester && <ReadinessPanel key={semesterId} semesterId={Number(semesterId)} reloadKey={version} />}
       {period.semester && offeringWrites && (<>
         <Generator key={`g${semesterId}`} semesterId={Number(semesterId)} sections={sections} open={open}
           onChanged={(text) => { setNotice({ kind: 'success', text }); setPage(1); reload(); }} />

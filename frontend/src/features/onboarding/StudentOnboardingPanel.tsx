@@ -15,6 +15,7 @@ import { useDashboardContext } from '../../hooks/useDashboardContext';
 import { NoticeBlock } from '../academic/config/configUi.tsx';
 import type { Notice } from '../academic/config/configUi.tsx';
 import { compactButton, fieldClass, formatDate, primaryButton, secondaryButton } from '../academic/academicStyles.ts';
+import { normalizeMis } from '../academic/misCode.ts';
 import { ClearanceList } from './RecordParts.tsx';
 import OwnHistory from './OwnHistory.tsx';
 import { useStudentGate } from './studentGateRules.ts';
@@ -32,6 +33,7 @@ const PROBLEM_TEXT: Record<string, string> = {
   no_offerings: 'No subject offerings are configured for this section yet.',
   missing_offerings: 'A prescribed subject is not offered to this section yet:',
   mis_code_missing: 'An offering has no official MIS code yet:',
+  mis_code_invalid: 'The School Admin must correct the MIS code for',
   instructor_unassigned: 'An offering has no eligible assigned instructor yet:',
   instructor_conflict: 'You are the assigned instructor of:',
   subject_unavailable: 'An offering is no longer valid for this semester:',
@@ -236,7 +238,7 @@ function StepSubjects({ status, draft, onSaved }: { status: Status; draft: Draft
     return () => { cancelled = true; };
   }, [regular, applied]);
   useEffect(() => {
-    const timer = window.setTimeout(() => setApplied(query.trim()), 300);
+    const timer = window.setTimeout(() => setApplied(normalizeMis(query)), 300);
     return () => window.clearTimeout(timer);
   }, [query]);
   const chosenSubjects = new Set(selected.map((o) => o.subject.subject_id));

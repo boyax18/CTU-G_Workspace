@@ -9,6 +9,7 @@ import threading
 from decimal import Decimal
 from unittest.mock import patch
 
+from django.conf import settings
 from django.db import IntegrityError, connections, transaction
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
@@ -622,6 +623,72 @@ class OfferingTests(Base):
                            "AND TABLE_NAME = 'academic_subject_offerings' AND COLUMN_NAME = 'mis_code'")
             self.assertEqual(cursor.fetchone()[0], "utf8mb4_unicode_ci")
 
+    def test_mis_input_policy_is_shared_by_bulk_individual_edit_and_search(self):
+        second, first = self.p["second"], self.p["first"]
+        for bad in ("１０２", "K-102", "áb-102", "ab‐102", "\ufeffab-102", "ab-102\u200b", "ab\n102", 102):
+            with self.subTest(bad=bad):
+                self.invalid("rows.0.mis_code", self.generate, self.rows(("IT 102", bad), ("IT 102L", "ab-103")))
+                self.invalid("mis_code", cfg.create_offering, actor=self.w.admin, semester_id=first, section_id=self.sid,
+                             curriculum_subject_id=self.p["entries"]["MATH 101"], mis_code=bad)
+        made = self.generate(self.rows(("IT 102", "\x85ab-102\u3000"), ("IT 102L", "\xa0010021\u202f")))
+        self.assertEqual([row["mis_code"] for row in made["results"]], ["ab-102", "010021"])
+        individual = cfg.create_offering(actor=self.w.admin, semester_id=first, section_id=self.sid,
+                                        curriculum_subject_id=self.p["entries"]["MATH 101"], mis_code="  AB-102  ")
+        self.assertEqual(individual["mis_code"], "AB-102")  # same school year, different semester
+        self.assertEqual(cfg.list_offerings(actor=self.w.admin, semester_id=second, q="\x85AB-102\u3000")["results"][0]["mis_code"],
+                         "ab-102")
+        self.invalid("q", cfg.list_offerings, actor=self.w.admin, semester_id=second, q="ＡＢ-１０２")
+
+        legacy = SubjectOffering.objects.get(pk=made["results"][1]["offering_id"])
+        for old in (None, " K-102 "):
+            with self.subTest(old=old):
+                SubjectOffering.objects.filter(pk=legacy.pk).update(mis_code=old)
+                edit = dict(actor=self.w.admin, offering_id=legacy.pk, expected_mis_code=old)
+                self.invalid("mis_code", cfg.update_offering, **edit, mis_code="ＮＥＷ-1")
+                self.conflict("mis_code_exists", cfg.update_offering, **edit, mis_code=" AB-102 ")
+                self.assertEqual(SubjectOffering.objects.get(pk=legacy.pk).mis_code, old)
+                repaired = cfg.update_offering(**edit, mis_code="\u2003Ab-103\u00a0")
+                self.assertEqual(repaired["mis_code"], "Ab-103")
+        self.conflict("stale_version", cfg.update_offering, actor=self.w.admin, offering_id=legacy.pk,
+                      mis_code="ab-104", expected_mis_code="AB-103")
+
+    def test_mysql_mis_column_and_unique_index_define_identity(self):
+        with connections["default"].cursor() as cursor:
+            cursor.execute("SELECT DATABASE()")
+            self.assertEqual(cursor.fetchone()[0], settings.REGISTRATION_TEST_DATABASE)
+            cursor.execute("SELECT CHARACTER_SET_NAME, COLLATION_NAME, COLUMN_TYPE, IS_NULLABLE "
+                           "FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
+                           "AND TABLE_NAME = 'academic_subject_offerings' AND COLUMN_NAME = 'mis_code'")
+            self.assertEqual(cursor.fetchone(), ("utf8mb4", "utf8mb4_unicode_ci", "varchar(20)", "YES"))
+            cursor.execute("SELECT NON_UNIQUE, COLUMN_NAME, SUB_PART FROM information_schema.STATISTICS "
+                           "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'academic_subject_offerings' "
+                           "AND INDEX_NAME = 'academic_offerings_semester_mis_unique' ORDER BY SEQ_IN_INDEX")
+            self.assertEqual(cursor.fetchall(), ((0, "semester_id", None), (0, "mis_code", None)))
+
+        semester = self.p["second"]
+        cfg.create_offering(actor=self.w.admin, semester_id=semester, section_id=self.sid,
+                            curriculum_subject_id=self.p["entries"]["IT 102"], mis_code="ab-102")
+        other = cfg.create_section(actor=self.w.admin, course_id=self.p["course"]["course_id"], year_level=1, section_letter="B")
+        raw = dict(semester_id=semester, section_id=other["section_id"], curriculum_subject_id=self.p["entries"]["IT 102"],
+                   subject_id=self.p["prog"]["subject_id"], created_by=self.w.admin)
+        for equivalent in ("AB-102", "áb-102", "ａｂ-１０２", "ab-102 "):
+            with self.subTest(equivalent=equivalent):
+                self.assertTrue(SubjectOffering.objects.filter(semester_id=semester, mis_code=equivalent).exists())
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    SubjectOffering.objects.create(**raw, mis_code=equivalent)
+        for distinct in (" ab-102", "ab102", "ab--102", "ab-0102", "ab‐102"):
+            with self.subTest(distinct=distinct):
+                made = SubjectOffering.objects.create(**raw, mis_code=distinct)
+                self.assertEqual(SubjectOffering.objects.get(pk=made.pk).mis_code, distinct)
+                made.delete()
+
+        self.conflict("mis_code_exists", cfg.create_offering, actor=self.w.admin, semester_id=semester,
+                      section_id=other["section_id"], curriculum_subject_id=raw["curriculum_subject_id"], mis_code="AB-102")
+        error = self.conflict("mis_code_exists", cfg.write, self.w.admin, "offerings",
+                              lambda _auth: SubjectOffering.objects.create(**raw, mis_code="AB-102"))
+        self.assertIsInstance(error.__cause__, IntegrityError)  # real index error translated after rollback
+        self.assertEqual(SubjectOffering.objects.count(), 1)
+
     def test_applicability_and_no_version_mixing(self):
         course = self.p["course"]["course_id"]
         s2a = cfg.create_section(actor=self.w.admin, course_id=course, year_level=2, section_letter="A")
@@ -1033,5 +1100,26 @@ class ConfigurationConcurrencyTests(TransactionTestCase):
                                                                 "mis_code": f"3000{n}"}]))
             for n, sid in enumerate((p["section"]["section_id"], other["section_id"]))])
         self.assertEqual(sum(r[0] == "ok" for r in results), 1, results)
+        error = next(r[1] for r in results if r[0] == "error")
+        self.assertIsInstance(error, cfg.ConfigurationConflict)
+        self.assertEqual(error.reason, "mis_code_exists")
         self.assertEqual(SubjectOffering.objects.count(), 2)  # never a partial second batch
         self.assertEqual(SubjectOffering.objects.values("section_id").distinct().count(), 1)
+
+    @override_settings(**CONFIG)
+    def test_mis_index_arbitrates_concurrent_individual_inserts(self):
+        w = ConfigWorld()
+        p = build_plan(w)
+        other = cfg.create_section(actor=w.admin, course_id=p["course"]["course_id"], year_level=1, section_letter="B")
+
+        def insert(section, code):
+            with transaction.atomic():
+                return SubjectOffering.objects.create(semester_id=p["second"], section_id=section, mis_code=code,
+                    curriculum_subject_id=p["entries"]["IT 102"], subject_id=p["prog"]["subject_id"], created_by=w.admin)
+
+        results = self.race(lambda: insert(p["section"]["section_id"], "aB-001"),
+                            lambda: insert(other["section_id"], "Ab-001"))
+        self.assertCountEqual([result for result, _ in results], ["ok", "error"])
+        self.assertIsInstance(next(value for result, value in results if result == "error"), IntegrityError)
+        winner = next(value for result, value in results if result == "ok")
+        self.assertEqual(list(SubjectOffering.objects.values_list("mis_code", flat=True)), [winner.mis_code])

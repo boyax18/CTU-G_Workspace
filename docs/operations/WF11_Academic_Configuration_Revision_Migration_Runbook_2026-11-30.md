@@ -94,3 +94,15 @@ No migration was added and nothing here changes. After 0005/0006 are applied: MI
 `AB-1` as the same code); an instructor assignment cannot be revoked or moved to another instructor while students'
 clearance requirements for that offering are still pending with the current instructor (there is no audited
 responsibility-transfer mechanism yet); the Subject offerings interface shows per-section academic readiness.
+
+## 7. MIS code and readiness maintenance (30 November 2026)
+
+The Workspace accepts 1 to 20 ASCII letters, digits or internal hyphens. A code begins and ends with a letter or digit.
+Input handling removes surrounding Unicode White_Space and preserves the remaining characters and case. The MIS code
+belongs to the actual offering. Isolated MySQL verified the nullable `varchar(20)` field and the unique index on
+`(semester_id, mis_code)`. The column's `utf8mb4_unicode_ci` collation treats the tested case, accent and full-width
+variants as equivalent and ignores trailing ASCII spaces for equality. New input rejects accented and full-width
+letters and digits. Legacy NULLs are retained, and authorized correction remains available for eligible offerings.
+
+The institutional format and uniqueness scope still need confirmation from CTU. The development migration still needs
+separate authorization. See [maintenance verification](../testing/TEST_RESULTS.md#30-november-2026--maintenance-tasks-26).

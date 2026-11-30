@@ -5,13 +5,15 @@ Disposable MySQL only; synthetic catalogue from test_student_onboarding (real se
 """
 
 from django.core.cache import cache
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 
 from apps.access_control.models import AccountRole
 
 from . import configuration as cfg
 from . import onboarding, readiness, services, teaching
-from .models import Section, Semester, SubjectOffering
+from .models import Course, Section, Semester, SubjectOffering
 from .test_student_onboarding import ONBOARD, OnboardingBase, open_semester, prepare_semester, regular_steps
 from .test_wf1101_http import signed_in
 
@@ -22,8 +24,58 @@ def by_name(summary):
 
 @override_settings(**ONBOARD)
 class AcademicReadinessTests(OnboardingBase):
-    def summary(self, semester_id, actor=None):
-        return readiness.academic_readiness(actor=actor or self.w.admin, semester_id=semester_id)
+    def summary(self, semester_id, actor=None, page=1):
+        return readiness.academic_readiness(actor=actor or self.w.admin, semester_id=semester_id, page=page)
+
+    def test_zero_active_sections(self):
+        sem = prepare_semester(self.w, self.cat)["semester_id"]
+        Section.objects.update(status="Retired")
+        summary = self.summary(sem, page=2)
+        self.assertEqual(summary["counts"], {"ready": 0, "incomplete": 0, "not_configured": 0, "total": 0})
+        self.assertEqual((summary["sections"], summary["page"], summary["has_next"]), ([], 1, False))
+
+    def test_global_totals_and_order_across_the_old_300_section_boundary(self):
+        prepared = prepare_semester(self.w, self.cat)
+        sem = prepared["semester_id"]
+        invalid_offering = prepared["offerings"][("2-A", "IT 201")]
+        SubjectOffering.objects.filter(pk=invalid_offering).update(mis_code="K-201")  # historical value
+        with CaptureQueriesContext(connection) as small_queries:
+            self.assertEqual(self.summary(sem)["counts"]["total"], 4)
+
+        def extra_sections(start, end):
+            codes = [f"AA{n:04d}" for n in range(start, end)]
+            Course.objects.bulk_create([Course(code=code, name=code, created_by=self.w.admin) for code in codes])
+            courses = Course.objects.in_bulk(codes, field_name="code")
+            Section.objects.bulk_create([Section(course=courses[code], year_level=1, section_letter="A",
+                                                  created_by=self.w.admin) for code in codes])
+
+        extra_sections(0, 296)
+        boundary = self.summary(sem, page=6)
+        self.assertEqual((boundary["counts"]["total"], len(boundary["sections"]), boundary["has_next"]), (300, 50, False))
+        extra_sections(296, 297)
+        last = self.summary(sem, page=7)
+        self.assertEqual(last["counts"], {"ready": 3, "incomplete": 1, "not_configured": 297, "total": 301})
+        self.assertEqual([row["section"]["name"] for row in last["sections"]], ["BSIT - 2A"])
+        self.assertEqual(last["sections"][0]["reasons"], [{"reason": "mis_code_invalid", "subjects": ["IT 201"]}])
+        self.assertFalse(last["has_next"])
+
+        extra_sections(297, 516)
+        with CaptureQueriesContext(connection) as large_queries:
+            first = self.summary(sem)
+        self.assertLessEqual(len(large_queries), len(small_queries) + 1)
+        self.assertLessEqual(len(large_queries), 50)
+        counts = {"ready": 3, "incomplete": 1, "not_configured": 516, "total": 520}
+        seen = []
+        for page in range(1, 12):
+            result = first if page == 1 else self.summary(sem, page=page)
+            self.assertEqual(result["counts"], counts)
+            self.assertEqual((result["page"], result["page_size"], result["has_next"]), (page, 50, page < 11))
+            self.assertFalse(result["participation_recorded"])
+            seen.extend(r["section"]["section_id"] for r in result["sections"])
+        self.assertEqual(seen, list(Section.objects.order_by("course__code", "year_level", "section_letter", "pk")
+                                   .values_list("pk", flat=True)))
+        self.assertEqual(self.summary(sem, page=1000)["page"], 11)
+        self.assertEqual(SubjectOffering.objects.get(pk=invalid_offering).mis_code, "K-201")
 
     def test_complete_sections_are_ready_and_counts_come_from_records(self):
         prepared = prepare_semester(self.w, self.cat)
@@ -118,10 +170,12 @@ class AcademicReadinessTests(OnboardingBase):
         self.assertIn("no-store", reply["Cache-Control"])
         body = reply.json()
         self.assertEqual(set(body), {"semester", "activation", "fee", "counts", "sections", "participation_recorded",
-                                     "warnings"})
+                                     "warnings", "page", "page_size", "has_next"})
+        self.assertEqual((body["page"], body["page_size"], body["has_next"]), (1, 50, False))
         self.assertEqual(set(body["sections"][0]), {"section", "status", "curriculum", "required_subjects",
                                                     "valid_offerings", "assigned_offerings", "reasons"})
         self.assertEqual(client.get("/api/v1/academic/config/readiness/").status_code, 400)
+        self.assertEqual(client.get(f"/api/v1/academic/config/readiness/?semester_id={sem}&page=0").status_code, 400)
         self.assertEqual(signed_in(self.w.student).get(f"/api/v1/academic/config/readiness/?semester_id={sem}").status_code,
                          403)
         self.w.deny(self.w.admin, "academic.periods.manage")  # explicit Deny wins over the role grant

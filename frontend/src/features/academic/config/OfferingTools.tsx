@@ -10,8 +10,9 @@ import type {
   AcademicReadiness, Candidate, Curriculum, ExistingOffering, GenerationPreview, PreviewRow, Section,
 } from '../academicConfigurationApi.ts';
 import { compactButton, fieldClass, primaryButton, secondaryButton } from '../academicStyles.ts';
-import { FailureText, FormDialog, LoadFailure, SearchableSelect, StatusBadge } from './configUi.tsx';
-import { MIS_CODE_RULE, fieldErrors, normalizeMis } from './configHelpers.ts';
+import { MIS_CODE_RULE, normalizeMis } from '../misCode.ts';
+import { FailureText, FormDialog, LoadFailure, Pager, SearchableSelect, StatusBadge } from './configUi.tsx';
+import { fieldErrors } from './configHelpers.ts';
 
 const units = (o: { lecture_units: string | null; lab_units: string | null }) => (o.lecture_units ? `${formatUnits(o.lecture_units)} lec`
   : o.lab_units ? `${formatUnits(o.lab_units)} lab` : '—');
@@ -19,7 +20,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function misProblem(code: string, seen: Set<string>): string {
   if (!code) return 'Enter the official MIS code.';
-  if (!MIS_CODE_RULE.test(code)) return 'Use 1 to 20 letters, digits or hyphens.';
+  if (!MIS_CODE_RULE.test(code)) return 'Use 1 to 20 ASCII letters, digits or internal hyphens.';
   if (seen.has(code.toLowerCase())) return 'Each offering needs a different MIS code.';
   return '';
 }
@@ -37,7 +38,7 @@ export function MisCodeDialog({ offering, subjectCode, sectionName, onClose, onS
       }}
       render={(p) => (
         <div><label htmlFor={`${p.idPrefix}-mis`} className="dashboard-muted mb-1 block text-xs font-medium">MIS code</label>
-          <input id={`${p.idPrefix}-mis`} value={p.values.mis_code ?? ''} maxLength={20} disabled={p.disabled} autoComplete="off"
+          <input id={`${p.idPrefix}-mis`} value={p.values.mis_code ?? ''} disabled={p.disabled} autoComplete="off"
             aria-invalid={p.errors.mis_code ? true : undefined} aria-describedby={p.errors.mis_code ? `${p.idPrefix}-mis-error` : undefined}
             onChange={(e) => p.set('mis_code', e.target.value)} className={fieldClass} />
           {p.errors.mis_code && <p id={`${p.idPrefix}-mis-error`} className="dashboard-error mt-1 text-xs">{p.errors.mis_code}</p>}</div>)}
@@ -176,7 +177,7 @@ export function Generator({ semesterId, sections, open, onChanged }: { semesterI
                       <td className="px-2 py-3">{r.existing_offering ? (
                         <ExistingCell row={r.existing_offering} canEdit={!busy} onEdit={() => setEditing(r)} />) : (<>
                         <input id={inputId} aria-label={`MIS code for ${r.subject.code}`} value={codes[r.curriculum_subject_id] ?? ''}
-                          maxLength={20} disabled={busy || !preview.can_generate} autoComplete="off" required
+                          disabled={busy || !preview.can_generate} autoComplete="off" required
                           aria-invalid={errors[r.curriculum_subject_id] ? true : undefined}
                           aria-describedby={errors[r.curriculum_subject_id] ? `${inputId}-error` : undefined}
                           onChange={(e) => { setCodes((v) => ({ ...v, [r.curriculum_subject_id]: e.target.value }));
@@ -194,7 +195,7 @@ export function Generator({ semesterId, sections, open, onChanged }: { semesterI
           {preview && (preview.existing_without_mis_code > 0 || preview.existing_without_instructor > 0) && (
             <p role="status" className="dashboard-warning rounded-xl border p-3 text-sm"><span aria-hidden="true" className="mr-2 font-bold">!</span>
               Students cannot complete their academic setup in this section yet:
-              {preview.existing_without_mis_code > 0 && ` ${plural(preview.existing_without_mis_code, 'offering')} without a MIS code.`}
+              {preview.existing_without_mis_code > 0 && ` ${plural(preview.existing_without_mis_code, 'offering')} without a valid MIS code.`}
               {preview.existing_without_instructor > 0 && ` ${plural(preview.existing_without_instructor, 'offering')} without an eligible instructor.`}</p>)}
           <FailureText text={failure} />
           {preview && (
@@ -270,7 +271,7 @@ export function IndividualOffering({ semesterId, sections, open, onChanged }: { 
                 {(candidates ?? []).map((c) => <option key={c.curriculum_subject_id} value={c.curriculum_subject_id}>{c.subject.code} · {c.subject.title} ({c.curriculum.label})</option>)}
               </select></div>
             <div><label htmlFor={`${ids}-mis`} className="dashboard-muted mb-1 block text-xs font-medium">MIS code</label>
-              <input id={`${ids}-mis`} value={mis} maxLength={20} disabled={busy || !entryId} autoComplete="off"
+              <input id={`${ids}-mis`} value={mis} disabled={busy || !entryId} autoComplete="off"
                 aria-invalid={error ? true : undefined} aria-describedby={error ? `${ids}-mis-error` : undefined}
                 onChange={(e) => { setMis(e.target.value); setError(''); }} className={fieldClass} />
               {error && <p id={`${ids}-mis-error`} className="dashboard-error mt-1 text-xs">{error}</p>}</div>
@@ -292,6 +293,7 @@ const READINESS_TEXT: Record<string, string> = {
   missing_offerings: 'Missing offerings',
   subject_unavailable: 'Inactive or retired subjects',
   mis_code_missing: 'No MIS code',
+  mis_code_invalid: 'Invalid MIS code',
   instructor_unassigned: 'No instructor assigned',
   instructor_ineligible: 'Instructor no longer eligible',
 };
@@ -301,17 +303,19 @@ const FEE_TEXT: Record<string, string> = { no_fee_configured: 'no fee is configu
 /** AC-R06: per-section readiness, kept separate from the global activation eligibility. */
 export function ReadinessPanel({ semesterId, reloadKey }: { semesterId: number; reloadKey: number }) {
   const ids = useId();
-  const [state, setState] = useState<{ key: string; data: AcademicReadiness } | { key: string; error: unknown } | null>(null);
+  const [state, setState] = useState<{ key: string; scope: string; data: AcademicReadiness } | { key: string; error: unknown } | null>(null);
   const [retry, setRetry] = useState(0);
-  const key = `${semesterId}|${reloadKey}|${retry}`;
+  const [page, setPage] = useState(1);
+  const scope = `${semesterId}|${reloadKey}`;
+  const key = `${scope}|${retry}|${page}`;
   useEffect(() => {
     let cancelled = false;
-    getReadiness(semesterId).then((data) => { if (!cancelled) setState({ key, data }); })
+    getReadiness(semesterId, page).then((data) => { if (!cancelled) setState({ key, scope, data }); })
       .catch((error: unknown) => { if (!cancelled) setState({ key, error }); });
     return () => { cancelled = true; };
-  }, [semesterId, key]);
+  }, [semesterId, page, scope, key]);
   const current = state && state.key === key ? state : null;
-  const data = current && 'data' in current ? current.data : null;
+  const data = state && 'data' in state && state.scope === scope ? state.data : null;
   const activation = data ? (data.activation.status === 'Active' ? 'This semester is active.'
     : data.activation.available ? 'This semester can be activated.'
       : data.activation.status === 'Draft' ? `This semester cannot be activated yet (${data.activation.missing.map((m) => m.replace(/_/g, ' ')).join(', ') || 'not enabled'}).`
@@ -329,14 +333,14 @@ export function ReadinessPanel({ semesterId, reloadKey }: { semesterId: number; 
         <p className="dashboard-heading mt-3 text-sm" aria-live="polite">{activation} {fee}</p>
         <p className="dashboard-muted mt-1 text-xs"><strong className="dashboard-heading">{data.counts.ready}</strong> ready ·
           {' '}<strong className="dashboard-heading">{data.counts.incomplete}</strong> incomplete ·
-          {' '}<strong className="dashboard-heading">{data.counts.not_configured}</strong> not configured, of {plural(data.counts.total, 'active section')}.</p>
+          {' '}<strong className="dashboard-heading">{data.counts.not_configured}</strong> not configured, of {plural(data.counts.total, 'active section')} assessed.</p>
         {data.warnings.includes('incomplete_sections') && (
           <p role="status" className="dashboard-warning mt-3 rounded-xl border p-3 text-sm"><span aria-hidden="true" className="mr-2 font-bold">!</span>
             Activation does not wait for every section, but students of incomplete sections cannot complete their academic setup until the
             listed gaps are fixed.</p>)}
-        {!data.participation_recorded && data.counts.not_configured > 0 && (
-          <p className="dashboard-muted mt-2 text-xs">The Workspace does not record which sections run this semester, so a section without
-            offerings is shown as Not configured, never as ready or incomplete.</p>)}
+        {!data.participation_recorded && data.counts.total > 0 && (
+          <p className="dashboard-muted mt-2 text-xs">The Workspace does not record which sections run this semester. The assessment covers active
+            section definitions. Sections without offerings are shown as Not configured.</p>)}
         {data.sections.length === 0 ? <p className="dashboard-muted mt-3 text-sm">No active sections yet.</p> : (
           <div className="relative mt-3 overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-sm">
@@ -359,6 +363,8 @@ export function ReadinessPanel({ semesterId, reloadKey }: { semesterId: number; 
                 </tr>))}</tbody>
             </table>
           </div>)}
+        {(data.page > 1 || data.has_next) && <Pager label="Academic readiness" page={data.page} hasNext={data.has_next}
+          total={data.counts.total} loading={!current} onPage={setPage} />}
       </>)}
     </section>
   );

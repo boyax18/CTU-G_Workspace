@@ -18,6 +18,7 @@ const hooks = registerHooks({
 });
 const config = await import('../src/features/academic/academicConfigurationConfig.ts');
 const api = await import('../src/features/academic/academicConfigurationApi.ts');
+const { MIS_CODE_RULE, normalizeMis } = await import('../src/features/academic/misCode.ts');
 const navigation = await import('../src/features/dashboard/navigation.ts');
 hooks.deregister();
 
@@ -88,7 +89,7 @@ test('strict parsing accepts the server shape and rejects anything else', () => 
   }
   assert.equal(api.parseOffering(offering()).mis_code, '010024'); // leading zero preserved as text
   assert.equal(api.parseOffering(offering({ mis_code: null })).mis_code, null); // legacy offering without a code
-  for (const bad of [offering({ semester: { ...semester, status: 'Reopened' } }), offering({ mis_code: 'has space' }),
+  for (const bad of [offering({ semester: { ...semester, status: 'Reopened' } }), offering({ mis_code: 'has space', ready_for_confirmation: true }),
     offering({ mis_code: 10024 }), offering({ assignment_status: 'maybe' }), offering({ section: { ...sectionRef, section_letter: 'E' } })]) {
     assert.throws(() => api.parseOffering(bad));
   }
@@ -180,16 +181,26 @@ test('AC-R02 and AC-R04: both semesters are required and MIS codes keep their ca
   const tab = readFileSync(new URL('../src/features/academic/config/CurriculaTab.tsx', import.meta.url), 'utf8');
   assert.match(tab, /disabled=\{creating \|\| Boolean\(planGaps\(plan\)\)\}/);
   assert.match(tab, /confirmDisabled=\{Boolean\(planGaps\(plan\)\)\}/);
-  // CHANGED EXPECTATION (AC-R04): codes are no longer converted to capitals; only outer spaces are removed.
-  assert.equal(helpers.normalizeMis('  0010-ab '), '0010-ab');
-  assert.ok(helpers.MIS_CODE_RULE.test('010024') && helpers.MIS_CODE_RULE.test('ab-01'));
-  assert.ok(!helpers.MIS_CODE_RULE.test('10 024') && !helpers.MIS_CODE_RULE.test('-1') && !helpers.MIS_CODE_RULE.test('x'.repeat(21)));
-  assert.equal(api.parseOffering(offering({ mis_code: 'ab-01' })).mis_code, 'ab-01');
   const fields = api.parseConfigError(400, { error: { fields: {
     first_term_subject_ids: ['Choose at least one First semester subject.'], lecture_units: ['Use at most one decimal place, for example 1.5.'],
     lab_units: ['Enter a value from 0 to 30.'] } } }).fields;
   assert.deepEqual(fields, { first_term_subject_ids: 'Choose at least one First semester subject.',
     lecture_units: 'Use at most one decimal place, for example 1.5.', lab_units: 'Enter a value from 0 to 30.' });
+});
+
+test('MIS input trims Unicode whitespace and preserves every character of a valid code', () => {
+  for (const [entered, stored] of [[' 010021 ', '010021'], ['\u0085ab-102\u3000', 'ab-102'], ['\u00a0AB-102\u202f', 'AB-102'],
+    ['\t' + 'a'.repeat(20) + ' ', 'a'.repeat(20)]]) {
+    assert.equal(normalizeMis(entered), stored);
+    assert.ok(MIS_CODE_RULE.test(stored));
+    assert.equal(api.parseOffering(offering({ mis_code: stored })).mis_code, stored);
+  }
+  for (const code of ['１０２', 'K-102', 'áb-102', 'ab‐102', '10 024', '-1', '1-', 'x'.repeat(21), '\uFEFFab-102', 'ab-102\u200b']) {
+    assert.equal(normalizeMis(code), code);
+    assert.equal(MIS_CODE_RULE.test(code), false, code);
+  }
+  assert.equal(api.parseOffering(offering({ mis_code: 'ａｂ-１０２', ready_for_confirmation: false })).mis_code, 'ａｂ-１０２');
+  assert.throws(() => api.parseOffering(offering({ mis_code: 102 })));
 });
 
 test('AC-R03: the preview lists every prescribed subject and generation always sends the whole missing set', async () => {
@@ -225,20 +236,23 @@ test('AC-R05: a reassignment that would strand pending requirements is explained
   assert.match(dialogs, /confirmDisabled=\{!reason \|\| blocked\}/);
 });
 
-test('AC-R06: readiness is parsed strictly and keeps activation separate from section readiness', async () => {
+test('AC-R06: readiness pages report population totals and keep activation separate from section readiness', async () => {
   const body = { semester, activation: { available: true, missing: [], status: 'Draft' },
     fee: { key: 'approved_fee', status: 'ready', reason: '' }, counts: { ready: 1, incomplete: 1, not_configured: 1, total: 3 },
     sections: [{ section: sectionRef, status: 'incomplete', curriculum: { curriculum_id: 7, label: '2024' }, required_subjects: 5,
       valid_offerings: 3, assigned_offerings: 2, reasons: [{ reason: 'missing_offerings', subjects: ['CC 103'] }] }],
-    participation_recorded: false, warnings: ['incomplete_sections'] };
+    page: 2, page_size: 2, has_next: false, participation_recorded: false, warnings: ['incomplete_sections'] };
   await withFetch(() => reply(200, body), async (calls) => {
-    const parsed = api.parseReadiness(await api.configGet('readiness/', { semester_id: 9 }, true));
-    assert.equal(calls[0].path, `${ROOT}readiness/?semester_id=9`);
+    const parsed = api.parseReadiness(await api.configGet('readiness/', { semester_id: 9, page: 2 }, true));
+    assert.equal(calls[0].path, `${ROOT}readiness/?semester_id=9&page=2`);
     assert.deepEqual([parsed.sections[0].required_subjects, parsed.sections[0].valid_offerings, parsed.sections[0].assigned_offerings],
       [5, 3, 2]);
     assert.equal(parsed.activation.available, true);
+    assert.deepEqual([parsed.page, parsed.page_size, parsed.has_next, parsed.counts.total], [2, 2, false, 3]);
   });
   for (const bad of [{ ...body, warnings: ['all_good'] }, { ...body, sections: [{ ...body.sections[0], status: 'green' }] },
+    { ...body, page: 3 }, { ...body, has_next: true }, { ...body, sections: [] },
+    { ...body, counts: { ...body.counts, ready: 0 } },
     { ...body, sections: [{ ...body.sections[0], reasons: [{ reason: 'guess', subjects: [] }] }] }]) {
     assert.throws(() => api.parseReadiness(bad));
   }

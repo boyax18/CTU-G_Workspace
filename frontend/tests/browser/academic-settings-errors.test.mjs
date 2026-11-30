@@ -76,9 +76,9 @@ function offeringPayload(s, o) {
     assignment, assignment_status: assignment ? 'assigned' : 'unassigned', ready_for_confirmation: Boolean(assignment && o.mis_code),
     can_edit: true, can_remove: !assignment, unresolved_requirements: o.pending ?? 0, created_at: null };
 }
-function readinessPayload(s) {
+function readinessPayload(s, requestedPage) {
   const plan = s.curricula[0]?.first ?? [];
-  const sections = s.sections.map((sec) => {
+  const sections = s.sections.concat(s.readinessSections ?? []).map((sec) => {
     const mine = s.offerings.filter((o) => o.section_id === sec.section_id);
     const ref = { section_id: sec.section_id, name: sec.name, short_name: sec.short_name, year_level: 1, section_letter: sec.section_letter,
       course_id: 1, course_code: 'BSIT' };
@@ -98,8 +98,11 @@ function readinessPayload(s) {
   });
   const counts = { ready: 0, incomplete: 0, not_configured: 0, total: sections.length };
   for (const r of sections) counts[r.status] += 1;
+  const page_size = 50;
+  const page = Math.min(requestedPage, Math.max(1, Math.ceil(counts.total / page_size)));
   return { semester, activation: { available: true, missing: [], status: 'Draft' }, fee: { key: 'approved_fee', status: 'ready', reason: '' },
-    counts, sections, participation_recorded: false,
+    counts, page, page_size, has_next: page * page_size < counts.total,
+    sections: sections.slice((page - 1) * page_size, page * page_size), participation_recorded: false,
     warnings: [counts.incomplete && 'incomplete_sections', counts.not_configured && 'unconfigured_sections'].filter(Boolean) };
 }
 
@@ -186,7 +189,7 @@ function server({ permissions = ALL, seed = () => undefined } = {}) {
             complete: pending === 0, blockers: [], can_generate: pending > 0 };
         })(), features });
     }
-    if (path === `${API}readiness/`) return respond(readinessPayload(s));
+    if (path === `${API}readiness/`) return respond(readinessPayload(s, Number(url.searchParams.get('page') ?? 1)));
     if (path === `${API}offerings/candidates/`) return respond({ semester, section_id: 4, results: [] });
     if (path === `${API}offerings/`) {
       const assignment = url.searchParams.get('assignment');
@@ -443,7 +446,7 @@ test('subject offerings: a partially configured section generates every missing 
     assert.equal(await table.getByText('Already generated').count(), 2);
     assert.equal(await table.getByText('To be generated').count(), 3);
     assert.equal(await page.getByRole('checkbox').count(), 0);
-    await page.getByText(/1 offering without a MIS code\. 1 offering without an eligible instructor\./).waitFor();
+    await page.getByText(/1 offering without a valid MIS code\. 1 offering without an eligible instructor\./).waitFor();
     const generate = page.getByRole('button', { name: 'Generate 3 missing offerings' });
     for (const [n, code] of ['CC 102L', 'GE 01', 'NSTP 1'].entries()) {
       await page.getByLabel(`MIS code for ${code}`, { exact: true }).fill(`1002${7 + n}`);
@@ -455,9 +458,14 @@ test('subject offerings: a partially configured section generates every missing 
     assert.equal(fake.s.offerings.find((o) => o.offering_id === 101).mis_code, '10024'); // untouched
     await table.getByRole('button', { name: 'Enter MIS code' }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('MIS code', { exact: true }).fill('10022');
+    await dialog.getByLabel('MIS code', { exact: true }).fill('１００２２');
     await dialog.getByRole('button', { name: 'Save changes' }).click();
-    await page.getByText('CC 102 (BSIT - 1A) now has MIS code 10022. This change is audited.').first().waitFor();
+    await dialog.getByText('Use 1 to 20 ASCII letters, digits or internal hyphens.').waitFor();
+    assert.equal(fake.s.posts.filter((post) => post.path === `${API}offerings/102/`).length, 0);
+    await dialog.getByLabel('MIS code', { exact: true }).fill('  ab-10022  ');
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await page.getByText('CC 102 (BSIT - 1A) now has MIS code ab-10022. This change is audited.').first().waitFor();
+    assert.equal(fake.s.posts.at(-1).body.mis_code, 'ab-10022');
     await page.getByText(/All 5 prescribed offerings/).waitFor();
   }, VIEW);
 });
@@ -488,6 +496,30 @@ test('academic readiness separates activation from section readiness and names e
     await page.getByText(/Activation does not wait for every section/).waitFor();
     await page.getByText(/does not record which sections run this semester/).waitFor();
     await evidence(page, '07-academic-readiness');
+  }, VIEW);
+});
+
+test('readiness pagination changes section rows while keeping the complete assessed count', async () => {
+  const fake = server({ seed: (s) => {
+    s.readinessSections = Array.from({ length: 49 }, (_, i) => ({ ...s.section(100 + i, 1, 'A'), name: `TEST-${100 + i} - 1A` }));
+  } });
+  await scene(fake.handle, async (page) => {
+    await tab(page, 'Subject offerings');
+    const rows = page.getByRole('table', { name: 'Academic readiness by section' }).locator('tbody tr');
+    const pager = page.getByRole('navigation', { name: 'Academic readiness pages' });
+    const total = page.getByText(/51 not configured, of 51 active sections assessed/);
+    await pager.getByText('51 records · page 1').waitFor();
+    assert.equal(await rows.count(), 50);
+    await total.waitFor();
+    await pager.getByRole('button', { name: 'Next' }).click();
+    await pager.getByText('51 records · page 2').waitFor();
+    assert.equal(await rows.count(), 1);
+    assert.match(await rows.first().innerText(), /TEST-148 - 1A/);
+    assert.equal(await pager.getByRole('button', { name: 'Next' }).isDisabled(), true);
+    await total.waitFor();
+    await pager.getByRole('button', { name: 'Previous' }).click();
+    await pager.getByText('51 records · page 1').waitFor();
+    assert.equal(await rows.count(), 50);
   }, VIEW);
 });
 

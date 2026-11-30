@@ -1,7 +1,82 @@
 ﻿# Test Results and Evidence — CTU-G Workspace
 
-**As of:** November 24, 2026
-**Evidence source:** Current runtime inspection and isolated WF-02 verification below; earlier sections retain their dated historical evidence. Results must be revalidated whenever relevant code, schema, or configuration changes.
+**As of 30 November 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
+
+## 30 November 2026 — maintenance tasks 2–6
+
+The starting point was clean `ronald` at `00e877f`, five commits ahead of `origin/ronald`. The frontend-only
+maintenance commit is `46a74b6fba6674454f6b73fe27cdb0044e4fab22`.
+
+| Task | Reproduced finding | Correction and regression coverage |
+| --- | --- | --- |
+| 2 | `dashboard-navigation.test.mjs:36` failed on `appointment-evidence: access_control.appointments.record`. Its inventory assumed every item used a catalogue permission, but D-112 stages Appointment evidence with two codes defined in the D-110/D-112 policy. | The test checks those two exact codes only for Appointment evidence. It still checks every other permission against the catalogue and checks the planned state, default role restrictions and exact grants. The application registry and catalogues are unchanged. |
+| 3 | `RoleContextSwitcher.tsx:16:19` and `:19:16` raised `react-hooks/set-state-in-effect` when synchronizing selection to the confirmed role and resetting it after a refusal. | Selection is derived from the request in flight and the confirmed role. The browser test holds a request open, refuses it, and verifies one POST and restoration of the confirmed role. |
+| 3 | `RolePermissionsPanel.tsx:52:5` raised `react-hooks/set-state-in-effect` because the directory effect synchronously reset loading and cleared the old role's state. | The initial role response and role-selection event now start loading and clear stale state. The browser test verifies the old directory disappears until the requested role's response arrives. |
+| 4 | `configuration.py` applied NFKC while `configHelpers.ts` trimmed whitespace. A full-width identifier could reach the API and be converted before validation. Browser input length enforcement could also truncate a pasted code before validation. | `configuration.py` and `misCode.ts` trim Unicode White_Space from the edges and validate the remaining ASCII identifier. All offering writes use the same rule. Search preserves the fragment and uses MySQL substring comparison. Legacy values remain readable, and missing or invalid codes block new onboarding. |
+| 5 | `readiness.py` sliced the assessed sections at 300 and computed totals from that slice. The frontend parser also capped the table at 300. | The API and `OfferingTools.tsx` page through the full assessment, 50 rows at a time. Counts cover all active section definitions of active courses. Tests cover 0, 4, 300, 301 and 520 sections, every page in order, actionable reasons, access refusal, the activation boundary and the separate Student guard. The 520-section case checks a maximum of 50 queries and at most one query more than the four-section case with the same configured offerings. |
+| 6 | Migration `academic.0006`, `SubjectOffering` and Full Schema already use the same semester-scoped unique index. A duplicate caught only at the database boundary previously returned a generic configuration conflict. | The service maps a violation of the MIS index to `mis_code_exists`. Tests exercise individual, bulk and edit conflicts, concurrent MySQL inserts, reuse in another semester or school year, and exact representation in storage. The fresh and upgrade suites cover the existing migrations. |
+
+MySQL 8.4.13 reported `utf8mb4`, `utf8mb4_unicode_ci`, `varchar(20)` and nullable for `academic_subject_offerings.mis_code`.
+Its unique index `academic_offerings_semester_mis_unique` has the full `semester_id` and `mis_code` columns in that order.
+Case, accent, full-width and trailing ASCII space variants compared equal in the tested pairs. A leading space, leading zero,
+hyphen position and the tested Unicode hyphen could distinguish raw database values. New application input accepts only ASCII
+letters, digits and internal hyphens. A code starts and ends with a letter or digit and has 1 to 20 characters after trimming.
+
+The format and semester scope are Workspace rules. Institutional requirements remain unconfirmed after reviewing the project's
+academic references and CTU's public Registrar and enrollment materials. The owner needs authoritative confirmation of allowed
+characters and maximum length, whether case and leading zeros distinguish codes, and the scope for uniqueness and reuse across
+terms and school years. [CTU Ginatilan Registrar](https://www.ctu.edu.ph/ginatilan/student-life/registrar/) · [CTU Citizen’s Charter](https://www.ctu.edu.ph/wp-content/uploads/2025/04/CEBU-TECHNOLOGICAL-UNIVERSITY-CITIZENS-CHARTER-1ST-EDITION-2025.pdf)
+
+| Executed check | Results |
+| --- | --- |
+| Baseline `node --test tests/dashboard-navigation.test.mjs` | 13 run, 12 passed, 1 failed, 0 errors or skips, exit 1. After the correction, 14 passed and exit 0. |
+| Baseline and final `npm.cmd run lint` | Baseline exit 1 with 3 errors and 0 warnings. Final exit 0 with 0 errors and 0 warnings. |
+| Final `npm.cmd test` | 297 run, 297 passed, 0 failed, 0 cancelled, 0 skipped, exit 0. |
+| `.\node_modules\.bin\tsc.cmd -b` and `npm.cmd run build` | Type-check and Vite production build each exited 0. |
+| `node --test --test-concurrency=3 tests/browser/*-errors.test.mjs` | Headless Edge with mocked APIs, 200 run, 200 passed, 0 failed, 0 cancelled, 0 skipped, exit 0. |
+| Focused Django run listed below | Disposable `test_ctug_registration_bba1bb55a598ee1b`, 91 run, 90 passed, 0 failed, 1 errored, 0 skipped, exit 1. The schema assertion's test module lacked an import for Django settings. The corrected assertion passed in the full run. |
+| Focused schema and concurrency rerun listed below | Disposable `test_ctug_registration_aa272d84aa5a1050`, 14 run, 14 passed, 0 failed, 0 errors, 0 skipped, exit 0. Includes the corrected schema test, independent concurrent inserts, atomic bulk conflicts, and the existing onboarding and instructor concurrency checks. |
+| Full backend regression, 146 explicit Django modules | Disposable `test_ctug_registration_60b390544aae82c0`, 2,493 run, 2,493 passed, 0 failed, 0 errors, 0 skipped, exit 0. Runtime 1,248.229 seconds. Includes the existing `academic.0004` → `0005`/`0006` upgrade, fresh-schema comparisons, and HDAC, CSRF, audit and transaction regression tests. |
+| Read-only MySQL collation probe using `CONVERT(... USING utf8mb4) COLLATE utf8mb4_unicode_ci` with equality and substring comparisons | Verified the synthetic comparison pairs above on MySQL 8.4.13, exit 0. No database was selected and the preflight name `test_ctug_registration_680fe9ff83cc6491` was unused. |
+| Django migration autodetector, comparing the migration graph state with the application model state | No drift, exit 0. The read-only preflight for this command reserved `test_ctug_registration_f298767fe1e8709e` and did not create it. |
+| `scripts/verify_academic_onboarding_live.py` with optional screenshot output under `.local/final-maintenance/real-stack` | Disposable `test_ctug_registration_651ff74617e5a731`, 1 run, 1 passed, 0 failed, 0 errors, 0 skipped, exit 0. Admin, Students, Instructor, reassignment and next-semester phases each exited 0 in real Django, Vite and headless Edge, with 28 local screenshots. The readiness pages both reported 2 Ready, 1 Incomplete and 48 Not configured out of 51 assessed. Regular and Irregular participation, clearance and fee records were verified, including rollback of an injected finalization failure, exact mixed-case and zero-padded codes, and instructor reassignment safeguards. |
+
+Commands ran from `frontend` or `backend` as applicable. For every MySQL run, a process-local launcher cleared the normal and LAN
+role-context acknowledgments, selected `config.test_settings`, checked for the existing `IsolatedMySQLRunner` and validated the
+random database name on the configured local MySQL connection before database creation. The preflight queried MySQL without a
+selected database. The guarded runner created and removed each test database, and the real-stack script verified the identity
+in its test and browser probe. `ctug_workspace` was untouched. No migration file or schema change was required. The pinned
+catalogues, production feature defaults and the four account-test corrections at `00e877f` were preserved.
+
+The full regression command used 146 explicit Django modules. From `backend`, the process-local preflight launcher was
+invoked with the following arguments.
+
+```powershell
+$modules = @(rg --files apps config -g 'test*.py' | Sort-Object | ForEach-Object { ($_ -replace '\.py$','') -replace '[\\/]', '.' })
+.\.venv\Scripts\python.exe ..\.local\final-maintenance\isolated_check.py manage.py test @modules --settings=config.test_settings --noinput -v 2
+```
+
+The expanded focused backend command used these labels with `manage.py test --settings=config.test_settings --noinput -v 2`.
+
+```text
+apps.academic.test_academic_configuration.OfferingTests
+apps.academic.test_academic_configuration.ConfigurationConcurrencyTests
+apps.academic.test_academic_readiness
+apps.academic.test_student_onboarding
+apps.academic.test_student_onboarding_concurrency
+apps.academic.test_student_onboarding_http
+apps.academic.test_academic_configuration_http
+apps.academic.test_academic_migration_0005
+apps.academic.test_schema_reconciliation
+```
+
+The focused rerun used the same test flags with the following labels.
+
+```text
+apps.academic.test_academic_configuration.OfferingTests.test_mysql_mis_column_and_unique_index_define_identity
+apps.academic.test_academic_configuration.ConfigurationConcurrencyTests
+apps.academic.test_student_onboarding_concurrency
+```
 
 ## 30 November 2026 — four stale account tests corrected (test-only)
 

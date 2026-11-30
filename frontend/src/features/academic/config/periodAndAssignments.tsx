@@ -33,6 +33,29 @@ export function PeriodPicker({ period }: { period: PeriodSelection }) {
   );
 }
 
+/** AC-R05: pending clearance requirements stay with the instructor who was assigned when the student
+ * finished their setup. The Workspace has no audited way to transfer them, so the server refuses any
+ * change that would strand them; the dialogs say so before the administrator tries. */
+function PendingRequirementsBlock({ offering, action }: { offering: Offering; action: 'reassign' | 'revoke' }) {
+  const n = offering.unresolved_requirements;
+  if (!offering.assignment || n === 0) return null;
+  return (
+    <div role="alert" className="dashboard-error-block space-y-1 rounded-xl border p-3 text-sm">
+      <p className="font-semibold">{action === 'revoke' ? 'This assignment cannot be revoked yet.' : 'This offering cannot be reassigned yet.'}</p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
+        <dt>Offering</dt><dd>{offering.subject.code} · {offering.section.name}</dd>
+        <dt>MIS code</dt><dd className="tabular-nums">{offering.mis_code ?? 'Not recorded'}</dd>
+        <dt>Current instructor</dt><dd>{instructorName(offering.assignment.instructor)}</dd>
+        <dt>Pending requirements</dt><dd className="tabular-nums">{n}</dd>
+      </dl>
+      <p className="text-xs">{n === 1 ? 'A student\'s clearance requirement' : `${n} students' clearance requirements`} for this offering
+        {n === 1 ? ' is' : ' are'} still pending with the current instructor. {action === 'revoke'
+        ? 'Revoking would leave nobody who can act on them.' : 'The Workspace cannot transfer a pending requirement to another instructor.'}
+        {' '}The assignment can change after the pending requirements are signed.</p>
+    </div>
+  );
+}
+
 const END_REASONS = [
   { value: 'instructor_unavailable', label: 'Instructor unavailable' },
   { value: 'schedule_change', label: 'Schedule change' },
@@ -47,6 +70,7 @@ export function ReassignDialog({ offering, onClose, onDone }: { offering: Offeri
   const [choice, setChoice] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
+  const blocked = Boolean(offering.assignment) && offering.unresolved_requirements > 0;
   const load = (text: string) => searchInstructors(text, offering.semester.semester_id).then(setResults)
     .catch((error: unknown) => setFailure(configErrorText(error)));
   useEffect(() => { void load(''); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -61,13 +85,14 @@ export function ReassignDialog({ offering, onClose, onDone }: { offering: Offeri
     <Modal open title={offering.assignment ? 'Reassign this offering?' : 'Assign an instructor?'} busy={busy} onClose={onClose}
       actions={<>
         <button type="button" className={secondaryButton} disabled={busy} onClick={onClose}>Cancel</button>
-        <button type="button" className={primaryButton} disabled={busy || choice === null} onClick={() => void confirm()}>
+        <button type="button" className={primaryButton} disabled={busy || choice === null || blocked} onClick={() => void confirm()}>
           {busy ? 'Saving…' : offering.assignment ? 'Reassign' : 'Assign instructor'}</button>
       </>}>
       <p className="dashboard-heading font-semibold">{offeringLabel(offering)}</p>
-      {offering.assignment && <p className="dashboard-muted">Current: {instructorName(offering.assignment.instructor)}. Their assignment
-        ends and stays in history; clearance requirements already created keep their signatory.</p>}
-      <form role="search" aria-label="Eligible instructors" onSubmit={(e) => void search(e)} className="flex flex-wrap items-end gap-2">
+      <PendingRequirementsBlock offering={offering} action="reassign" />
+      {offering.assignment && !blocked && <p className="dashboard-muted">Current: {instructorName(offering.assignment.instructor)}. Their
+        assignment ends and stays in history. Signed clearance decisions keep their signatory.</p>}
+      {!blocked && <><form role="search" aria-label="Eligible instructors" onSubmit={(e) => void search(e)} className="flex flex-wrap items-end gap-2">
         <label className="dashboard-muted flex flex-1 flex-col gap-1 text-xs font-medium">Search name or CTU-G ID
           <input type="search" value={q} maxLength={50} onChange={(e) => setQ(e.target.value)} className={fieldClass} /></label>
         <button type="submit" className={secondaryButton}>Search</button>
@@ -84,7 +109,7 @@ export function ReassignDialog({ offering, onClose, onDone }: { offering: Offeri
               {i.workload && <span className="dashboard-muted text-xs">· {i.workload.offering_count} offerings this semester</span>}
             </label>))}
         </fieldset>)}
-      <p className="dashboard-muted text-xs">Only approved, active accounts with a current Instructor role are listed. This is audited.</p>
+      <p className="dashboard-muted text-xs">Only approved, active accounts with a current Instructor role are listed. This is audited.</p></>}
       <FailureText text={failure} />
     </Modal>
   );
@@ -94,12 +119,13 @@ export function RevokeDialog({ offering, onClose, onDone }: { offering: Offering
   const [reason, setReason] = useState('');
   const ids = useId();
   const assignment = offering.assignment as Assignment;
+  const blocked = offering.unresolved_requirements > 0;
   return (
     <ConfirmDialog title="Revoke this instructor assignment?" confirmLabel="Revoke assignment" busyLabel="Saving…" destructive
-      confirmDisabled={!reason} onClose={onClose}
+      confirmDisabled={!reason || blocked} onClose={onClose}
       confirm={async () => { onDone(await endAssignment(offering.offering_id, assignment.assignment_id, reason)); }}
       onDone={() => undefined}
-      body={<>
+      body={blocked ? <PendingRequirementsBlock offering={offering} action="revoke" /> : <>
         <p>{instructorName(assignment.instructor)} will no longer teach {offering.subject.code} ({offering.section.name}). The assignment stays
           in history, and students cannot complete their academic setup with this offering until a new instructor is assigned. This action is audited.</p>
         <label htmlFor={`${ids}-reason`} className="dashboard-muted mb-1 block text-xs font-medium">Reason</label>

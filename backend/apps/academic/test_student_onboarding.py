@@ -65,19 +65,20 @@ class OnboardingWorld(FeeWorld):
 
 
 def build_catalogue(w):
-    """BSIT year 1: two First-semester subjects and one Second-semester subject; BSIT year 2: one
-    First-semester subject; BSCS year 1: one subject. Curricula are created directly from a section and
-    reused by every section of the same course and year level (real services)."""
+    """BSIT year 1: two First-semester subjects and one Second-semester subject; BSIT year 2 and BSCS
+    year 1: one subject per semester (AC-R02: every plan has both semesters). Curricula are created
+    directly from a section and reused by every section of the same course and year level (real services)."""
     course = cfg.create_course(actor=w.admin, code="BSIT", name="Bachelor of Science in Information Technology")
     other = cfg.create_course(actor=w.admin, code="BSCS", name="Bachelor of Science in Computer Science")
     subjects = {code: cfg.create_subject(actor=w.admin, code=code, title=f"{code} title", lecture_units=3)["subject_id"]
-                for code in ("MATH 101", "IT 101", "IT 102", "IT 201", "CS 101")}
+                for code in ("MATH 101", "IT 101", "IT 102", "IT 201", "IT 202", "CS 101", "CS 102")}
     courses = {"BSIT": course["course_id"], "BSCS": other["course_id"]}
     section_course = {"1-A": ("BSIT", 1), "1-B": ("BSIT", 1), "2-A": ("BSIT", 2), "CS1-A": ("BSCS", 1)}
     sections = {name: cfg.create_section(actor=w.admin, course_id=courses[code], year_level=year,
                                          section_letter=name[-1])["section_id"]
                 for name, (code, year) in section_course.items()}
-    plans = {"1-A": (["MATH 101", "IT 101"], ["IT 102"]), "2-A": (["IT 201"], []), "CS1-A": (["CS 101"], [])}
+    plans = {"1-A": (["MATH 101", "IT 101"], ["IT 102"]), "2-A": (["IT 201"], ["IT 202"]),
+             "CS1-A": (["CS 101"], ["CS 102"])}
     entries, curricula = {}, {}
     for section, (first, second) in plans.items():
         curriculum = cfg.create_curriculum(actor=w.admin, section_id=sections[section], label="2024",
@@ -606,10 +607,12 @@ class OnboardingStepTests(OnboardingBase):
     def test_ambiguous_curriculum_applicability_is_refused(self):
         bsit = self.cat["courses"]["BSIT"]
         newer = cfg.create_curriculum(actor=self.w.admin, section_id=self.cat["sections"]["1-A"], label="2026",
-                                      first_term_subject_ids=[self.cat["subjects"]["IT 102"]], second_term_subject_ids=[])
+                                      first_term_subject_ids=[self.cat["subjects"]["IT 102"]],
+                                      second_term_subject_ids=[self.cat["subjects"]["IT 101"]])
+        entry = next(e for e in newer["entries"] if e["subject"]["code"] == "IT 102")
         SubjectOffering.objects.create(  # legacy data mixing two versions (the services refuse this)
             semester_id=self.sem, section_id=self.cat["sections"]["1-A"], subject_id=self.cat["subjects"]["IT 102"],
-            curriculum_subject_id=newer["entries"][0]["curriculum_subject_id"], mis_code="88001", created_by=self.w.admin)
+            curriculum_subject_id=entry["curriculum_subject_id"], mis_code="88001", created_by=self.w.admin)
         state = onboarding.save_student_type(actor=self.w.student, student_type="Regular")
         onboarding.save_academic_info(actor=self.w.student, course_id=bsit, year_level=1,
                                       section_id=self.cat["sections"]["1-A"], expected_version=state["onboarding"]["version"])
@@ -788,16 +791,75 @@ class FinalizationTests(OnboardingBase):
         self.assertEqual((result["outcome"], requirement.signatory_id, body["expected_version"]),
                          ("completed", self.w.instructor2.pk, version))
 
-    def test_reassignment_after_finalization_preserves_the_resolved_signatory(self):
+    def test_reassignment_after_finalization_never_orphans_a_pending_requirement(self):
+        """CHANGED EXPECTATION (AC-R05): previously the reassignment succeeded and left the Pending
+        requirement with the former instructor, who could no longer reach it. The clearance model has no
+        audited responsibility transfer, so reassignment and revocation now refuse (fail closed) while an
+        unresolved requirement would be stranded; signatory IDs are never rewritten."""
+        from django.utils import timezone
+        from .models import AcademicConfigurationAuditLog, TeachingAssignment
+        offering = self.prepared["offerings"][("1-A", "IT 101")]
+        assignment = teaching.current_assignment(cfg._offerings_qs().get(pk=offering))
+        self.assertEqual(cfg.get_offering(actor=self.w.admin, offering_id=offering)["unresolved_requirements"], 0)
         regular_steps(self.w.student, self.cat)
         finalize(self.w.student)
-        offering = self.prepared["offerings"][("1-A", "IT 101")]
         requirement = ClearanceRequirement.objects.get(requirement_key=f"subject:{self.cat['subjects']['IT 101']}")
-        assignment = teaching.current_assignment(cfg._offerings_qs().get(pk=offering))
+        self.assertEqual(cfg.get_offering(actor=self.w.admin, offering_id=offering)["unresolved_requirements"], 1)
+        audits = AcademicConfigurationAuditLog.objects.count()
+        for attempt in (lambda: teaching.assign_instructor(actor=self.w.admin, offering_id=offering,
+                                                           instructor_account_id=self.w.instructor2.pk,
+                                                           expected_assignment_id=assignment.pk),
+                        lambda: teaching.end_assignment(actor=self.w.admin, offering_id=offering,
+                                                        expected_assignment_id=assignment.pk, reason_code="assignment_error")):
+            with self.subTest(attempt=attempt), self.assertRaises(cfg.ConfigurationConflict) as caught:
+                attempt()
+            self.assertEqual(caught.exception.reason, "unresolved_requirements")
+            self.assertEqual(caught.exception.details[1], "1")
+        self.assertEqual(AcademicConfigurationAuditLog.objects.count(), audits)  # nothing changed, nothing audited
+        self.assertEqual(TeachingAssignment.objects.get(pk=assignment.pk).status, "Active")
+        requirement.refresh_from_db()
+        self.assertEqual((requirement.signatory_id, requirement.status), (self.w.instructor.pk, "Pending"))
+        # A signed decision is final: afterwards the offering may change hands and the decision stays intact.
+        signed_at = timezone.now().replace(microsecond=0)
+        ClearanceRequirement.objects.filter(pk=requirement.pk).update(status="Signed", signed_at=signed_at)
         teaching.assign_instructor(actor=self.w.admin, offering_id=offering, instructor_account_id=self.w.instructor2.pk,
                                    expected_assignment_id=assignment.pk)
         requirement.refresh_from_db()
-        self.assertEqual((requirement.signatory_id, requirement.status), (self.w.instructor.pk, "Pending"))  # unchanged
+        self.assertEqual((requirement.signatory_id, requirement.status), (self.w.instructor.pk, "Signed"))
+        self.assertEqual(TeachingAssignment.objects.get(pk=assignment.pk).status, "Ended")  # history kept
+        # New onboarding binds the NEW active instructor.
+        regular_steps(self.w.student2, self.cat)
+        finalize(self.w.student2)
+        fresh = ClearanceRequirement.objects.get(clearance__student=self.w.student2,
+                                                 requirement_key=f"subject:{self.cat['subjects']['IT 101']}")
+        self.assertEqual((fresh.signatory_id, fresh.status), (self.w.instructor2.pk, "Pending"))
+
+    def test_assignment_changes_that_keep_the_signatory_or_touch_other_offerings_are_allowed(self):
+        """AC-R05 is per offering and per signatory: offerings without pending requirements change freely,
+        and a stranded legacy requirement can be repaired by reassigning to its own signatory."""
+        regular_steps(self.w.student, self.cat)
+        finalize(self.w.student)
+        free = self.prepared["offerings"][("1-B", "IT 101")]  # nobody onboarded to BSIT - 1B
+        current = teaching.current_assignment(cfg._offerings_qs().get(pk=free))
+        moved = teaching.assign_instructor(actor=self.w.admin, offering_id=free, instructor_account_id=self.w.instructor.pk,
+                                           expected_assignment_id=current.pk)
+        self.assertEqual(moved["assignment"]["instructor"]["ctug_id"], self.w.instructor.school_id)
+        # Legacy state from before AC-R05: the requirement's signatory is no longer the active instructor.
+        offering = self.prepared["offerings"][("1-A", "IT 101")]
+        from .models import AssignmentStatus, TeachingAssignment
+        from apps.accounts.fields import CurrentTimestamp
+        TeachingAssignment.objects.filter(offering_id=offering, status=AssignmentStatus.ACTIVE).update(
+            status=AssignmentStatus.ENDED, active_slot=None, ended_at=CurrentTimestamp(), ended_by=self.w.admin,
+            end_reason="assignment_error")
+        stranded = TeachingAssignment.objects.create(offering_id=offering, instructor=self.w.instructor2, active_slot=1,
+                                                     assigned_by=self.w.admin)
+        with self.assertRaises(cfg.ConfigurationConflict):  # never moved to a third person either
+            teaching.end_assignment(actor=self.w.admin, offering_id=offering, expected_assignment_id=stranded.pk,
+                                    reason_code="assignment_error")
+        repaired = teaching.assign_instructor(actor=self.w.admin, offering_id=offering,
+                                              instructor_account_id=self.w.instructor.pk,
+                                              expected_assignment_id=stranded.pk)
+        self.assertEqual(repaired["assignment"]["instructor"]["ctug_id"], self.w.instructor.school_id)
 
     def test_no_records_from_activation_login_steps_or_verification_alone(self):
         self.assertEqual(record_counts(), ZERO)  # activation

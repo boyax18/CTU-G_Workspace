@@ -17,7 +17,7 @@ import {
   ConfirmDialog, DataTable, DetailsDialog, FailureText, Field, LoadFailure, NoticeBlock, Pager, SearchableSelect, StatusBadge,
 } from './configUi.tsx';
 import type { Notice } from './configUi.tsx';
-import { YEAR_LEVEL_OPTIONS, describedBy, fieldErrors } from './configHelpers.ts';
+import { YEAR_LEVEL_OPTIONS, describedBy, fieldErrors, planGaps } from './configHelpers.ts';
 import { useActiveCourses, useAllSections, useDebounced } from './configHooks.ts';
 
 const unitsText = (s: SubjectRef) => (s.lecture_units ? `${formatUnits(s.lecture_units)} lec`
@@ -82,6 +82,7 @@ type PlanState = { label: string; first: SubjectRef[]; second: SubjectRef[] };
 const termSubjects = (cur: Curriculum, term: 'first' | 'second') =>
   (cur.entries ?? []).filter((e) => e.term === term && e.year_level === cur.year_level).map((e) => e.subject);
 
+
 function PlanFields({ ids, plan, setPlan, errors, disabled }: { ids: string; plan: PlanState; setPlan: (p: PlanState) => void;
   errors: Record<string, string>; disabled: boolean }) {
   return (<>
@@ -98,6 +99,8 @@ function PlanFields({ ids, plan, setPlan, errors, disabled }: { ids: string; pla
     </div>
     <p className="dashboard-muted text-xs" aria-live="polite">First semester: {plan.first.length} · Second semester: {plan.second.length} ·
       Total: <strong className="dashboard-heading">{plan.first.length + plan.second.length}</strong> subjects</p>
+    {planGaps(plan) && <p id={`${ids}-gaps`} role="status" className="dashboard-warning rounded-xl border p-2 text-xs">
+      <span aria-hidden="true" className="mr-1 font-bold">!</span>{planGaps(plan)}</p>}
   </>);
 }
 
@@ -119,7 +122,7 @@ function EditDialog({ cur, onClose, onSaved }: { cur: Curriculum; onClose: () =>
   }
   return (
     <ConfirmDialog title={`Edit ${cur.label}?`} confirmLabel="Save curriculum" busyLabel="Saving…" onClose={onClose}
-      confirm={save} onDone={() => undefined}
+      confirm={save} onDone={() => undefined} confirmDisabled={Boolean(planGaps(plan))}
       body={<div className="space-y-3">
         <p className="dashboard-muted text-xs">{cur.course.code} · Year {cur.year_level}. No offering uses this version yet, so its plan
           can be replaced. Saving is audited.</p>
@@ -217,7 +220,8 @@ export default function CurriculaTab({ canWrite }: { canWrite: boolean }) {
             <FailureText text={createFailure} />
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" className={secondaryButton} disabled={creating} onClick={clear}>Clear</button>
-              <button type="submit" className={primaryButton} disabled={creating}>{creating ? 'Creating…' : 'Create curriculum'}</button>
+              <button type="submit" className={primaryButton} disabled={creating || Boolean(planGaps(plan))}
+                aria-describedby={planGaps(plan) ? `${ids}-gaps` : undefined}>{creating ? 'Creating…' : 'Create curriculum'}</button>
             </div>
           </form>
         </section>)}

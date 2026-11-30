@@ -37,7 +37,7 @@ Revision (30 Nov 2026):
 import re
 import unicodedata
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from django.conf import settings
 from django.db import DEFAULT_DB_ALIAS, IntegrityError, transaction
@@ -89,7 +89,8 @@ class ConfigurationConflict(Exception):
         "in_use", "invalid_transition", "not_available", "not_draft", "not_published", "curriculum_empty",
         "period_closed", "period_not_draft", "reference_mismatch", "offering_in_use", "assignment_changed",
         "no_change", "instructor_ineligible", "constraint_conflict", "mis_code_exists", "version_mixing",
-        "not_applicable", "already_assigned", "cross_semester", "legacy_curriculum",
+        "not_applicable", "already_assigned", "cross_semester", "legacy_curriculum", "incomplete_batch",
+        "unresolved_requirements",
     })
 
     def __init__(self, reason, details=()):
@@ -148,7 +149,14 @@ def audit(auth, action, entity_type, entity_id, old=None, new=None, reason="conf
 # ---- Input normalization (fixed field codes; submitted values are never echoed) ----------------
 
 _CODE = re.compile(r"[A-Z0-9](?:[A-Z0-9 .\-/]{0,18}[A-Z0-9])?", re.ASCII)
-_MIS = re.compile(r"[A-Z0-9](?:[A-Z0-9\-]{0,18}[A-Z0-9])?", re.ASCII)
+# PROVISIONAL MIS-code format (no institutional rule confirmed): 1-20 ASCII letters or digits with inner
+# hyphens. The code is stored exactly as entered apart from surrounding whitespace (no case change);
+# the column collation (utf8mb4_unicode_ci) compares case-insensitively, so "ab-1" and "AB-1" are the
+# same code for duplicate checks.
+_MIS = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9\-]{0,18}[A-Za-z0-9])?", re.ASCII)
+# Subject units: plain decimal notation only (no sign, exponent or inner spaces).
+_UNITS = re.compile(r"\d{1,3}(?:\.\d{1,6})?", re.ASCII)
+UNITS_STEP = Decimal("0.1")
 
 
 def _invalid(field, code="invalid"):
@@ -165,10 +173,11 @@ def normalize_code(raw, field):
 
 
 def parse_mis_code(raw, field="mis_code"):
-    """Official MIS code: kept as text (leading zeros preserved), 1-20 letters, digits or inner hyphens."""
+    """Official MIS code: kept as text exactly as entered (leading zeros and letter case preserved;
+    surrounding whitespace removed), 1-20 letters, digits or inner hyphens. Provisional format."""
     if type(raw) is not str:
         _invalid(field, "required" if raw is None else "invalid")
-    text = unicodedata.normalize("NFKC", raw).strip().upper()
+    text = unicodedata.normalize("NFKC", raw).strip()
     if not text:
         _invalid(field, "required")
     if not _MIS.fullmatch(text):
@@ -192,19 +201,25 @@ def clean_text(raw, field, max_len, required=True):
 
 
 def parse_units(raw, field):
+    """Optional subject units: None or "" -> NULL (never zero). Otherwise 0 to MAX_UNITS with at most
+    one significant decimal place (column DECIMAL(3,1), CHECK academic_subjects_units_range). Excess
+    precision is REFUSED, never rounded ("3.10" is the value 3.1). Zero is a recorded value, so it
+    counts for the lecture/laboratory mutual exclusion."""
     if raw is None:
         return None
-    if type(raw) not in (int, float, str) or type(raw) is bool:
+    if type(raw) not in (int, float, str):  # bool is excluded by the exact type test
         _invalid(field)
-    if type(raw) is str and not raw.strip():
+    text = str(raw).strip()
+    if type(raw) is str and not text:
         return None
-    try:
-        value = Decimal(str(raw).strip())
-    except InvalidOperation:
-        _invalid(field)
-    if not value.is_finite() or value != value.quantize(Decimal("0.1")) or not 0 <= value <= MAX_UNITS:
-        _invalid(field)
-    return value.quantize(Decimal("0.1"))
+    if not _UNITS.fullmatch(text):
+        _invalid(field, "out_of_range" if text.startswith("-") else "invalid")
+    value = Decimal(text)
+    if value > MAX_UNITS:
+        _invalid(field, "out_of_range")
+    if value != value.quantize(UNITS_STEP):
+        _invalid(field, "precision")
+    return value.quantize(UNITS_STEP)
 
 
 def check_units_exclusive(lecture, lab):
@@ -774,11 +789,13 @@ def applicable_curricula(*, actor, section_id):
 
 
 def _plan_subjects(first_ids, second_ids):
+    """AC-R02: a curriculum plan needs at least one subject in EACH semester (creation and edits)."""
     first = parse_id_list(first_ids, "first_term_subject_ids", MAX_PLAN_SUBJECTS)
     second = parse_id_list(second_ids, "second_term_subject_ids", MAX_PLAN_SUBJECTS)
-    if not first and not second:
-        raise services.AcademicPeriodInvalid({"first_term_subject_ids": "required",
-                                              "second_term_subject_ids": "required"})
+    missing = {name: "required" for name, ids in (("first_term_subject_ids", first),
+                                                   ("second_term_subject_ids", second)) if not ids}
+    if missing:
+        raise services.AcademicPeriodInvalid(missing)
     return first, second
 
 
@@ -992,6 +1009,7 @@ def offering_references(offering):
 
 
 def offering_payload(offering, assignment=UNSET, eligible=None):
+    from apps.clearance.services import unresolved_requirement_count
     from . import teaching
     if assignment is UNSET:
         assignment = teaching.current_assignment(offering)
@@ -1004,6 +1022,9 @@ def offering_payload(offering, assignment=UNSET, eligible=None):
             "curriculum": {"curriculum_id": offering.curriculum_subject.curriculum_id,
                            "label": offering.curriculum_subject.curriculum.label},
             "assignment": current, "assignment_status": status,
+            # AC-R05: pending clearance requirements bound to this offering (a count, no Student data);
+            # while non-zero the instructor cannot be revoked or replaced by someone else.
+            "unresolved_requirements": unresolved_requirement_count(offering.pk),
             # WF-05.05 contract: a Student may confirm this offering only when this is true.
             "ready_for_confirmation": bool(offering.mis_code and current and current["eligible"]),
             "can_edit": open_period and references["participations"] == 0,
@@ -1125,34 +1146,63 @@ def _applicable_curriculum(curriculum_id, section, lock=False):
     return curriculum
 
 
+def _generation_state(semester, section, curriculum):
+    """AC-R03: the COMPLETE prescribed set of the version for the section's year level and the
+    semester term, the section's existing offerings (by subject) and the missing remainder."""
+    plan = list(_plan_entries(curriculum, section, semester))
+    existing = {o.subject_id: o for o in _offerings_qs().filter(semester=semester, section=section)}
+    missing = [e for e in plan if e.subject_id not in existing]
+    return plan, existing, missing
+
+
+def _existing_row(offering):
+    from . import teaching
+    assignment = teaching.current_assignment(offering)
+    eligible = assignment is not None and teaching.instructor_eligible(assignment.instructor_id)
+    return {"offering_id": offering.pk, "mis_code": offering.mis_code,
+            "assignment_status": "unassigned" if assignment is None else "assigned" if eligible else "ineligible",
+            "ready_for_confirmation": bool(offering.mis_code and eligible),
+            "can_edit": offering.semester.status in OPEN_FOR_OFFERINGS
+            and offering_references(offering)["participations"] == 0}
+
+
 def generation_preview(*, actor, semester_id, section_id, curriculum_id):
-    """The prescribed subjects of the selected version for the section's year level and the semester term."""
+    """Every prescribed subject of the selected version for the section's year level and the semester
+    term: existing offerings are shown as already generated (never recreated or overwritten) and every
+    missing one must be generated together. ``complete`` only means nothing is missing; it is NOT
+    onboarding readiness (existing offerings may lack a MIS code or an eligible instructor)."""
     authorize_read(actor, "offerings")
     semester = Semester.objects.using(DB).select_related("school_year").filter(pk=parse_id(semester_id, "semester_id")).first()
     section = Section.objects.using(DB).select_related("course").filter(pk=parse_id(section_id, "section_id")).first()
     if semester is None or section is None:
         raise services.AcademicPeriodNotFound()
     curriculum = _applicable_curriculum(parse_id(curriculum_id, "curriculum_id"), section)
-    existing = {o.curriculum_subject_id: o for o in SubjectOffering.objects.using(DB).filter(semester=semester,
-                                                                                             section=section)}
-    mixing = SubjectOffering.objects.using(DB).filter(semester=semester, section=section).exclude(
-        curriculum_subject__curriculum=curriculum).exists()
-    rows = [{"curriculum_subject_id": e.pk, "subject": subject_ref(e.subject),
-             "existing_offering": ({"offering_id": existing[e.pk].pk, "mis_code": existing[e.pk].mis_code}
-                                   if e.pk in existing else None)}
-            for e in _plan_entries(curriculum, section, semester)]
-    pending = [r for r in rows if r["existing_offering"] is None]
+    plan, existing, missing = _generation_state(semester, section, curriculum)
+    mixing = any(o.curriculum_subject.curriculum_id != curriculum.pk for o in existing.values())
+    rows = []
+    for entry in plan:
+        offering = existing.get(entry.subject_id)
+        rows.append({"curriculum_subject_id": entry.pk, "subject": subject_ref(entry.subject),
+                     "status": "existing" if offering is not None else "missing",
+                     "existing_offering": _existing_row(offering) if offering is not None else None})
+    unavailable = [e.subject.code for e in missing if e.subject.status != DefinitionStatus.ACTIVE]
     blockers = []
     if semester.status not in OPEN_FOR_OFFERINGS:
         blockers.append("period_closed")
     if mixing:
         blockers.append("version_mixing")
-    if not rows:
+    if not plan:
         blockers.append("curriculum_empty")
+    if unavailable:
+        blockers.append("not_available")
+    existing_rows = [r["existing_offering"] for r in rows if r["existing_offering"]]
     return {"semester": semester_ref(semester), "section": section_ref(section),
             "curriculum": {"curriculum_id": curriculum.pk, "label": curriculum.label}, "rows": rows,
-            "pending_count": len(pending), "blockers": blockers, "can_generate": not blockers and bool(pending),
-            "features": feature_flags()}
+            "prescribed_count": len(plan), "pending_count": len(missing), "unavailable_subjects": unavailable,
+            "existing_without_mis_code": sum(1 for r in existing_rows if not r["mis_code"]),
+            "existing_without_instructor": sum(1 for r in existing_rows if r["assignment_status"] != "assigned"),
+            "complete": bool(plan) and not missing and not mixing,
+            "blockers": blockers, "can_generate": not blockers and bool(missing), "features": feature_flags()}
 
 
 def _parse_rows(raw):
@@ -1165,22 +1215,25 @@ def _parse_rows(raw):
         entry_id = parse_id(row["curriculum_subject_id"], "rows")
         try:
             code = parse_mis_code(row["mis_code"])
-        except services.AcademicPeriodInvalid:
-            errors[f"rows.{index}.mis_code"] = "invalid"
+        except services.AcademicPeriodInvalid as exc:
+            errors[f"rows.{index}.mis_code"] = exc.fields.get("mis_code", "invalid")
             continue
         parsed.append((entry_id, code))
     if errors:
         raise services.AcademicPeriodInvalid(errors)
     if len({e for e, _c in parsed}) != len(parsed):
         _invalid("rows", "duplicate")
-    if len({c for _e, c in parsed}) != len(parsed):
+    # The column collation compares case-insensitively, so the batch check does too.
+    if len({c.casefold() for _e, c in parsed}) != len(parsed):
         raise services.AcademicPeriodInvalid({"rows": "duplicate_mis_code"})
     return parsed
 
 
 def generate_offerings(*, actor, semester_id, section_id, curriculum_id, rows):
-    """Bulk generation: every row is validated, then the whole batch is created atomically (any invalid
-    row refuses the batch; nothing partial remains)."""
+    """AC-R03 curriculum generation: the server recomputes the COMPLETE missing prescribed set under
+    lock and the request must cover exactly that set (a subset, an already generated subject or a
+    stale preview is refused). Every row is validated, then the whole batch is created atomically;
+    existing offerings and their MIS codes are never touched."""
     semester_id, section_id = parse_id(semester_id, "semester_id"), parse_id(section_id, "section_id")
     curriculum_id, parsed = parse_id(curriculum_id, "curriculum_id"), _parse_rows(rows)
 
@@ -1188,14 +1241,22 @@ def generate_offerings(*, actor, semester_id, section_id, curriculum_id, rows):
         semester, section = _locked_period_and_section(semester_id, section_id)
         curriculum = _applicable_curriculum(curriculum_id, section, lock=True)
         _check_no_mixing(semester, section, curriculum.pk)
-        plan = {e.pk: e for e in _plan_entries(curriculum, section, semester)}
-        foreign = [entry_id for entry_id, _code in parsed if entry_id not in plan]
-        if foreign:
+        plan, existing, missing = _generation_state(semester, section, curriculum)
+        by_id = {e.pk: e for e in plan}
+        if any(entry_id not in by_id for entry_id, _code in parsed):
             raise ConfigurationConflict("reference_mismatch")
-        inactive = [plan[e].subject.code for e, _c in parsed if plan[e].subject.status != DefinitionStatus.ACTIVE]
+        if not plan:
+            raise ConfigurationConflict("curriculum_empty")
+        already = [by_id[e].subject.code for e, _c in parsed if by_id[e].subject_id in existing]
+        if already:
+            raise ConfigurationConflict("offering_exists", already)  # stale preview: nothing is recreated
+        omitted = sorted(e.subject.code for e in missing if e.pk not in {entry_id for entry_id, _c in parsed})
+        if omitted:
+            raise ConfigurationConflict("incomplete_batch", omitted)  # never a client-chosen subset
+        inactive = [by_id[e].subject.code for e, _c in parsed if by_id[e].subject.status != DefinitionStatus.ACTIVE]
         if inactive:
             raise ConfigurationConflict("not_available", inactive)
-        return _create_offerings(auth, semester, section, [(plan[e], code) for e, code in parsed])
+        return _create_offerings(auth, semester, section, [(by_id[e], code) for e, code in parsed])
     ids = write(actor, "offerings", apply)
     return {"created": len(ids), "results": [offering_payload(o) for o in _offerings_qs().filter(pk__in=ids)
                                              .order_by("subject__code")]}

@@ -200,6 +200,42 @@ class SubjectTests(Base):
         audit = AcademicConfigurationAuditLog.objects.filter(entity_type="subject", entity_id=sid).order_by("pk").last()
         self.assertEqual((audit.old_value["lecture_units"], audit.new_value["lecture_units"]), ("2.5", None))
 
+    def test_ac_r01_one_numeric_unit_policy_without_rounding(self):
+        """AC-R01: the numeric inputs send text; the backend domain is 0-30 with one decimal place
+        (DECIMAL(3,1) + CHECK academic_subjects_units_range). Nothing is rounded or narrowed."""
+        accepted = {"3": "3.0", 3: "3.0", "1.5": "1.5", 1.5: "1.5", "0": "0.0", 0: "0.0", "30": "30.0",
+                    " 2.5 ": "2.5", "3.10": "3.1", "0.5": "0.5", "12.5": "12.5"}
+        for n, (raw, stored) in enumerate(accepted.items()):
+            with self.subTest(raw=raw):
+                made = cfg.create_subject(actor=self.w.admin, code=f"UNIT {n}", title="T", lecture_units=raw)
+                self.assertEqual((made["lecture_units"], made["lab_units"]), (stored, None))
+        refused = {"3.15": "precision", 3.15: "precision", "0.05": "precision", "30.1": "out_of_range",
+                   "31": "out_of_range", 100: "out_of_range", "-1": "out_of_range", -0.5: "out_of_range",
+                   "-0": "out_of_range", "abc": "invalid", "1e1": "invalid", "+3": "invalid", "3 .5": "invalid",
+                   "3,5": "invalid", ".5": "invalid", "5.": "invalid", True: "invalid"}
+        for raw, code in refused.items():
+            with self.subTest(raw=raw):
+                error = self.invalid("lab_units", cfg.create_subject, actor=self.w.admin, code="UNIT X", title="T",
+                                     lab_units=raw)
+                self.assertEqual(error.fields, {"lab_units": code})
+        self.invalid("lab_units", cfg.create_subject, actor=self.w.admin, code="UNIT X", title="T", lab_units=[3])
+        self.assertFalse(Subject.objects.filter(code="UNIT X").exists())
+        empty = cfg.create_subject(actor=self.w.admin, code="UNIT E", title="T", lecture_units="", lab_units="  ")
+        self.assertEqual((empty["lecture_units"], empty["lab_units"]), (None, None))  # empty -> NULL, never zero
+        self.assertTrue(Subject.objects.filter(code="UNIT E", lecture_units__isnull=True, lab_units__isnull=True).exists())
+        # Zero is a recorded value, so it still excludes the other component.
+        error = self.invalid("lecture_units", cfg.create_subject, actor=self.w.admin, code="UNIT Z", title="T",
+                             lecture_units="0", lab_units="1")
+        self.assertEqual(error.fields, {"lecture_units": "exclusive", "lab_units": "exclusive"})
+        zero = Subject.objects.get(code="UNIT 4")
+        self.assertEqual(zero.lecture_units, Decimal("0.0"))
+        self.invalid("lab_units", cfg.update_subject, actor=self.w.admin, subject_id=zero.pk, lab_units="1",
+                     expected_version=1)  # partial update: the stored 0.0 lecture units remain -> both
+        # Legitimate existing values are preserved by unrelated edits (no rounding, no rewrite).
+        kept = cfg.update_subject(actor=self.w.admin, subject_id=Subject.objects.get(code="UNIT 9").pk, title="Kept",
+                                  expected_version=1)
+        self.assertEqual((kept["title"], kept["lecture_units"]), ("Kept", "0.5"))
+
     def test_referenced_subjects_keep_their_definition_and_cannot_be_deleted(self):
         plan = build_plan(self.w)
         sid = plan["math"]["subject_id"]
@@ -326,22 +362,50 @@ class CurriculumTests(Base):
         error = self.conflict("not_available", self.create)
         self.assertEqual(error.details, ("GE 02",))
         self.invalid("first_term_subject_ids", cfg.create_curriculum, actor=self.w.admin, section_id=self.s1a["section_id"],
-                     label="X", first_term_subject_ids=self.ids("CC 101", "CC 101"), second_term_subject_ids=[])
+                     label="X", first_term_subject_ids=self.ids("CC 101", "CC 101"), second_term_subject_ids=self.ids("CC 103"))
         self.invalid("first_term_subject_ids", cfg.create_curriculum, actor=self.w.admin, section_id=self.s1a["section_id"],
                      label="X", first_term_subject_ids=[], second_term_subject_ids=[])
         with self.assertRaises(services.AcademicPeriodNotFound):
             cfg.create_curriculum(actor=self.w.admin, section_id=self.s1a["section_id"], label="X",
-                                  first_term_subject_ids=[self.s["CC 101"], 999_999], second_term_subject_ids=[])
+                                  first_term_subject_ids=[self.s["CC 101"], 999_999],
+                                  second_term_subject_ids=self.ids("CC 103"))
         self.assertEqual(before, (CurriculumVersion.objects.count(), CurriculumSubject.objects.count()))
         with patch.object(cfg, "audit", side_effect=RuntimeError("audit down")), self.assertRaises(RuntimeError):
             self.create(second=("CC 103",))
         self.assertEqual(before, (CurriculumVersion.objects.count(), CurriculumSubject.objects.count()))
 
+    def test_ac_r02_every_plan_needs_both_semesters(self):
+        before = (CurriculumVersion.objects.count(), CurriculumSubject.objects.count())
+        for first, second, missing in ((("CC 101",), (), {"second_term_subject_ids"}),
+                                       ((), ("CC 103",), {"first_term_subject_ids"}),
+                                       ((), (), {"first_term_subject_ids", "second_term_subject_ids"})):
+            with self.subTest(first=first, second=second):
+                error = self.invalid(sorted(missing)[0], self.create, first=first, second=second)
+                self.assertEqual(set(error.fields), missing)
+                self.assertEqual(set(error.fields.values()), {"required"})
+        self.assertEqual(before, (CurriculumVersion.objects.count(), CurriculumSubject.objects.count()))  # nothing partial
+        cur = self.create(first=("CC 101",), second=("CC 103",))
+        self.assertEqual((cur["first_count"], cur["second_count"]), (1, 1))
+        other_year = self.create(section=self.s2a, first=("IT 201",), second=("GE 02",))
+        self.invalid("second_term_subject_ids", cfg.update_curriculum, actor=self.w.admin,
+                     curriculum_id=cur["curriculum_id"], label="Edited", first_term_subject_ids=self.ids("CC 101"),
+                     second_term_subject_ids=[], expected_version=1)  # editing applies the same rule
+        self.assertEqual(cfg.get_curriculum(actor=self.w.admin, curriculum_id=cur["curriculum_id"])["version"], 1)
+        refreshed = cfg.get_curriculum(actor=self.w.admin, curriculum_id=other_year["curriculum_id"])
+        self.assertEqual((refreshed["first_count"], refreshed["second_count"], refreshed["version"]), (1, 1, 1))
+        # An existing one-semester plan (created before AC-R02) is kept and still listed, never rewritten.
+        legacy = CurriculumVersion.objects.create(course_id=self.course["course_id"], year_level=1, label="Legacy one term",
+                                                  status="Published", published_at=timezone.now(), created_by=self.w.admin)
+        CurriculumSubject.objects.create(curriculum=legacy, subject_id=self.s["CC 101"], year_level=1, term=1)
+        listed = cfg.get_curriculum(actor=self.w.admin, curriculum_id=legacy.pk)
+        self.assertEqual((listed["first_count"], listed["second_count"], listed["status"]), (1, 0, "Published"))
+        self.assertEqual(CurriculumSubject.objects.filter(curriculum=legacy).count(), 1)
+
     def test_year_level_plans_are_separate_and_labels_unique_per_course_and_year(self):
         year1 = self.create()
         self.conflict("label_exists", self.create, label="bsit curriculum 2026")
         self.conflict("label_exists", self.create, section=self.s1b, label="BSIT Curriculum 2026")  # same year level
-        year2 = self.create(section=self.s2a, first=("IT 201",), second=())
+        year2 = self.create(section=self.s2a, first=("IT 201",), second=("GE 02",))  # AC-R02: both semesters
         self.assertEqual((year2["year_level"], year2["label"], year2["first_count"]), (2, "BSIT Curriculum 2026", 1))
         refreshed = cfg.get_curriculum(actor=self.w.admin, curriculum_id=year1["curriculum_id"])
         self.assertEqual((refreshed["first_count"], refreshed["second_count"], refreshed["version"]), (5, 3, 1))
@@ -364,7 +428,7 @@ class CurriculumTests(Base):
         self.assertEqual((edited["label"], edited["first_count"], edited["second_count"], edited["version"]),
                          ("BSIT Curriculum 2026 Rev", 2, 1, 2))
         self.conflict("stale_version", cfg.update_curriculum, actor=self.w.admin, curriculum_id=cid, label="X",
-                      first_term_subject_ids=self.ids("CC 101"), second_term_subject_ids=[], expected_version=1)
+                      first_term_subject_ids=self.ids("CC 101"), second_term_subject_ids=self.ids("CC 103"), expected_version=1)
         self.conflict("no_change", cfg.update_curriculum, actor=self.w.admin, curriculum_id=cid,
                       label="BSIT Curriculum 2026 Rev", first_term_subject_ids=self.ids("GE 01", "CC 101"),
                       second_term_subject_ids=self.ids("CC 103"), expected_version=2)
@@ -384,7 +448,7 @@ class CurriculumTests(Base):
         offering = cfg.create_offering(actor=self.w.admin, semester_id=first, section_id=self.s1a["section_id"],
                                        curriculum_subject_id=entry["curriculum_subject_id"], mis_code="10024")
         self.conflict("in_use", cfg.update_curriculum, actor=self.w.admin, curriculum_id=cid, label="X",
-                      first_term_subject_ids=self.ids("CC 101"), second_term_subject_ids=[], expected_version=1)
+                      first_term_subject_ids=self.ids("CC 101"), second_term_subject_ids=self.ids("CC 103"), expected_version=1)
         self.conflict("in_use", cfg.delete_curriculum, actor=self.w.admin, curriculum_id=cid, expected_version=1)
         retired = cfg.retire_curriculum(actor=self.w.admin, curriculum_id=cid, expected_version=1, confirmed=True)
         self.assertEqual((retired["status"], retired["can_edit"], retired["offering_count"]), ("Superseded", False, 1))
@@ -409,7 +473,7 @@ class CurriculumTests(Base):
         self.assertEqual((published["status"], published["legacy_course_wide"], published["effective_start_year"],
                           [p["year_level"] for p in published["plans"]]), ("Published", True, 2018, [1, 2]))
         self.conflict("legacy_curriculum", cfg.update_curriculum, actor=self.w.admin, curriculum_id=legacy.pk, label="X",
-                      first_term_subject_ids=self.ids("CC 101"), second_term_subject_ids=[], expected_version=2)
+                      first_term_subject_ids=self.ids("CC 101"), second_term_subject_ids=self.ids("CC 103"), expected_version=2)
         self.conflict("label_exists", self.create, label="2018")  # never ambiguous with a course-wide label
         for section in (self.s1a, self.s2a):
             self.assertEqual([c["label"] for c in cfg.applicable_curricula(actor=self.w.admin,
@@ -478,16 +542,97 @@ class OfferingTests(Base):
                                            subject_id=self.p["prog_lab"]["subject_id"], mis_code="",
                                            created_by=self.w.admin)
         later = services.create_school_year(actor=self.w.admin, start_year=2027)["semesters"][1]["semester_id"]
-        self.assertEqual(self.generate(self.rows(("IT 102", "10021")), semester=later)["created"], 1)  # other semester
+        self.assertEqual(self.generate(self.rows(("IT 102", "10021"), ("IT 102L", "10027")), semester=later)["created"],
+                         2)  # the same MIS code in another semester (proposed per-semester scope)
+
+    def test_ac_r03_generation_covers_exactly_the_missing_prescribed_set(self):
+        # Partially configured section: IT 102 already exists (individual creation stays available).
+        existing = cfg.create_offering(actor=self.w.admin, semester_id=self.p["second"], section_id=self.sid,
+                                       curriculum_subject_id=self.p["entries"]["IT 102"], mis_code="10024")
+        preview = cfg.generation_preview(actor=self.w.admin, semester_id=self.p["second"], section_id=self.sid,
+                                         curriculum_id=self.cid)
+        self.assertEqual([(r["subject"]["code"], r["status"]) for r in preview["rows"]],
+                         [("IT 102", "existing"), ("IT 102L", "missing")])
+        self.assertEqual((preview["prescribed_count"], preview["pending_count"], preview["complete"],
+                          preview["existing_without_instructor"], preview["can_generate"]), (2, 1, False, 1, True))
+        self.assertEqual(preview["rows"][0]["existing_offering"]["mis_code"], "10024")
+        # A client subset, an already generated subject or an empty batch never generates anything.
+        self.conflict("offering_exists", self.generate, self.rows(("IT 102", "20024"), ("IT 102L", "10027")))
+        other = cfg.create_section(actor=self.w.admin, course_id=self.p["course"]["course_id"], year_level=1,
+                                   section_letter="B")
+        error = self.conflict("incomplete_batch", self.generate, self.rows(("IT 102", "10031")),
+                              section=other["section_id"])
+        self.assertEqual(error.details, ("IT 102L",))
+        self.invalid("rows", self.generate, [])
+        made = self.generate(self.rows(("IT 102L", "10027")))
+        self.assertEqual(made["created"], 1)
+        self.assertEqual(SubjectOffering.objects.get(pk=existing["offering_id"]).mis_code, "10024")  # untouched
+        done = cfg.generation_preview(actor=self.w.admin, semester_id=self.p["second"], section_id=self.sid,
+                                      curriculum_id=self.cid)
+        self.assertEqual((done["complete"], done["pending_count"], done["can_generate"]), (True, 0, False))
+        self.assertEqual(done["existing_without_instructor"], 2)  # complete is NOT onboarding readiness
+        self.conflict("offering_exists", self.generate, self.rows(("IT 102L", "10099")))  # no duplicates
+        # A complete new section generates every prescribed subject in one batch.
+        full = self.generate(self.rows(("IT 102", "10031"), ("IT 102L", "10032")), section=other["section_id"])
+        self.assertEqual(full["created"], 2)
+        self.assertEqual(SubjectOffering.objects.filter(semester_id=self.p["second"]).count(), 4)
+
+    def test_ac_r03_stale_preview_and_retired_subjects_refuse_the_batch(self):
+        preview = cfg.generation_preview(actor=self.w.admin, semester_id=self.p["second"], section_id=self.sid,
+                                         curriculum_id=self.cid)
+        rows = [{"curriculum_subject_id": r["curriculum_subject_id"], "mis_code": f"1004{n}"}
+                for n, r in enumerate(preview["rows"])]
+        cfg.create_offering(actor=self.w.admin, semester_id=self.p["second"], section_id=self.sid,  # someone else
+                            curriculum_subject_id=self.p["entries"]["IT 102L"], mis_code="10050")
+        self.conflict("offering_exists", self.generate, rows)  # the stale preview creates nothing
+        cfg.set_subject_status(actor=self.w.admin, subject_id=self.p["prog"]["subject_id"], status="Inactive",
+                               expected_version=1)
+        blocked = cfg.generation_preview(actor=self.w.admin, semester_id=self.p["second"], section_id=self.sid,
+                                         curriculum_id=self.cid)
+        self.assertEqual((blocked["blockers"], blocked["unavailable_subjects"], blocked["can_generate"]),
+                         (["not_available"], ["IT 102"], False))
+        self.conflict("not_available", self.generate, self.rows(("IT 102", "10051")))
+
+    def test_ac_r04_mis_codes_are_kept_as_entered_and_compared_case_insensitively(self):
+        made = cfg.create_offering(actor=self.w.admin, semester_id=self.p["second"], section_id=self.sid,
+                                   curriculum_subject_id=self.p["entries"]["IT 102"], mis_code="  0010-ab  ")
+        self.assertEqual(made["mis_code"], "0010-ab")  # leading zeros and case kept; outer spaces removed
+        other = cfg.create_section(actor=self.w.admin, course_id=self.p["course"]["course_id"], year_level=1,
+                                   section_letter="B")
+        error = self.conflict("mis_code_exists", self.generate, self.rows(("IT 102", "0010-AB"), ("IT 102L", "1")),
+                              section=other["section_id"])
+        self.assertEqual(error.details, ("0010-ab",))
+        with self.assertRaises(IntegrityError), transaction.atomic():  # utf8mb4_unicode_ci UNIQUE(semester, mis_code)
+            SubjectOffering.objects.create(semester_id=self.p["second"], section_id=other["section_id"],
+                                           curriculum_subject_id=self.p["entries"]["IT 102"],
+                                           subject_id=self.p["prog"]["subject_id"], mis_code="0010-AB",
+                                           created_by=self.w.admin)
+        self.invalid("rows", self.generate, self.rows(("IT 102", "x-1"), ("IT 102L", "X-1")), section=other["section_id"])
+        for bad in ("10 021", "-10021", "10021-", "1002_1", "10021\u200b", "\uff2d10021\u00e9", "x" * 21, "", "   "):
+            with self.subTest(bad=bad):
+                self.invalid("mis_code", cfg.create_offering, actor=self.w.admin, semester_id=self.p["second"],
+                             section_id=other["section_id"], curriculum_subject_id=self.p["entries"]["IT 102L"],
+                             mis_code=bad)
+        later = services.create_school_year(actor=self.w.admin, start_year=2027)["semesters"][1]["semester_id"]
+        reused = self.generate(self.rows(("IT 102", "0010-ab"), ("IT 102L", "10027")), semester=later)
+        self.assertEqual(reused["created"], 2)  # proposed per-semester scope: reuse in another semester
+        self.assertEqual(SubjectOffering.objects.filter(mis_code="0010-ab").count(), 2)
+        with connections["default"].cursor() as cursor:
+            cursor.execute("SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
+                           "AND TABLE_NAME = 'academic_subject_offerings' AND COLUMN_NAME = 'mis_code'")
+            self.assertEqual(cursor.fetchone()[0], "utf8mb4_unicode_ci")
 
     def test_applicability_and_no_version_mixing(self):
         course = self.p["course"]["course_id"]
         s2a = cfg.create_section(actor=self.w.admin, course_id=course, year_level=2, section_letter="A")
         self.conflict("not_applicable", self.generate, self.rows(("IT 102", "10021")), section=s2a["section_id"])
-        self.generate(self.rows(("IT 102", "10021")))
-        newer = cfg.create_curriculum(actor=self.w.admin, section_id=self.sid, label="2027", first_term_subject_ids=[],
+        # CHANGED EXPECTATION (AC-R03): a client subset is no longer a generation; the individual action remains.
+        cfg.create_offering(actor=self.w.admin, semester_id=self.p["second"], section_id=self.sid,
+                            curriculum_subject_id=self.p["entries"]["IT 102"], mis_code="10021")
+        newer = cfg.create_curriculum(actor=self.w.admin, section_id=self.sid, label="2027",
+                                      first_term_subject_ids=[self.p["math"]["subject_id"]],
                                       second_term_subject_ids=[self.p["prog_lab"]["subject_id"]])
-        lab_entry = newer["entries"][0]["curriculum_subject_id"]
+        lab_entry = next(e["curriculum_subject_id"] for e in newer["entries"] if e["subject"]["code"] == "IT 102L")
         self.conflict("version_mixing", cfg.generate_offerings, actor=self.w.admin, semester_id=self.p["second"],
                       section_id=self.sid, curriculum_id=newer["curriculum_id"],
                       rows=[{"curriculum_subject_id": lab_entry, "mis_code": "10027"}])
@@ -769,7 +914,7 @@ class ConfigurationAuthorizationTests(TestCase):
             self.assertEqual(cfg.list_curricula(actor=self.w.admin)["features"]["curriculum_writes"], False)
             with self.assertRaises(services.AcademicPeriodFeatureDisabled):
                 cfg.create_curriculum(actor=self.w.admin, section_id=section["section_id"], label="2024",
-                                      first_term_subject_ids=[], second_term_subject_ids=[1])
+                                      first_term_subject_ids=[1], second_term_subject_ids=[1])
         for setting, fn, kwargs in (
                 ("WORKSPACE_ACADEMIC_OFFERING_WRITES_ENABLED", cfg.create_offering,
                  dict(semester_id=1, section_id=1, curriculum_subject_id=1, mis_code="1")),

@@ -23,7 +23,8 @@ const EVIDENCE = process.env.CTUG_UI_EVIDENCE_DIR;
 async function evidence(page, name) {
   if (!EVIDENCE) return;
   mkdirSync(EVIDENCE, { recursive: true });
-  await page.screenshot({ path: join(EVIDENCE, `${name}.png`), fullPage: true });
+  await page.evaluate(() => { window.scrollTo(0, 0); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); });
+  await page.screenshot({ path: join(EVIDENCE, `${name}.jpg`), fullPage: true, type: 'jpeg', quality: 75 });
 }
 
 const listing = (rows, extra = {}) => ({ results: rows, page: 1, page_size: 50, has_next: false, total: rows.length, ...extra });
@@ -72,8 +73,34 @@ function offeringPayload(s, o) {
   return { offering_id: o.offering_id, mis_code: o.mis_code, semester,
     section: { section_id: sec.section_id, name: sec.name, short_name: sec.short_name, year_level: 1, section_letter: sec.section_letter, course_id: 1, course_code: 'BSIT' },
     subject: subjectRef(s.subjects.find((x) => x.subject_id === o.subject_id)), curriculum: { curriculum_id: 70, label: 'BSIT Curriculum 2026' },
-    assignment, assignment_status: assignment ? 'assigned' : 'unassigned', ready_for_confirmation: Boolean(assignment), can_edit: true,
-    can_remove: !assignment, created_at: null };
+    assignment, assignment_status: assignment ? 'assigned' : 'unassigned', ready_for_confirmation: Boolean(assignment && o.mis_code),
+    can_edit: true, can_remove: !assignment, unresolved_requirements: o.pending ?? 0, created_at: null };
+}
+function readinessPayload(s) {
+  const plan = s.curricula[0]?.first ?? [];
+  const sections = s.sections.map((sec) => {
+    const mine = s.offerings.filter((o) => o.section_id === sec.section_id);
+    const ref = { section_id: sec.section_id, name: sec.name, short_name: sec.short_name, year_level: 1, section_letter: sec.section_letter,
+      course_id: 1, course_code: 'BSIT' };
+    const code = (id) => s.subjects.find((x) => x.subject_id === id).code;
+    if (!plan.length) return { section: ref, status: 'not_configured', curriculum: null, required_subjects: null, valid_offerings: 0,
+      assigned_offerings: 0, reasons: [{ reason: 'no_curriculum', subjects: [] }] };
+    if (!mine.length) return { section: ref, status: 'not_configured', curriculum: { curriculum_id: 70, label: s.curricula[0].label },
+      required_subjects: plan.length, valid_offerings: 0, assigned_offerings: 0, reasons: [{ reason: 'no_offerings', subjects: [] }] };
+    const missing = plan.filter((id) => !mine.some((o) => o.subject_id === id)).map(code);
+    const valid = mine.filter((o) => o.mis_code);
+    const noMis = mine.filter((o) => !o.mis_code).map((o) => code(o.subject_id));
+    const unassigned = valid.filter((o) => !o.instructor).map((o) => o.mis_code);
+    const reasons = [missing.length && { reason: 'missing_offerings', subjects: missing }, noMis.length && { reason: 'mis_code_missing', subjects: noMis },
+      unassigned.length && { reason: 'instructor_unassigned', subjects: unassigned }].filter(Boolean);
+    return { section: ref, status: reasons.length ? 'incomplete' : 'ready', curriculum: { curriculum_id: 70, label: s.curricula[0].label },
+      required_subjects: plan.length, valid_offerings: valid.length, assigned_offerings: valid.filter((o) => o.instructor).length, reasons };
+  });
+  const counts = { ready: 0, incomplete: 0, not_configured: 0, total: sections.length };
+  for (const r of sections) counts[r.status] += 1;
+  return { semester, activation: { available: true, missing: [], status: 'Draft' }, fee: { key: 'approved_fee', status: 'ready', reason: '' },
+    counts, sections, participation_recorded: false,
+    warnings: [counts.incomplete && 'incomplete_sections', counts.not_configured && 'unconfigured_sections'].filter(Boolean) };
 }
 
 function server({ permissions = ALL, seed = () => undefined } = {}) {
@@ -101,7 +128,8 @@ function server({ permissions = ALL, seed = () => undefined } = {}) {
           return respond({ error: { code: 'invalid_request', fields: { lecture_units: ['Choose lecture units or laboratory units, not both.'],
             lab_units: ['Choose lecture units or laboratory units, not both.'] } } }, 400);
         }
-        const made = s.subject(s.subjects.length + 20, body.code.toUpperCase(), body.title, body.lecture_units, body.lab_units);
+        const dec = (v) => (v == null ? null : Number(v).toFixed(1)); // the server answers DECIMAL(3,1) text
+        const made = s.subject(s.subjects.length + 20, body.code.toUpperCase(), body.title, dec(body.lecture_units), dec(body.lab_units));
         s.subjects.push(made); return respond(made, 201);
       }
       if (path === `${API}sections/`) {
@@ -111,6 +139,11 @@ function server({ permissions = ALL, seed = () => undefined } = {}) {
       if (path === `${API}curricula/`) {
         const c = { id: 70, label: body.label, first: body.first_term_subject_ids, second: body.second_term_subject_ids };
         s.curricula.push(c); return respond(curriculumPayload(s, c), 201);
+      }
+      const misEdit = path.match(/offerings\/(\d+)\/$/);
+      if (misEdit) {
+        const o = s.offerings.find((x) => x.offering_id === Number(misEdit[1]));
+        o.mis_code = body.mis_code; return respond(offeringPayload(s, o));
       }
       if (path === `${API}offerings/generate/`) {
         const bad = body.rows.findIndex((r) => r.mis_code === 'DUPLICATE');
@@ -140,11 +173,21 @@ function server({ permissions = ALL, seed = () => undefined } = {}) {
         rows: c.first.map((id, n) => {
           const existing = s.offerings.find((o) => o.section_id === sid && o.subject_id === id);
           return { curriculum_subject_id: 200 + n, subject: subjectRef(s.subjects.find((x) => x.subject_id === id)),
-            existing_offering: existing ? { offering_id: existing.offering_id, mis_code: existing.mis_code } : null };
+            status: existing ? 'existing' : 'missing',
+            existing_offering: existing ? { offering_id: existing.offering_id, mis_code: existing.mis_code,
+              assignment_status: existing.instructor ? 'assigned' : 'unassigned', ready_for_confirmation: Boolean(existing.instructor && existing.mis_code),
+              can_edit: true } : null };
         }),
-        pending_count: c.first.filter((id) => !s.offerings.some((o) => o.section_id === sid && o.subject_id === id)).length, blockers: [],
-        can_generate: true, features });
+        ...(() => {
+          const mine = s.offerings.filter((o) => o.section_id === sid && c.first.includes(o.subject_id));
+          const pending = c.first.length - mine.length;
+          return { prescribed_count: c.first.length, pending_count: pending, unavailable_subjects: [],
+            existing_without_mis_code: mine.filter((o) => !o.mis_code).length, existing_without_instructor: mine.filter((o) => !o.instructor).length,
+            complete: pending === 0, blockers: [], can_generate: pending > 0 };
+        })(), features });
     }
+    if (path === `${API}readiness/`) return respond(readinessPayload(s));
+    if (path === `${API}offerings/candidates/`) return respond({ semester, section_id: 4, results: [] });
     if (path === `${API}offerings/`) {
       const assignment = url.searchParams.get('assignment');
       let rows = s.offerings.map((o) => offeringPayload(s, o));
@@ -222,7 +265,7 @@ test('courses: table, fixed conflict copy, view, delete of an unused course and 
   }, VIEW);
 });
 
-test('subjects: lecture and laboratory dropdowns disable each other, clear back, and missing units show an em dash', async () => {
+test('subjects: lecture and laboratory units are numeric inputs that disable each other and validate inline', async () => {
   const fake = server();
   await scene(fake.handle, async (page) => {
     await tab(page, 'Subjects');
@@ -233,18 +276,55 @@ test('subjects: lecture and laboratory dropdowns disable each other, clear back,
     assert.equal((await nstp.locator('td').nth(2).textContent()).trim(), '—'); // never zero
     const lecture = page.getByLabel('Lecture units', { exact: true });
     const lab = page.getByLabel('Laboratory units', { exact: true });
+    // CHANGED EXPECTATION (AC-R01): editable numeric inputs, never dropdowns.
+    for (const input of [lecture, lab]) {
+      assert.deepEqual(await input.evaluate((el) => [el.tagName, el.type, el.min, el.max, el.step, el.inputMode]),
+        ['INPUT', 'number', '0', '30', '0.1', 'decimal']);
+    }
+    assert.equal(await page.locator('form select[id$="lecture_units"], form select[id$="lab_units"]').count(), 0);
     assert.equal(await page.getByText(/classification/i).count(), 0);
-    await lecture.selectOption('3.0');
-    assert.equal(await lab.isDisabled(), true);
-    await lecture.selectOption('');
-    assert.deepEqual([await lab.isDisabled(), await lecture.isDisabled()], [false, false]);
-    await lab.selectOption('1.0');
+    const code = page.getByLabel('Subject code', { exact: true });
+    const title = page.getByLabel('Title / Description', { exact: true });
+    await code.fill('CC 102'); await title.fill('Computer Programming 1');
+    await lecture.fill('3');
+    assert.deepEqual([await lab.isDisabled(), await lab.inputValue()], [true, '']); // laboratory empty and disabled
+    await page.getByText('Clear lecture units to enter laboratory units.').waitFor();
+    await evidence(page, '01a-subject-lecture-only');
+    await lecture.fill('');
+    assert.deepEqual([await lab.isDisabled(), await lecture.isDisabled()], [false, false]); // clearing re-enables both
+    await lecture.fill('3.25');
+    await page.getByRole('button', { name: 'Add subject' }).click();
+    await page.getByText('Use at most one decimal place, for example 1.5.').waitFor();
+    assert.equal(fake.s.posts.length, 0); // refused locally, nothing sent, nothing rounded
+    await lecture.fill('31');
+    await page.getByRole('button', { name: 'Add subject' }).click();
+    await page.getByText('Enter a value from 0 to 30.').waitFor();
+    await evidence(page, '01b-subject-invalid-units');
+    await lecture.fill('3');
+    await page.getByRole('button', { name: 'Add subject' }).click();
+    await page.getByText('CC 102 was added. This change is audited.').waitFor();
+    assert.deepEqual(fake.s.posts.at(-1).body, { code: 'CC 102', title: 'Computer Programming 1', lecture_units: '3', lab_units: null });
+    await code.fill('CC 103L'); await title.fill('Computer Programming 2 Laboratory');
+    await lab.fill('1');
     assert.equal(await lecture.isDisabled(), true);
-    await page.getByLabel('Subject code', { exact: true }).fill('CC 103L');
-    await page.getByLabel('Title / Description', { exact: true }).fill('Computer Programming 2 Laboratory');
+    await evidence(page, '01c-subject-laboratory-only');
     await page.getByRole('button', { name: 'Add subject' }).click();
     await page.getByText('CC 103L was added. This change is audited.').waitFor();
-    assert.deepEqual(fake.s.posts.at(-1).body, { code: 'CC 103L', title: 'Computer Programming 2 Laboratory', lecture_units: null, lab_units: '1.0' });
+    assert.deepEqual(fake.s.posts.at(-1).body, { code: 'CC 103L', title: 'Computer Programming 2 Laboratory', lecture_units: null, lab_units: '1' });
+    await code.fill('NSTP 2'); await title.fill('National Service Training Program 2');
+    await evidence(page, '01d-subject-no-units');
+    await page.getByRole('button', { name: 'Add subject' }).click();
+    await page.getByText('NSTP 2 was added. This change is audited.').waitFor();
+    assert.deepEqual(fake.s.posts.at(-1).body, { code: 'NSTP 2', title: 'National Service Training Program 2', lecture_units: null, lab_units: null });
+    // Editing uses the same inputs and checks.
+    await page.getByRole('row', { name: /GE 01/ }).getByRole('button', { name: /^Edit/ }).click();
+    const dialog = page.getByRole('dialog');
+    assert.equal(await dialog.getByLabel('Lecture units', { exact: true }).inputValue(), '3.0'); // stored value kept
+    assert.equal(await dialog.getByLabel('Laboratory units', { exact: true }).isDisabled(), true);
+    await dialog.getByLabel('Lecture units', { exact: true }).fill('2.55');
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await dialog.getByText('Use at most one decimal place, for example 1.5.').waitFor();
+    assert.equal(fake.s.posts.length, 3);
     await evidence(page, '02-subjects');
   }, VIEW);
 });
@@ -287,9 +367,14 @@ test('curriculum: one section, two independent subject searches, kept selections
     await first.getByLabel('Search subjects').fill('');
     await first.getByRole('list', { name: 'First semester subjects selected subjects' }).getByText('NSTP 1', { exact: true }).first().waitFor(); // kept after clearing
     await first.getByRole('button', { name: 'Remove GE 01' }).click();
+    // AC-R02: both semesters are required before the curriculum can be created.
+    assert.equal(await page.getByRole('button', { name: 'Create curriculum' }).isDisabled(), true);
+    await page.getByText('Add at least one Second semester subject to continue.').waitFor();
+    await evidence(page, '04a-curriculum-second-semester-missing');
     await second.getByLabel('Search subjects').fill('CC 103');
     await second.getByRole('checkbox', { name: /^CC 103 ·/ }).check();
     await page.getByText('First semester: 4 · Second semester: 1 ·').waitFor();
+    assert.equal(await page.getByText(/Add at least one/).count(), 0);
     assert.equal(await page.getByText(/First school year/).count(), 0); // removed from the interface
     await evidence(page, '04-curriculum-create');
     await page.getByRole('button', { name: 'Create curriculum' }).click();
@@ -308,10 +393,11 @@ test('subject offerings: dependent period, applicable curriculum, editable MIS p
     await tab(page, 'Subject offerings');
     await page.getByLabel('School year', { exact: true }).waitFor();
     assert.equal(await page.getByLabel('Semester', { exact: true }).inputValue(), '9');
-    await page.getByLabel('Section', { exact: true }).selectOption('4');
+    await page.locator('form').filter({ hasText: 'Applicable curriculum version' }).getByLabel('Section', { exact: true }).selectOption('4');
     await page.getByLabel('Applicable curriculum version').waitFor();
-    await page.getByRole('table', { name: 'Prescribed subjects to generate' }).waitFor();
-    const generate = page.getByRole('button', { name: 'Generate 5 offerings' });
+    await page.getByRole('table', { name: 'Prescribed subjects of BSIT Curriculum 2026 for BSIT - 1A' }).waitFor();
+    assert.equal(await page.getByRole('checkbox').count(), 0); // CHANGED EXPECTATION (AC-R03): no deselection
+    const generate = page.getByRole('button', { name: 'Generate 5 missing offerings' });
     await generate.click();
     await page.getByText('Enter the official MIS code.').first().waitFor(); // inline validation, nothing sent
     assert.equal(fake.s.posts.length, 0);
@@ -325,7 +411,9 @@ test('subject offerings: dependent period, applicable curriculum, editable MIS p
     await page.getByLabel('MIS code for NSTP 1', { exact: true }).fill('10028');
     await evidence(page, '05-offerings-preview');
     await generate.click();
-    await page.getByText('5 offerings were created for BSIT - 1A. This change is audited.').waitFor();
+    await page.getByText('5 missing offerings were created for BSIT - 1A. This change is audited.').waitFor();
+    await page.getByText(/All 5 prescribed offerings of BSIT Curriculum 2026 already exist for BSIT - 1A/).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Nothing to generate' }).isDisabled(), true);
     assert.deepEqual(fake.s.posts.at(-1).body.rows.map((r) => r.mis_code), ['010024', '10021', '10027', '10026', '10028']);
     const table = page.getByRole('table', { name: 'Subject offerings' });
     await table.getByRole('cell', { name: '010024', exact: true }).waitFor(); // leading zero kept
@@ -336,6 +424,93 @@ test('subject offerings: dependent period, applicable curriculum, editable MIS p
     await table.locator('tbody tr').first().getByText('CC 102L', { exact: true }).first().waitFor();
     assert.equal(await table.locator('tbody tr').count(), 1);
     await evidence(page, '05-offerings-list');
+  }, VIEW);
+});
+
+test('subject offerings: a partially configured section generates every missing offering and keeps the existing ones', async () => {
+  const fake = server({ seed: (s) => {
+    seedCurriculum(s);
+    s.offerings.push({ offering_id: 101, mis_code: '10024', section_id: 4, subject_id: 5, instructor: 31 },
+      { offering_id: 102, mis_code: null, section_id: 4, subject_id: 6, instructor: null }); // legacy: no MIS code
+  } });
+  await scene(fake.handle, async (page) => {
+    await tab(page, 'Subject offerings');
+    await page.getByRole('heading', { name: 'Generate curriculum offerings' }).waitFor();
+    await page.getByRole('heading', { name: 'Add an individual offering' }).waitFor(); // a clearly separate action
+    await page.locator('form').filter({ hasText: 'Applicable curriculum version' }).getByLabel('Section', { exact: true }).selectOption('4');
+    const table = page.getByRole('table', { name: /Prescribed subjects of BSIT Curriculum 2026/ });
+    await table.waitFor();
+    assert.equal(await table.getByText('Already generated').count(), 2);
+    assert.equal(await table.getByText('To be generated').count(), 3);
+    assert.equal(await page.getByRole('checkbox').count(), 0);
+    await page.getByText(/1 offering without a MIS code\. 1 offering without an eligible instructor\./).waitFor();
+    const generate = page.getByRole('button', { name: 'Generate 3 missing offerings' });
+    for (const [n, code] of ['CC 102L', 'GE 01', 'NSTP 1'].entries()) {
+      await page.getByLabel(`MIS code for ${code}`, { exact: true }).fill(`1002${7 + n}`);
+    }
+    await evidence(page, '05a-offerings-partial-generation');
+    await generate.click();
+    await page.getByText('3 missing offerings were created for BSIT - 1A. This change is audited.').waitFor();
+    assert.deepEqual(fake.s.posts.at(-1).body.rows.map((r) => r.curriculum_subject_id), [202, 203, 204]); // only the missing set
+    assert.equal(fake.s.offerings.find((o) => o.offering_id === 101).mis_code, '10024'); // untouched
+    await table.getByRole('button', { name: 'Enter MIS code' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('MIS code', { exact: true }).fill('10022');
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await page.getByText('CC 102 (BSIT - 1A) now has MIS code 10022. This change is audited.').first().waitFor();
+    await page.getByText(/All 5 prescribed offerings/).waitFor();
+  }, VIEW);
+});
+
+test('academic readiness separates activation from section readiness and names each gap', async () => {
+  const fake = server({ seed: (s) => {
+    seedCurriculum(s);
+    s.sections.push(s.section(24, 1, 'C'));
+    for (const [n, id] of [5, 6, 7, 8, 9].entries()) s.offerings.push({ offering_id: 101 + n, mis_code: `1002${n}`, section_id: 4, subject_id: id, instructor: 31 });
+    s.offerings.push({ offering_id: 111, mis_code: '10031', section_id: 14, subject_id: 5, instructor: 32 },
+      { offering_id: 112, mis_code: '10032', section_id: 14, subject_id: 6, instructor: null },
+      { offering_id: 113, mis_code: null, section_id: 14, subject_id: 7, instructor: null });
+  } });
+  await scene(fake.handle, async (page) => {
+    await tab(page, 'Subject offerings');
+    const table = page.getByRole('table', { name: 'Academic readiness by section' });
+    await table.waitFor();
+    assert.deepEqual(await table.locator('thead th').allTextContents(),
+      ['Section', 'Required subjects', 'Valid offerings', 'Assigned offerings', 'Status']);
+    const cells = async (name) => (await table.getByRole('row', { name: new RegExp(name) }).locator('td').allTextContents()).map((t) => t.trim());
+    assert.deepEqual((await cells('BSIT - 1A')).slice(0, 3), ['5', '5', '5']);
+    assert.match((await cells('BSIT - 1A'))[3], /Ready/);
+    assert.deepEqual((await cells('BSIT - 1B')).slice(0, 3), ['5', '2', '1']);
+    assert.match((await cells('BSIT - 1B'))[3], /Incomplete.*Missing offerings: GE 01, NSTP 1.*No MIS code: CC 102L.*No instructor assigned: 10032/s);
+    assert.deepEqual((await cells('BSIT - 1C')).slice(0, 3), ['5', '0', '0']);
+    assert.match((await cells('BSIT - 1C'))[3], /Not configured/);
+    await page.getByText('This semester can be activated. Organizational fee: approved.').waitFor();
+    await page.getByText(/Activation does not wait for every section/).waitFor();
+    await page.getByText(/does not record which sections run this semester/).waitFor();
+    await evidence(page, '07-academic-readiness');
+  }, VIEW);
+});
+
+test('instructor assignments: pending clearance requirements block reassignment and revocation with counts only', async () => {
+  const fake = server({ seed: (s) => {
+    seedCurriculum(s);
+    s.offerings.push({ offering_id: 101, mis_code: '10021', section_id: 4, subject_id: 6, instructor: 31, pending: 2 });
+  } });
+  await scene(fake.handle, async (page) => {
+    await tab(page, 'Subject offerings');
+    const row = page.getByRole('table', { name: 'Subject offerings' }).getByRole('row', { name: /10021/ });
+    await row.getByRole('button', { name: /^Reassign/ }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText('This offering cannot be reassigned yet.').waitFor();
+    await dialog.getByText(/2 students' clearance requirements for this offering are still pending with the current instructor/).waitFor();
+    assert.equal(await dialog.getByRole('button', { name: 'Reassign' }).isDisabled(), true);
+    assert.equal(await dialog.getByRole('radio').count(), 0); // no replacement can be chosen
+    await evidence(page, '06a-reassignment-blocked');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await row.getByRole('button', { name: /^Revoke/ }).click();
+    await page.getByRole('dialog').getByText('This assignment cannot be revoked yet.').waitFor();
+    assert.equal(await page.getByRole('dialog').getByRole('button', { name: 'Revoke assignment' }).isDisabled(), true);
+    assert.equal(fake.s.posts.length, 0);
   }, VIEW);
 });
 

@@ -20,7 +20,7 @@ import OwnHistory from './OwnHistory.tsx';
 import { useStudentGate } from './studentGateRules.ts';
 import {
   OnboardingApiError, confirmSubjects, finalizeOnboarding, getContext, getReview, getStatus, getSubjectOptions, onboardingErrorText,
-  peso, saveAcademicInfo, saveStudentType,
+  instructorText, peso, saveAcademicInfo, saveStudentType,
 } from './onboardingApi.ts';
 import type { ContextCourse, Draft, Option, PeriodRef, Review, Status, StudentType, SubjectOptions, Units } from './onboardingApi.ts';
 
@@ -216,7 +216,7 @@ function OfferingRow({ o }: { o: Option }) {
   return (<span className="min-w-0">
     <span className="dashboard-heading font-semibold">{o.subject.code} · {o.subject.title}</span>
     <span className="dashboard-muted block text-xs">MIS {o.mis_code ?? 'not recorded'} · {unitText(o.subject)} · {o.section.name} ·
-      {' '}{o.instructor ? `Instructor: ${o.instructor}` : 'No instructor assigned'}</span>
+      {' '}{instructorText(o)}</span>
   </span>);
 }
 

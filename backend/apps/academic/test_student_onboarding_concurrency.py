@@ -155,12 +155,46 @@ class FinalizationConcurrencyTests(TransactionTestCase):
         finalized, reassigned = self.race(attempt, lambda: teaching.assign_instructor(
             actor=self.w.admin, offering_id=offering, instructor_account_id=self.w.instructor2.pk,
             expected_assignment_id=current.pk))
-        self.assertEqual(reassigned[0], "ok", reassigned)
         self.assertEqual((finalized[0], finalized[1]["outcome"]), ("ok", "completed"), finalized)
         requirement = ClearanceRequirement.objects.get(requirement_key=f"subject:{self.cat['subjects']['IT 101']}")
-        # Serialized on the shared locks: the signatory is whoever was the eligible instructor at commit time.
-        self.assertIn(requirement.signatory_id, (self.w.instructor.pk, self.w.instructor2.pk))
+        # CHANGED EXPECTATION (AC-R05): serialized on the offering lock, either the reassignment commits first
+        # (the finalization binds the new instructor) or the finalization does (the reassignment is refused).
+        # In both orders the Pending requirement's signatory IS the offering's active instructor.
+        if reassigned[0] == "ok":
+            self.assertEqual(requirement.signatory_id, self.w.instructor2.pk)
+        else:
+            self.assertEqual(reassigned[1].reason, "unresolved_requirements")
+            self.assertEqual(requirement.signatory_id, self.w.instructor.pk)
+        active = teaching.current_assignment(cfg._offerings_qs().get(pk=offering))
+        self.assertEqual(active.instructor_id, requirement.signatory_id)
         self.assertEqual(record_counts()["participations"], 1)
+        self.assert_consistent()
+
+    def test_signing_racing_reassignment_never_corrupts_the_decision(self):
+        """AC-R05: a concurrent decision on the requirement (simulated future WF-06 signing under the same
+        requirement row lock) and a reassignment serialize; the signed decision keeps its signatory."""
+        from django.db import transaction
+        from django.utils import timezone
+        attempt = self.ready(self.w.student, evidence=False)
+        attempt()
+        offering = self.prepared["offerings"][("1-A", "IT 101")]
+        current = teaching.current_assignment(cfg._offerings_qs().get(pk=offering))
+        requirement = ClearanceRequirement.objects.get(requirement_key=f"subject:{self.cat['subjects']['IT 101']}")
+
+        def sign():
+            with transaction.atomic():
+                row = ClearanceRequirement.objects.select_for_update().get(pk=requirement.pk)
+                ClearanceRequirement.objects.filter(pk=row.pk).update(status="Signed", signed_at=timezone.now())
+            return "signed"
+
+        signed, reassigned = self.race(sign, lambda: teaching.assign_instructor(
+            actor=self.w.admin, offering_id=offering, instructor_account_id=self.w.instructor2.pk,
+            expected_assignment_id=current.pk))
+        self.assertEqual(signed, ("ok", "signed"))
+        requirement.refresh_from_db()
+        self.assertEqual((requirement.status, requirement.signatory_id), ("Signed", self.w.instructor.pk))
+        if reassigned[0] == "error":
+            self.assertEqual(reassigned[1].reason, "unresolved_requirements")  # it saw the Pending row first
         self.assert_consistent()
 
     def test_finalization_racing_activation_of_the_next_semester(self):

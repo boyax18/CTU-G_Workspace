@@ -3,6 +3,24 @@
 **As of:** November 24, 2026
 **Evidence source:** Current runtime inspection and isolated WF-02 verification below; earlier sections retain their dated historical evidence. Results must be revalidated whenever relevant code, schema, or configuration changes.
 
+## 30 November 2026 — post-implementation corrections AC-R01–AC-R06
+
+Branch `ronald` after `3a77a45`; correction commit recorded in `docs/database/MIGRATION_LOG.md`. Requirement-level
+traceability: `docs/traceability/AC-R01-R06_Correction_Traceability_2026-11-30.md`. Screenshots:
+`docs/testing/evidence/2026-11-30-academic-corrections/` (`real-stack/`, `mocked-ui/`).
+
+| Check | Result |
+| --- | --- |
+| Focused academic suites (configuration, configuration HTTP, readiness, instructor access, onboarding finalization, onboarding concurrency) | 77/77 after the fixes (first pass 137 run: 5 failures, 2 errors, all test-fixture or allowlist issues fixed and re-run) |
+| Full backend regression | `manage.py test <146 explicit modules> --settings=config.test_settings --noinput -v 2`, LAN variables blank. Disposable `test_ctug_registration_98fa6b3e33c3e275`. 2488 run in 1763.3 s: 2484 passed, 4 failed, 0 errors, 0 skipped; exit 1. By app: academic 220/220, access_control 1488/1488, accounts 696/700, finance 24/24, config 56/56 |
+| Pre-existing failures | The same 4 stale `apps.accounts` tests as before (`test_wf0201_pending_list` ×2, `test_wf0202_applicant_detail` ×1, `test_registration_review_p3c_authenticated_boundary` ×1), reproduced at `466da16`. No account-module change was made |
+| Real-stack acceptance | `backend/scripts/verify_academic_onboarding_live.py docs/testing/evidence/2026-11-30-academic-corrections/real-stack`: real Django live server + real Vite + headless Edge + disposable `test_ctug_registration_5f7be201659bf27b`; phases admin, students, instructor, reassign, next-semester with database checks between them; 1 test OK, exit 0, 27 screenshots |
+| Migration drift / schema | Autodetector: no changes; `test_academic_migration_0005` 4/4 and `test_schema_reconciliation` 2/2 within the full run; no migration added |
+| Frontend unit | `npm test`: 295 run, 294 passed, 1 failed (pre-existing `dashboard-navigation` permission registry) |
+| Frontend browser (mocked API) | `node --test --test-concurrency=3 tests/browser/*-errors.test.mjs`: 197/197, exit 0. The default `npm run test:registration-ui` (all files at once) gave 196/197 and, in a run overlapping the backend regression, 195/197: each failure was the first page load of a file timing out under load (`dashboard-shell`, `account-management-readonly`, `academic-settings`); each file passes alone |
+| Type-check, build, lint | `tsc -b` exit 0; `vite build` passes; `eslint .` 3 pre-existing errors in `RoleContextSwitcher.tsx` (2) and `RolePermissionsPanel.tsx` (1) |
+| Real data | `ctug_workspace` read only: `academic_legacy_preflight` (`schema: pre_0005`, no blocking conflict, `curriculum_plans_missing_a_semester`: curriculum 1 / year 1) and `information_schema` (`utf8mb4_unicode_ci`). Not migrated |
+
 ## 30 November 2026 — Academic Configuration revision and automatic semester onboarding
 
 Branch `ronald`, implementation commit `53a9a65` on top of `466da16` (local, not pushed); the tests

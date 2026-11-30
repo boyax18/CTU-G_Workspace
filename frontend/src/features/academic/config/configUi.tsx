@@ -15,12 +15,12 @@ export type Notice = { kind: 'success' | 'error'; text: string } | null;
 
 export function StatusBadge({ status }: { status: string }) {
   const marks: Record<string, string> = { Active: '●', Inactive: '○', Retired: '▣', Draft: '○', Published: '●', Superseded: '▣',
-    Closed: '■', Archived: '▣', assigned: '●', unassigned: '○', ineligible: '!' };
+    Closed: '■', Archived: '▣', assigned: '●', unassigned: '○', ineligible: '!', ready: '●', incomplete: '!', not_configured: '○' };
   const labels: Record<string, string> = { assigned: 'Assigned', unassigned: 'Unassigned', ineligible: 'Instructor not eligible',
-    Superseded: 'Retired' };
-  const tone = status === 'Active' || status === 'Published' || status === 'assigned' ? 'dashboard-accent'
-    : status === 'Draft' || status === 'Inactive' || status === 'unassigned' ? 'dashboard-muted border-dashed'
-      : status === 'ineligible' ? 'dashboard-error' : 'dashboard-heading';
+    Superseded: 'Retired', ready: 'Ready', incomplete: 'Incomplete', not_configured: 'Not configured' };
+  const tone = status === 'Active' || status === 'Published' || status === 'assigned' || status === 'ready' ? 'dashboard-accent'
+    : status === 'Draft' || status === 'Inactive' || status === 'unassigned' || status === 'not_configured' ? 'dashboard-muted border-dashed'
+      : status === 'ineligible' || status === 'incomplete' ? 'dashboard-error' : 'dashboard-heading';
   return <span className={`${badgeClass} ${tone}`}><span aria-hidden="true">{marks[status] ?? '•'}</span>{labels[status] ?? status}</span>;
 }
 
@@ -147,9 +147,11 @@ export interface FormRenderProps { values: Values; errors: Record<string, string
   set: (name: string, value: string) => void; setMany: (changes: Values) => void }
 
 /** Edit dialog with a custom form body; refusals stay inside the dialog. */
-export function FormDialog<T>({ title, initial, note, render, save, onClose, onSaved, submitLabel = 'Save changes' }: {
+export function FormDialog<T>({ title, initial, note, render, save, onClose, onSaved, submitLabel = 'Save changes', validate }: {
   title: string; initial: Values; note?: string | null; render: (props: FormRenderProps) => ReactNode;
   save: (values: Values) => Promise<T>; onClose: () => void; onSaved: (saved: T) => void; submitLabel?: string;
+  /** Client checks (the same as the create form); a non-empty result blocks the request. */
+  validate?: (values: Values) => Record<string, string>;
 }) {
   const ids = useId();
   const form = useFormState(initial);
@@ -157,6 +159,12 @@ export function FormDialog<T>({ title, initial, note, render, save, onClose, onS
   const [busy, setBusy] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const local = validate?.(form.values) ?? {};
+    if (Object.keys(local).length) {
+      form.setErrors(local); setFailure('');
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[id^="${ids}"][aria-invalid="true"]`)?.focus());
+      return;
+    }
     setBusy(true); setFailure(''); form.setErrors({});
     try { onSaved(await save(form.values)); } catch (error: unknown) {
       const found = fieldErrors(error);
@@ -231,6 +239,8 @@ export interface RecordManagerProps<T> {
   remove: (item: T) => Promise<void>;
   setStatus: (item: T, status: DefinitionStatus) => Promise<T>;
   reloadKey?: number;
+  /** Client checks shared by the create form and the edit dialog. */
+  validate?: (values: Values) => Record<string, string>;
 }
 
 export function RecordManager<T>(props: RecordManagerProps<T>) {
@@ -264,6 +274,12 @@ export function RecordManager<T>(props: RecordManagerProps<T>) {
 
   async function submitCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const local = props.validate?.(create.values) ?? {};
+    if (Object.keys(local).length) {
+      create.setErrors(local); setCreateFailure('');
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[id^="${ids}-new"][aria-invalid="true"]`)?.focus());
+      return;
+    }
     setCreating(true); setNotice(null); setCreateFailure(''); create.setErrors({});
     try {
       const made = await props.create(create.values);
@@ -359,7 +375,7 @@ export function RecordManager<T>(props: RecordManagerProps<T>) {
         <DetailsDialog title={props.labelOf(action.item)} rows={props.details(action.item)} onClose={() => setAction(null)} />)}
       {action?.kind === 'edit' && (
         <FormDialog key={props.keyOf(action.item)} title={`Edit ${props.labelOf(action.item)}?`} initial={props.editInitial(action.item)}
-          note={props.editNote?.(action.item) ?? null} render={(p) => props.renderForm(p, action.item)}
+          note={props.editNote?.(action.item) ?? null} render={(p) => props.renderForm(p, action.item)} validate={props.validate}
           save={(values) => props.update(action.item, values)} onClose={() => setAction(null)}
           onSaved={(saved) => done(`${props.labelOf(saved)} was updated. This change is audited.`)} />)}
       {action?.kind === 'delete' && (

@@ -21,7 +21,11 @@ export interface PeriodRef { semester_id: number; label: string; status: string;
 export interface CourseRef { course_id: number; code: string; name: string }
 export interface Option { offering_id: number; mis_code: string | null; subject: { subject_id: number; code: string; title: string;
   lecture_units: string | null; lab_units: string | null }; section: { section_id: number; name: string; year_level: number;
-  course_code: string }; instructor: string | null; ready_for_confirmation: boolean; problem: string | null }
+  course_code: string }; instructor: string | null; instructor_assigned: boolean; ready_for_confirmation: boolean;
+  problem: string | null }
+/** An assigned instructor is never described as missing just because their profile has no name recorded. */
+export const instructorText = (o: Pick<Option, 'instructor' | 'instructor_assigned'>) => (o.instructor ? `Instructor: ${o.instructor}`
+  : o.instructor_assigned ? 'Instructor assigned (name not recorded)' : 'No instructor assigned');
 export interface SectionChoice { section_id: number; name: string; short_name: string; year_level: number }
 export interface Draft { status: 'Draft' | 'Completed' | null; student_type: StudentType | null;
   course: CourseRef | null; year_level: number | null; section: SectionChoice | null; subjects: Option[]; subjects_confirmed: boolean;
@@ -264,7 +268,8 @@ const codes = (v: unknown) => list(v, (x) => { if (typeof x !== 'string' || !COD
 const STATES = ['no_active_semester', 'clearance_required', 'gap_verification_required', 'history_unverified', 'evidence_conflict',
   'verification_required', 'onboarding', 'completed'] as const;
 const BASES = ['student_confirmed', 'verified_evidence'] as const;
-const MIS = /^[A-Z0-9](?:[A-Z0-9-]{0,18}[A-Z0-9])?$/;
+/** Provisional MIS-code format, kept as entered (AC-R04: leading zeros and letter case preserved). */
+const MIS = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,18}[A-Za-z0-9])?$/;
 const mis = (v: unknown) => { if (v === null || v === undefined) return null; if (typeof v !== 'string' || !MIS.test(v)) throw invalid(); return v; };
 const UNITS = /^\d{1,3}\.\d$/;
 const unitText = (v: unknown) => { if (typeof v !== 'string' || !UNITS.test(v)) throw invalid(); return v; };
@@ -294,7 +299,7 @@ export function parseOption(value: unknown): Option {
       lab_units: optText(s.lab_units, 6) },
     section: { section_id: id(sec.section_id), name: text(sec.name, 40), year_level: int(sec.year_level, 1, 6),
       course_code: text(sec.course_code, 20) },
-    instructor: optText(v.instructor), problem,
+    instructor: optText(v.instructor), instructor_assigned: v.instructor_assigned === true, problem,
     ready_for_confirmation: bool(v.ready_for_confirmation) && v.instructor_assigned === true && problem === null };
 }
 export function parseDraft(value: unknown): Draft {

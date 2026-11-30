@@ -52,7 +52,8 @@ class ConfigurationHTTPTests(TestCase):
         self.assertEqual((found["total"], found["results"][0]["section_id"]), (1, section["section_id"]))
         cur = self.ok(post(self.client, ROOT + "curricula/", {
             "section_id": section["section_id"], "label": "BSIT Curriculum 2026",
-            "first_term_subject_ids": [lecture["subject_id"], lab["subject_id"]], "second_term_subject_ids": []}), 201)
+            "first_term_subject_ids": [lecture["subject_id"], lab["subject_id"]],
+            "second_term_subject_ids": [lecture["subject_id"]]}), 201)  # AC-R02: both semesters
         self.assertEqual((cur["status"], cur["first_count"], cur["year_level"]), ("Published", 2, 1))
         detail = self.ok(self.client.get(f"{ROOT}curricula/{cur['curriculum_id']}/"))
         self.assertEqual(detail["features"], {"curriculum_writes": True, "offering_writes": True, "teaching_assignments": True})
@@ -146,7 +147,7 @@ class ConfigurationHTTPTests(TestCase):
                                                    "teaching_assignments": False})
             for path, body in (
                     ("curricula/", {"section_id": 1, "label": "2024", "first_term_subject_ids": [1],
-                                    "second_term_subject_ids": []}),
+                                    "second_term_subject_ids": [1]}),
                     ("offerings/", {"semester_id": 1, "section_id": 1, "curriculum_subject_id": 1, "mis_code": "1"}),
                     ("offerings/generate/", {"semester_id": 1, "section_id": 1, "curriculum_id": 1,
                                              "rows": [{"curriculum_subject_id": 1, "mis_code": "1"}]}),

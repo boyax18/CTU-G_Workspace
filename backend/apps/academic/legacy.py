@@ -106,6 +106,11 @@ def preflight(connection):
         report["draft_curricula"] = cursor.fetchone()[0]
         cursor.execute("SELECT COUNT(*) FROM academic_subjects WHERE classification IS NOT NULL AND classification <> ''")
         report["subjects_with_classification"] = cursor.fetchone()[0]
+        # AC-R02 (informational, never blocking): existing year-level plans with subjects in only one
+        # semester. They are kept as they are; new and edited plans need both semesters.
+        cursor.execute("SELECT curriculum_id, year_level FROM academic_curriculum_subjects GROUP BY curriculum_id, year_level "
+                       "HAVING COUNT(DISTINCT term) < 2 ORDER BY curriculum_id, year_level")
+        report["curriculum_plans_missing_a_semester"] = [list(row) for row in cursor.fetchall()]
     report["blocking"] = any(report[key] for key in BLOCKING)
     return report
 

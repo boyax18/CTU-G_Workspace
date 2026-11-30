@@ -31,6 +31,7 @@ configuration_urls = [
     path("offerings/", c.OfferingCollection.as_view(), name="academic-config-offerings"),
     path("offerings/curricula/", c.OfferingCurricula.as_view(), name="academic-config-offering-curricula"),
     path("offerings/preview/", c.OfferingPreview.as_view(), name="academic-config-offering-preview"),
+    path("readiness/", c.AcademicReadiness.as_view(), name="academic-config-readiness"),
     path("offerings/generate/", c.OfferingGenerate.as_view(), name="academic-config-offering-generate"),
     path("offerings/candidates/", c.OfferingCandidates.as_view(), name="academic-config-offering-candidates"),
     path("offerings/<int:offering_id>/", c.OfferingDetail.as_view(), name="academic-config-offering"),

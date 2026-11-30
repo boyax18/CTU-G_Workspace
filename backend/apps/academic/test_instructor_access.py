@@ -45,15 +45,37 @@ class InstructorAccessTests(OnboardingBase):
             ia.offering_students(actor=self.w.instructor, offering_id=999_999)
         self.assertEqual(ia.offering_students(actor=self.w.instructor2, offering_id=self.off[("1-B", "MATH 101")])["students"], [])
 
-    def test_reassignment_moves_visibility_but_never_the_resolved_signatory(self):
+    def test_reassignment_never_strands_a_pending_requirement(self):
+        """CHANGED EXPECTATION (AC-R05): previously the reassignment succeeded and the replacement saw a
+        Pending requirement whose signatory (the former instructor) could no longer reach it. With no
+        audited responsibility-transfer mechanism, the change is refused (fail closed) until the
+        requirement is resolved; the current instructor keeps the class list meanwhile."""
         offering = self.off[("1-A", "MATH 101")]
         current = teaching.current_assignment(cfg._offerings_qs().get(pk=offering))
+        with self.assertRaises(cfg.ConfigurationConflict) as caught:
+            teaching.assign_instructor(actor=self.w.admin, offering_id=offering,
+                                       instructor_account_id=self.w.instructor2.pk, expected_assignment_id=current.pk)
+        self.assertEqual(caught.exception.reason, "unresolved_requirements")
+        roster = ia.offering_students(actor=self.w.instructor, offering_id=offering)
+        self.assertEqual(roster["students"][0]["requirement"], {"status": "Pending", "signatory_is_you": True})
+        with self.assertRaises(services.AcademicPeriodNotFound):  # the would-be replacement sees nothing
+            ia.offering_students(actor=self.w.instructor2, offering_id=offering)
+        # Once the requirement is Signed (fixture for the future WF-06 signing workflow) the change is allowed:
+        # the replacement can read the class list, the former instructor cannot, the decision is unchanged.
+        from django.utils import timezone
+        from apps.clearance.models import ClearanceRequirement
+        requirement = ClearanceRequirement.objects.get(offering_id=offering)
+        ClearanceRequirement.objects.filter(pk=requirement.pk).update(status="Signed", signed_at=timezone.now())
+        decision = ClearanceRequirement.objects.values("signatory_id", "status", "signed_at").get(pk=requirement.pk)
         teaching.assign_instructor(actor=self.w.admin, offering_id=offering, instructor_account_id=self.w.instructor2.pk,
                                    expected_assignment_id=current.pk)
         with self.assertRaises(services.AcademicPeriodNotFound):
             ia.offering_students(actor=self.w.instructor, offering_id=offering)
         roster = ia.offering_students(actor=self.w.instructor2, offering_id=offering)
-        self.assertEqual(roster["students"][0]["requirement"], {"status": "Pending", "signatory_is_you": False})
+        self.assertEqual(roster["students"][0]["requirement"], {"status": "Signed", "signatory_is_you": False})
+        self.assertEqual(ClearanceRequirement.objects.values("signatory_id", "status", "signed_at").get(pk=requirement.pk),
+                         decision)  # the signed decision is unchanged
+        self.assertEqual(decision["signatory_id"], self.w.instructor.pk)
 
     def test_hdac_role_context_deny_and_switches(self):
         for actor in (self.w.student, self.w.admin, self.w.treasurer):

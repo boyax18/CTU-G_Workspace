@@ -38,12 +38,27 @@ export interface Assignment { assignment_id: number; status: 'Active' | 'Ended';
   assigned_at: string | null; ended_at: string | null; end_reason: string | null }
 export interface Offering { offering_id: number; mis_code: string | null; semester: SemesterRef; section: SectionRef;
   subject: SubjectRef; curriculum: { curriculum_id: number; label: string }; assignment: Assignment | null;
-  assignment_status: AssignmentStatus; ready_for_confirmation: boolean; can_edit: boolean; can_remove: boolean }
+  assignment_status: AssignmentStatus; ready_for_confirmation: boolean; can_edit: boolean; can_remove: boolean;
+  /** Pending clearance requirements bound to this offering (a count only). */
+  unresolved_requirements: number }
 export interface Candidate { curriculum_subject_id: number; curriculum: { curriculum_id: number; label: string }; subject: SubjectRef }
-export interface PreviewRow { curriculum_subject_id: number; subject: SubjectRef;
-  existing_offering: { offering_id: number; mis_code: string | null } | null }
+export interface ExistingOffering { offering_id: number; mis_code: string | null; assignment_status: AssignmentStatus;
+  ready_for_confirmation: boolean; can_edit: boolean }
+export interface PreviewRow { curriculum_subject_id: number; subject: SubjectRef; status: 'existing' | 'missing';
+  existing_offering: ExistingOffering | null }
 export interface GenerationPreview { semester: SemesterRef; section: SectionRef; curriculum: { curriculum_id: number; label: string };
-  rows: PreviewRow[]; pending_count: number; blockers: string[]; can_generate: boolean }
+  rows: PreviewRow[]; prescribed_count: number; pending_count: number; unavailable_subjects: string[];
+  existing_without_mis_code: number; existing_without_instructor: number; complete: boolean; blockers: string[];
+  can_generate: boolean }
+export type ReadinessStatus = 'ready' | 'incomplete' | 'not_configured';
+export interface ReadinessRow { section: SectionRef; status: ReadinessStatus; curriculum: { curriculum_id: number; label: string } | null;
+  required_subjects: number | null; valid_offerings: number; assigned_offerings: number;
+  reasons: { reason: string; subjects: string[] }[] }
+export interface AcademicReadiness { semester: SemesterRef;
+  activation: { available: boolean; missing: string[]; status: string };
+  fee: { key: string; status: string; reason: string } | null;
+  counts: { ready: number; incomplete: number; not_configured: number; total: number };
+  sections: ReadinessRow[]; participation_recorded: boolean; warnings: string[] }
 export interface Workload { account_id: number; ctug_id: string; full_name: string | null; eligible: boolean;
   offering_count: number; subject_count: number }
 export interface Features { curriculum_writes: boolean; offering_writes: boolean; teaching_assignments: boolean }
@@ -91,6 +106,8 @@ export const REASON_TEXT: Record<string, string> = {
   already_assigned: 'An offering already has an instructor. Use Reassign for that offering.',
   cross_semester: 'Every offering must belong to the selected semester.',
   legacy_curriculum: 'This earlier course-wide curriculum cannot be edited. Create a replacement version.',
+  incomplete_batch: 'Every missing prescribed subject must be generated together. Reload the preview and enter a MIS code for each.',
+  unresolved_requirements: "Students' clearance requirements for this offering are still pending with the current instructor, so the assignment cannot change yet.",
 };
 const REASONS = Object.keys(REASON_TEXT);
 const FIELD_NAMES = ['code', 'name', 'title', 'lecture_units', 'lab_units', 'label', 'year_level', 'section_letter', 'term',
@@ -100,14 +117,17 @@ const FIELD_NAMES = ['code', 'name', 'title', 'lecture_units', 'lab_units', 'lab
 const ROW_FIELD = /^rows\.(\d{1,2})\.mis_code$/;
 const SAFE_FIELD_TEXT = new Set(['Use 1 to 20 letters, digits, spaces, dots, hyphens or slashes.',
   'Enter a name of up to 150 characters.', 'Enter a title or description of up to 200 characters.',
-  'Choose lecture units from 0 to 30, or None.', 'Choose laboratory units from 0 to 30, or None.',
+  'Enter lecture units as a number from 0 to 30, or leave it empty.',
+  'Enter laboratory units as a number from 0 to 30, or leave it empty.',
   'Enter a version label of up to 40 characters.', 'Choose a year level from 1 to 6.', 'Choose section A, B, C or D.',
   'Choose the First or Second semester.', 'Choose a valid status.', 'Reload and try again.',
   'Confirm the change to continue.', 'Choose a reason.', 'Use up to 50 plain characters.', 'Invalid page.',
   'Choose assigned or unassigned.', 'Enter the official MIS code: 1 to 20 letters, digits or hyphens.',
   'Review the generated offerings and try again.', 'Choose up to 30 different subjects.', 'Choose 1 to 30 different offerings.',
   'Choose a valid item.', 'Enter a name.', 'Enter a title or description.', 'Enter a version label.',
-  'Enter the official MIS code.', 'Choose at least one subject for either semester.',
+  'Enter the official MIS code.', 'Choose at least one First semester subject.',
+  'Choose at least one Second semester subject.', 'Use at most one decimal place, for example 1.5.',
+  'Enter a value from 0 to 30.',
   'Choose lecture units or laboratory units, not both.', 'Each item can be chosen only once.',
   'Each offering needs a different MIS code.']);
 const CODES: Record<number, string> = { 400: 'invalid_request', 401: 'authentication_required', 403: 'access_denied',
@@ -139,6 +159,15 @@ export function parseConfigError(status: number, body: unknown): ConfigErrorDeta
   return { status, code, reason, fields, details };
 }
 
+/** AC-R05: [offering label, pending count] -> an actionable refusal (no Student data is ever shown). */
+function unresolvedText(details: string[]): string {
+  const [label, count] = details;
+  const n = /^\d{1,5}$/.test(count ?? '') ? Number(count) : null;
+  const what = n === null ? 'Pending clearance requirements' : `${n} pending clearance requirement${n === 1 ? '' : 's'}`;
+  return `${what}${label ? ` for ${label}` : ''} still belong to the current instructor. Nothing was changed: the assignment can `
+    + 'change only after they are signed, because the Workspace cannot yet transfer a clearance requirement to another instructor.';
+}
+
 /** Fixed copy for any refusal. */
 export function configErrorText(error: unknown): string {
   const detail = error instanceof ConfigApiError ? error.detail : null;
@@ -154,6 +183,7 @@ export function configErrorText(error: unknown): string {
     case 'rate_limited': return 'Too many requests. Wait a minute, then try again.';
     case 'not_found': return 'This record is no longer available. Reload the list.';
     case 'configuration_conflict': {
+      if (detail.reason === 'unresolved_requirements') return unresolvedText(detail.details ?? []);
       const text = REASON_TEXT[detail.reason] ?? 'The change conflicts with existing records.';
       return detail.details?.length ? `${text} (${detail.details.join(', ')})` : text;
     }
@@ -242,7 +272,8 @@ const units = (v: unknown): string | null => {
   if (typeof v !== 'string' || !/^\d{1,2}\.\d$/.test(v)) throw invalid();
   return v;
 };
-export const MIS_PATTERN = /^[A-Z0-9](?:[A-Z0-9-]{0,18}[A-Z0-9])?$/;
+/** Provisional MIS-code format (stored as entered: leading zeros and letter case kept). */
+export const MIS_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,18}[A-Za-z0-9])?$/;
 const misCode = (v: unknown): string | null => {
   if (v === null) return null;
   if (typeof v !== 'string' || !MIS_PATTERN.test(v)) throw invalid();
@@ -344,7 +375,8 @@ export function parseOffering(value: unknown): Offering {
     curriculum: { curriculum_id: id(cur.curriculum_id), label: text(cur.label, 40) },
     assignment: v.assignment === null ? null : parseAssignment(v.assignment),
     assignment_status: oneOf(v.assignment_status, ['assigned', 'unassigned', 'ineligible'] as const),
-    ready_for_confirmation: bool(v.ready_for_confirmation), can_edit: bool(v.can_edit), can_remove: bool(v.can_remove) };
+    ready_for_confirmation: bool(v.ready_for_confirmation), can_edit: bool(v.can_edit), can_remove: bool(v.can_remove),
+    unresolved_requirements: count(v.unresolved_requirements) };
 }
 
 export function parseFeatures(value: unknown): Features {
@@ -436,16 +468,54 @@ export async function applicableCurricula(sectionId: number): Promise<Curriculum
   return list(value.results, parseCurriculum, 50);
 }
 export async function generationPreview(semesterId: number, sectionId: number, curriculumId: number): Promise<GenerationPreview> {
-  const v = rec(await configGet('offerings/preview/', { semester_id: semesterId, section_id: sectionId, curriculum_id: curriculumId }));
+  return parseGenerationPreview(await configGet('offerings/preview/', { semester_id: semesterId, section_id: sectionId,
+    curriculum_id: curriculumId }));
+}
+export function parseGenerationPreview(value: unknown): GenerationPreview {
+  const v = rec(value);
   const cur = rec(v.curriculum);
   return { semester: parseSemesterRef(v.semester), section: parseSectionRef(v.section),
     curriculum: { curriculum_id: id(cur.curriculum_id), label: text(cur.label, 40) },
     rows: list(v.rows, (r) => {
       const row = rec(r); const ex = row.existing_offering === null ? null : rec(row.existing_offering);
-      return { curriculum_subject_id: id(row.curriculum_subject_id), subject: parseSubjectRef(row.subject),
-        existing_offering: ex ? { offering_id: id(ex.offering_id), mis_code: misCode(ex.mis_code) } : null };
+      const status = oneOf(row.status, ['existing', 'missing'] as const);
+      if ((status === 'existing') !== (ex !== null)) throw invalid();
+      return { curriculum_subject_id: id(row.curriculum_subject_id), subject: parseSubjectRef(row.subject), status,
+        existing_offering: ex ? { offering_id: id(ex.offering_id), mis_code: misCode(ex.mis_code),
+          assignment_status: oneOf(ex.assignment_status, ['assigned', 'unassigned', 'ineligible'] as const),
+          ready_for_confirmation: bool(ex.ready_for_confirmation), can_edit: bool(ex.can_edit) } : null };
     }, 60),
-    pending_count: count(v.pending_count), blockers: list(v.blockers, (b) => text(b, 40), 10), can_generate: bool(v.can_generate) };
+    prescribed_count: count(v.prescribed_count), pending_count: count(v.pending_count),
+    unavailable_subjects: list(v.unavailable_subjects, (c) => text(c, 20), 60),
+    existing_without_mis_code: count(v.existing_without_mis_code), existing_without_instructor: count(v.existing_without_instructor),
+    complete: bool(v.complete), blockers: list(v.blockers, (b) => text(b, 40), 10), can_generate: bool(v.can_generate) };
+}
+
+const READINESS_REASONS = ['no_curriculum', 'ambiguous_curriculum', 'no_offerings', 'version_mixing', 'curriculum_term_empty',
+  'missing_offerings', 'subject_unavailable', 'mis_code_missing', 'instructor_unassigned', 'instructor_ineligible'] as const;
+export async function getReadiness(semesterId: number): Promise<AcademicReadiness> {
+  return parseReadiness(await configGet('readiness/', { semester_id: semesterId }));
+}
+export function parseReadiness(value: unknown): AcademicReadiness {
+  const v = rec(value);
+  const a = rec(v.activation); const c = rec(v.counts);
+  const fee = v.fee === null ? null : rec(v.fee);
+  return { semester: parseSemesterRef(v.semester),
+    activation: { available: bool(a.available), missing: list(a.missing, (m) => text(m, 40), 10), status: text(a.status, 20) },
+    fee: fee ? { key: text(fee.key, 40), status: oneOf(fee.status, ['ready', 'missing', 'unavailable'] as const),
+      reason: typeof fee.reason === 'string' ? fee.reason.slice(0, 40) : '' } : null,
+    counts: { ready: count(c.ready), incomplete: count(c.incomplete), not_configured: count(c.not_configured), total: count(c.total) },
+    sections: list(v.sections, (item): ReadinessRow => {
+      const r = rec(item); const cur = r.curriculum === null ? null : rec(r.curriculum);
+      return { section: parseSectionRef(r.section), status: oneOf(r.status, ['ready', 'incomplete', 'not_configured'] as const),
+        curriculum: cur ? { curriculum_id: id(cur.curriculum_id), label: text(cur.label, 40) } : null,
+        required_subjects: r.required_subjects === null ? null : count(r.required_subjects),
+        valid_offerings: count(r.valid_offerings), assigned_offerings: count(r.assigned_offerings),
+        reasons: list(r.reasons, (x) => { const reason = rec(x);
+          return { reason: oneOf(reason.reason, READINESS_REASONS), subjects: list(reason.subjects, (code) => text(code, 20), 20) }; }, 10) };
+    }, 300),
+    participation_recorded: bool(v.participation_recorded),
+    warnings: list(v.warnings, (w) => oneOf(w, ['incomplete_sections', 'unconfigured_sections'] as const), 2) };
 }
 export async function generateOfferings(body: { semester_id: number; section_id: number; curriculum_id: number;
   rows: { curriculum_subject_id: number; mis_code: string }[] }) {

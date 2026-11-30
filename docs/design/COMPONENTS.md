@@ -164,9 +164,15 @@ Shared by the six Academic Configuration interfaces (`features/academic/config/c
 | `SearchableSelect` | A filter box above a native `<select>` (accessible "searchable dropdown") | Visible label; the filter keeps the current value listed; native keyboard behaviour |
 | `DetailsDialog` / `FormDialog` / `ConfirmDialog` | View, edit and confirm on the shared `Modal` | Refusals stay inside the dialog; field errors inline |
 | `SubjectPicker` (`CurriculaTab.tsx`) | Independent searchable multiple selection | Selected items stay listed with individual Remove buttons when the search is cleared |
+| `RecordManager` / `FormDialog` `validate` prop | Client checks shared by the create form and the edit dialog | A non-empty `{field: message}` result blocks the request, shows the messages inline and focuses the first invalid field; the server still decides |
+| `Generator`, `IndividualOffering`, `ReadinessPanel`, `MisCodeDialog` (`OfferingTools.tsx`) | Curriculum generation of every missing prescribed offering; one separate prescribed offering; per-section readiness; MIS code entry for a legacy offering | Generation lists every prescribed subject (Already generated / To be generated) with no deselection; readiness shows counts per section and keeps activation separate |
+| `PendingRequirementsBlock` (`periodAndAssignments.tsx`) | Reassign and Revoke dialogs | Pending clearance requirements disable the action and show offering, MIS code, current instructor and a count only |
 
-Mutually exclusive inputs (subject lecture vs laboratory units): both are `<select>` with a `None` option; choosing a
-value in one disables the other with a hint that says how to re-enable it; clearing it re-enables both.
+Mutually exclusive inputs (subject lecture vs laboratory units, revised 30 Nov 2026 AC-R01): both are editable
+`<input type="number" inputMode="decimal" min="0" max="30" step="0.1">` fields, never dropdowns. An empty field stays
+empty (sent as null, never zero); text the browser cannot read as a number is flagged and refused, not discarded.
+Entering a value (zero included) in one disables the other with a hint that says how to re-enable it; clearing it
+re-enables both. `StatusBadge` also names readiness states: Ready, Incomplete, Not configured.
 
 ## 9. Proposed components (don't exist yet)
 

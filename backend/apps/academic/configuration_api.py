@@ -19,15 +19,15 @@ from rest_framework.response import Response
 from apps.accounts.session_auth import WorkspaceSessionAPI
 
 from . import configuration as cfg
-from . import services, teaching
+from . import readiness, services, teaching
 from .api import AcademicPeriodAPI, AcademicPeriodsUnavailable, _AccountThrottle, _error
 
 FIELD_MESSAGES = {
     "code": "Use 1 to 20 letters, digits, spaces, dots, hyphens or slashes.",
     "name": "Enter a name of up to 150 characters.",
     "title": "Enter a title or description of up to 200 characters.",
-    "lecture_units": "Choose lecture units from 0 to 30, or None.",
-    "lab_units": "Choose laboratory units from 0 to 30, or None.",
+    "lecture_units": "Enter lecture units as a number from 0 to 30, or leave it empty.",
+    "lab_units": "Enter laboratory units as a number from 0 to 30, or leave it empty.",
     "label": "Enter a version label of up to 40 characters.",
     "year_level": "Choose a year level from 1 to 6.",
     "section_letter": "Choose section A, B, C or D.",
@@ -51,12 +51,14 @@ for _ref in ("course_id", "subject_id", "section_id", "semester_id", "curriculum
     FIELD_MESSAGES[_ref] = "Choose a valid item."
 REQUIRED = {"name": "Enter a name.", "title": "Enter a title or description.", "label": "Enter a version label.",
             "confirmed": "Confirm the change to continue.", "mis_code": "Enter the official MIS code.",
-            "first_term_subject_ids": "Choose at least one subject for either semester.",
-            "second_term_subject_ids": "Choose at least one subject for either semester."}
+            "first_term_subject_ids": "Choose at least one First semester subject.",
+            "second_term_subject_ids": "Choose at least one Second semester subject."}
 CODE_MESSAGES = {
     "exclusive": "Choose lecture units or laboratory units, not both.",
     "duplicate": "Each item can be chosen only once.",
     "duplicate_mis_code": "Each offering needs a different MIS code.",
+    "precision": "Use at most one decimal place, for example 1.5.",
+    "out_of_range": "Enter a value from 0 to 30.",
 }
 _ROW_FIELD = re.compile(r"rows\.(\d{1,2})\.mis_code")
 CONFLICT_MESSAGES = {
@@ -86,6 +88,8 @@ CONFLICT_MESSAGES = {
     "already_assigned": "An offering already has an instructor. Use Reassign for that offering.",
     "cross_semester": "Every offering must belong to the selected semester.",
     "legacy_curriculum": "This earlier course-wide curriculum cannot be edited. Create a replacement version.",
+    "incomplete_batch": "Every missing prescribed subject must be generated together. Reload the preview and enter a MIS code for each.",
+    "unresolved_requirements": "Students' clearance requirements for this offering are still pending with the current instructor, so the assignment cannot change yet.",
 }
 
 
@@ -290,6 +294,9 @@ OfferingPreview = _view(
     ints=("semester_id", "section_id", "curriculum_id"),
     get=lambda a, **q: cfg.generation_preview(actor=a, semester_id=q.get("semester_id"), section_id=q.get("section_id"),
                                               curriculum_id=q.get("curriculum_id")))
+AcademicReadiness = _view(
+    "AcademicReadiness", READ, query=("semester_id",), ints=("semester_id",),
+    get=lambda a, **q: readiness.academic_readiness(actor=a, semester_id=q.get("semester_id")))
 OfferingGenerate = _view(
     "OfferingGenerate", WRITE, fields=("semester_id", "section_id", "curriculum_id", "rows"),
     post=lambda a, d: cfg.generate_offerings(actor=a, semester_id=d["semester_id"], section_id=d["section_id"],

@@ -82,6 +82,31 @@ def clearance_summary(clearance):
             "pending_count": sum(1 for r in rows if r.status == RequirementStatus.PENDING)}
 
 
+# ---- AC-R05: unresolved instructor requirements of one offering -----------------------------
+# Signed is the only terminal requirement state; every other (current or future) state is unresolved.
+TERMINAL_REQUIREMENT_STATUSES = frozenset({RequirementStatus.SIGNED})
+
+
+def unresolved_instructor_requirements(offering_id, lock=False):
+    """Unresolved subject-instructor requirements bound to an offering (requirement id + signatory
+    only, never Student data). ``lock`` takes row locks (requirement-id order) inside the caller's
+    transaction, after the caller has locked the offering and its assignment rows. There is no audited
+    responsibility-transfer mechanism in this model, so callers must refuse (fail closed) any
+    assignment change that would leave one of these with a signatory who is no longer assigned."""
+    qs = (ClearanceRequirement.objects.using(DB)
+          .filter(offering_id=offering_id, kind=RequirementKind.SUBJECT_INSTRUCTOR)
+          .exclude(status__in=TERMINAL_REQUIREMENT_STATUSES).order_by("requirement_id"))
+    if lock:
+        qs = qs.select_for_update()
+    return list(qs.values("requirement_id", "signatory_id"))
+
+
+def unresolved_requirement_count(offering_id):
+    return (ClearanceRequirement.objects.using(DB)
+            .filter(offering_id=offering_id, kind=RequirementKind.SUBJECT_INSTRUCTOR)
+            .exclude(status__in=TERMINAL_REQUIREMENT_STATUSES).count())
+
+
 # ---- WF-11.01 dependency adapters (read-only counts for one semester) -------------------------
 
 def pending_requirement_count(semester):

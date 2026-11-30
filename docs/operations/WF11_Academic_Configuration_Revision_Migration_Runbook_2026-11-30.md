@@ -31,7 +31,12 @@ normalized to A–D for their own course and year level, and two sections normal
 course/year/letter. Resolve each deliberately through the School Admin interface (never by script);
 lecture and laboratory components become separate subject records.
 
+Informational (never blocking): `curriculum_plans_missing_a_semester` lists existing year-level plans with subjects
+in only one semester (AC-R02: new and edited plans need both semesters; existing ones are kept and reconciled
+deliberately through the Curriculum interface).
+
 Read-only result on `ctug_workspace`, 30 November 2026 (schema `pre_0005`): **no blocking conflict**;
+`curriculum_plans_missing_a_semester`: one plan (curriculum 1, year 1);
 `pending_verification_onboardings` 0; `offerings_without_mis_code` 1; `draft_curricula` 1;
 `subjects_with_classification` 1. The one legacy offering needs a School Admin to enter its official MIS
 code (Subject offerings → Edit) before Students can use it; the Draft curriculum can be published or
@@ -81,3 +86,11 @@ are enforced. A subject with both units, an invalid letter, an ambiguous name an
 each refuse **before** any schema change (the database stays at 0004 with no new column), and the
 preflight command reports them. `apps.academic.test_schema_reconciliation` compares every implemented
 academic, clearance and finance model with the migrated MySQL schema.
+
+## 6. Corrections of 30 November 2026 (AC-R01–AC-R06)
+
+No migration was added and nothing here changes. After 0005/0006 are applied: MIS codes are stored exactly as entered
+(no capitalization; `utf8mb4_unicode_ci` compares them case-insensitively, so the 0006 uniqueness treats `ab-1` and
+`AB-1` as the same code); an instructor assignment cannot be revoked or moved to another instructor while students'
+clearance requirements for that offering are still pending with the current instructor (there is no audited
+responsibility-transfer mechanism yet); the Subject offerings interface shows per-section academic readiness.

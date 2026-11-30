@@ -18,7 +18,7 @@ import { listCourses, listSubjects } from '../academic/academicConfigurationApi.
 import type { Course, Subject } from '../academic/academicConfigurationApi.ts';
 import { HISTORICAL_PARTICIPATION_CORRECTION_ENABLED, HISTORICAL_CORRECTION_CODE } from './onboardingConfig.ts';
 import {
-  correctHistoricalParticipation, getHistoricalPreview, getStudentRecord, onboardingErrorText, peso, recordEvidence, recordGap,
+  correctHistoricalParticipation, getHistoricalPreview, getStudentRecord, instructorText, onboardingErrorText, peso, recordEvidence, recordGap,
   revokeEvidence, revokeGap, searchStudents,
 } from './onboardingApi.ts';
 import type { HistoricalPreview, PeriodRecord, StudentRef, StudentType } from './onboardingApi.ts';
@@ -255,7 +255,7 @@ function HistoricalDialog({ student, row, onClose, onDone }: { student: StudentR
             return (<li key={o.offering_id}><label className="flex min-h-11 items-center gap-2 text-sm">
               <input type="checkbox" className="h-4 w-4" checked={chosen.includes(o.offering_id)} disabled={taken || !o.ready_for_confirmation}
                 onChange={(e) => { setError(''); setChosen((prev) => e.target.checked ? [...prev, o.offering_id] : prev.filter((x) => x !== o.offering_id)); }} />
-              <span className="dashboard-heading">{o.subject.code} · Section {o.section.name} · {o.instructor ? `Instructor: ${o.instructor}` : 'No instructor assigned'}</span></label></li>);
+              <span className="dashboard-heading">{o.subject.code} · Section {o.section.name} · {instructorText(o)}</span></label></li>);
           })}</ul>
           <label htmlFor={`${ids}-note`} className="dashboard-heading block text-sm font-medium">Reason for the correction *</label>
           <textarea id={`${ids}-note`} className={fieldClass} rows={3} maxLength={500} value={note} onChange={(e) => { setNote(e.target.value); setError(''); }} />

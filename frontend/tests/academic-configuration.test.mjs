@@ -47,7 +47,7 @@ const sectionRef = { section_id: 4, name: 'BSIT - 1A', short_name: '1A', year_le
 const offering = (overrides = {}) => ({ offering_id: 11, mis_code: '010024', semester, section: sectionRef,
   subject: { subject_id: 5, code: 'IT 101', title: 'Introduction', lecture_units: '3.0', lab_units: null, status: 'Active' },
   curriculum: { curriculum_id: 7, label: '2024' }, assignment: null, assignment_status: 'unassigned', ready_for_confirmation: false,
-  can_edit: true, can_remove: true, created_at: null, ...overrides });
+  can_edit: true, can_remove: true, unresolved_requirements: 0, created_at: null, ...overrides });
 
 test('every switch is off by default and the navigation item stays "Soon"', () => {
   for (const name of ['ACADEMIC_CONFIGURATION_ENABLED', 'ACADEMIC_CURRICULUM_WRITES_ENABLED', 'ACADEMIC_OFFERING_WRITES_ENABLED',
@@ -119,7 +119,7 @@ test('refusals use allowlisted codes, reasons, record codes and field text only'
   assert.equal(both.fields.lecture_units, 'Choose lecture units or laboratory units, not both.');
 });
 
-test('lecture and laboratory unit dropdowns disable each other and keep legitimate stored values', async () => {
+async function loadHelpers() {
   const hooks2 = registerHooks({ load(url, _c, next) {
     if (url.endsWith('.ts')) {
       return { format: 'module', shortCircuit: true, source: ts.transpileModule(readFileSync(new URL(url), 'utf8'),
@@ -129,18 +129,119 @@ test('lecture and laboratory unit dropdowns disable each other and keep legitima
   } });
   const helpers = await import('../src/features/academic/config/configHelpers.ts');
   hooks2.deregister();
-  assert.deepEqual(helpers.exclusiveUnits({ lecture_units: '3.0', lab_units: '' }), { lectureDisabled: false, labDisabled: true });
-  assert.deepEqual(helpers.exclusiveUnits({ lecture_units: '', lab_units: '1.0' }), { lectureDisabled: true, labDisabled: false });
-  assert.deepEqual(helpers.exclusiveUnits({ lecture_units: '', lab_units: '' }), { lectureDisabled: false, labDisabled: false });
-  assert.ok(helpers.unitOptions().some((o) => o.value === '1.5'));
-  assert.ok(helpers.unitOptions('2.7').some((o) => o.value === '2.7')); // a stored legacy precision stays selectable
-  assert.ok(helpers.MIS_CODE_RULE.test('010024') && !helpers.MIS_CODE_RULE.test('10 024') && !helpers.MIS_CODE_RULE.test('-1'));
+  return helpers;
+}
+
+test('AC-R01: lecture and laboratory units are editable numeric inputs that disable each other', async () => {
+  const helpers = await loadHelpers();
+  // CHANGED EXPECTATION (AC-R01): the numeric dropdowns and their option generator were removed.
+  assert.equal(helpers.unitOptions, undefined);
   const tsx = readFileSync(new URL('../src/features/academic/config/DefinitionTabs.tsx', import.meta.url), 'utf8');
-  assert.match(tsx, /empty="None"/); // both dropdowns offer None
+  assert.match(tsx, /type="number" inputMode="decimal" min=\{UNIT_MIN\} max=\{UNIT_MAX\} step=\{UNIT_STEP\}/);
+  assert.doesNotMatch(tsx, /name="lecture_units"[^>]*options=|empty="None"/); // no dropdown for either unit field
   assert.doesNotMatch(tsx, /classification/i); // retired from the subject interface
+  assert.deepEqual([helpers.UNIT_MIN, helpers.UNIT_MAX, helpers.UNIT_STEP], [0, 30, '0.1']); // backend DECIMAL(3,1), CHECK 0-30
+  assert.deepEqual(helpers.exclusiveUnits({ lecture_units: '3', lab_units: '' }), { lectureDisabled: false, labDisabled: true });
+  assert.deepEqual(helpers.exclusiveUnits({ lecture_units: '', lab_units: '1' }), { lectureDisabled: true, labDisabled: false });
+  assert.deepEqual(helpers.exclusiveUnits({ lecture_units: '', lab_units: '' }), { lectureDisabled: false, labDisabled: false });
+  assert.deepEqual(helpers.exclusiveUnits({ lecture_units: '0', lab_units: '' }), { lectureDisabled: false, labDisabled: true }); // zero is a value
+  assert.deepEqual(helpers.exclusiveUnits({ lecture_units: '', lecture_units__unreadable: '1', lab_units: '' }),
+    { lectureDisabled: false, labDisabled: true }); // unreadable text still occupies the field
+  const ok = (raw) => helpers.checkUnits(raw);
+  for (const [raw, value] of [['', null], ['  ', null], [undefined, null], ['3', '3'], ['1.5', '1.5'], ['0', '0'], ['30', '30'],
+    ['3.10', '3.10'], ['12.5', '12.5']]) {
+    assert.deepEqual(ok(raw), { ok: true, value }, String(raw)); // empty stays empty (NULL), never zero
+  }
+  const M = helpers.UNIT_MESSAGES;
+  for (const [raw, message] of [['3.15', M.precision], ['0.05', M.precision], ['30.1', M.range], ['31', M.range], ['-1', M.range],
+    ['-0', M.range], ['abc', M.invalid], ['1e1', M.invalid], ['+3', M.invalid], ['.5', M.invalid], ['5.', M.invalid], ['3,5', M.invalid]]) {
+    assert.deepEqual(ok(raw), { ok: false, message }, raw); // refused, never rounded or narrowed
+  }
+  assert.deepEqual(helpers.checkUnits('', true), { ok: false, message: M.invalid });
+  assert.deepEqual(helpers.subjectUnitErrors({ lecture_units: '3', lab_units: '' }), {});
+  assert.deepEqual(helpers.subjectUnitErrors({ lecture_units: '', lab_units: '' }), {});
+  assert.deepEqual(Object.keys(helpers.subjectUnitErrors({ lecture_units: '3', lab_units: '1' })), ['lecture_units', 'lab_units']);
+  assert.deepEqual(helpers.subjectUnitErrors({ lecture_units: '3.25', lab_units: '' }), { lecture_units: M.precision });
+  // Creation and editing share the same checks.
+  const ui = readFileSync(new URL('../src/features/academic/config/configUi.tsx', import.meta.url), 'utf8');
+  assert.match(ui, /validate=\{props\.validate\}/);
+  assert.match(tsx, /validate=\{subjectUnitErrors\}/);
   const panel = readFileSync(new URL('../src/features/academic/AcademicSettingsPanel.tsx', import.meta.url), 'utf8');
   const labels = [...panel.matchAll(/\{ id: '([a-z]+)', label: '([^']+)'/g)].map((m) => m[2]);
   assert.deepEqual(labels, ['Courses', 'Subjects', 'Sections', 'Curriculum', 'Subject offerings', 'Instructor assignments']);
+});
+
+test('AC-R02 and AC-R04: both semesters are required and MIS codes keep their case', async () => {
+  const helpers = await loadHelpers();
+  assert.equal(helpers.planGaps({ first: [1], second: [2] }), '');
+  assert.equal(helpers.planGaps({ first: [1], second: [] }), 'Add at least one Second semester subject to continue.');
+  assert.equal(helpers.planGaps({ first: [], second: [2] }), 'Add at least one First semester subject to continue.');
+  assert.equal(helpers.planGaps({ first: [], second: [] }), 'Add at least one First semester and one Second semester subject to continue.');
+  const tab = readFileSync(new URL('../src/features/academic/config/CurriculaTab.tsx', import.meta.url), 'utf8');
+  assert.match(tab, /disabled=\{creating \|\| Boolean\(planGaps\(plan\)\)\}/);
+  assert.match(tab, /confirmDisabled=\{Boolean\(planGaps\(plan\)\)\}/);
+  // CHANGED EXPECTATION (AC-R04): codes are no longer converted to capitals; only outer spaces are removed.
+  assert.equal(helpers.normalizeMis('  0010-ab '), '0010-ab');
+  assert.ok(helpers.MIS_CODE_RULE.test('010024') && helpers.MIS_CODE_RULE.test('ab-01'));
+  assert.ok(!helpers.MIS_CODE_RULE.test('10 024') && !helpers.MIS_CODE_RULE.test('-1') && !helpers.MIS_CODE_RULE.test('x'.repeat(21)));
+  assert.equal(api.parseOffering(offering({ mis_code: 'ab-01' })).mis_code, 'ab-01');
+  const fields = api.parseConfigError(400, { error: { fields: {
+    first_term_subject_ids: ['Choose at least one First semester subject.'], lecture_units: ['Use at most one decimal place, for example 1.5.'],
+    lab_units: ['Enter a value from 0 to 30.'] } } }).fields;
+  assert.deepEqual(fields, { first_term_subject_ids: 'Choose at least one First semester subject.',
+    lecture_units: 'Use at most one decimal place, for example 1.5.', lab_units: 'Enter a value from 0 to 30.' });
+});
+
+test('AC-R03: the preview lists every prescribed subject and generation always sends the whole missing set', async () => {
+  const load = async (body) => api.parseGenerationPreview(body);
+  const row = (id, status, existing = null) => ({ curriculum_subject_id: id, status, existing_offering: existing,
+    subject: { subject_id: id, code: `CC ${id}`, title: 'T', lecture_units: '3.0', lab_units: null, status: 'Active' } });
+  const preview = { semester, section: sectionRef, curriculum: { curriculum_id: 7, label: '2024' },
+    rows: [row(1, 'existing', { offering_id: 3, mis_code: '10024', assignment_status: 'assigned', ready_for_confirmation: true, can_edit: true }),
+      row(2, 'missing'), row(3, 'existing', { offering_id: 4, mis_code: null, assignment_status: 'unassigned', ready_for_confirmation: false, can_edit: true })],
+    prescribed_count: 3, pending_count: 1, unavailable_subjects: [], existing_without_mis_code: 1, existing_without_instructor: 1,
+    complete: false, blockers: [], can_generate: true, features: {} };
+  const parsed = await load(preview);
+  assert.deepEqual(parsed.rows.map((r) => r.status), ['existing', 'missing', 'existing']);
+  assert.equal(parsed.rows[2].existing_offering.mis_code, null);
+  await assert.rejects(load({ ...preview, rows: [row(9, 'missing', preview.rows[0].existing_offering)] })); // inconsistent
+  await assert.rejects(load({ ...preview, rows: [row(9, 'skipped')] }));
+  const tools = readFileSync(new URL('../src/features/academic/config/OfferingTools.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(tools, /type="checkbox"/); // CHANGED EXPECTATION: no Include checkboxes in curriculum generation
+  assert.match(tools, /rows: missing\.map\(/); // the complete missing set, always
+  assert.match(tools, /Add an individual offering/); // the separate individual action remains
+  assert.equal(api.configErrorText(new api.ConfigApiError('x', api.parseConfigError(409, { error: { reason: 'incomplete_batch',
+    details: ['CC 102L'] } }))), `${api.REASON_TEXT.incomplete_batch} (CC 102L)`);
+});
+
+test('AC-R05: a reassignment that would strand pending requirements is explained, with counts only', () => {
+  const error = new api.ConfigApiError('x', api.parseConfigError(409, { error: { reason: 'unresolved_requirements',
+    details: ['10021', '3'] } }));
+  assert.match(api.configErrorText(error), /^3 pending clearance requirements for 10021 still belong to the current instructor\. Nothing was changed/);
+  assert.equal(api.parseOffering(offering({ unresolved_requirements: 2 })).unresolved_requirements, 2);
+  assert.throws(() => api.parseOffering(offering({ unresolved_requirements: -1 })));
+  const dialogs = readFileSync(new URL('../src/features/academic/config/periodAndAssignments.tsx', import.meta.url), 'utf8');
+  assert.match(dialogs, /disabled=\{busy \|\| choice === null \|\| blocked\}/);
+  assert.match(dialogs, /confirmDisabled=\{!reason \|\| blocked\}/);
+});
+
+test('AC-R06: readiness is parsed strictly and keeps activation separate from section readiness', async () => {
+  const body = { semester, activation: { available: true, missing: [], status: 'Draft' },
+    fee: { key: 'approved_fee', status: 'ready', reason: '' }, counts: { ready: 1, incomplete: 1, not_configured: 1, total: 3 },
+    sections: [{ section: sectionRef, status: 'incomplete', curriculum: { curriculum_id: 7, label: '2024' }, required_subjects: 5,
+      valid_offerings: 3, assigned_offerings: 2, reasons: [{ reason: 'missing_offerings', subjects: ['CC 103'] }] }],
+    participation_recorded: false, warnings: ['incomplete_sections'] };
+  await withFetch(() => reply(200, body), async (calls) => {
+    const parsed = api.parseReadiness(await api.configGet('readiness/', { semester_id: 9 }, true));
+    assert.equal(calls[0].path, `${ROOT}readiness/?semester_id=9`);
+    assert.deepEqual([parsed.sections[0].required_subjects, parsed.sections[0].valid_offerings, parsed.sections[0].assigned_offerings],
+      [5, 3, 2]);
+    assert.equal(parsed.activation.available, true);
+  });
+  for (const bad of [{ ...body, warnings: ['all_good'] }, { ...body, sections: [{ ...body.sections[0], status: 'green' }] },
+    { ...body, sections: [{ ...body.sections[0], reasons: [{ reason: 'guess', subjects: [] }] }] }]) {
+    assert.throws(() => api.parseReadiness(bad));
+  }
 });
 
 test('writes send one CSRF-protected POST with exactly the fields shown', async () => {

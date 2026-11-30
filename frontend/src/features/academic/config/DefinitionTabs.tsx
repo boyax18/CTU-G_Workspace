@@ -1,5 +1,6 @@
 /** Courses (academic.courses.manage), Subjects (clearance.subjects.manage) and Sections
  * (academic.sections.manage). Loaders are module-level so effects do not re-run on every render. */
+import { useEffect, useRef } from 'react';
 import {
   createCourse, createSection, createSubject, deleteCourse, deleteSection, deleteSubject, formatUnits, listCourses, listSections,
   listSubjects, setCourseStatus, setSectionStatus, setSubjectStatus, updateCourse, updateSection, updateSubject,
@@ -9,7 +10,10 @@ import { fieldClass } from '../academicStyles.ts';
 import { Field, RecordManager, SearchableSelect, StatusBadge } from './configUi.tsx';
 import { useActiveCourses } from './configHooks.ts';
 import type { FormRenderProps, Values } from './configUi.tsx';
-import { SECTION_LETTER_OPTIONS, YEAR_LEVEL_OPTIONS, blankToNull, describedBy, exclusiveUnits, toInt, unitOptions } from './configHelpers.ts';
+import {
+  SECTION_LETTER_OPTIONS, UNIT_MAX, UNIT_MIN, UNIT_STEP, UNREADABLE, YEAR_LEVEL_OPTIONS, blankToNull, describedBy, exclusiveUnits,
+  subjectUnitErrors, toInt,
+} from './configHelpers.ts';
 
 const CODE_HINT = 'Letters, digits, spaces, dots, hyphens or slashes; saved in capitals.';
 const STATUS_FILTER = { name: 'status', label: 'Status', options: ['Active', 'Inactive', 'Retired'].map((s) => ({ value: s, label: s })) };
@@ -76,13 +80,37 @@ const loadSubjects = (q: { q?: string; page: number; filters: Values }) =>
   listSubjects({ q: q.q, page: q.page, status: q.filters.status || undefined });
 
 /** Lecture and laboratory unit dropdowns that disable each other (lecture XOR laboratory XOR neither). */
+/** AC-R01: an editable numeric input (never a list of predefined values). An empty field stays empty
+ * (saved as NULL, never zero); text the browser cannot read as a number is flagged, not discarded. */
+function UnitInput({ p, name, label, locked, hint }: { p: FormRenderProps; name: string; label: string; locked: boolean; hint: string }) {
+  const id = `${p.idPrefix}-${name}`;
+  const ref = useRef<HTMLInputElement>(null);
+  const value = p.values[name] ?? '';
+  const unreadable = p.values[name + UNREADABLE] === '1';
+  useEffect(() => {
+    // Clear (or a reset) empties the value; unreadable text that React cannot see is cleared with it.
+    if (!unreadable && !value && ref.current?.validity.badInput) ref.current.value = '';
+  }, [unreadable, value]);
+  return (
+    <Field id={id} label={label} error={p.errors[name]} hint={hint}>
+      <input ref={ref} id={id} type="number" inputMode="decimal" min={UNIT_MIN} max={UNIT_MAX} step={UNIT_STEP} value={value}
+        disabled={p.disabled || locked} autoComplete="off" aria-invalid={p.errors[name] ? true : undefined}
+        aria-describedby={describedBy(id, p.errors[name], hint)}
+        onWheel={(e) => e.currentTarget.blur()}
+        onChange={(e) => p.setMany({ [name]: e.target.value, [name + UNREADABLE]: e.target.validity.badInput ? '1' : '' })}
+        className={`${fieldClass} tabular-nums`} />
+    </Field>
+  );
+}
+
 export function UnitFields({ p, locked = false }: { p: FormRenderProps; locked?: boolean }) {
   const { lectureDisabled, labDisabled } = exclusiveUnits(p.values);
+  const optional = 'Optional. 0 to 30, at most one decimal place.';
   return (<>
-    <SelectInput p={p} name="lecture_units" label="Lecture units" empty="None" options={unitOptions(p.values.lecture_units)}
-      locked={locked || lectureDisabled} hint={lectureDisabled ? 'Clear laboratory units to choose lecture units.' : undefined} />
-    <SelectInput p={p} name="lab_units" label="Laboratory units" empty="None" options={unitOptions(p.values.lab_units)}
-      locked={locked || labDisabled} hint={labDisabled ? 'Clear lecture units to choose laboratory units.' : undefined} />
+    <UnitInput p={p} name="lecture_units" label="Lecture units" locked={locked || lectureDisabled}
+      hint={lectureDisabled ? 'Clear laboratory units to enter lecture units.' : optional} />
+    <UnitInput p={p} name="lab_units" label="Laboratory units" locked={locked || labDisabled}
+      hint={labDisabled ? 'Clear lecture units to enter laboratory units.' : optional} />
   </>);
 }
 
@@ -102,6 +130,7 @@ export function SubjectsTab({ canWrite }: { canWrite: boolean }) {
         { label: 'Status', value: s.status },
         { label: 'Used by', value: `${s.references.curriculum_entries} curriculum entries · ${s.references.offerings} offerings` }]}
       createInitial={{ code: '', title: '', lecture_units: '', lab_units: '' }}
+      validate={subjectUnitErrors}
       renderForm={(p, item) => (
         <div className="grid gap-3 sm:grid-cols-2">
           <TextInput p={p} name="code" label="Subject code" maxLength={20} hint={CODE_HINT} locked={Boolean(item?.in_use)} />

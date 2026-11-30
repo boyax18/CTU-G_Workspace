@@ -131,3 +131,24 @@ empty. Backup, rehearsal, application order and restoration:
 [migration runbook](../operations/WF11_Academic_Configuration_Revision_Migration_Runbook_2026-11-30.md).
 Until 0005 is applied, the revised academic pages answer "unavailable" against the 0004 development
 database; the academic switches stay as provisioned and production activation is not authorized.
+
+## Academic configuration and onboarding corrections (AC-R01–AC-R06), 30 November 2026
+
+Branch `ronald` from `3a77a45`. Correction commit: [[FIX_SHA]]. **No new migration**: the corrections fit the
+existing columns and constraints (`academic.0005`/`0006` are established history and were not edited).
+**`ctug_workspace` remains unmigrated** (still `schema: pre_0005`); its only contact was the read-only
+`academic_legacy_preflight` (READ ONLY transaction, rolled back) and a read-only `information_schema` query.
+
+| Area | Database effect | Legacy implication |
+| --- | --- | --- |
+| AC-R01 subject units | None. The policy is the existing DECIMAL(3,1) + CHECK `academic_subjects_units_range` (0–30) + CHECK `academic_subjects_units_exclusive`; the service now refuses non-plain notation and reports `invalid` / `out_of_range` / `precision` | Stored values are never rewritten or rounded |
+| AC-R02 curriculum semesters | None (service rule) | Existing one-semester plans are kept; the preflight now lists them (`curriculum_plans_missing_a_semester`, informational): `ctug_workspace` has one, curriculum 1 / year 1, to reconcile deliberately |
+| AC-R03 offering generation | None | Existing offerings are never recreated or overwritten |
+| AC-R04 MIS codes | None. Codes are no longer converted to capitals; `utf8mb4_unicode_ci` (test databases and `ctug_workspace`) keeps UNIQUE(`semester_id`, `mis_code`) case-insensitive | Codes stored by earlier builds were capitalized by the service; `ctug_workspace` has none (its one legacy offering has no MIS code) |
+| AC-R05 reassignment guard | None (row locks on `clearance_requirements` inside the existing assignment transaction) | No signatory is rewritten |
+| AC-R06 readiness | None (read-only query) | — |
+
+Isolated MySQL 8.4 verification: full backend regression on disposable MySQL 8.4 `test_ctug_registration_98fa6b3e33c3e275` (146 explicit modules): 2488 run, 2484 passed, 4 failed, 0 errors, 0 skipped (exit 1). The 4 failures are the pre-existing stale `apps.accounts` tests (`test_wf0201_pending_list` ×2, `test_wf0202_applicant_detail` ×1, `test_registration_review_p3c_authenticated_boundary` ×1), identical at baseline `466da16`. Academic 220/220 (configuration 42, configuration HTTP 6, readiness 5, onboarding 42, onboarding concurrency 8, onboarding HTTP 6, instructor access 3, dashboard boundary 12, migration 0005 4, schema reconciliation 2, WF-11.01 90), finance 24/24; real-stack acceptance `backend/scripts/verify_academic_onboarding_live.py` (real Django live server, real Vite, headless Edge, disposable `test_ctug_registration_5f7be201659bf27b`): 1 test, 5 browser phases, OK, exit 0; 27 screenshots in `docs/testing/evidence/2026-11-30-academic-corrections/real-stack/`. Model ↔ migration drift: no changes;
+`apps.academic.test_schema_reconciliation` unchanged and passing, so `full_schema.dbml` needs no change. Restoration:
+unchanged from the [migration runbook](../operations/WF11_Academic_Configuration_Revision_Migration_Runbook_2026-11-30.md)
+(the corrections add no DDL).

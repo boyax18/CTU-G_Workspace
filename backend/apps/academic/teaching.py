@@ -193,6 +193,21 @@ def _end(auth, assignment, reason):
         end_reason=reason)
 
 
+def _guard_requirements(offering, next_instructor_id):
+    """AC-R05 fail-closed guard. The clearance model has no audited responsibility-transfer mechanism,
+    so an assignment change is refused while any unresolved subject-instructor requirement of the
+    offering would be left with a signatory who is not the offering's (next) active instructor. A
+    reassignment back to that signatory, or a change after every requirement is Signed, is allowed;
+    signatory IDs are never rewritten. Revocation (``next_instructor_id`` None) leaves nobody, so it
+    is refused while any unresolved requirement exists. Locks follow the offering/assignment locks."""
+    from apps.clearance.services import unresolved_instructor_requirements
+    rows = unresolved_instructor_requirements(offering.pk, lock=True)
+    stranded = [r for r in rows if r["signatory_id"] != next_instructor_id]
+    if stranded:
+        raise ConfigurationConflict("unresolved_requirements",
+                                    [offering.mis_code or offering.subject.code, str(len(stranded))])
+
+
 def _lock_eligible_instructor(instructor_id):
     if not Account.objects.using(DB).select_for_update().filter(pk=instructor_id).exists():
         raise services.AcademicPeriodNotFound()
@@ -225,6 +240,8 @@ def assign_offerings(*, actor, instructor_account_id, semester_id, offering_ids)
         if taken:
             raise ConfigurationConflict("already_assigned",
                                         [t.offering.mis_code or t.offering.subject.code for t in taken])
+        for offering in offerings:
+            _guard_requirements(offering, instructor_id)
         created = []
         for offering in offerings:
             row = TeachingAssignment.objects.using(DB).create(offering=offering, instructor_id=instructor_id,
@@ -253,6 +270,7 @@ def assign_instructor(*, actor, offering_id, instructor_account_id, expected_ass
         if current is not None and current.instructor_id == instructor_id:
             raise ConfigurationConflict("no_change")
         _lock_eligible_instructor(instructor_id)
+        _guard_requirements(offering, instructor_id)
         if current is not None:
             _end(auth, current, "replaced")
         created = TeachingAssignment.objects.using(DB).create(
@@ -277,6 +295,7 @@ def end_assignment(*, actor, offering_id, expected_assignment_id, reason_code):
         offering, current = _locked_offering(offering_id)
         if current is None or current.pk != expected_assignment_id:
             raise ConfigurationConflict("assignment_changed")
+        _guard_requirements(offering, None)
         _end(auth, current, reason_code)
         configuration.audit(auth, "academic.teaching.end", "offering", offering.pk,
                             {"assignment_id": current.pk, "instructor_account_id": current.instructor_id},

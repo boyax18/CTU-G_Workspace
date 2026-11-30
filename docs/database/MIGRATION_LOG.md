@@ -109,7 +109,7 @@ launcher and operational acceptance gates. Existing phase-specific policy decisi
 
 ## Academic Configuration revision and onboarding provenance, 30 November 2026
 
-Branch `ronald` from `466da16`. Implementation commit: [[IMPL_SHA]]. Forward-only, hand-written
+Branch `ronald` from `466da16`. Implementation commit: `53a9a65a93bffbcf3d70900d0448e9104ce2e094`. Forward-only, hand-written
 migrations (no applied migration was edited). **Not applied to `ctug_workspace`**: the only contact
 with that database was the read-only `academic_legacy_preflight` (READ ONLY transaction, rolled back),
 which reported `schema: pre_0005` and no blocking conflict.

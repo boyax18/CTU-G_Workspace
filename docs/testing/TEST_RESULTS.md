@@ -5,8 +5,8 @@
 
 ## 30 November 2026 — Academic Configuration revision and automatic semester onboarding
 
-Branch `ronald`, working tree on top of `466da16` (implementation commit recorded in
-`docs/database/MIGRATION_LOG.md`). Requirement-level traceability:
+Branch `ronald`, implementation commit `53a9a65` on top of `466da16` (local, not pushed); the tests
+below ran on that commit's code (only documentation changed after the runs). Requirement-level traceability:
 `docs/traceability/WF11_WF0505_Revision_Traceability_2026-11-30.md`.
 
 | Check | Result |

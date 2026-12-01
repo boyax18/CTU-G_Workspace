@@ -2961,7 +2961,7 @@ Evidence level: **Source-inspected documentation baseline** (2026-11-25 uploaded
 
 **Loopback development smoke, 30 Nov 2026.** The onboarding and finalization switches are active on the migrated local schema. Both eligible Student contexts returned `no_active_semester`. The first semester is Archived and the second is Draft. The owner will configure and activate the appropriate semester through School Admin to satisfy the normal academic prerequisite. The live check was read-only, and interactive acceptance remains pending. [Local activation evidence](../database/MIGRATION_LOG.md#owner-authorized-instructor-class-list-activation)
 
-**AC-V03/AC-V04/AC-V05 integration (1 Dec 2026, local implementation; not applied to `ctug_workspace`).** The four-step wizard is unchanged.
+**AC-V03/AC-V04/AC-V05 integration (1 Dec 2026, local implementation; `academic.0008` and `0009` applied to `ctug_workspace` on 2 Dec 2026).** The four-step wizard is unchanged.
 - Regular Students receive their section's complete prescribed subjects with the instructors assigned through Instructor Subject Assignments.
 - Irregular Students search eligible classes by MIS code, subject code, title or class section. Each option shows its class section and instructor, because one Subject MIS code can belong to several class sections.
 - Subject displays show the MIS Code, Subject Code and Title / Description, with the MIS code taken from the Subject (or a preserved historical class code).
@@ -4474,7 +4474,7 @@ disposable MySQL 8.4 databases. The owner-authorized local application to `ctug_
 on 1 December 2026 after a verified backup restoration and rehearsal. Manual acceptance is pending.
 [Migration Log](../database/MIGRATION_LOG.md#owner-authorized-local-application-of-academic0007) · [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v01-and-ac-v02)
 
-**AC-V03, AC-V04 and AC-V05 (1 Dec 2026, implemented locally; not applied to `ctug_workspace`).**
+**AC-V03, AC-V04 and AC-V05 (1 Dec 2026, implemented locally; `academic.0008` applied to `ctug_workspace` with owner authorization on 2 Dec 2026).**
 Academic Configuration now contains School years & semesters, Courses, Subjects, Class sections,
 Curriculum and **Instructor subject assignments**. Semester fees remain their own page.
 
@@ -4524,10 +4524,11 @@ Curriculum and **Instructor subject assignments**. Semester fees remain their ow
   - While a semester is Deactivated, instructor assignments can still be repaired, while fee
     editing, evidence recording and date corrections stay refused.
 - Migration `academic.0008_semester_deactivated_status` adds the ENUM value and the lifecycle CHECK
-  branch. It awaits separate owner authorization for `ctug_workspace`.
+  branch. It was applied to `ctug_workspace` with owner authorization on 2 Dec 2026, together with `0009`
+  ([Migration Log](../database/MIGRATION_LOG.md#owner-authorized-local-application-of-academic0008-and-academic0009)).
   [Migration Log](../database/MIGRATION_LOG.md#academic-configuration-ac-v03-ac-v04-and-ac-v05--1-december-2026) · [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v03-ac-v04-and-ac-v05)
 
-**AC-V06 (2 Dec 2026, implemented locally; not applied to `ctug_workspace`).** Subjects have one optional
+**AC-V06 (2 Dec 2026, implemented locally; `academic.0008` and `0009` applied to `ctug_workspace` with owner authorization on 2 Dec 2026).** Subjects have one optional
 **Units** value without a unit classification. Lecture Units and Laboratory Units, their mutual-exclusion rule
 and the conditional disabling were removed.
 
@@ -4552,7 +4553,9 @@ and the conditional disabling were removed.
   calculation.
 - **Migration `academic.0009_subject_units`.** It refuses before any schema change when a Subject has both old
   values, copies `COALESCE(lecture_units, lab_units)` exactly, verifies every row, and only then drops the
-  obsolete columns and CHECKs. It awaits separate owner authorization for `ctug_workspace`.
+  obsolete columns and CHECKs. It was applied to `ctug_workspace` with owner authorization on 2 Dec 2026, after a
+  verified backup, restoration and rehearsal; all 7 existing Subjects kept their (empty) unit values
+  ([application record](../database/MIGRATION_LOG.md#owner-authorized-local-application-of-academic0008-and-academic0009)).
   [Migration Log](../database/MIGRATION_LOG.md#academic-configuration-ac-v06--2-december-2026) · [Test Results](../testing/TEST_RESULTS.md#2-december-2026--academic-configuration-ac-v06)
 
 Human Approval: ☐ Approved by: ______  Date: ______

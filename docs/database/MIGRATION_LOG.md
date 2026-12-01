@@ -601,7 +601,61 @@ section 8 was regenerated, and the Django autodetector reported zero drift.
 value with more decimal places rather than rejecting it, so the frontend and the services refuse extra
 precision before any value reaches the database.
 
-`academic.0009` has **not** been applied to `ctug_workspace`, which remains at `academic.0007`. `0008` and
-`0009` need separate owner authorization, a verified backup and the usual rehearsal. Until then the local
-launcher must stay stopped: the working-tree code expects both migrations.
+`academic.0009` had **not** been applied to `ctug_workspace` when AC-V06 was committed, so the database remained at
+`academic.0007` while the code expected both migrations. **Superseded on 2 December 2026:** both migrations were
+applied with owner authorization; see the next section.
 
+### Owner-authorized local application of academic.0008 and academic.0009
+
+**Incident.** After the launcher was restarted on the AC-V06 code (`d98e273`), the Subjects interface showed
+"Academic configuration is unavailable. Academic configuration is not available right now."
+
+- **Root cause.** `ctug_workspace` was still at `academic.0007`, and Django reported 2 unapplied migrations at startup.
+  The Subject model selects `academic_subjects.units`, which `0009` creates.
+- **Failing request.** `GET /api/v1/academic/config/subjects/` failed with MySQL `OperationalError` 1054
+  ("Unknown column 'academic_subjects.units' in 'field list'"). The configuration API maps a database error to HTTP
+  503 `academic_configuration_unavailable`, and the frontend shows that code as the message above.
+- **Affected.** Every query that loads a Subject failed in the same way: Curriculum detail and subject pickers,
+  Instructor Subject Assignments, Academic Readiness and the onboarding subject options. Deactivating a semester
+  would also have failed, because the `semesters.status` ENUM lacked `Deactivated` (`0008`).
+- **Not affected.** Courses, Class sections, the Curriculum list and School years & semesters still returned 200
+  for the same session, so HDAC and the feature switches were not the cause.
+
+The correction was the pending schema, not a code change. No safeguard was relaxed.
+
+**Execution.** The owner authorized `0008` and `0009` under the `0007` safeguards. The preflight ran from clean
+`ronald` at `d98e2731414041ca2a402e4d4b6043c144cbb3bb`. Django connected over TLS to MySQL 8.4.13 at
+`127.0.0.1:3306`, server UUID `572f22ac-f59d-11f0-9fed-47ab84955e15`.
+
+- **Plan.** The migration graph held exactly two forward steps, `0008` then `0009`, and the ledger held 41 entries.
+- **Pinned code.** The generated DDL, the operation types and the SHA-256 of both migration files matched the
+  reviewed versions.
+- **No refusal possible.** No Subject had both lecture and laboratory units. All 7 Subjects had neither, and the
+  semesters were 1 Draft and 1 Active.
+- **Quiet database.** The CTU-G launcher's Django, Vite and outbox-worker process trees were stopped after their
+  launcher ownership was verified. The owner closed an idle MySQL Workbench connection, so the database was quiet.
+
+| Check | Execution evidence, Asia/Manila |
+| --- | --- |
+| Fresh encrypted backup | Captured at 03:13:12 as `.local/wf11-inventory-private/wf11-ac-v06-20261202-031312-f8b08583.sql.dpapi` using Windows CurrentUser DPAPI. The 164,118-byte ciphertext has SHA-256 `2d8efdfda6846fc71e66a4990151858fd7b48c9b69c44de5988c2c6a39d4e4c2`. Snapshots, constraint rules, per-Subject unit values and source write counters matched before and after the dump. |
+| Verified restoration | At 03:13:29 the independent MySQL instance `46693779-edbb-11f1-993e-36d6d7d82b35` matched all 46 tables, row hashes, column and key metadata, and 41 migration entries. Restoration used a named pipe with TCP, MySQL X and events off. The DDL comparison normalized 36 equivalent character-set spellings. |
+| Rehearsal | Django applied `0008` and `0009` on the restored copy. The generated DDL SHA-256 was `e7dc80d93bd908c03e3fa974ad6ed5691e5073d40eb36760189d67183139c93a`. The checks below held, and `showmigrations`, the system check and the drift check passed. The isolated server shut down and its directory was removed. |
+| Isolated browser smoke | Real Vite and Django on the migrated restore, headless Edge, with every request outside the Vite origin aborted. A synthetic School Admin signed in normally. School years & semesters, Courses, Subjects, Class sections, Curriculum and Instructor subject assignments each loaded: the main request returned 200, no academic request failed, and no unavailable message appeared. 15 read endpoints returned 200, including curriculum detail, readiness and assignment subject options. Units 2.55 was refused inline; a Subject was created with 2.5, found by MIS code, then edited to 1.5 with a new MIS code. MySQL stored `1.5`. |
+| Local application | Django applied both migrations at 03:13:58 using the same generated DDL. At 03:13:59 the result matched the rehearsal: the Subject and semester results, the CHECK changes, the integrity counts, the protected row counts and 43 ledger entries. The 41 original ledger rows, including their timestamps, matched, and the two added entries were `0008` and `0009`. `showmigrations`, the Django system check and `makemigrations --check` passed. |
+| Data preservation | The 43 tables other than `semesters`, `academic_subjects` and the `django_migrations` ledger were identical in definition and row hash. `semesters`: 2 rows with unchanged data; only the ENUM gained `Deactivated` and the lifecycle CHECK gained the Deactivated branch. `academic_subjects`: 7 rows, and every non-unit column hashed the same. `units` equals `COALESCE(lecture_units, lab_units)` for every Subject (here NULL for all 7), with the same DECIMAL(3,1) NULL type. `lecture_units`, `lab_units` and `academic_subjects_units_exclusive` are gone, and `academic_subjects_units_range` now reads `((units is null) or ((units >= 0) and (units <= 30)))`. The 104 foreign-key and 95 unique-index checks found zero violations, and all 77 remaining CHECK constraints are enforced. |
+
+**Restart and verification.**
+
+- **Launcher.** At 03:14:25, `Start-CTUG-LAN.ps1 -Local` restarted Django and Vite on loopback, with the 19-entry
+  feature registry Ready. It used the owner's existing `.env` email settings, SMTP with its delivery worker; the one
+  earlier queued notification is not sent automatically. The backend log no longer reports unapplied migrations,
+  and no 5xx response was logged.
+- **Live read check at 03:14:45.** It ran in a MySQL session set to READ ONLY, with an unsaved in-memory session and
+  no sign-in. The real GET views were dispatched through Django's URL resolver as an existing School Admin, and all
+  20 returned 200: school years, courses, subjects (list and search), class sections and advisers, the curriculum
+  list and detail, semesters, and assignments, assignment subjects, instructors, readiness and subject options for
+  both semesters. The Subjects API returns `units` (NULL for the 7 Subjects) and none of the retired fields.
+- **Anonymous HTTP through Vite.** The dashboard views, session and CSRF routes returned 200. The six protected list
+  endpoints returned 401, not 503.
+
+`ctug_workspace` is at `academic.0009`, with no pending migrations. WF-11.01 Human Approval remains pending.

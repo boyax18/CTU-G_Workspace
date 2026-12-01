@@ -2,6 +2,29 @@
 
 **As of 2 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
 
+## 2 December 2026 — Academic configuration runtime failure: academic.0008 and academic.0009 applied
+
+**Symptom.** Subjects showed "Academic configuration is unavailable. Academic configuration is not available right
+now." `GET /api/v1/academic/config/subjects/` returned 503 (`academic_configuration_unavailable`) because MySQL
+raised `OperationalError` 1054, "Unknown column 'academic_subjects.units'".
+
+**Root cause.** `ctug_workspace` was still at `academic.0007` while the code at `d98e273` expects `0008` and `0009`.
+The correction was the owner-authorized application of both migrations; the procedure and evidence are in the
+[Migration Log](../database/MIGRATION_LOG.md#owner-authorized-local-application-of-academic0008-and-academic0009).
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Read-only preflight on `ctug_workspace` | The plan was exactly `0008` then `0009`. The DDL and migration-file hashes matched review, no Subject was ambiguous, and the ledger held 41 entries. | 0 |
+| Encrypted backup and independent restoration | 46 tables, row hashes and 41 ledger entries matched on MySQL `46693779-edbb-11f1-993e-36d6d7d82b35` over a named pipe | 0 |
+| Rehearsal on the restored copy | Both migrations applied. The 43 tables outside the two migrated tables and the ledger were identical. The 7 Subjects' Units equal `COALESCE(lecture_units, lab_units)`, and the 2 semester rows are unchanged. Integrity had 0 violations; `check` and drift were clean. | 0 |
+| Isolated browser smoke (real Vite, Django and Edge on the restored copy) | All six interfaces loaded with every main request at 200 and no unavailable message. 15 of 15 read endpoints returned 200. Units 2.55 was refused, a Subject was created at 2.5, found by MIS code and edited to 1.5, and MySQL stored `1.5`. | 0 |
+| Live application on `ctug_workspace` | Matched the rehearsal. The ledger went from 41 to 43, with 0 pending. `showmigrations`, `check` and `makemigrations --check` passed. | 0 |
+| Live read check after the launcher restart | 20 of 20 real GET views returned 200 as an existing School Admin, in a READ ONLY MySQL session with no sign-in. Anonymous requests through Vite returned 401, not 503. No unapplied-migration warning and no 5xx appeared in the backend log. | 0 |
+| Focused backend regression | 234 of 234 passed on disposable `test_ctug_registration_815052e0b5723668` in 199.578 s: migrations `0005`, `0007`, `0008` and `0009`, schema reconciliation, configuration services and HTTP, onboarding (services, HTTP, concurrency), readiness, instructor access, dashboard boundary, periods, semester lifecycle and HTTP, and `config.test_dev_features` | 0 |
+| Model/migration drift (`isolated_check.py --drift`) | None | 0 |
+
+No application code changed. The launcher runs on the migrated `ctug_workspace`; WF-11.01 Human Approval remains pending.
+
 ## 2 December 2026 — Academic Configuration AC-V06
 
 The starting point was clean `ronald` at `d4dd6b3dfc548b5ac18f88e76c9c1a17a11a7b8c`. AC-V06 replaces Lecture Units and
@@ -78,7 +101,8 @@ packages matched their locked versions. `package.json`, `package-lock.json`, sou
 were not changed. The earlier AC-V03–AC-V05 results were recorded before the incident. The launcher stays
 stopped until `academic.0008` and `0009` are authorized and applied to `ctug_workspace`.
 
-`academic.0009` was not applied to `ctug_workspace`.
+`academic.0009` was not applied to `ctug_workspace` at this point. **Superseded:** `0008` and `0009` were applied
+with owner authorization later on 2 December 2026; see the entry above.
 
 ## 1 December 2026 — Academic Configuration AC-V03, AC-V04 and AC-V05
 
@@ -177,7 +201,8 @@ npm.cmd run build
 ```
 
 Commits on `ronald` (local, not pushed): `fb03c12` AC-V04 and `5fd4117` AC-V03/AC-V05. The final tree of `5fd4117` is the
-tree verified by the full regression above. `academic.0008` was not applied to `ctug_workspace`.
+tree verified by the full regression above. `academic.0008` was not applied to `ctug_workspace` at this point
+(applied with owner authorization on 2 December 2026, together with `0009`).
 
 ## 1 December 2026 — Academic Configuration AC-V01 and AC-V02
 

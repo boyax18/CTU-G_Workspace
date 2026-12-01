@@ -443,3 +443,10 @@ for future assignments and had empty class lists. Both Student contexts reported
 Two isolated browser render checks passed with synthetic empty API responses. They covered
 School years and all six Academic Configuration tabs, including the period prerequisite in
 Subject offerings and Instructor assignments.
+
+### Owner acceptance
+
+The owner accepted the Academic Configuration reset and its recorded verification results as complete
+at commit `0cceca41fc0ecaf2f9a2c40df80139cc9e097d70` on `ronald`. The loopback application is
+running for manual user acceptance testing. The owner will rebuild the academic configuration
+through the School Admin interfaces. Workflow Human Approval remains pending that testing.

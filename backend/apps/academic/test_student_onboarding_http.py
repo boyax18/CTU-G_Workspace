@@ -170,18 +170,17 @@ class IntegratedEndToEndTests(TestCase):
         w._perm(w.clearance, STUDENTS_CODE, "Instructor")
         irregular = w.account("WF0505-IRR1", "Student")
         admin = signed_in(w.admin)
-        # School Admin: course, lecture-only / laboratory-only / no-unit subjects.
+        # School Admin: course, subjects with whole, fractional or no Units (AC-V06).
         course = ok(self, post(admin, CFG + "courses/", {"code": "BSIT", "name": "Bachelor of Science in Information Technology"}), 201)
         subjects = {}
         mis = iter(range(10021, 10100))
-        for code, lec, lab in (("CC 101", "3", None), ("CC 102", "3", None), ("CC 102L", None, "1"), ("GE 01", "3", None),
-                               ("NSTP 1", None, None), ("CC 103", "3", None)):
-            body = {"code": code, "title": f"{code} description", "lecture_units": lec, "lab_units": lab,
+        for code, units in (("CC 101", "3"), ("CC 102", "3"), ("CC 102L", "1"), ("GE 01", "1.5"), ("NSTP 1", None),
+                            ("CC 103", "3")):
+            body = {"code": code, "title": f"{code} description", "units": units,
                     "mis_code": f"0{next(mis)}"}  # AC-V05: the MIS code is entered once, on the Subject
             subjects[code] = ok(self, post(admin, CFG + "subjects/", body), 201)["subject_id"]
-        both = post(admin, CFG + "subjects/", {"code": "CC 199", "title": "Both", "lecture_units": "3", "lab_units": "1"})
-        self.assertEqual((both.status_code, both.json()["error"]["fields"]["lab_units"]),
-                         (400, ["Choose lecture units or laboratory units, not both."]))
+        retired = post(admin, CFG + "subjects/", {"code": "CC 199", "title": "Both", "lecture_units": "3", "lab_units": "1"})
+        self.assertEqual(retired.status_code, 400)  # AC-V06: the classified unit fields no longer exist
         # Sections BSIT - 1A and 1B; one reusable curriculum created directly from 1A.
         sections = {letter: ok(self, post(admin, CFG + "sections/", {"course_id": course["course_id"], "year_level": 1,
                                                                      "section_letter": letter}), 201)
@@ -228,7 +227,8 @@ class IntegratedEndToEndTests(TestCase):
         self.assertEqual(ok(self, student.get(ON + "status/"))["dashboard_route"], "onboarding")
         cat = {"courses": {"BSIT": course["course_id"]}, "sections": {"1-A": sections["A"]["section_id"]}}
         review = regular_over_http(self, student, cat)
-        self.assertEqual((review["subject_count"], review["units"]["unknown_count"], review["fee"]["amount"]), (5, 1, "1500.00"))
+        self.assertEqual((review["subject_count"], review["units"], review["fee"]["amount"]),
+                         (5, {"total": "8.5", "unknown_count": 1}, "1500.00"))  # AC-V06: 3.0 + 3.0 + 1.0 + 1.5; NSTP 1 unknown
         done = ok(self, confirm(student, review))
         self.assertEqual((done["outcome"], len(done["result"]["subjects"])), ("completed", 5))
         self.assertEqual(ok(self, student.get(ON + "status/"))["dashboard_route"], "dashboard")

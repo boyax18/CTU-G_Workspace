@@ -26,12 +26,12 @@ const ON = { root: '/api/v1/academic/onboarding/', enabled: true, unavailable: '
 const semester = { semester_id: 9, label: 'First Semester', status: 'Active', school_year_label: '2026–2027',
   start_date: '2026-08-10', end_date: '2026-12-18' };
 const option = (overrides = {}) => ({ offering_id: 5, mis_code: '010024', subject: { subject_id: 3, code: 'MATH 101', title: 'Mathematics',
-  lecture_units: '3.0', lab_units: null }, section: { section_id: 2, name: 'BSIT - 1A', year_level: 1, course_code: 'BSIT' },
+  units: '3.0' }, section: { section_id: 2, name: 'BSIT - 1A', year_level: 1, course_code: 'BSIT' },
   instructor: 'Ana Cruz', instructor_assigned: true, ready_for_confirmation: true, problem: null, ...overrides });
 const sectionChoice = { section_id: 2, name: 'BSIT - 1A', short_name: '1A', year_level: 1 };
 const draft = (overrides = {}) => ({ status: 'Draft', student_type: 'Regular', course: { course_id: 1, code: 'BSIT', name: 'IT' }, year_level: 1,
   section: sectionChoice, subjects: [option()], subjects_confirmed: true, course_confirmed: true, version: 4, next_step: 4, ...overrides });
-const units = { lecture: '3.0', laboratory: '0.0', total: '3.0', unknown_count: 0 };
+const units = { total: '3.0', unknown_count: 0 }; // AC-V06: one unclassified total
 const review = (overrides = {}) => ({ state: 'review', semester, student: { ctug_id: 'STU-1', full_name: null }, onboarding: draft(),
   subject_count: 1, units, expected_offering_ids: [5], fee: { revision_id: 7, amount: '1500.00', currency: 'PHP' }, fee_status: 'ready',
   verification_basis: 'student_confirmed', mismatched: [], problem_details: [], eligibility: null, blockers: [], can_confirm: true,
@@ -200,13 +200,13 @@ test('the review and completed result are parsed strictly and never claim verifi
   const parsed = api.parseReview(review());
   assert.deepEqual([parsed.verification_basis, parsed.subject_count, parsed.expected_offering_ids, parsed.units.unknown_count],
     ['student_confirmed', 1, [5], 0]);
-  for (const bad of [review({ verification_basis: 'verified' }), review({ expected_offering_ids: [0] }), review({ units: { ...units, total: 3 } }),
+  for (const bad of [review({ verification_basis: 'verified' }), review({ expected_offering_ids: [0] }), review({ units: { ...units, total: 3 } }), review({ units: { ...units, lecture: '3.0' } }),
     review({ confirmation_text: '' })]) {
     assert.throws(() => api.parseReview(bad), (e) => e.code === 'invalid_response');
   }
   const result = api.parseResult({ participation_id: 1, student_type: 'Irregular', course: { course_id: 1, code: 'BSIT', name: 'IT' },
     year_level: 1, verification_basis: 'student_confirmed', section: null, subject_count: 1, units,
-    subjects: [{ subject_id: 3, code: 'MATH 101', title: 'Math', mis_code: '010024', lecture_units: '3.0', lab_units: null,
+    subjects: [{ subject_id: 3, code: 'MATH 101', title: 'Math', mis_code: '010024', units: '3.0',
       section: 'BSIT - 1B', instructor: 'Ana Cruz' }], clearance: null, fee: { amount: '1500.00', currency: 'PHP', status: 'Unpaid' } });
   assert.deepEqual([result.verification_basis, result.subjects[0].mis_code, result.section], ['student_confirmed', '010024', null]);
   const panel = readFileSync(new URL('../src/features/onboarding/StudentOnboardingPanel.tsx', import.meta.url), 'utf8');

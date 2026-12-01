@@ -552,3 +552,56 @@ cannot be stored there.
 - Whether the proposed `UNIQUE(semester_id, mis_code)` policy for historical offering codes should
   be kept, confirmed or retired.
 
+## Academic Configuration AC-V06 — 2 December 2026
+
+`academic.0009_subject_units` follows `academic.0008_semester_deactivated_status`. It replaces
+`academic_subjects.lecture_units` and `lab_units` with one `units` DECIMAL(3,1) NULL column
+(Django `DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)`). Because MySQL DDL is not
+transactional, the operations run in this order:
+
+1. **Integrity check before any schema change.** If any Subject has both `lecture_units` and `lab_units`, the
+   migration raises `UnitsConversionRefused`, names the `subject_id` values and changes nothing. The previous
+   CHECK `academic_subjects_units_exclusive` should make this impossible; the check proves it instead of
+   assuming it.
+2. Add `units`.
+3. **Exact copy inside MySQL.** `units = COALESCE(lecture_units, lab_units)` copies between columns of the
+   same DECIMAL(3,1) type, so values are copied without rounding or truncation. NULL stays NULL and 0.0 stays
+   0.0. Every row is then compared with the null-safe `<=>`, and any mismatch stops the migration before a
+   column is dropped.
+4. Only after a successful conversion: drop CHECK `academic_subjects_units_exclusive` and the two-column CHECK
+   `academic_subjects_units_range`, add the one-column CHECK `academic_subjects_units_range` (0.0–30.0), then
+   drop `lecture_units` and `lab_units`.
+
+Subject IDs, codes, MIS codes, versions and timestamps are not touched, and no other table changes.
+
+| Lecture Units | Laboratory Units | Units |
+| --- | --- | --- |
+| 3.0 | NULL | 3.0 |
+| NULL | 1.0 | 1.0 |
+| 2.5 | NULL | 2.5 |
+| NULL | NULL | NULL |
+| 0.0 | NULL | 0.0 |
+
+**Reverse (rollback rehearsal only).** The lecture/laboratory classification cannot be recovered, so every
+`units` value returns to `lecture_units` and `lab_units` stays NULL. Values are kept exactly.
+
+**Verification.** MySQL 8.4.13 verified the following (`apps.academic.test_academic_migration_0009`):
+- The specification's conversion table, plus 30.0, 0.5 and laboratory 0.0, converted exactly.
+- Subject IDs and every pre-existing row of the academic, account, access-control, clearance and finance
+  tables were unchanged apart from the unit columns, including participation, clearance, fee and audit
+  rows created by a real onboarding finalization.
+- The obsolete columns and the exclusivity CHECK are gone, and the new range CHECK is enforced.
+- A Subject with both values refused the migration before any DDL, with both values preserved.
+- The reverse kept every value.
+
+The `0005` and `0007`/`0008` upgrade tests and the fresh-schema reconciliation also pass. Full Schema
+section 8 was regenerated, and the Django autodetector reported zero drift.
+
+**Database precision.** DECIMAL(3,1) stores one decimal place and the CHECK enforces 0.0–30.0. MySQL rounds a
+value with more decimal places rather than rejecting it, so the frontend and the services refuse extra
+precision before any value reaches the database.
+
+`academic.0009` has **not** been applied to `ctug_workspace`, which remains at `academic.0007`. `0008` and
+`0009` need separate owner authorization, a verified backup and the usual rehearsal. Until then the local
+launcher must stay stopped: the working-tree code expects both migrations.
+

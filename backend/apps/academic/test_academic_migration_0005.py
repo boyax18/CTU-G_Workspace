@@ -14,6 +14,7 @@ rows with the 0004 schema, and migrate forward again:
 * the new constraints are enforced afterwards.
 """
 
+from decimal import Decimal
 from io import StringIO
 
 from django.core.management import call_command
@@ -27,7 +28,7 @@ from . import legacy
 from .test_wf1101_periods import World
 
 BASELINE = [("academic", "0004_student_semester_onboarding")]
-LATEST = [("academic", "0008_semester_deactivated_status")]
+LATEST = [("academic", "0009_subject_units")]
 
 
 def migrate(targets):
@@ -151,8 +152,11 @@ class AcademicMigration0005Tests(TransactionTestCase):
         self.assertEqual(rows("SELECT COUNT(*) FROM finance_fee_obligations"), ((0,),))
         from .models import Section, Subject
         self.assertEqual(Section.objects.select_related("course").get(pk=world["sections"][1]).display_name, "BSIT - 1B")
-        with self.assertRaises(IntegrityError), transaction.atomic():  # the new CHECK is enforced
-            Subject.objects.filter(pk=world["subject"]).update(lab_units=1)
+        # AC-V06 (academic.0009): the lecture-only and laboratory-only values became the single Units value.
+        self.assertEqual(rows("SELECT subject_id, units FROM academic_subjects ORDER BY subject_id"),
+                         ((world["subject"], Decimal("3.0")), (world["lab"], Decimal("1.0"))))
+        with self.assertRaises(IntegrityError), transaction.atomic():  # the units range CHECK is enforced
+            Subject.objects.filter(pk=world["subject"]).update(units=31)
         with self.assertRaises(DataError), transaction.atomic():  # the ENUM no longer has the waiting state
             sql("UPDATE academic_semester_onboardings SET status = 'PendingVerification'")
         with self.assertRaises(IntegrityError), transaction.atomic():

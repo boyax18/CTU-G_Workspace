@@ -15,8 +15,8 @@ export type AssignmentStatus = 'assigned' | 'unassigned' | 'ineligible';
 
 export interface Course { course_id: number; code: string; name: string; status: DefinitionStatus; version: number;
   in_use: boolean; can_delete: boolean; references: { curricula: number; sections: number; offerings: number } }
-export interface SubjectRef { subject_id: number; code: string; title: string; lecture_units: string | null;
-  lab_units: string | null; status: DefinitionStatus }
+/** AC-V06: ``units`` is one optional, unclassified decimal ("3.0"); ``null`` means not recorded, never zero. */
+export interface SubjectRef { subject_id: number; code: string; title: string; units: string | null; status: DefinitionStatus }
 export interface Subject extends SubjectRef { mis_code: string | null; version: number; in_use: boolean; can_delete: boolean;
   references: { curriculum_entries: number; offerings: number } }
 export interface SectionRef { section_id: number; name: string; short_name: string; year_level: number;
@@ -113,15 +113,14 @@ export const REASON_TEXT: Record<string, string> = {
   period_mismatch: 'The semester does not belong to the selected school year.',
 };
 const REASONS = Object.keys(REASON_TEXT);
-const FIELD_NAMES = ['code', 'name', 'title', 'lecture_units', 'lab_units', 'label', 'year_level', 'section_letter', 'term',
+const FIELD_NAMES = ['code', 'name', 'title', 'units', 'label', 'year_level', 'section_letter', 'term',
   'status', 'expected_version', 'confirmed', 'reason_code', 'q', 'page', 'assignment', 'mis_code',
   'first_term_subject_ids', 'second_term_subject_ids', 'subject_ids', 'course_id', 'subject_id', 'section_id', 'semester_id',
   'school_year_id', 'curriculum_id', 'curriculum_subject_id', 'offering_id', 'instructor_account_id', 'expected_assignment_id',
   'adviser_account_id'];
 const SAFE_FIELD_TEXT = new Set(['Use 1 to 20 letters, digits, spaces, dots, hyphens or slashes.',
   'Enter a name of up to 150 characters.', 'Enter a title or description of up to 200 characters.',
-  'Enter lecture units as a number from 0 to 30, or leave it empty.',
-  'Enter laboratory units as a number from 0 to 30, or leave it empty.',
+  'Enter units as a number from 0 to 30, or leave it empty.',
   'Enter a version label of up to 40 characters.', 'Choose a year level from 1 to 6.', 'Choose section A, B, C or D.',
   'Choose the First or Second semester.', 'Choose a valid status.', 'Reload and try again.',
   'Confirm the change to continue.', 'Choose a reason.', 'Use up to 50 plain characters.', 'Invalid page.',
@@ -132,7 +131,7 @@ const SAFE_FIELD_TEXT = new Set(['Use 1 to 20 letters, digits, spaces, dots, hyp
   'Enter the official MIS code.', 'Choose at least one First semester subject.',
   'Choose at least one Second semester subject.', 'Use at most one decimal place, for example 1.5.',
   'Enter a value from 0 to 30.',
-  'Choose lecture units or laboratory units, not both.', 'Each item can be chosen only once.']);
+  'Each item can be chosen only once.']);
 const CODES: Record<number, string> = { 400: 'invalid_request', 401: 'authentication_required', 403: 'access_denied',
   404: 'not_found', 405: 'method_not_allowed', 409: 'configuration_conflict', 429: 'rate_limited',
   503: 'academic_configuration_unavailable' };
@@ -293,8 +292,8 @@ export function parseCourse(value: unknown): Course {
 export function parseSubjectRef(value: unknown): SubjectRef {
   const v = rec(value);
   const ref = { subject_id: id(v.subject_id), code: text(v.code, 20), title: text(v.title, 200),
-    lecture_units: units(v.lecture_units), lab_units: units(v.lab_units), status: oneOf(v.status, STATUSES) };
-  if (ref.lecture_units !== null && ref.lab_units !== null) throw invalid(); // never both
+    units: units(v.units), status: oneOf(v.status, STATUSES) };
+  if ('lecture_units' in v || 'lab_units' in v) throw invalid(); // retired by AC-V06
   return ref;
 }
 
@@ -412,8 +411,8 @@ export const setCourseStatus = async (courseId: number, status: DefinitionStatus
 export const deleteCourse = async (courseId: number, expectedVersion: number) =>
   deleted('course_id', courseId)(await configPost(`courses/${courseId}/delete/`, { expected_version: expectedVersion }));
 
-/** Lecture and laboratory units are mutually exclusive; ``null`` means None (never zero). */
-export interface SubjectBody { code: string; title: string; lecture_units: string | null; lab_units: string | null; mis_code?: string | null }
+/** One optional Units value (AC-V06); ``null`` means not recorded (never zero). */
+export interface SubjectBody { code: string; title: string; units: string | null; mis_code?: string | null }
 export const listSubjects = async (query: ListQuery = {}) => parsePage(await configGet('subjects/', query), parseSubject);
 export const createSubject = async (body: SubjectBody) => parseSubject(await configPost('subjects/', body));
 export const updateSubject = async (subjectId: number, body: Partial<SubjectBody> & { expected_version: number }) =>
@@ -573,8 +572,8 @@ export async function assignmentHistory(offeringId: number): Promise<Assignment[
   return list(value.results, parseAssignment, 50);
 }
 
-/** "3.0" -> "3"; null -> em dash (missing units are never shown as zero). */
+/** AC-V06: always one decimal place ("3.0", "1.5"); null -> em dash (missing units are never shown as zero). */
 export function formatUnits(value: string | null): string {
   if (value === null) return '—';
-  return value.endsWith('.0') ? value.slice(0, -2) : value;
+  return /^\d{1,2}\.\d$/.test(value) ? value : Number(value).toFixed(1);
 }

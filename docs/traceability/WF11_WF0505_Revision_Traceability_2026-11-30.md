@@ -121,3 +121,16 @@ Run counts and real-stack evidence are in [Test Results](../testing/TEST_RESULTS
 
 Run counts and real-stack evidence are in [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v03-ac-v04-and-ac-v05).
 
+## Academic Configuration AC-V06 — 2 December 2026
+
+Supersedes the AC-R01 lecture/laboratory rows above.
+
+| Requirement | Current contract | Verification |
+| --- | --- | --- |
+| One Units field | `Subject.units` DECIMAL(3,1) NULL; API `units`; one Units input and one Units column; the retired fields are refused | cfg `test_units_are_one_optional_unclassified_decimal`, cfgh end-to-end, fe-cfg AC-V06, br-cfg "subjects: one decimal Units input…", real-stack `live-ac-v06-subject-table` |
+| Range, precision, NULL vs 0.0 | 0.0–30.0, one decimal place, step 0.1; extra precision refused, never rounded; empty is NULL; 0.0 is recorded | cfg `test_units_policy_refuses_instead_of_rounding`, `test_partial_updates_keep_or_clear_units`, CHECK `academic_subjects_units_range`, fe-cfg `checkUnits`, br-cfg |
+| Safe conversion | `academic.0009`: refuses before any DDL if a Subject has both values; copies exactly; verifies every row; then drops the obsolete columns and CHECKs | mig `AcademicMigration0009Tests` (3): conversion table, exact values, IDs and every other row unchanged, refusal, reverse; 0005/0007/0008 upgrades |
+| Module integration | Curriculum pickers, onboarding options, review totals, records and My semester use Units; assignments, readiness and class lists have no unit field | onboarding suites (`unit_totals`), fe onboarding parser, br onboarding (7.0 units), real-stack students phase (8.5 units) |
+
+Run counts are in [Test Results](../testing/TEST_RESULTS.md#2-december-2026--academic-configuration-ac-v06).
+

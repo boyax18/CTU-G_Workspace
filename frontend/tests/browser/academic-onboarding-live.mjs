@@ -129,47 +129,53 @@ async function adminPhase() {
   await page.getByText('BSIT was updated. This change is audited.').waitFor();
   await evidence(page, 'live-01-courses');
 
-  // Subjects: numeric inputs, mutual exclusion, invalid values, lecture-only / laboratory-only / no units / decimal.
+  // Subjects (AC-V06): one decimal Units input; whole, fractional, zero and empty values; invalid values refused.
   await tab(page, 'Subjects');
   const mis = page.getByLabel('MIS code', { exact: true });
   const code = page.getByLabel('Subject code', { exact: true });
   const title = page.getByLabel('Title / Description', { exact: true });
-  const lecture = page.getByLabel('Lecture units', { exact: true });
-  const lab = page.getByLabel('Laboratory units', { exact: true });
-  assert.deepEqual(await lecture.evaluate((el) => [el.tagName, el.type, el.min, el.max, el.step]), ['INPUT', 'number', '0', '30', '0.1']);
-  assert.deepEqual(await lab.evaluate((el) => [el.tagName, el.type]), ['INPUT', 'number']);
-  const add = async (subjectCode, subjectTitle, lec, labUnits, shot, misCode = '') => {
+  const units = page.getByLabel('Units', { exact: true });
+  assert.deepEqual(await units.evaluate((el) => [el.tagName, el.type, el.min, el.max, el.step]), ['INPUT', 'number', '0', '30', '0.1']);
+  assert.equal(await page.getByLabel('Lecture units').count() + await page.getByLabel('Laboratory units').count(), 0);
+  const add = async (subjectCode, subjectTitle, value, shot, misCode = '') => {
     await code.fill(subjectCode); await title.fill(subjectTitle);
     await mis.fill(misCode);
-    if (lec !== null) await lecture.fill(lec);
-    if (labUnits !== null) await lab.fill(labUnits);
-    if (lec !== null) assert.equal(await lab.isDisabled(), true);
-    if (labUnits !== null) assert.equal(await lecture.isDisabled(), true);
+    await units.fill(value ?? '');
     if (shot) await evidence(page, shot);
     await page.getByRole('button', { name: 'Add subject' }).click();
     await page.getByText(`${subjectCode} was added. This change is audited.`).waitFor();
   };
   await code.fill('CC 101'); await title.fill('Introduction to Computing');
-  await lecture.fill('3.25');
+  await units.fill('3.25');
   await page.getByRole('button', { name: 'Add subject' }).click();
   await page.getByText('Use at most one decimal place, for example 1.5.').waitFor();
-  await lecture.fill('-1');
+  await units.fill('-1');
+  await page.getByRole('button', { name: 'Add subject' }).click();
+  await page.getByText('Enter a value from 0 to 30.').waitFor();
+  await units.fill('30.1');
   await page.getByRole('button', { name: 'Add subject' }).click();
   await page.getByText('Enter a value from 0 to 30.').waitFor();
   await evidence(page, 'live-02a-subject-invalid-units');
-  await lecture.fill('');
-  assert.deepEqual([await lab.isDisabled(), await lecture.isDisabled()], [false, false]); // clearing re-enables both
-  await add('CC 101', 'Introduction to Computing', '3', null, 'live-02b-subject-lecture-only', ' 010021 ');
-  await add('CC 102', 'Computer Programming 1', '3', null, 'live-ac-v01-subject-form', '010022');
-  await add('CC 102L', 'Computer Programming 1 Laboratory', null, '1', 'live-02c-subject-laboratory-only', '010023');
-  await add('GE 01', 'Understanding the Self', '1.5', null, null, '010024');
-  await add('NSTP 1', 'National Service Training Program 1', null, null, 'live-02d-subject-no-units', '010025');
-  await add('CC 103', 'Computer Programming 2', '3', null, null, '010026');
-  const both = await api(page, 'POST', `${CONFIG}subjects/`, { code: 'BOTH 1', title: 'Both', lecture_units: '3', lab_units: '1' });
-  assert.equal(both.status, 400);
-  assert.deepEqual(both.body.error.fields.lecture_units, ['Choose lecture units or laboratory units, not both.']);
-  const precise = await api(page, 'POST', `${CONFIG}subjects/`, { code: 'PREC 1', title: 'Precise', lecture_units: '3.15' });
-  assert.deepEqual([precise.status, precise.body.error.fields.lecture_units], [400, ['Use at most one decimal place, for example 1.5.']]);
+  await add('CC 101', 'Introduction to Computing', '3', 'live-ac-v06-subject-form', ' 010021 ');
+  await add('CC 102', 'Computer Programming 1', '3', 'live-ac-v01-subject-form', '010022');
+  await add('CC 102L', 'Computer Programming 1 Laboratory', '1', null, '010023');
+  await add('GE 01', 'Understanding the Self', '1.5', null, '010024');
+  await add('NSTP 1', 'National Service Training Program 1', null, 'live-02d-subject-no-units', '010025');
+  await add('CC 103', 'Computer Programming 2', '3', null, '010026');
+  await add('GE 00', 'Orientation', '0'); // a recorded 0.0, distinct from NSTP 1's NULL
+  const retired = await api(page, 'POST', `${CONFIG}subjects/`, { code: 'BOTH 1', title: 'Both', lecture_units: '3', lab_units: '1' });
+  assert.equal(retired.status, 400); // the classified unit fields no longer exist
+  const precise = await api(page, 'POST', `${CONFIG}subjects/`, { code: 'PREC 1', title: 'Precise', units: '3.15' });
+  assert.deepEqual([precise.status, precise.body.error.fields.units], [400, ['Use at most one decimal place, for example 1.5.']]);
+  const large = await api(page, 'POST', `${CONFIG}subjects/`, { code: 'PREC 2', title: 'Too large', units: '30.5' });
+  assert.deepEqual([large.status, large.body.error.fields.units], [400, ['Enter a value from 0 to 30.']]);
+  const unitsTable = page.getByRole('table', { name: 'Subjects' });
+  assert.deepEqual(await unitsTable.locator('thead th').allTextContents(),
+    ['MIS code', 'Subject code', 'Title / Description', 'Units', 'Status', 'Actions']);
+  const unitCell = async (name) => (await unitsTable.getByRole('row', { name: new RegExp(name) }).locator('td').nth(3).textContent()).trim();
+  assert.deepEqual([await unitCell('CC 101'), await unitCell('GE 01'), await unitCell('GE 00'), await unitCell('NSTP 1')],
+    ['3.0', '1.5', '0.0', '—']);
+  await evidence(page, 'live-ac-v06-subject-table', { region: page.getByRole('region', { name: 'Subjects', exact: true }) });
   await evidence(page, 'live-02e-subjects');
   const subjectSearch = page.getByLabel('Search MIS code, subject code or description');
   await subjectSearch.fill('010021');
@@ -466,6 +472,7 @@ async function studentsPhase() {
   await evidence(page, 'live-07a-regular-step-3');
   await page.getByRole('button', { name: 'Save and continue' }).click();
   await page.getByRole('heading', { name: 'Step 4: Review and submit' }).waitFor();
+  await page.locator('main').getByText(/Recorded units: 8\.5 units/).waitFor(); // AC-V06: 3.0 + 3.0 + 1.0 + 1.5; NSTP 1 none
   const body = await reviewBody(page);
   const stale = await api(page, 'POST', `${ONBOARDING}finalize/`, { ...body, expected_fee_revision_id: body.expected_fee_revision_id + 999 });
   assert.deepEqual([stale.status, stale.body.error.reason], [409, 'fee_changed']); // an invalid fee revision is refused

@@ -41,12 +41,12 @@ const posts = (calls) => calls.filter((c) => c.method === 'POST');
 const course = (overrides = {}) => ({ course_id: 3, code: 'BSIT', name: 'Information Technology', status: 'Active', version: 1,
   in_use: false, can_delete: true, references: { curricula: 0, sections: 0, offerings: 0 }, created_at: null, updated_at: null,
   ...overrides });
-const subject = (overrides = {}) => ({ subject_id: 5, code: 'IT 101', title: 'Introduction', lecture_units: '2.0', lab_units: null, mis_code: null,
+const subject = (overrides = {}) => ({ subject_id: 5, code: 'IT 101', title: 'Introduction', units: '2.0', mis_code: null,
   status: 'Active', version: 1, in_use: false, can_delete: true, references: { curriculum_entries: 0, offerings: 0 }, ...overrides });
 const semester = { semester_id: 9, term: 'first', label: 'First semester', status: 'Draft', school_year_id: 2, school_year_label: '2026–2027' };
 const sectionRef = { section_id: 4, name: 'BSIT - 1A', short_name: '1A', year_level: 1, section_letter: 'A', course_id: 3, course_code: 'BSIT' };
 const offering = (overrides = {}) => ({ offering_id: 11, mis_code: '010024', semester, section: sectionRef,
-  subject: { subject_id: 5, code: 'IT 101', title: 'Introduction', lecture_units: '3.0', lab_units: null, status: 'Active' },
+  subject: { subject_id: 5, code: 'IT 101', title: 'Introduction', units: '3.0', status: 'Active' },
   curriculum: { curriculum_id: 7, label: '2024' }, assignment: null, assignment_status: 'unassigned', ready_for_confirmation: false,
   can_change_assignment: true, unresolved_requirements: 0, created_at: null, ...overrides });
 
@@ -86,14 +86,17 @@ test('no request is sent while the configuration switch is off', async () => {
 
 test('strict parsing accepts the server shape and rejects anything else', () => {
   assert.equal(api.parseCourse(course()).code, 'BSIT');
-  assert.equal(api.parseSubject(subject()).lecture_units, '2.0');
+  assert.equal(api.parseSubject(subject()).units, '2.0');
+  assert.equal(api.parseSubject(subject({ units: null })).units, null); // not recorded: NULL, never zero
+  assert.equal(api.parseSubject(subject({ units: '0.0' })).units, '0.0'); // a recorded zero
   assert.equal(api.parseSubject(subject()).mis_code, null);
   for (const bad of [course({ status: 'Deleted' }), course({ course_id: 0 }), course({ references: null }), course({ code: '' }),
     course({ can_delete: 'yes' })]) {
     assert.throws(() => api.parseCourse(bad));
   }
-  for (const bad of [subject({ lecture_units: 3 }), subject({ lecture_units: '3' }), subject({ lab_units: '100.0' }),
-    subject({ lab_units: '1.0' }), subject({ classification: 'GE' }), subject({ mis_code: 1 }), subject({ mis_code: '１' })]) {
+  for (const bad of [subject({ units: 3 }), subject({ units: '3' }), subject({ units: '100.0' }), subject({ units: '1.55' }),
+    subject({ lecture_units: '1.0' }), subject({ lab_units: null }), subject({ classification: 'GE' }), subject({ mis_code: 1 }),
+    subject({ mis_code: '１' })]) {
     assert.throws(() => api.parseSubject(bad));
   }
   assert.equal(api.parseOffering(offering()).mis_code, '010024'); // leading zero preserved as text
@@ -107,8 +110,10 @@ test('strict parsing accepts the server shape and rejects anything else', () => 
   assert.deepEqual(api.parseFeatures({ curriculum_writes: 'true', offering_writes: true, teaching_assignments: true }),
     { curriculum_writes: false, teaching_assignments: true }); // the removed offering switch is ignored
   assert.equal(api.formatUnits(null), '—'); // missing units are never shown as zero
-  assert.equal(api.formatUnits('3.0'), '3');
-  assert.equal(api.formatUnits('1.5'), '1.5');
+  // CHANGED EXPECTATION (AC-V06): Units always show one decimal place.
+  for (const [value, shown] of [['3.0', '3.0'], ['1.5', '1.5'], ['0.0', '0.0'], ['30.0', '30.0'], ['2', '2.0']]) {
+    assert.equal(api.formatUnits(value), shown);
+  }
 });
 
 test('refusals use allowlisted codes, reasons, record codes and field text only', () => {
@@ -132,8 +137,9 @@ test('refusals use allowlisted codes, reasons, record codes and field text only'
     assert.equal(api.parseConfigError(409, { error: { reason } }).reason, reason);
   }
   assert.equal(api.parseConfigError(409, { error: { reason: 'incomplete_batch' } }).reason, ''); // generation removed (AC-V03)
-  const both = api.parseConfigError(400, { error: { fields: { lecture_units: ['Choose lecture units or laboratory units, not both.'] } } });
-  assert.equal(both.fields.lecture_units, 'Choose lecture units or laboratory units, not both.');
+  const units = api.parseConfigError(400, { error: { fields: { units: ['Enter units as a number from 0 to 30, or leave it empty.'],
+    lecture_units: ['Enter lecture units as a number from 0 to 30, or leave it empty.'] } } });
+  assert.deepEqual(units.fields, { units: 'Enter units as a number from 0 to 30, or leave it empty.' }); // retired fields dropped
 });
 
 async function loadHelpers() {
@@ -149,24 +155,22 @@ async function loadHelpers() {
   return helpers;
 }
 
-test('AC-R01: lecture and laboratory units are editable numeric inputs that disable each other', async () => {
+test('AC-V06: one editable decimal Units input replaces lecture and laboratory units', async () => {
   const helpers = await loadHelpers();
   // CHANGED EXPECTATION (AC-R01): the numeric dropdowns and their option generator were removed.
   assert.equal(helpers.unitOptions, undefined);
   const tsx = readFileSync(new URL('../src/features/academic/config/DefinitionTabs.tsx', import.meta.url), 'utf8');
   assert.match(tsx, /type="number" inputMode="decimal" min=\{UNIT_MIN\} max=\{UNIT_MAX\} step=\{UNIT_STEP\}/);
-  assert.doesNotMatch(tsx, /name="lecture_units"[^>]*options=|empty="None"/); // no dropdown for either unit field
+  assert.doesNotMatch(tsx, /name="units"[^>]*options=|empty="None"/); // no dropdown for the Units field
+  assert.match(tsx, /<UnitInput p=\{p\} name="units" label="Units"/);
+  assert.doesNotMatch(tsx, /lecture_units|lab_units|Lecture units|Laboratory units|exclusiveUnits/); // AC-V06
+  assert.match(tsx, /\{ header: 'Units', cell:/); // one Units column replaces both columns
   assert.doesNotMatch(tsx, /classification/i); // retired from the subject interface
+  assert.equal(helpers.exclusiveUnits, undefined); // the mutual-exclusion rule and conditional disabling are gone
   assert.deepEqual([helpers.UNIT_MIN, helpers.UNIT_MAX, helpers.UNIT_STEP], [0, 30, '0.1']); // backend DECIMAL(3,1), CHECK 0-30
-  assert.deepEqual(helpers.exclusiveUnits({ lecture_units: '3', lab_units: '' }), { lectureDisabled: false, labDisabled: true });
-  assert.deepEqual(helpers.exclusiveUnits({ lecture_units: '', lab_units: '1' }), { lectureDisabled: true, labDisabled: false });
-  assert.deepEqual(helpers.exclusiveUnits({ lecture_units: '', lab_units: '' }), { lectureDisabled: false, labDisabled: false });
-  assert.deepEqual(helpers.exclusiveUnits({ lecture_units: '0', lab_units: '' }), { lectureDisabled: false, labDisabled: true }); // zero is a value
-  assert.deepEqual(helpers.exclusiveUnits({ lecture_units: '', lecture_units__unreadable: '1', lab_units: '' }),
-    { lectureDisabled: false, labDisabled: true }); // unreadable text still occupies the field
   const ok = (raw) => helpers.checkUnits(raw);
-  for (const [raw, value] of [['', null], ['  ', null], [undefined, null], ['3', '3'], ['1.5', '1.5'], ['0', '0'], ['30', '30'],
-    ['3.10', '3.10'], ['12.5', '12.5']]) {
+  for (const [raw, value] of [['', null], ['  ', null], [undefined, null], ['3', '3'], ['1.0', '1.0'], ['1.5', '1.5'], ['2.5', '2.5'],
+    ['0', '0'], ['0.0', '0.0'], ['30', '30'], ['30.0', '30.0'], ['3.10', '3.10'], ['12.5', '12.5']]) {
     assert.deepEqual(ok(raw), { ok: true, value }, String(raw)); // empty stays empty (NULL), never zero
   }
   const M = helpers.UNIT_MESSAGES;
@@ -175,10 +179,11 @@ test('AC-R01: lecture and laboratory units are editable numeric inputs that disa
     assert.deepEqual(ok(raw), { ok: false, message }, raw); // refused, never rounded or narrowed
   }
   assert.deepEqual(helpers.checkUnits('', true), { ok: false, message: M.invalid });
-  assert.deepEqual(helpers.subjectUnitErrors({ lecture_units: '3', lab_units: '' }), {});
-  assert.deepEqual(helpers.subjectUnitErrors({ lecture_units: '', lab_units: '' }), {});
-  assert.deepEqual(Object.keys(helpers.subjectUnitErrors({ lecture_units: '3', lab_units: '1' })), ['lecture_units', 'lab_units']);
-  assert.deepEqual(helpers.subjectUnitErrors({ lecture_units: '3.25', lab_units: '' }), { lecture_units: M.precision });
+  assert.deepEqual(helpers.subjectUnitErrors({ units: '3' }), {});
+  assert.deepEqual(helpers.subjectUnitErrors({ units: '' }), {});
+  assert.deepEqual(helpers.subjectUnitErrors({ units: '3.25' }), { units: M.precision });
+  assert.deepEqual(helpers.subjectUnitErrors({ units: '30.5' }), { units: M.range });
+  assert.deepEqual(helpers.subjectUnitErrors({ units: '', units__unreadable: '1' }), { units: M.invalid });
   // Creation and editing share the same checks.
   const ui = readFileSync(new URL('../src/features/academic/config/configUi.tsx', import.meta.url), 'utf8');
   assert.match(ui, /validate=\{props\.validate\}/);
@@ -218,10 +223,9 @@ test('AC-R02 and AC-R04: both semesters are required and MIS codes keep their ca
   assert.match(tab, /disabled=\{creating \|\| Boolean\(planGaps\(plan\)\)\}/);
   assert.match(tab, /confirmDisabled=\{Boolean\(planGaps\(plan\)\)\}/);
   const fields = api.parseConfigError(400, { error: { fields: {
-    first_term_subject_ids: ['Choose at least one First semester subject.'], lecture_units: ['Use at most one decimal place, for example 1.5.'],
-    lab_units: ['Enter a value from 0 to 30.'] } } }).fields;
+    first_term_subject_ids: ['Choose at least one First semester subject.'], units: ['Use at most one decimal place, for example 1.5.'] } } }).fields;
   assert.deepEqual(fields, { first_term_subject_ids: 'Choose at least one First semester subject.',
-    lecture_units: 'Use at most one decimal place, for example 1.5.', lab_units: 'Enter a value from 0 to 30.' });
+    units: 'Use at most one decimal place, for example 1.5.' });
 });
 
 test('MIS input trims Unicode whitespace and preserves every character of a valid code', () => {
@@ -240,8 +244,8 @@ test('MIS input trims Unicode whitespace and preserves every character of a vali
 });
 
 test('AC-V03/AC-V05: subjects are assigned directly; the table shows MIS code, subject code and title separately', () => {
-  const option = (overrides = {}) => ({ subject_id: 21, code: 'CC-101', title: 'Introduction to Computing', lecture_units: '3.0',
-    lab_units: null, status: 'Active', mis_code: '010021', curriculum_subject_id: 31, state: 'available', problem: null,
+  const option = (overrides = {}) => ({ subject_id: 21, code: 'CC-101', title: 'Introduction to Computing', units: '3.0',
+    status: 'Active', mis_code: '010021', curriculum_subject_id: 31, state: 'available', problem: null,
     offering_id: null, instructor: null, ...overrides });
   const body = { semester, section: sectionRef, curriculum: { curriculum_id: 7, label: '2024' }, blocker: null,
     results: [option(), option({ subject_id: 22, code: 'CC-102', mis_code: '010022', state: 'assigned', offering_id: 40,

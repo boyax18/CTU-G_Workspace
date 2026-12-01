@@ -14,10 +14,10 @@ const semester = { semester_id: 9, label: 'First Semester', status: 'Active', sc
 const previous = { semester_id: 8, label: 'Second Semester', status: 'Closed', school_year_label: '2025–2026' };
 const course = { course_id: 1, code: 'BSIT', name: 'Bachelor of Science in Information Technology' };
 const option = { offering_id: 5, mis_code: '010024', subject: { subject_id: 105, code: 'IT 101', title: 'Introduction to Computing',
-  lecture_units: '3.0', lab_units: null }, section: { section_id: 2, name: 'BSIT - 1A', year_level: 1, course_code: 'BSIT' },
+  units: '3.0' }, section: { section_id: 2, name: 'BSIT - 1A', year_level: 1, course_code: 'BSIT' },
   instructor: 'Ana Cruz', instructor_assigned: true, ready_for_confirmation: true, problem: null };
 const sectionChoice = { section_id: 2, name: 'BSIT - 1A', short_name: '1A', year_level: 1 };
-const UNITS = { lecture: '3.0', laboratory: '0.0', total: '3.0', unknown_count: 0 };
+const UNITS = { total: '3.0', unknown_count: 0 };
 const CONFIRMATION = 'I confirm that my academic information and enrolled subject offerings are accurate and match my official enrolled subjects.';
 const clearance = { clearance_id: 3, status: 'Uncleared', pending_count: 3, requirements: [
   { kind: 'subject_instructor', status: 'Pending', subject: { subject_id: 105, code: 'IT 101', title: 'Intro' }, signatory: 'Ana Cruz' },
@@ -43,7 +43,7 @@ function server({ state = 'onboarding', step = 1, session = studentSession(), st
       course_confirmed: s.step >= 3, version: s.step, next_step: s.step });
   const result = () => ({ participation_id: 1, source: 'onboarding', verification_basis: 'student_confirmed', student_type: 'Regular', course,
     year_level: 1, section: sectionChoice, subject_count: 1, units: UNITS,
-    subjects: [{ subject_id: 105, code: 'IT 101', title: 'Introduction to Computing', mis_code: '010024', lecture_units: '3.0', lab_units: null,
+    subjects: [{ subject_id: 105, code: 'IT 101', title: 'Introduction to Computing', mis_code: '010024', units: '3.0',
       section: 'BSIT - 1A', instructor: 'Ana Cruz' }], clearance, fee });
   const status = () => {
     const base = { state: s.state, dashboard_route: ROUTE[s.state] ?? 'verification_required', semester: s.state === 'no_active_semester' ? null : semester,

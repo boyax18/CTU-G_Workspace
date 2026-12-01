@@ -235,11 +235,12 @@ MIS_CODE_MAX = 20
 
 
 class Subject(models.Model):
-    """clearance.subjects.manage: a reusable subject with optional lecture OR laboratory units.
+    """clearance.subjects.manage: a reusable subject with one optional, unclassified ``units`` value.
 
-    Lecture and laboratory units are optional and mutually exclusive (database CHECK
-    ``academic_subjects_units_exclusive``): a subject with both components is two subject records
-    (for example CC 102 and CC 102L). The optional subject MIS code is independent of offering MIS codes.
+    AC-V06 (2 Dec 2026, academic.0009): the former lecture and laboratory unit columns were merged into
+    ``units`` (DECIMAL(3,1) NULL, CHECK 0.0-30.0). NULL means "not recorded" and is never zero; 0.0 is a
+    recorded value. The column stores one decimal place; the services refuse more precision instead of
+    letting MySQL round it. The optional subject MIS code is the MIS code of the subject's classes.
     ``classification`` is a retired legacy column (academic.0005): it is no longer read or written by
     any API and is kept only so existing values are preserved until an approved removal.
     """
@@ -249,8 +250,7 @@ class Subject(models.Model):
     title = models.CharField(max_length=200)
     mis_code = models.CharField(max_length=MIS_CODE_MAX, null=True, blank=True)
     classification = models.CharField(max_length=60, null=True, blank=True, editable=False)  # legacy, read-only
-    lecture_units = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
-    lab_units = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
+    units = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
     status = _status_field()
     version = models.PositiveIntegerField(default=1, db_default=1)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, db_column="created_by", on_delete=models.PROTECT,
@@ -261,12 +261,8 @@ class Subject(models.Model):
     class Meta:
         db_table = "academic_subjects"
         constraints = [
-            models.CheckConstraint(
-                condition=(Q(lecture_units__isnull=True) | Q(lecture_units__gte=0, lecture_units__lte=MAX_UNITS))
-                & (Q(lab_units__isnull=True) | Q(lab_units__gte=0, lab_units__lte=MAX_UNITS)),
-                name="academic_subjects_units_range"),
-            models.CheckConstraint(condition=Q(lecture_units__isnull=True) | Q(lab_units__isnull=True),
-                                   name="academic_subjects_units_exclusive"),
+            models.CheckConstraint(condition=Q(units__isnull=True) | Q(units__gte=0, units__lte=MAX_UNITS),
+                                   name="academic_subjects_units_range"),
         ]
 
 

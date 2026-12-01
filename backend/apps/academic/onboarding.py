@@ -206,7 +206,7 @@ def _offering_option(offering, student=None, instructor=False):
         problem = "instructor_conflict"
     return {"offering_id": offering.pk, "mis_code": mis_code,
             "subject": {"subject_id": subject.pk, "code": subject.code, "title": subject.title,
-                        "lecture_units": _units(subject.lecture_units), "lab_units": _units(subject.lab_units)},
+                        "units": _units(subject.units)},
             "section": {"section_id": offering.section_id, "name": offering.section.display_name,
                         "year_level": offering.section.year_level, "course_code": offering.section.course.code},
             "instructor": _full_name(teacher) if teacher is not None else None,
@@ -393,15 +393,15 @@ def _prefill(student, semester, evidence):
 
 
 def unit_totals(subjects):
-    """Recorded units only; a subject without units is counted as unknown, never as zero."""
-    lecture, lab, unknown = Decimal("0"), Decimal("0"), 0
+    """Recorded units only (AC-V06: one unclassified value per subject); a subject without units is
+    counted as unknown, never as zero."""
+    total, unknown = Decimal("0"), 0
     for s in subjects:
-        if s.lecture_units is None and s.lab_units is None:
+        if s.units is None:
             unknown += 1
-        lecture += s.lecture_units or 0
-        lab += s.lab_units or 0
-    return {"lecture": f"{lecture:.1f}", "laboratory": f"{lab:.1f}", "total": f"{lecture + lab:.1f}",
-            "unknown_count": unknown}
+        else:
+            total += s.units
+    return {"total": f"{total:.1f}", "unknown_count": unknown}
 
 
 def _participation_result(participation):
@@ -421,8 +421,8 @@ def _participation_result(participation):
             "year_level": participation.year_level,
             "section": _section_payload(participation.section) if participation.section_id else None,
             "subjects": [{"subject_id": r.subject_id, "code": r.subject.code, "title": r.subject.title,
-                          "mis_code": offering_mis_code(r.offering), "lecture_units": _units(r.subject.lecture_units),
-                          "lab_units": _units(r.subject.lab_units), "section": r.offering.section.display_name,
+                          "mis_code": offering_mis_code(r.offering), "units": _units(r.subject.units),
+                          "section": r.offering.section.display_name,
                           "instructor": _full_name(r.instructor)} for r in rows],
             "subject_count": len(rows), "units": unit_totals([r.subject for r in rows]),
             "clearance": clearance_summary(getattr(participation, "clearance", None)),

@@ -171,11 +171,11 @@ Shared by the Academic Configuration interfaces (`features/academic/config/confi
 | Instructor subject assignments table (`InstructorAssignmentsTab.tsx`) | `DataTable` with columns Instructor, MIS Code, Subject Code, Title / Description, Class Section, Actions | Title / Description is its own column right after Subject Code, never combined with the code; Reassign / Revoke / History per row |
 | `PendingRequirementsBlock` (`periodAndAssignments.tsx`) | Reassign and Revoke dialogs | Pending clearance requirements disable the action and show the subject, class section, MIS code, current instructor and a count only |
 
-Mutually exclusive inputs (subject lecture vs laboratory units, revised 30 Nov 2026 AC-R01): both are editable
-`<input type="number" inputMode="decimal" min="0" max="30" step="0.1">` fields, never dropdowns. An empty field stays
-empty (sent as null, never zero); text the browser cannot read as a number is flagged and refused, not discarded.
-Entering a value (zero included) in one disables the other with a hint that says how to re-enable it; clearing it
-re-enables both. `StatusBadge` also names readiness states: Ready, Incomplete, Not configured.
+Subject Units input (`UnitInput`, revised 2 Dec 2026 AC-V06; supersedes the AC-R01 lecture/laboratory pair): one
+editable `<input type="number" inputMode="decimal" min="0" max="30" step="0.1">` labelled **Units**, never a dropdown
+and never disabled by another field. An empty field stays empty (sent as null, never zero); text the browser cannot
+read as a number is flagged and refused, not discarded; more than one decimal place or a value outside 0–30 is
+refused, never rounded. Units display with one decimal place (`formatUnits`: "3.0", "1.5"; null shows "—"). `StatusBadge` also names readiness states: Ready, Incomplete, Not configured.
 
 ## 9. Proposed components (don't exist yet)
 

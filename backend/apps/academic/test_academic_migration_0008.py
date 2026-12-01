@@ -14,6 +14,7 @@ from .test_student_onboarding import (
 from .test_wf1101_lifecycle import deactivate, reactivate
 
 BASELINE = [("academic", "0007_subject_mis_code_section_adviser")]
+TARGET = [("academic", "0008_semester_deactivated_status")]
 
 
 def status_column():
@@ -54,9 +55,9 @@ class AcademicMigration0008Tests(TransactionTestCase):
             return list(model._base_manager.order_by("pk").values())
 
         before = [(model, snapshot(model)) for model in models]
-        migrate(LATEST)
+        migrate(TARGET)  # compare at 0008 itself; academic.0009 later merges the subject unit columns
 
-        self.assertEqual(applied(), before_migrations | set(LATEST))
+        self.assertEqual(applied(), before_migrations | set(TARGET))
         self.assertLessEqual(before_keys, foreign_keys())
         for model, rows in before:
             with self.subTest(table=model._meta.db_table):
@@ -64,7 +65,8 @@ class AcademicMigration0008Tests(TransactionTestCase):
         self.assertEqual(status_column(), ("enum('Draft','Active','Closed','Archived','Deactivated')", "Draft"))
         self.assertIn("Deactivated", lifecycle_check())
 
-        # The upgraded database supports the new transition and keeps every Student record.
+        # The upgraded database (now at the latest migration) supports the new transition and keeps every record.
+        migrate(LATEST)
         counts = record_counts()
         deactivate(world.admin, semester_id, source=dependencies.DEFAULT_BUNDLE)
         self.assertEqual(Semester.objects.get(pk=semester_id).status, "Deactivated")

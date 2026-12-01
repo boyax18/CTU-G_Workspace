@@ -13,7 +13,7 @@ import { Field, RecordManager, SearchableSelect, StatusBadge } from './configUi.
 import { useActiveCourses, useDebounced } from './configHooks.ts';
 import type { FormRenderProps, Values } from './configUi.tsx';
 import {
-  SECTION_LETTER_OPTIONS, UNIT_MAX, UNIT_MIN, UNIT_STEP, UNREADABLE, YEAR_LEVEL_OPTIONS, blankToNull, describedBy, exclusiveUnits,
+  SECTION_LETTER_OPTIONS, UNIT_MAX, UNIT_MIN, UNIT_STEP, UNREADABLE, YEAR_LEVEL_OPTIONS, blankToNull, describedBy,
   instructorName, subjectFieldErrors, toInt,
 } from './configHelpers.ts';
 
@@ -81,8 +81,8 @@ export function CoursesTab({ canWrite }: { canWrite: boolean }) {
 const loadSubjects = (q: { q?: string; page: number; filters: Values }) =>
   listSubjects({ q: q.q, page: q.page, status: q.filters.status || undefined });
 
-/** AC-R01: an editable numeric input (never a list of predefined values). An empty field stays empty
- * (saved as NULL, never zero); text the browser cannot read as a number is flagged, not discarded. */
+/** AC-V06: one editable decimal Units input (never a list of predefined values; no lecture/laboratory split).
+ * An empty field stays empty (saved as NULL, never zero); text the browser cannot read as a number is flagged. */
 function UnitInput({ p, name, label, locked, hint }: { p: FormRenderProps; name: string; label: string; locked: boolean; hint: string }) {
   const id = `${p.idPrefix}-${name}`;
   const ref = useRef<HTMLInputElement>(null);
@@ -104,35 +104,23 @@ function UnitInput({ p, name, label, locked, hint }: { p: FormRenderProps; name:
   );
 }
 
-export function UnitFields({ p, locked = false }: { p: FormRenderProps; locked?: boolean }) {
-  const { lectureDisabled, labDisabled } = exclusiveUnits(p.values);
-  const optional = 'Optional. 0 to 30, at most one decimal place.';
-  return (<>
-    <UnitInput p={p} name="lecture_units" label="Lecture units" locked={locked || lectureDisabled}
-      hint={lectureDisabled ? 'Clear laboratory units to enter lecture units.' : optional} />
-    <UnitInput p={p} name="lab_units" label="Laboratory units" locked={locked || labDisabled}
-      hint={labDisabled ? 'Clear lecture units to enter laboratory units.' : optional} />
-  </>);
-}
-
 export function SubjectsTab({ canWrite }: { canWrite: boolean }) {
-  const body = (v: Values) => ({ code: v.code ?? '', title: v.title ?? '', lecture_units: blankToNull(v.lecture_units),
-    lab_units: blankToNull(v.lab_units), mis_code: normalizeMis(v.mis_code ?? '') || null });
+  const body = (v: Values) => ({ code: v.code ?? '', title: v.title ?? '', units: blankToNull(v.units),
+    mis_code: normalizeMis(v.mis_code ?? '') || null });
   return (
     <RecordManager<Subject> noun="subject" title="Subjects" canWrite={canWrite} searchLabel="Search MIS code, subject code or description"
-      description="Reusable subjects. A subject has lecture units or laboratory units, never both: lecture and laboratory components are separate subjects (CC 102 and CC 102L)."
+      description="Reusable subjects with an optional MIS code and Units (for example 3.0 or 1.5)."
       filters={[STATUS_FILTER]} load={loadSubjects} keyOf={(s) => s.subject_id} labelOf={(s) => s.code} statusOf={(s) => s.status}
       columns={[{ header: 'MIS code', cell: (s) => s.mis_code ?? '—' },
         { header: 'Subject code', key: true, cell: (s) => s.code }, { header: 'Title / Description', cell: (s) => s.title },
-        { header: 'Lecture units', cell: (s) => <span className="tabular-nums">{formatUnits(s.lecture_units)}</span> },
-        { header: 'Laboratory units', cell: (s) => <span className="tabular-nums">{formatUnits(s.lab_units)}</span> },
+        { header: 'Units', cell: (s) => <span className="tabular-nums">{formatUnits(s.units)}</span> },
         { header: 'Status', cell: (s) => <StatusBadge status={s.status} /> }]}
       details={(s) => [{ label: 'MIS code', value: s.mis_code ?? '—' }, { label: 'Subject code', value: s.code },
         { label: 'Title / Description', value: s.title },
-        { label: 'Lecture units', value: formatUnits(s.lecture_units) }, { label: 'Laboratory units', value: formatUnits(s.lab_units) },
+        { label: 'Units', value: formatUnits(s.units) },
         { label: 'Status', value: s.status },
         { label: 'Used by', value: `${s.references.curriculum_entries} curriculum entries · ${s.references.offerings} assigned class subjects` }]}
-      createInitial={{ mis_code: '', code: '', title: '', lecture_units: '', lab_units: '' }}
+      createInitial={{ mis_code: '', code: '', title: '', units: '' }}
       validate={subjectFieldErrors}
       renderForm={(p, item) => {
         const id = `${p.idPrefix}-mis_code`;
@@ -149,12 +137,12 @@ export function SubjectsTab({ canWrite }: { canWrite: boolean }) {
             <div className="sm:col-span-2">
               <TextInput p={p} name="title" label="Title / Description" maxLength={200} locked={Boolean(item?.in_use)} />
             </div>
-            <UnitFields p={p} locked={Boolean(item?.in_use)} />
+            <UnitInput p={p} name="units" label="Units" locked={Boolean(item?.in_use)}
+              hint="Optional. 0.0 to 30.0, at most one decimal place, for example 1.5." />
           </div>);
       }}
       create={(v) => createSubject(body(v))}
-      editInitial={(s) => ({ mis_code: s.mis_code ?? '', code: s.code, title: s.title, lecture_units: s.lecture_units ?? '',
-        lab_units: s.lab_units ?? '' })}
+      editInitial={(s) => ({ mis_code: s.mis_code ?? '', code: s.code, title: s.title, units: s.units ?? '' })}
       editNote={(s) => inUseNote(s.in_use, 'code, title and units')}
       update={(s, v) => {
         const fields = body(v);

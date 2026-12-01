@@ -1,6 +1,84 @@
 ﻿# Test Results and Evidence — CTU-G Workspace
 
-**As of 1 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
+**As of 2 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
+
+## 2 December 2026 — Academic Configuration AC-V06
+
+The starting point was clean `ronald` at `d4dd6b3dfc548b5ac18f88e76c9c1a17a11a7b8c`. AC-V06 replaces Lecture Units and
+Laboratory Units with one optional Units decimal (migration `academic.0009_subject_units`).
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Full Django regression (150 modules) | 2,514 of 2,514 passed on the first run, on disposable `test_ctug_registration_09a078309e033f5d`, in 1,237.716 s | 0 |
+| Focused modules within that run | 133 passed. Academic configuration 46, including Subject tests 5: one unclassified decimal, partial updates and clearing, refusal instead of rounding. HTTP 9. Migrations 0005 4, 0007 1, 0008 1, **0009 3**. Schema 2. Onboarding 43, HTTP 6, concurrency 8. Readiness 7. Instructor access 3. | 0 |
+| Django migration autodetector and Full Schema | Zero model drift. Full Schema section 8 was regenerated: `units decimal(3,1)` replaces both columns, and `academic_subjects_units_exclusive` is gone. | 0 |
+| Full frontend unit tests (`npm test`) | 299 of 299 | 0 |
+| Full mocked browser regression (`--test-concurrency=2`) | 203 of 203 on the first run | 0 |
+| TypeScript (`tsc -b --pretty false`) | Completed without errors | 0 |
+| ESLint (`npm run lint`) | 0 errors and 0 warnings | 0 |
+| Production build (`npm run build`) | Built. The main chunk is 541.77 kB before gzip, with the existing chunk-size warning. | 0 |
+| Real-stack browser and database acceptance | 1 passed of 1 on disposable `test_ctug_registration_05c398f30af287c9` in 72.260 s. All six phases exited 0. | 0 |
+
+**Data-preservation evidence** (`apps.academic.test_academic_migration_0009`, MySQL 8.4.13). Subjects were
+inserted at `academic.0008` with the specification's conversion table plus boundary values:
+
+| Lecture Units | Laboratory Units | Units |
+| --- | --- | --- |
+| 3.0 | NULL | 3.0 |
+| NULL | 1.0 | 1.0 |
+| 2.5 | NULL | 2.5 |
+| NULL | NULL | NULL |
+| 0.0 | NULL | 0.0 |
+| NULL | 30.0 | 30.0 |
+| 0.5 | NULL | 0.5 |
+| NULL | 0.0 | 0.0 |
+
+The test also created a participation, clearance and fee obligation by a real onboarding finalization. After
+`0009`:
+- Every value equals its expected Decimal and its exact text.
+- NULL and 0.0 stay distinct.
+- Subject IDs, versions, timestamps and every other row of the academic, account, access-control, clearance and
+  finance tables are unchanged.
+- `lecture_units`, `lab_units` and the exclusivity CHECK are gone, and `units` values of 30.1 and -0.1 are
+  refused.
+- A Subject with both values refused the migration before any schema change; `0009` was not recorded, no
+  `units` column was added and both values were kept. After the correction, the migration succeeded.
+- The reverse rehearsal kept every value, in `lecture_units`.
+
+**Real-stack coverage.**
+- The Subjects form has one Units input, refusing 3.25, -1 and 30.1 inline and refusing 2.55 or 30.5 through
+  the API. The retired fields are refused.
+- Subjects were saved with 3, 1, 1.5, 0 and empty Units, and the runner verified 3.0, 1.0, 1.5, 0.0 and NULL in
+  MySQL.
+- The Units column shows 3.0, 1.5, 0.0 and "—".
+- The curriculum, Instructor Subject Assignments, readiness, activation, Regular and Irregular onboarding
+  (review total **8.5 units**, one subject without units), instructor class lists, reassignment and
+  next-semester phases are unchanged and passed.
+
+| Screenshot | Shows |
+| --- | --- |
+| [Subject form](evidence/2026-12-02-ac-v06/real-stack/live-ac-v06-subject-form.jpg) | One Units input (0.0–30.0, one decimal place) |
+| [Subject table](evidence/2026-12-02-ac-v06/real-stack/live-ac-v06-subject-table.jpg) | One Units column: 3.0, 1.0, 1.5, 0.0 and "—" |
+| [Invalid Units](evidence/2026-12-02-ac-v06/real-stack/live-02a-subject-invalid-units.jpg) | Refused inline, never rounded |
+| [Onboarding review](evidence/2026-12-02-ac-v06/real-stack/live-07b-regular-review.jpg) | Units per subject and the 8.5-unit total |
+
+**Changed expectations** (marked in the tests):
+- The lecture/laboratory exclusivity tests were replaced by single-Units tests.
+- `formatUnits` keeps one decimal place: "3.0" stays "3.0".
+- The onboarding unit totals are `{total, unknown_count}`.
+- The `0007` and `0008` upgrade tests compare rows at their own target migration before moving to the latest.
+
+**Environment incident and restoration (2 Dec 2026).** While removing a temporary verification worktree after
+the AC-V03–AC-V05 commits, `git worktree remove` followed a `node_modules` junction and deleted `.bin` and 41
+packages of `frontend/node_modules`. A running Vite dev server of the local launcher had a native file locked,
+and a first `npm ci` stopped on the same lock. With owner authorization, only the CTU-G Workspace launcher
+processes were stopped: Vite PID 28604, the Django runservers and the registration-outbox watchers. The
+dependencies were then restored with `npm ci` from the unchanged `package-lock.json`: 169 of 169 required
+packages matched their locked versions. `package.json`, `package-lock.json`, source and environment files
+were not changed. The earlier AC-V03–AC-V05 results were recorded before the incident. The launcher stays
+stopped until `academic.0008` and `0009` are authorized and applied to `ctug_workspace`.
+
+`academic.0009` was not applied to `ctug_workspace`.
 
 ## 1 December 2026 — Academic Configuration AC-V03, AC-V04 and AC-V05
 

@@ -2968,6 +2968,10 @@ Evidence level: **Source-inspected documentation baseline** (2026-11-25 uploaded
 - A prescribed subject that is not yet assigned to an instructor is shown as an academic configuration error, and Regular submission stays unavailable.
 - A Deactivated semester accepts no onboarding or finalization. Drafts are kept, and reactivation creates no participation, clearance or fee record and never duplicates one.
 
+**AC-V06 (2 Dec 2026).** Subject options, the review, records and My semester show one **Units** value with one
+decimal place, or "Units not recorded". The review total is the sum of recorded Units, and subjects without
+Units are counted separately, never as zero. The four steps and every eligibility rule are unchanged.
+
 Human Approval: ☐ Approved by: ______  Date: ______
 
 Next flow: WF-05.04 / WF-06.01. Do not start until Approved is ticked.
@@ -4433,7 +4437,9 @@ Blocked by: Exact access-control grants for School Admin fee configuration (curr
 
 **Correction pass (30 Nov 2026, independent post-implementation review findings AC-R01–AC-R06; Implemented and Tested in isolation, real-stack verified on a disposable database; local commit `93e7e63`, not pushed; Human Approval not given; nothing applied to `ctug_workspace`):**
 
-Subjects specification (owner-revised; supersedes every earlier dropdown specification):
+Subjects specification (owner-revised; supersedes every earlier dropdown specification). **Superseded for units by
+AC-V06 (2 Dec 2026):** the two unit rows below were replaced by one optional **Units** field; see the AC-V06 entry
+under WF-11.01.
 
 | Field | Input | Required | Rule |
 | --- | --- | --- | --- |
@@ -4520,6 +4526,34 @@ Curriculum and **Instructor subject assignments**. Semester fees remain their ow
 - Migration `academic.0008_semester_deactivated_status` adds the ENUM value and the lifecycle CHECK
   branch. It awaits separate owner authorization for `ctug_workspace`.
   [Migration Log](../database/MIGRATION_LOG.md#academic-configuration-ac-v03-ac-v04-and-ac-v05--1-december-2026) · [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v03-ac-v04-and-ac-v05)
+
+**AC-V06 (2 Dec 2026, implemented locally; not applied to `ctug_workspace`).** Subjects have one optional
+**Units** value without a unit classification. Lecture Units and Laboratory Units, their mutual-exclusion rule
+and the conditional disabling were removed.
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| MIS Code | Text | No | Existing approved MIS rules (AC-V01, AC-V05) |
+| Subject Code | Text | Yes | 1–20 letters, digits, spaces, dots, hyphens or slashes; saved in capitals |
+| Title / Description | Text | Yes | Up to 200 characters |
+| Units | Decimal (`DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)`, MySQL `DECIMAL(3,1) NULL`) | No | 0.0–30.0, one decimal place, input step 0.1. Empty is stored as NULL, never 0.0; 0.0 is a recorded value. |
+
+- **Enforcement.** The frontend refuses an out-of-range value or extra precision before sending it, and the
+  services (`parse_units`) refuse it with the codes `invalid`, `out_of_range` and `precision`. MySQL stores
+  one decimal place and enforces CHECK `academic_subjects_units_range` (0.0–30.0). MySQL would round extra
+  digits instead of rejecting them, so precision is refused in the application, never rounded.
+- **Display.** Units always show one decimal place, for example 3.0 or 1.5; a Subject without Units shows "—".
+  The Subjects table has one Units column. Curriculum subject pickers, onboarding options and records, and
+  review totals show Units; the onboarding total is the sum of recorded Units, plus a count of subjects
+  without any.
+- **API.** The `subjects/` contract uses `units`; the retired `lecture_units` and `lab_units` fields are refused.
+- **Unaffected modules.** Instructor Subject Assignments, Academic Readiness and the instructor class lists do
+  not use units and are unchanged. Clearance Management, Group Rating and Reports have no unit field or
+  calculation.
+- **Migration `academic.0009_subject_units`.** It refuses before any schema change when a Subject has both old
+  values, copies `COALESCE(lecture_units, lab_units)` exactly, verifies every row, and only then drops the
+  obsolete columns and CHECKs. It awaits separate owner authorization for `ctug_workspace`.
+  [Migration Log](../database/MIGRATION_LOG.md#academic-configuration-ac-v06--2-december-2026) · [Test Results](../testing/TEST_RESULTS.md#2-december-2026--academic-configuration-ac-v06)
 
 Human Approval: ☐ Approved by: ______  Date: ______
 

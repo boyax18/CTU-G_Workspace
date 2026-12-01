@@ -11,7 +11,7 @@ catalogue code (pinned v2.0 codes; the v2.3 clarifications are under independent
 Area       Code                                      Scope basis
 =========  ========================================  =====================================
 courses    academic.courses.manage                   "Maintain approved course definitions"
-subjects   clearance.subjects.manage                 "Maintain subjects and lecture/lab units"
+subjects   clearance.subjects.manage                 "Maintain subjects and lecture/lab units" (one Units value)
 sections   academic.sections.manage                  "course/year/section definitions"
 curricula  academic.courses.manage  (v2.3 clarified) course curriculum definitions
 offerings  academic.periods.manage  (v2.3 clarified) semester lookup, readiness (read-only)
@@ -23,8 +23,8 @@ Curricula and teaching assignments keep their own default-off write switch
 append-only AcademicConfigurationAuditLog row; a referenced record is retired, never deleted.
 
 Revision (30 Nov 2026):
-* Subjects: lecture and laboratory units are optional and mutually exclusive (also a database
-  CHECK); updates validate the effective final values; classification is retired from the API.
+* Subjects: classification is retired from the API. AC-V06 (2 Dec 2026) replaced the mutually exclusive
+  lecture and laboratory units with one optional, unclassified ``units`` value (0.0-30.0, one decimal place).
 * Sections: course + year level + canonical letter A-D; the name is derived ("BSIT - 1A").
 * Curricula: created directly (Published) from a section, for that section's course and year level,
   with First and Second semester subject lists in one transaction. Reusable by every section of the
@@ -212,11 +212,11 @@ def clean_text(raw, field, max_len, required=True):
     return text
 
 
-def parse_units(raw, field):
+def parse_units(raw, field="units"):
     """Optional subject units: None or "" -> NULL (never zero). Otherwise 0 to MAX_UNITS with at most
     one significant decimal place (column DECIMAL(3,1), CHECK academic_subjects_units_range). Excess
-    precision is REFUSED, never rounded ("3.10" is the value 3.1). Zero is a recorded value, so it
-    counts for the lecture/laboratory mutual exclusion."""
+    precision is REFUSED, never rounded ("3.10" is the value 3.1), because MySQL would silently round it.
+    Zero is a recorded value, distinct from NULL."""
     if raw is None:
         return None
     if type(raw) not in (int, float, str):  # bool is excluded by the exact type test
@@ -232,12 +232,6 @@ def parse_units(raw, field):
     if value != value.quantize(UNITS_STEP):
         _invalid(field, "precision")
     return value.quantize(UNITS_STEP)
-
-
-def check_units_exclusive(lecture, lab):
-    """Business rule: lecture-only, laboratory-only or neither; never both (also a DB CHECK)."""
-    if lecture is not None and lab is not None:
-        raise services.AcademicPeriodInvalid({"lecture_units": "exclusive", "lab_units": "exclusive"})
 
 
 def parse_year_level(raw, field="year_level"):
@@ -506,8 +500,7 @@ def subject_in_use(subject):
 
 def subject_ref(subject):
     return {"subject_id": subject.pk, "code": subject.code, "title": subject.title,
-            "lecture_units": _units(subject.lecture_units), "lab_units": _units(subject.lab_units),
-            "status": subject.status}
+            "units": _units(subject.units), "status": subject.status}
 
 
 def subject_payload(subject):
@@ -530,43 +523,36 @@ def list_subjects(*, actor, q=None, status=None, page=1):
     return _listing(qs, page, subject_payload)
 
 
-def create_subject(*, actor, code, title, lecture_units=None, lab_units=None, mis_code=None):
+def create_subject(*, actor, code, title, units=None, mis_code=None):
     code, title = normalize_code(code, "code"), clean_text(title, "title", 200)
     mis_code = parse_mis_code(mis_code, required=False)
-    lecture, lab = parse_units(lecture_units, "lecture_units"), parse_units(lab_units, "lab_units")
-    check_units_exclusive(lecture, lab)
+    units = parse_units(units)
 
     def apply(auth):
         if Subject.objects.using(DB).filter(code=code).exists():
             raise ConfigurationConflict("code_exists")
-        subject = Subject.objects.using(DB).create(code=code, title=title, mis_code=mis_code,
-                                                   lecture_units=lecture, lab_units=lab, created_by=auth.account)
+        subject = Subject.objects.using(DB).create(code=code, title=title, mis_code=mis_code, units=units,
+                                                   created_by=auth.account)
         audit(auth, "academic.subject.create", "subject", subject.pk, None,
-              {"code": code, "title": title, "mis_code": mis_code,
-               "lecture_units": _units(lecture), "lab_units": _units(lab)})
+              {"code": code, "title": title, "mis_code": mis_code, "units": _units(units)})
         return subject.pk
     return subject_payload(Subject.objects.using(DB).get(pk=write(actor, "subjects", apply)))
 
 
-def update_subject(*, actor, subject_id, expected_version, code=UNSET, title=UNSET, lecture_units=UNSET,
-                   lab_units=UNSET, mis_code=UNSET):
-    """Partial update: an omitted field keeps its stored value. The EFFECTIVE final values are
-    validated (so a partial update can never pair lecture and laboratory units)."""
+def update_subject(*, actor, subject_id, expected_version, code=UNSET, title=UNSET, units=UNSET, mis_code=UNSET):
+    """Partial update: an omitted field keeps its stored value; ``units=None`` clears the units."""
     subject_id, expected_version = parse_id(subject_id, "subject_id"), parse_version(expected_version)
     given = {"code": UNSET if code is UNSET else normalize_code(code, "code"),
              "title": UNSET if title is UNSET else clean_text(title, "title", 200),
-             "lecture_units": UNSET if lecture_units is UNSET else parse_units(lecture_units, "lecture_units"),
-             "lab_units": UNSET if lab_units is UNSET else parse_units(lab_units, "lab_units")}
+             "units": UNSET if units is UNSET else parse_units(units)}
     mis_code = UNSET if mis_code is UNSET else parse_mis_code(mis_code, required=False)
 
     def apply(auth):
         subject = _locked(Subject, subject_id)
         _check_version(subject, expected_version)
-        current = {"code": subject.code, "title": subject.title, "lecture_units": subject.lecture_units,
-                   "lab_units": subject.lab_units}
+        current = {"code": subject.code, "title": subject.title, "units": subject.units}
         final = {field: current[field] if value is UNSET else value for field, value in given.items()}
         next_mis_code = subject.mis_code if mis_code is UNSET else mis_code
-        check_units_exclusive(final["lecture_units"], final["lab_units"])
         if final == current and next_mis_code == subject.mis_code:
             raise ConfigurationConflict("no_change")
         # Versions protect the referenced subject definition. A subject MIS code does not identify an offering.
@@ -575,13 +561,10 @@ def update_subject(*, actor, subject_id, expected_version, code=UNSET, title=UNS
         if final["code"] != subject.code and Subject.objects.using(DB).filter(code=final["code"]).exclude(
                 pk=subject.pk).exists():
             raise ConfigurationConflict("code_exists")
-        before = {**current, "mis_code": subject.mis_code, "lecture_units": _units(current["lecture_units"]),
-                  "lab_units": _units(current["lab_units"]), "version": subject.version}
+        before = {**current, "mis_code": subject.mis_code, "units": _units(current["units"]), "version": subject.version}
         _bump(Subject, subject, **final, mis_code=next_mis_code)
         audit(auth, "academic.subject.update", "subject", subject.pk, before,
-              {**final, "mis_code": next_mis_code, "lecture_units": _units(final["lecture_units"]),
-               "lab_units": _units(final["lab_units"]),
-               "version": subject.version})
+              {**final, "mis_code": next_mis_code, "units": _units(final["units"]), "version": subject.version})
         return subject.pk
     return subject_payload(Subject.objects.using(DB).get(pk=write(actor, "subjects", apply)))
 
@@ -601,7 +584,7 @@ def delete_subject(*, actor, subject_id, expected_version):
         subject = _locked(Subject, subject_id)
         return _delete(auth, Subject, subject, expected_version, "subject",
                        {"code": subject.code, "title": subject.title, "mis_code": subject.mis_code,
-                        "lecture_units": _units(subject.lecture_units), "lab_units": _units(subject.lab_units)},
+                        "units": _units(subject.units)},
                        subject_references(subject))
     return {"deleted": True, "subject_id": write(actor, "subjects", apply)}
 

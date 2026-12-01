@@ -33,8 +33,7 @@ export function ClearanceList({ clearance, title, level = 4 }: { clearance: Clea
   );
 }
 
-const units = (s: Result['subjects'][number]) => (s.lecture_units ? `${s.lecture_units.replace(/\.0$/, '')} lec`
-  : s.lab_units ? `${s.lab_units.replace(/\.0$/, '')} lab` : '—');
+const units = (s: Result['subjects'][number]) => s.units ?? '—'; // AC-V06: one decimal place, never zero for none
 
 export function ResultSummary({ result, level = 4 }: { result: Result; level?: 3 | 4 }) {
   return (
@@ -44,7 +43,7 @@ export function ResultSummary({ result, level = 4 }: { result: Result; level?: 3
         <div><dt className="dashboard-muted text-xs">Course and year level</dt>
           <dd className="dashboard-heading font-semibold">{result.course.code} · Year {result.year_level}{result.section ? ` · ${result.section.name}` : ''}</dd></div>
         <div><dt className="dashboard-muted text-xs">Enrolled subjects</dt><dd className="dashboard-heading font-semibold">{result.subject_count}
-          <span className="dashboard-muted block text-xs font-normal">{result.units.total.replace(/\.0$/, '')} recorded units{result.units.unknown_count
+          <span className="dashboard-muted block text-xs font-normal">{result.units.total} recorded units{result.units.unknown_count
             ? ` · ${result.units.unknown_count} without recorded units` : ''}</span></dd></div>
         <div><dt className="dashboard-muted text-xs">Organizational fee</dt>
           <dd className="dashboard-heading font-semibold tabular-nums">{result.fee ? `${peso(result.fee.amount)} · ${result.fee.status}` : 'Not assessed'}</dd></div>

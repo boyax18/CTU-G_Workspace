@@ -10,6 +10,7 @@ from .test_academic_migration_0005 import LATEST, applied, columns, foreign_keys
 from .test_student_onboarding import ONBOARD, OnboardingWorld, build_catalogue, finalize, open_semester, record, regular_steps
 
 BASELINE = [("academic", "0006_offering_mis_code_semester_unique")]
+TARGET = [("academic", "0007_subject_mis_code_section_adviser")]
 
 
 @override_settings(**(CONFIG | ONBOARD))
@@ -38,12 +39,13 @@ class AcademicMigration0007Tests(TransactionTestCase):
             return list(model._base_manager.order_by("pk").values())
 
         before = [(model, snapshot(model)) for model in models]
-        migrate(LATEST)
+        migrate(TARGET)  # compare at 0007 itself; later migrations (for example 0009) change other columns
 
-        self.assertEqual(applied(), before_migrations | {("academic", "0007_subject_mis_code_section_adviser")} | set(LATEST))
+        self.assertEqual(applied(), before_migrations | set(TARGET))
         self.assertLessEqual(before_keys, foreign_keys())
         for model, rows in before:
             with self.subTest(table=model._meta.db_table):
                 self.assertTrue(snapshot(model) == rows, "pre-existing rows changed")
+        migrate(LATEST)
         self.assertEqual(Subject.objects.filter(mis_code__isnull=True).count(), len(catalogue["subjects"]))
         self.assertEqual(Section.objects.filter(adviser__isnull=True).count(), len(catalogue["sections"]))

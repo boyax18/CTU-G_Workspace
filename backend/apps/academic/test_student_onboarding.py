@@ -71,7 +71,7 @@ def build_catalogue(w):
     course = cfg.create_course(actor=w.admin, code="BSIT", name="Bachelor of Science in Information Technology")
     other = cfg.create_course(actor=w.admin, code="BSCS", name="Bachelor of Science in Computer Science")
     # AC-V05: the MIS code belongs to the Subject (text: the leading zero must survive).
-    subjects = {code: cfg.create_subject(actor=w.admin, code=code, title=f"{code} title", lecture_units=3,
+    subjects = {code: cfg.create_subject(actor=w.admin, code=code, title=f"{code} title", units=3,
                                          mis_code=f"0{10001 + index}")["subject_id"]
                 for index, code in enumerate(("MATH 101", "IT 101", "IT 102", "IT 201", "IT 202", "CS 101", "CS 102"))}
     courses = {"BSIT": course["course_id"], "BSCS": other["course_id"]}
@@ -517,7 +517,7 @@ class OnboardingStepTests(OnboardingBase):
         self.assertEqual((review["fee"]["amount"], review["verification_basis"], review["blockers"], review["can_confirm"],
                           review["subject_count"], review["units"]),
                          ("1500.00", "student_confirmed", [], True, 2,
-                          {"lecture": "6.0", "laboratory": "0.0", "total": "6.0", "unknown_count": 0}))
+                          {"total": "6.0", "unknown_count": 0}))  # AC-V06: one unclassified total
         self.assertEqual((review["student"]["ctug_id"], review["confirmation_text"]),
                          ("WF0505-STU1", onboarding.CONFIRMATION_TEXT))
         self.assertEqual(sorted(review["expected_offering_ids"]), sorted(full))

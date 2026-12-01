@@ -347,17 +347,17 @@ Table subjects {
   is_active boolean [not null, default: true]
 }
 
-// SUPERSEDED by academic_subjects.lecture_units (lecture XOR laboratory, CHECK academic_subjects_units_exclusive).
+// SUPERSEDED by academic_subjects.units (AC-V06, academic.0009: one unclassified DECIMAL(3,1) NULL value).
 Table lec_units {
-  Note: 'SUPERSEDED design table: units are nullable columns of academic_subjects.'
+  Note: 'SUPERSEDED design table: units are the single nullable academic_subjects.units column.'
   lec_unit_id int [pk, increment]
   subject_id int [not null, unique]
   unit int [not null, default: 2]
 }
 
-// SUPERSEDED by academic_subjects.lab_units.
+// SUPERSEDED by academic_subjects.units (AC-V06, academic.0009).
 Table lab_units {
-  Note: 'SUPERSEDED design table: units are nullable columns of academic_subjects.'
+  Note: 'SUPERSEDED design table: units are the single nullable academic_subjects.units column.'
   lab_unit_id int [pk, increment]
   subject_id int [not null, unique]
   unit int [not null, default: 2]
@@ -703,7 +703,7 @@ Ref: registration_bulk_job_items.target_account_id > accounts.account_id
 Ref: registration_bulk_job_items.decision_audit_log_id > access_audit_logs.access_audit_log_id
 
 // ===== 8. IMPLEMENTED ACADEMIC, CLEARANCE AND FINANCE SCHEMA =====
-// IMPLEMENTED. Generated from the migrated disposable MySQL 8.4 schema (academic 0001-0008,
+// IMPLEMENTED. Generated from the migrated disposable MySQL 8.4 schema (academic 0001-0009,
 // clearance 0001, finance 0001-0002) by apps.academic.test_schema_reconciliation
 // (CTUG_SCHEMA_DBML_OUT), which also asserts parity with the Django models. Do not edit by hand:
 // regenerate. CHECK names ending in _chk_N are MySQL's automatic non-negative checks of unsigned columns.
@@ -717,6 +717,8 @@ Ref: registration_bulk_job_items.decision_audit_log_id > access_audit_logs.acces
 // create academic_subject_offerings class records with mis_code NULL; the effective MIS code is
 // academic_subjects.mis_code unless a historical offering code exists, and a class is identified by
 // academic_offerings_natural_key (semester_id, section_id, subject_id).
+// academic.0009 (AC-V06) replaces lecture_units/lab_units with one academic_subjects.units DECIMAL(3,1) NULL
+// (CHECK academic_subjects_units_range 0.0-30.0); the exclusivity CHECK was removed after an exact conversion.
 
 Table school_years {
   school_year_id int [pk, increment, not null]
@@ -789,19 +791,18 @@ Table academic_subjects {
   code varchar(20) [not null]
   title varchar(200) [not null]
   classification varchar(60)
-  lecture_units decimal(3,1)
-  lab_units decimal(3,1)
   status enum('Active','Inactive','Retired') [not null, default: 'Active']
   version "int unsigned" [not null, default: '1']
   created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
   updated_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
   created_by int [not null]
   mis_code varchar(20)
+  units decimal(3,1)
 
   indexes {
     code [unique, name: 'code']
   }
-  Note: 'CHECK constraints: academic_subjects_chk_1, academic_subjects_units_exclusive, academic_subjects_units_range'
+  Note: 'CHECK constraints: academic_subjects_chk_1, academic_subjects_units_range'
 }
 
 Table academic_sections {

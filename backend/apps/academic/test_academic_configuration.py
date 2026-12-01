@@ -55,12 +55,12 @@ class ConfigWorld(World):
 
 
 def build_plan(w, start=2026):
-    """Course, lecture/laboratory subjects, section BSIT - 1A, a direct Published year-1 curriculum and a
+    """Course, subjects with units, section BSIT - 1A, a direct Published year-1 curriculum and a
     Draft School Year, all through the real services."""
     course = cfg.create_course(actor=w.admin, code="bsit", name="Bachelor of Science in Information Technology")
-    math = cfg.create_subject(actor=w.admin, code="math 101", title="Mathematics in the Modern World", lecture_units=3)
-    prog = cfg.create_subject(actor=w.admin, code="IT 102", title="Computer Programming 1", lecture_units=2)
-    prog_lab = cfg.create_subject(actor=w.admin, code="IT 102L", title="Computer Programming 1 Laboratory", lab_units=1)
+    math = cfg.create_subject(actor=w.admin, code="math 101", title="Mathematics in the Modern World", units=3)
+    prog = cfg.create_subject(actor=w.admin, code="IT 102", title="Computer Programming 1", units=2)
+    prog_lab = cfg.create_subject(actor=w.admin, code="IT 102L", title="Computer Programming 1 Laboratory", units=1)
     section = cfg.create_section(actor=w.admin, course_id=course["course_id"], year_level=1, section_letter="a")
     curriculum = cfg.create_curriculum(actor=w.admin, section_id=section["section_id"], label="2024 Revised",
                                        first_term_subject_ids=[math["subject_id"]],
@@ -178,96 +178,96 @@ class CourseTests(Base):
 
 @override_settings(**CONFIG)
 class SubjectTests(Base):
-    def test_units_are_optional_and_mutually_exclusive(self):
-        lecture = cfg.create_subject(actor=self.w.admin, code="cc 101", title="Introduction to Computing", lecture_units="3")
-        lab = cfg.create_subject(actor=self.w.admin, code="CC 102L", title="Computer Programming 1 Laboratory", lab_units=1)
+    def test_units_are_one_optional_unclassified_decimal(self):
+        """AC-V06: a single Units value replaces lecture and laboratory units (no classification)."""
+        lecture = cfg.create_subject(actor=self.w.admin, code="cc 101", title="Introduction to Computing", units="3")
+        lab = cfg.create_subject(actor=self.w.admin, code="CC 102L", title="Computer Programming 1 Laboratory", units=1)
         none = cfg.create_subject(actor=self.w.admin, code="NSTP 1", title="National Service Training Program 1")
-        half = cfg.create_subject(actor=self.w.admin, code="GE 09", title="Rizal", lecture_units="1.5")
-        self.assertEqual([(s["code"], s["lecture_units"], s["lab_units"]) for s in (lecture, lab, none, half)],
-                         [("CC 101", "3.0", None), ("CC 102L", None, "1.0"), ("NSTP 1", None, None), ("GE 09", "1.5", None)])
+        half = cfg.create_subject(actor=self.w.admin, code="GE 09", title="Rizal", units="1.5")
+        zero = cfg.create_subject(actor=self.w.admin, code="GE 10", title="Orientation", units="0")
+        self.assertEqual([(s["code"], s["units"]) for s in (lecture, lab, none, half, zero)],
+                         [("CC 101", "3.0"), ("CC 102L", "1.0"), ("NSTP 1", None), ("GE 09", "1.5"), ("GE 10", "0.0")])
         for payload in (lecture, lab, none):
-            self.assertNotIn("classification", payload)
+            for retired in ("classification", "lecture_units", "lab_units"):
+                self.assertNotIn(retired, payload)
             self.assertIsNone(payload["mis_code"])  # optional subject identifier
-        error = self.invalid("lecture_units", cfg.create_subject, actor=self.w.admin, code="CC 102", title="Both",
-                             lecture_units=3, lab_units=1)
-        self.assertEqual(error.fields, {"lecture_units": "exclusive", "lab_units": "exclusive"})
-        self.assertFalse(Subject.objects.filter(code="CC 102").exists())
-        for units in (31, -1, "1.25", True, "abc", [3], float("nan")):
-            with self.subTest(units=units):
-                self.invalid("lecture_units", cfg.create_subject, actor=self.w.admin, code="GE 99", title="T",
-                             lecture_units=units)
-        with self.assertRaises(IntegrityError), transaction.atomic():  # database CHECK backstop
-            Subject.objects.filter(pk=lecture["subject_id"]).update(lab_units=Decimal("1.0"))
+        # NULL (not recorded) and 0.0 (recorded zero) stay distinct in MySQL.
+        self.assertEqual(list(Subject.objects.filter(code__in=["NSTP 1", "GE 10"]).order_by("code").values_list("units", flat=True)),
+                         [Decimal("0.0"), None])
+        for retired in ({"lecture_units": 3}, {"lab_units": 1}):
+            with self.subTest(retired=retired), self.assertRaises(TypeError):
+                cfg.create_subject(actor=self.w.admin, code="GE 98", title="T", **retired)
+        with self.assertRaises(IntegrityError), transaction.atomic():  # database CHECK backstop: 0.0-30.0
+            Subject.objects.filter(pk=lab["subject_id"]).update(units=Decimal("30.1"))
         with self.assertRaises(IntegrityError), transaction.atomic():
-            Subject.objects.filter(pk=lab["subject_id"]).update(lab_units=Decimal("45.0"))
+            Subject.objects.filter(pk=lab["subject_id"]).update(units=Decimal("-0.1"))
+        with connections["default"].cursor() as cursor:
+            cursor.execute("SELECT COLUMN_TYPE, IS_NULLABLE, NUMERIC_PRECISION, NUMERIC_SCALE FROM information_schema.COLUMNS "
+                           "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'academic_subjects' AND COLUMN_NAME = 'units'")
+            self.assertEqual(cursor.fetchone(), ("decimal(3,1)", "YES", 3, 1))
+            cursor.execute("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
+                           "AND TABLE_NAME = 'academic_subjects' AND COLUMN_NAME IN ('lecture_units', 'lab_units')")
+            self.assertEqual(cursor.fetchone()[0], 0)  # obsolete columns removed
         self.conflict("code_exists", cfg.create_subject, actor=self.w.admin, code="CC 101", title="Copy")
         with self.assertRaises(TypeError):
             cfg.create_subject(actor=self.w.admin, code="GE 5", title="X", classification="General")  # retired field
 
-    def test_partial_updates_validate_the_effective_final_values(self):
-        lab = cfg.create_subject(actor=self.w.admin, code="CC 103L", title="Programming 2 Laboratory", lab_units=1)
-        sid = lab["subject_id"]
-        error = self.invalid("lab_units", cfg.update_subject, actor=self.w.admin, subject_id=sid, lecture_units=3,
-                             expected_version=1)  # the stored lab unit would remain: both -> refused
-        self.assertEqual(error.fields["lecture_units"], "exclusive")
+    def test_partial_updates_keep_or_clear_units(self):
+        made = cfg.create_subject(actor=self.w.admin, code="CC 103L", title="Programming 2 Laboratory", units=1)
+        sid = made["subject_id"]
         updated = cfg.update_subject(actor=self.w.admin, subject_id=sid, title="Programming 2 Lab", expected_version=1)
-        self.assertEqual((updated["code"], updated["title"], updated["lab_units"], updated["version"]),
+        self.assertEqual((updated["code"], updated["title"], updated["units"], updated["version"]),
                          ("CC 103L", "Programming 2 Lab", "1.0", 2))  # omitted fields keep their values
-        switched = cfg.update_subject(actor=self.w.admin, subject_id=sid, lecture_units="2.5", lab_units=None,
-                                      expected_version=2)
-        self.assertEqual((switched["lecture_units"], switched["lab_units"]), ("2.5", None))
-        cleared = cfg.update_subject(actor=self.w.admin, subject_id=sid, lecture_units=None, expected_version=3)
-        self.assertEqual((cleared["lecture_units"], cleared["lab_units"]), (None, None))
-        self.conflict("no_change", cfg.update_subject, actor=self.w.admin, subject_id=sid, expected_version=4)
+        changed = cfg.update_subject(actor=self.w.admin, subject_id=sid, units="2.5", expected_version=2)
+        self.assertEqual(changed["units"], "2.5")
+        cleared = cfg.update_subject(actor=self.w.admin, subject_id=sid, units=None, expected_version=3)
+        self.assertEqual(cleared["units"], None)  # cleared to NULL, never zero
+        self.conflict("no_change", cfg.update_subject, actor=self.w.admin, subject_id=sid, units="", expected_version=4)
         self.conflict("stale_version", cfg.update_subject, actor=self.w.admin, subject_id=sid, title="X",
                       expected_version=1)
         audit = AcademicConfigurationAuditLog.objects.filter(entity_type="subject", entity_id=sid).order_by("pk").last()
-        self.assertEqual((audit.old_value["lecture_units"], audit.new_value["lecture_units"]), ("2.5", None))
+        self.assertEqual((audit.old_value["units"], audit.new_value["units"]), ("2.5", None))
+        self.assertNotIn("lecture_units", audit.new_value)
 
-    def test_ac_r01_one_numeric_unit_policy_without_rounding(self):
-        """AC-R01: the numeric inputs send text; the backend domain is 0-30 with one decimal place
-        (DECIMAL(3,1) + CHECK academic_subjects_units_range). Nothing is rounded or narrowed."""
-        accepted = {"3": "3.0", 3: "3.0", "1.5": "1.5", 1.5: "1.5", "0": "0.0", 0: "0.0", "30": "30.0",
-                    " 2.5 ": "2.5", "3.10": "3.1", "0.5": "0.5", "12.5": "12.5"}
+    def test_units_policy_refuses_instead_of_rounding(self):
+        """Units are 0.0-30.0 with one decimal place (DECIMAL(3,1) + CHECK academic_subjects_units_range). MySQL
+        would round extra digits, so the service refuses them: nothing is rounded, truncated or narrowed."""
+        accepted = {"3": "3.0", 3: "3.0", "1.0": "1.0", "1.5": "1.5", 1.5: "1.5", "2.0": "2.0", "2.5": "2.5", "0": "0.0",
+                    0: "0.0", "0.0": "0.0", "30": "30.0", "30.0": "30.0", " 2.5 ": "2.5", "3.10": "3.1", "0.5": "0.5",
+                    "12.5": "12.5"}
         for n, (raw, stored) in enumerate(accepted.items()):
             with self.subTest(raw=raw):
-                made = cfg.create_subject(actor=self.w.admin, code=f"UNIT {n}", title="T", lecture_units=raw)
-                self.assertEqual((made["lecture_units"], made["lab_units"]), (stored, None))
-        refused = {"3.15": "precision", 3.15: "precision", "0.05": "precision", "30.1": "out_of_range",
+                made = cfg.create_subject(actor=self.w.admin, code=f"UNIT {n}", title="T", units=raw)
+                self.assertEqual(made["units"], stored)
+                self.assertEqual(Subject.objects.get(pk=made["subject_id"]).units, Decimal(stored))
+        refused = {"3.15": "precision", 3.15: "precision", "0.05": "precision", "2.55": "precision", "30.1": "out_of_range",
                    "31": "out_of_range", 100: "out_of_range", "-1": "out_of_range", -0.5: "out_of_range",
                    "-0": "out_of_range", "abc": "invalid", "1e1": "invalid", "+3": "invalid", "3 .5": "invalid",
-                   "3,5": "invalid", ".5": "invalid", "5.": "invalid", True: "invalid"}
+                   "3,5": "invalid", ".5": "invalid", "5.": "invalid", True: "invalid", float("nan"): "invalid"}
         for raw, code in refused.items():
             with self.subTest(raw=raw):
-                error = self.invalid("lab_units", cfg.create_subject, actor=self.w.admin, code="UNIT X", title="T",
-                                     lab_units=raw)
-                self.assertEqual(error.fields, {"lab_units": code})
-        self.invalid("lab_units", cfg.create_subject, actor=self.w.admin, code="UNIT X", title="T", lab_units=[3])
+                error = self.invalid("units", cfg.create_subject, actor=self.w.admin, code="UNIT X", title="T", units=raw)
+                self.assertEqual(error.fields, {"units": code})
+        self.invalid("units", cfg.create_subject, actor=self.w.admin, code="UNIT X", title="T", units=[3])
         self.assertFalse(Subject.objects.filter(code="UNIT X").exists())
-        empty = cfg.create_subject(actor=self.w.admin, code="UNIT E", title="T", lecture_units="", lab_units="  ")
-        self.assertEqual((empty["lecture_units"], empty["lab_units"]), (None, None))  # empty -> NULL, never zero
-        self.assertTrue(Subject.objects.filter(code="UNIT E", lecture_units__isnull=True, lab_units__isnull=True).exists())
-        # Zero is a recorded value, so it still excludes the other component.
-        error = self.invalid("lecture_units", cfg.create_subject, actor=self.w.admin, code="UNIT Z", title="T",
-                             lecture_units="0", lab_units="1")
-        self.assertEqual(error.fields, {"lecture_units": "exclusive", "lab_units": "exclusive"})
-        zero = Subject.objects.get(code="UNIT 4")
-        self.assertEqual(zero.lecture_units, Decimal("0.0"))
-        self.invalid("lab_units", cfg.update_subject, actor=self.w.admin, subject_id=zero.pk, lab_units="1",
-                     expected_version=1)  # partial update: the stored 0.0 lecture units remain -> both
+        empty = cfg.create_subject(actor=self.w.admin, code="UNIT E", title="T", units="  ")
+        self.assertEqual(empty["units"], None)  # empty -> NULL, never zero
+        self.assertTrue(Subject.objects.filter(code="UNIT E", units__isnull=True).exists())
+        zero = Subject.objects.get(code="UNIT 7")
+        self.assertEqual(zero.units, Decimal("0.0"))  # a recorded zero
         # Legitimate existing values are preserved by unrelated edits (no rounding, no rewrite).
-        kept = cfg.update_subject(actor=self.w.admin, subject_id=Subject.objects.get(code="UNIT 9").pk, title="Kept",
+        kept = cfg.update_subject(actor=self.w.admin, subject_id=Subject.objects.get(code="UNIT 14").pk, title="Kept",
                                   expected_version=1)
-        self.assertEqual((kept["title"], kept["lecture_units"]), ("Kept", "0.5"))
+        self.assertEqual((kept["title"], kept["units"]), ("Kept", "0.5"))
 
     def test_referenced_subjects_keep_their_definition_and_cannot_be_deleted(self):
         plan = build_plan(self.w)
         sid = plan["math"]["subject_id"]
         self.conflict("in_use", cfg.update_subject, actor=self.w.admin, subject_id=sid, title="Renamed", expected_version=1)
-        self.conflict("in_use", cfg.update_subject, actor=self.w.admin, subject_id=sid, lecture_units=4,
+        self.conflict("in_use", cfg.update_subject, actor=self.w.admin, subject_id=sid, units=4,
                       expected_version=1)
         self.conflict("in_use", cfg.delete_subject, actor=self.w.admin, subject_id=sid, expected_version=1)
-        free = cfg.create_subject(actor=self.w.admin, code="GE 02", title="Readings in Philippine History", lecture_units=3)
+        free = cfg.create_subject(actor=self.w.admin, code="GE 02", title="Readings in Philippine History", units=3)
         self.assertTrue(free["can_delete"])
         cfg.delete_subject(actor=self.w.admin, subject_id=free["subject_id"], expected_version=1)
         self.assertFalse(Subject.objects.filter(pk=free["subject_id"]).exists())
@@ -281,7 +281,7 @@ class SubjectTests(Base):
         subject_id = plan["math"]["subject_id"]
         offering = assign_class(self.w, plan["first"], plan["section"]["section_id"], subject_id, mis_code="010021")
         edited = cfg.update_subject(actor=self.w.admin, subject_id=subject_id, mis_code="00aB-01", expected_version=1)
-        self.assertEqual((edited["mis_code"], edited["version"], edited["lecture_units"]), ("00aB-01", 2, "3.0"))
+        self.assertEqual((edited["mis_code"], edited["version"], edited["units"]), ("00aB-01", 2, "3.0"))
         self.conflict("in_use", cfg.update_subject, actor=self.w.admin, subject_id=subject_id, expected_version=2,
                       title="Would alter the definition", mis_code="Could-Not-Save")
         self.conflict("stale_version", cfg.update_subject, actor=self.w.admin, subject_id=subject_id, expected_version=1,
@@ -398,10 +398,10 @@ class CurriculumTests(Base):
         self.s1a = cfg.create_section(actor=self.w.admin, course_id=cid, year_level=1, section_letter="A")
         self.s1b = cfg.create_section(actor=self.w.admin, course_id=cid, year_level=1, section_letter="B")
         self.s2a = cfg.create_section(actor=self.w.admin, course_id=cid, year_level=2, section_letter="A")
-        spec = {"CC 101": (3, None), "CC 102": (3, None), "CC 102L": (None, 1), "GE 01": (3, None), "NSTP 1": (None, None),
-                "CC 103": (3, None), "CC 103L": (None, 1), "GE 02": (3, None), "IT 201": (3, None)}
-        self.s = {code: cfg.create_subject(actor=self.w.admin, code=code, title=f"{code} title", lecture_units=lec,
-                                           lab_units=lab)["subject_id"] for code, (lec, lab) in spec.items()}
+        spec = {"CC 101": 3, "CC 102": 3, "CC 102L": 1, "GE 01": 3, "NSTP 1": None, "CC 103": 3, "CC 103L": 1,
+                "GE 02": 3, "IT 201": 3}
+        self.s = {code: cfg.create_subject(actor=self.w.admin, code=code, title=f"{code} title",
+                                           units=units)["subject_id"] for code, units in spec.items()}
 
     def ids(self, *codes):
         return [self.s[c] for c in codes]
@@ -419,8 +419,7 @@ class CurriculumTests(Base):
         self.assertTrue(cur["published_at"])
         self.assertEqual([s["name"] for s in cur["applicable_sections"]], ["BSIT - 1A", "BSIT - 1B"])  # reused, not copied
         lab = [e for e in cur["entries"] if e["subject"]["code"] in ("CC 102", "CC 102L")]
-        self.assertEqual([(e["subject"]["lecture_units"], e["subject"]["lab_units"]) for e in lab],
-                         [("3.0", None), (None, "1.0")])  # lecture and laboratory independently selected
+        self.assertEqual([e["subject"]["units"] for e in lab], ["3.0", "1.0"])  # each subject is selected separately
         year = services.create_school_year(actor=self.w.admin, start_year=2026)
         first = year["semesters"][0]["semester_id"]
         for section in (self.s1a, self.s1b):  # immediately usable for subject assignment, no publication step

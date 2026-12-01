@@ -41,19 +41,24 @@ class ConfigurationHTTPTests(TestCase):
         No offering is created by hand; the class records are created by the assignment itself."""
         course = self.ok(post(self.client, ROOT + "courses/", {"code": "bsit", "name": "Information Technology"}), 201)
         lecture = self.ok(post(self.client, ROOT + "subjects/", {"code": "CC 102", "title": "Computer Programming 1",
-                                                                 "lecture_units": "3", "mis_code": "010021"}), 201)
+                                                                 "units": "3", "mis_code": "010021"}), 201)
         lab = self.ok(post(self.client, ROOT + "subjects/", {"code": "CC 102L", "title": "Computer Programming 1 Laboratory",
-                                                             "lab_units": "1", "mis_code": "010022"}), 201)
+                                                             "units": "1", "mis_code": "010022"}), 201)
         other = self.ok(post(self.client, ROOT + "subjects/", {"code": "GE 1", "title": "Not in the curriculum",
                                                                "mis_code": "010099"}), 201)
-        self.assertEqual((lecture["lecture_units"], lecture["lab_units"], lab["lab_units"]), ("3.0", None, "1.0"))
+        self.assertEqual((lecture["units"], lab["units"]), ("3.0", "1.0"))
+        self.assertNotIn("lecture_units", lecture)
         self.assertNotIn("classification", lecture)
         partial = self.ok(post(self.client, f"{ROOT}subjects/{lab['subject_id']}/",
                                {"title": "Programming 1 Laboratory", "expected_version": 1}))  # partial update
-        self.assertEqual((partial["title"], partial["lab_units"]), ("Programming 1 Laboratory", "1.0"))
-        both = post(self.client, f"{ROOT}subjects/{lab['subject_id']}/", {"lecture_units": "2", "expected_version": 2})
-        self.assertEqual((both.status_code, both.json()["error"]["fields"]["lecture_units"]),
-                         (400, ["Choose lecture units or laboratory units, not both."]))
+        self.assertEqual((partial["title"], partial["units"]), ("Programming 1 Laboratory", "1.0"))
+        retired = post(self.client, f"{ROOT}subjects/{lab['subject_id']}/", {"lecture_units": "2", "expected_version": 2})
+        self.assertEqual(retired.status_code, 400)  # AC-V06: the retired fields are refused
+        precise = post(self.client, f"{ROOT}subjects/{lab['subject_id']}/", {"units": "2.55", "expected_version": 2})
+        self.assertEqual((precise.status_code, precise.json()["error"]["fields"]["units"]),
+                         (400, ["Use at most one decimal place, for example 1.5."]))
+        large = post(self.client, f"{ROOT}subjects/{lab['subject_id']}/", {"units": "30.5", "expected_version": 2})
+        self.assertEqual(large.json()["error"]["fields"]["units"], ["Enter a value from 0 to 30."])
         section = self.ok(post(self.client, ROOT + "sections/", {"course_id": course["course_id"], "year_level": 1,
                                                                  "section_letter": "A"}), 201)
         section_b = self.ok(post(self.client, ROOT + "sections/", {"course_id": course["course_id"], "year_level": 1,
@@ -160,7 +165,7 @@ class ConfigurationHTTPTests(TestCase):
 
     def test_subject_mis_code_is_optional_searchable_case_preserving_and_non_unique(self):
         first = self.ok(post(self.client, ROOT + "subjects/", {
-            "code": "CC-212", "title": "Computer Programming", "lecture_units": "3", "mis_code": "\u0085 010021\u3000",
+            "code": "CC-212", "title": "Computer Programming", "units": "3", "mis_code": "\u0085 010021\u3000",
         }), 201)
         duplicate = self.ok(post(self.client, ROOT + "subjects/", {
             "code": "CC-213", "title": "Another subject", "mis_code": "010021",
@@ -177,8 +182,7 @@ class ConfigurationHTTPTests(TestCase):
                 self.assertEqual(response.status_code, 400)
                 self.assertEqual(set(response.json()["error"]["fields"]), {"mis_code"})
         mixed = self.ok(post(self.client, url, {"mis_code": "\t 00aB-12 \n", "expected_version": 1}))
-        self.assertEqual((mixed["mis_code"], mixed["title"], mixed["lecture_units"], mixed["lab_units"]),
-                         ("00aB-12", first["title"], "3.0", None))
+        self.assertEqual((mixed["mis_code"], mixed["title"], mixed["units"]), ("00aB-12", first["title"], "3.0"))
         self.assertEqual(Subject.objects.get(pk=first["subject_id"]).mis_code, "00aB-12")
         self.assertEqual(self.ok(self.client.get(ROOT + "subjects/", {"q": "aB-12"}))["results"], [mixed])
         cleared = self.ok(post(self.client, url, {"mis_code": "\u2003", "expected_version": 2}))

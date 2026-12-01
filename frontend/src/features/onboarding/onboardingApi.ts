@@ -21,7 +21,7 @@ export interface PeriodRef { semester_id: number; label: string; status: string;
   start_date: string | null; end_date: string | null }
 export interface CourseRef { course_id: number; code: string; name: string }
 export interface Option { offering_id: number; mis_code: string | null; subject: { subject_id: number; code: string; title: string;
-  lecture_units: string | null; lab_units: string | null }; section: { section_id: number; name: string; year_level: number;
+  units: string | null }; section: { section_id: number; name: string; year_level: number;
   course_code: string }; instructor: string | null; instructor_assigned: boolean; ready_for_confirmation: boolean;
   problem: string | null }
 /** An assigned instructor is never described as missing just because their profile has no name recorded. */
@@ -31,7 +31,8 @@ export interface SectionChoice { section_id: number; name: string; short_name: s
 export interface Draft { status: 'Draft' | 'Completed' | null; student_type: StudentType | null;
   course: CourseRef | null; year_level: number | null; section: SectionChoice | null; subjects: Option[]; subjects_confirmed: boolean;
   course_confirmed: boolean; version: number | null; next_step: 1 | 2 | 3 | 4 }
-export interface Units { lecture: string; laboratory: string; total: string; unknown_count: number }
+/** AC-V06: the total of recorded Units (one decimal place) and how many subjects have none recorded. */
+export interface Units { total: string; unknown_count: number }
 export interface Eligibility { status: string; basis: string; previous_semester: PeriodRef | null; missing_gaps: PeriodRef[];
   older_uncleared: PeriodRef[] }
 export interface Requirement { kind: 'subject_instructor' | 'treasurer_fee' | 'school_admin_final'; status: 'Pending' | 'Signed';
@@ -40,8 +41,8 @@ export interface Clearance { status: 'Uncleared' | 'Cleared'; requirements: Requ
 export interface Fee { amount: string; currency: 'PHP'; status: string }
 export interface Result { participation_id: number; student_type: StudentType; course: CourseRef; year_level: number;
   verification_basis: VerificationBasis; section: SectionChoice | null;
-  subjects: { subject_id: number; code: string; title: string; mis_code: string | null; lecture_units: string | null;
-    lab_units: string | null; section: string; instructor: string | null }[];
+  subjects: { subject_id: number; code: string; title: string; mis_code: string | null; units: string | null;
+    section: string; instructor: string | null }[];
   subject_count: number; units: Units; clearance: Clearance | null; fee: Fee | null }
 export interface Status { state: OnboardingState; dashboard_route: DashboardRoute; semester: PeriodRef | null; dashboard_unlocked: boolean;
   student: { ctug_id: string; full_name: string | null } | null; finalization_enabled: boolean;
@@ -273,9 +274,11 @@ const BASES = ['student_confirmed', 'verified_evidence'] as const;
 const mis = (v: unknown) => { if (v === null || v === undefined) return null; if (!isRecordedMisCode(v)) throw invalid(); return v; };
 const UNITS = /^\d{1,3}\.\d$/;
 const unitText = (v: unknown) => { if (typeof v !== 'string' || !UNITS.test(v)) throw invalid(); return v; };
+const optUnits = (v: unknown): string | null => (v === null ? null : unitText(v));
 export function parseUnits(value: unknown): Units {
   const v = rec(value);
-  return { lecture: unitText(v.lecture), laboratory: unitText(v.laboratory), total: unitText(v.total), unknown_count: int(v.unknown_count, 0, 40) };
+  if ('lecture' in v || 'laboratory' in v) throw invalid(); // retired by AC-V06
+  return { total: unitText(v.total), unknown_count: int(v.unknown_count, 0, 40) };
 }
 export function parseSectionChoice(value: unknown): SectionChoice | null {
   if (value === null || value === undefined) return null;
@@ -297,8 +300,7 @@ export function parseOption(value: unknown): Option {
   const misCode = mis(v.mis_code);
   if (v.ready_for_confirmation === true && misCode !== null && !MIS_CODE_RULE.test(misCode)) throw invalid();
   return { offering_id: id(v.offering_id), mis_code: misCode,
-    subject: { subject_id: id(s.subject_id), code: text(s.code, 20), title: text(s.title), lecture_units: optText(s.lecture_units, 6),
-      lab_units: optText(s.lab_units, 6) },
+    subject: { subject_id: id(s.subject_id), code: text(s.code, 20), title: text(s.title), units: optUnits(s.units) },
     section: { section_id: id(sec.section_id), name: text(sec.name, 40), year_level: int(sec.year_level, 1, 6),
       course_code: text(sec.course_code, 20) },
     instructor: optText(v.instructor), instructor_assigned: v.instructor_assigned === true, problem,
@@ -345,7 +347,7 @@ export function parseResult(value: unknown): Result {
     subjects: list(v.subjects, (item) => {
       const s = rec(item);
       return { subject_id: id(s.subject_id), code: text(s.code, 20), title: text(s.title), mis_code: mis(s.mis_code),
-        lecture_units: optText(s.lecture_units, 6), lab_units: optText(s.lab_units, 6), section: text(s.section, 40),
+        units: optUnits(s.units), section: text(s.section, 40),
         instructor: optText(s.instructor) };
     }, 20),
     subject_count: int(v.subject_count, 0, 20), units: parseUnits(v.units),

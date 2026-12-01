@@ -27,8 +27,7 @@ import type { ContextCourse, Draft, Option, PeriodRef, Review, Status, StudentTy
 
 const STEPS = ['Student classification', 'Academic information', 'Enrolled subjects', 'Review and submit'] as const;
 const periodLabel = (p: PeriodRef) => `${p.label}, S.Y. ${p.school_year_label}`;
-const unitText = (o: Pick<Option['subject'], 'lecture_units' | 'lab_units'>) => (o.lecture_units ? `${o.lecture_units.replace(/\.0$/, '')} lecture`
-  : o.lab_units ? `${o.lab_units.replace(/\.0$/, '')} laboratory` : 'Units not recorded');
+const unitText = (o: Pick<Option['subject'], 'units'>) => (o.units !== null ? `${o.units} units` : 'Units not recorded');
 const PROBLEM_TEXT: Record<string, string> = {
   no_offerings: 'No subjects are assigned to instructors for this class section yet.',
   missing_offerings: 'A prescribed subject is not yet assigned to an instructor for this class section:',
@@ -323,7 +322,7 @@ function StepSubjects({ status, draft, onSaved }: { status: Status; draft: Draft
 }
 
 function UnitTotal({ units }: { units: Units }) {
-  return <>{units.total.replace(/\.0$/, '')} units ({units.lecture.replace(/\.0$/, '')} lecture, {units.laboratory.replace(/\.0$/, '')} laboratory)
+  return <>{units.total} units
     {units.unknown_count > 0 && <span className="dashboard-muted block text-xs">{units.unknown_count} subject{units.unknown_count === 1 ? ' has' : 's have'} no recorded units</span>}</>;
 }
 

@@ -27,27 +27,27 @@ const semester = { semester_id: 9, label: 'First semester', status: 'Active', sc
 const previous = { semester_id: 8, label: 'Second semester', status: 'Closed', school_year_label: '2025–2026' };
 const course = { course_id: 1, code: 'BSIT', name: 'Bachelor of Science in Information Technology' };
 const SECTIONS = { 2: { section_id: 2, name: 'BSIT - 1A', short_name: '1A', year_level: 1 }, 3: { section_id: 3, name: 'BSIT - 1B', short_name: '1B', year_level: 1 } };
-const offer = (id, mis, code, title, sectionId, lec, lab, instructor) => ({ offering_id: id, mis_code: mis,
-  subject: { subject_id: Number(code.replace(/\D/g, '')) + (code.endsWith('L') ? 1000 : 0), code, title, lecture_units: lec, lab_units: lab },
+const offer = (id, mis, code, title, sectionId, units, instructor) => ({ offering_id: id, mis_code: mis,
+  subject: { subject_id: Number(code.replace(/\D/g, '')) + (code.endsWith('L') ? 1000 : 0), code, title, units },
   section: { section_id: sectionId, name: SECTIONS[sectionId].name, year_level: 1, course_code: 'BSIT' }, instructor,
   instructor_assigned: true, ready_for_confirmation: true, problem: null });
 const OFFERINGS = [
-  offer(5, '010024', 'CC 101', 'Introduction to Computing', 2, '3.0', null, 'Maria Santos'),
-  offer(6, '10021', 'CC 102', 'Computer Programming 1', 2, '3.0', null, 'Maria Santos'),
-  offer(7, '10027', 'CC 102L', 'Computer Programming 1 Laboratory', 2, null, '1.0', 'Maria Santos'),
-  offer(8, '10028', 'NSTP 1', 'National Service Training Program 1', 2, null, null, 'Maria Santos'),
-  offer(15, '10031', 'CC 101', 'Introduction to Computing', 3, '3.0', null, 'Jose Reyes'),
-  offer(16, '10032', 'CC 102', 'Computer Programming 1', 3, '3.0', null, 'Jose Reyes'),
-  offer(17, '10033', 'CC 102L', 'Computer Programming 1 Laboratory', 3, null, '1.0', 'Jose Reyes'),
+  offer(5, '010024', 'CC 101', 'Introduction to Computing', 2, '3.0', 'Maria Santos'),
+  offer(6, '10021', 'CC 102', 'Computer Programming 1', 2, '3.0', 'Maria Santos'),
+  offer(7, '10027', 'CC 102L', 'Computer Programming 1 Laboratory', 2, '1.0', 'Maria Santos'),
+  offer(8, '10028', 'NSTP 1', 'National Service Training Program 1', 2, null, 'Maria Santos'),
+  offer(15, '10031', 'CC 101', 'Introduction to Computing', 3, '3.0', 'Jose Reyes'),
+  offer(16, '10032', 'CC 102', 'Computer Programming 1', 3, '3.0', 'Jose Reyes'),
+  offer(17, '10033', 'CC 102L', 'Computer Programming 1 Laboratory', 3, '1.0', 'Jose Reyes'),
 ];
 const pending = (o) => ({ kind: 'subject_instructor', status: 'Pending', subject: { subject_id: o.subject.subject_id, code: o.subject.code, title: o.subject.title }, signatory: o.instructor });
 const STUDENT = ['academic.profile.self.read', 'clearance.requests.self.submit'];
 const CONFIRMATION = 'I confirm that my academic information and enrolled subject offerings are accurate and match my official enrolled subjects.';
 
 function units(list) {
-  let lec = 0; let lab = 0; let unknown = 0;
-  for (const o of list) { lec += Number(o.subject.lecture_units ?? 0); lab += Number(o.subject.lab_units ?? 0); if (!o.subject.lecture_units && !o.subject.lab_units) unknown += 1; }
-  return { lecture: lec.toFixed(1), laboratory: lab.toFixed(1), total: (lec + lab).toFixed(1), unknown_count: unknown };
+  let total = 0; let unknown = 0;
+  for (const o of list) { if (o.subject.units === null) unknown += 1; else total += Number(o.subject.units); }
+  return { total: total.toFixed(1), unknown_count: unknown }; // AC-V06: one unclassified total
 }
 
 function studentServer({ state = 'onboarding', previousClearance = null, completed = false, incomplete = false } = {}) {
@@ -65,7 +65,7 @@ function studentServer({ state = 'onboarding', previousClearance = null, complet
     return { participation_id: 1, source: 'onboarding', verification_basis: 'student_confirmed', student_type: s.draft?.type ?? 'Regular', course,
       year_level: 1, section: s.draft?.section ? SECTIONS[s.draft.section] : SECTIONS[2],
       subjects: list.map((o) => ({ subject_id: o.subject.subject_id, code: o.subject.code, title: o.subject.title, mis_code: o.mis_code,
-        lecture_units: o.subject.lecture_units, lab_units: o.subject.lab_units, section: o.section.name, instructor: o.instructor })),
+        units: o.subject.units, section: o.section.name, instructor: o.instructor })),
       subject_count: list.length, units: units(list),
       clearance: { clearance_id: 3, status: 'Uncleared', pending_count: list.length + 2, requirements: [...list.map(pending),
         { kind: 'treasurer_fee', status: 'Pending', subject: null, signatory: null }, { kind: 'school_admin_final', status: 'Pending', subject: null, signatory: null }] },
@@ -179,7 +179,7 @@ test('Regular: four steps, automatic prescribed subjects, bound submission and t
     await page.getByRole('heading', { name: 'Step 4: Review and submit' }).waitFor();
     const text = await page.locator('main').innerText();
     for (const expected of ['CTU-G ID STU-0001', 'Regular student', 'BSIT · Year 1', 'BSIT - 1A', '₱1,500.00', 'Enrolled subject offerings (4)',
-      '1 subject has no recorded units', 'Maria Santos']) assert.ok(text.includes(expected), expected);
+      '1 subject has no recorded units', '7.0 units', 'Maria Santos']) assert.ok(text.includes(expected), expected);
     const submit = page.getByRole('button', { name: 'Confirm and submit' });
     assert.equal(await submit.isDisabled(), true);
     await page.getByLabel(CONFIRMATION).check();
@@ -310,7 +310,7 @@ test('a School Admin records an in-person verification with validated, minimized
     if (path.endsWith('/config/courses/')) return respond({ results: [{ ...course, status: 'Active', version: 1, in_use: true, can_delete: false,
       references: { curricula: 1, sections: 1, offerings: 1 } }], page: 1, has_next: false, total: 1 });
     if (path.endsWith('/config/subjects/')) return respond({ results: [{ subject_id: 105, code: 'IT 101', title: 'Introduction to Computing', mis_code: null,
-      lecture_units: '3.0', lab_units: null, status: 'Active', version: 1, in_use: true, can_delete: false,
+      units: '3.0', status: 'Active', version: 1, in_use: true, can_delete: false,
       references: { curriculum_entries: 1, offerings: 1 } }], page: 1, has_next: false, total: 1 });
     return respond({ error: { code: 'not_found' } }, 404);
   };

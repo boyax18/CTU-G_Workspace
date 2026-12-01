@@ -11,8 +11,8 @@ export const YEAR_LEVEL_OPTIONS = [1, 2, 3, 4, 5, 6].map((n) => ({ value: String
 export const TERM_OPTIONS = [{ value: 'first', label: 'First semester' }, { value: 'second', label: 'Second semester' }];
 export const SECTION_LETTER_OPTIONS = ['A', 'B', 'C', 'D'].map((l) => ({ value: l, label: l }));
 
-/** Subject units (AC-R01): the backend domain is 0 to 30 with one decimal place (DECIMAL(3,1) and CHECK
- * academic_subjects_units_range). The inputs use the same bounds; the server still decides. */
+/** Subject Units (AC-V06): one optional value, 0.0 to 30.0 with one decimal place (DECIMAL(3,1) NULL and CHECK
+ * academic_subjects_units_range). The input uses the same bounds and a 0.1 step; the server still decides. */
 export const UNIT_MIN = 0;
 export const UNIT_MAX = 30;
 export const UNIT_STEP = '0.1';
@@ -40,25 +40,10 @@ export function checkUnits(raw: string | undefined, unreadable = false): UnitChe
   return { ok: true, value: text };
 }
 
-/** Lecture and laboratory units are mutually exclusive: a populated field (zero included, or text the
- * browser could not read) disables the other; clearing it re-enables both. */
-export function exclusiveUnits(values: Record<string, string>) {
-  const filled = (name: string) => Boolean((values[name] ?? '').trim()) || values[name + UNREADABLE] === '1';
-  return { lectureDisabled: filled('lab_units'), labDisabled: filled('lecture_units') };
-}
-
-/** Client checks for the subject form (creation and editing alike); returns field -> message. */
+/** Client checks of the Units field (creation and editing alike); returns field -> message. */
 export function subjectUnitErrors(values: Record<string, string>): Record<string, string> {
-  const errors: Record<string, string> = {};
-  for (const name of ['lecture_units', 'lab_units']) {
-    const result = checkUnits(values[name], values[name + UNREADABLE] === '1');
-    if (!result.ok) errors[name] = result.message;
-  }
-  if (!errors.lecture_units && !errors.lab_units && (values.lecture_units ?? '').trim() && (values.lab_units ?? '').trim()) {
-    errors.lecture_units = 'Choose lecture units or laboratory units, not both.';
-    errors.lab_units = 'Choose lecture units or laboratory units, not both.';
-  }
-  return errors;
+  const result = checkUnits(values.units, values[`units${UNREADABLE}`] === '1');
+  return result.ok ? {} : { units: result.message };
 }
 
 /** The subject MIS code is optional and uses the Workspace MIS identifier format. */

@@ -125,7 +125,7 @@ class SchemaReconciliationTests(TransactionTestCase):
     def test_revised_rules_are_real_database_constraints(self):
         schema = live_schema()
         expected = {
-            "academic_subjects": {"academic_subjects_units_exclusive": "CHECK", "academic_subjects_units_range": "CHECK"},
+            "academic_subjects": {"academic_subjects_units_range": "CHECK"},  # AC-V06: exclusivity CHECK removed
             "academic_sections": {"academic_sections_canonical_unique": "UNIQUE", "academic_sections_letter_valid": "CHECK"},
             "academic_curriculum_versions": {"academic_curricula_plan_label_unique": "UNIQUE",
                                              "academic_curricula_year_level_range": "CHECK"},
@@ -140,9 +140,14 @@ class SchemaReconciliationTests(TransactionTestCase):
             for name, kind in constraints.items():
                 with self.subTest(table=table, constraint=name):
                     self.assertEqual(schema[table]["constraints"].get(name), kind)
-        for gone in ("academic_sections_unique", "academic_curricula_course_label_unique", "academic_curriculum_subject_unique"):
+        for gone in ("academic_sections_unique", "academic_curricula_course_label_unique", "academic_curriculum_subject_unique",
+                     "academic_subjects_units_exclusive"):
             self.assertFalse(any(gone in t["constraints"] for t in schema.values()), gone)
         self.assertEqual(schema["academic_subject_offerings"]["columns"]["mis_code"]["type"], "varchar(20)")
+        # AC-V06 (academic.0009): one nullable DECIMAL(3,1) Units column; the classified columns are gone.
+        units = schema["academic_subjects"]["columns"]["units"]
+        self.assertEqual((units["type"], units["null"]), ("decimal(3,1)", True))
+        self.assertFalse({"lecture_units", "lab_units"} & set(schema["academic_subjects"]["columns"]))
         subject_mis = schema["academic_subjects"]["columns"]["mis_code"]
         adviser = schema["academic_sections"]["columns"]["adviser_account_id"]
         self.assertEqual((subject_mis["type"], subject_mis["null"], subject_mis["key"]), ("varchar(20)", True, ""))

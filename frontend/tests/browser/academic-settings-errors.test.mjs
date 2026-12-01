@@ -34,7 +34,7 @@ const features = { curriculum_writes: true, teaching_assignments: true };
 function world() {
   const course = (id, code, name, extra = {}) => ({ course_id: id, code, name, status: 'Active', version: 1, in_use: false, can_delete: true,
     references: { curricula: 0, sections: 0, offerings: 0 }, created_at: null, updated_at: null, ...extra });
-  const subject = (id, code, title, lec, lab) => ({ subject_id: id, code, title, lecture_units: lec, lab_units: lab, mis_code: null, status: 'Active',
+  const subject = (id, code, title, units) => ({ subject_id: id, code, title, units, mis_code: null, status: 'Active',
     version: 1, in_use: false, can_delete: true, references: { curriculum_entries: 0, offerings: 0 } });
   const section = (id, year, letter) => ({ section_id: id, name: `BSIT - ${year}${letter}`, short_name: `${year}${letter}`, year_level: year,
     section_letter: letter, course_id: 1, course_code: 'BSIT', course: { course_id: 1, code: 'BSIT', name: 'Bachelor of Science in Information Technology' },
@@ -43,9 +43,9 @@ function world() {
   const s = {
     courses: [course(1, 'BSIT', 'Bachelor of Science in Information Technology', { in_use: true, can_delete: false,
       references: { curricula: 1, sections: 2, offerings: 0 } })],
-    subjects: [subject(5, 'CC 101', 'Introduction to Computing', '3.0', null), subject(6, 'CC 102', 'Computer Programming 1', '3.0', null),
-      subject(7, 'CC 102L', 'Computer Programming 1 Laboratory', null, '1.0'), subject(8, 'GE 01', 'Understanding the Self', '3.0', null),
-      subject(9, 'NSTP 1', 'National Service Training Program 1', null, null), subject(10, 'CC 103', 'Computer Programming 2', '3.0', null)],
+    subjects: [subject(5, 'CC 101', 'Introduction to Computing', '3.0'), subject(6, 'CC 102', 'Computer Programming 1', '3.0'),
+      subject(7, 'CC 102L', 'Computer Programming 1 Laboratory', '1.0'), subject(8, 'GE 01', 'Understanding the Self', '3.0'),
+      subject(9, 'NSTP 1', 'National Service Training Program 1', null), subject(10, 'CC 103', 'Computer Programming 2', '3.0')],
     sections: [section(4, 1, 'A'), section(14, 1, 'B')],
     curricula: [],
     offerings: [],
@@ -57,7 +57,7 @@ function world() {
   return s;
 }
 
-const subjectRef = (x) => ({ subject_id: x.subject_id, code: x.code, title: x.title, lecture_units: x.lecture_units, lab_units: x.lab_units, status: x.status });
+const subjectRef = (x) => ({ subject_id: x.subject_id, code: x.code, title: x.title, units: x.units, status: x.status });
 function curriculumPayload(s, c) {
   const plan = { year_level: 1, first_count: c.first.length, second_count: c.second.length };
   return { curriculum_id: c.id, course: { course_id: 1, code: 'BSIT', name: 'Bachelor of Science in Information Technology' }, year_level: 1,
@@ -131,12 +131,9 @@ function server({ permissions = ALL, seed = () => undefined } = {}) {
       const status = path.match(/courses\/(\d+)\/status\/$/);
       if (status) { const c = s.courses.find((x) => x.course_id === Number(status[1])); Object.assign(c, { status: body.status, version: c.version + 1 }); return respond(c); }
       if (path === `${API}subjects/`) {
-        if (body.lecture_units && body.lab_units) {
-          return respond({ error: { code: 'invalid_request', fields: { lecture_units: ['Choose lecture units or laboratory units, not both.'],
-            lab_units: ['Choose lecture units or laboratory units, not both.'] } } }, 400);
-        }
+        if ('lecture_units' in body || 'lab_units' in body) return respond({ error: { code: 'invalid_request' } }, 400); // retired
         const dec = (v) => (v == null ? null : Number(v).toFixed(1)); // the server answers DECIMAL(3,1) text
-        const made = s.subject(s.subjects.length + 20, body.code.toUpperCase(), body.title, dec(body.lecture_units), dec(body.lab_units));
+        const made = s.subject(s.subjects.length + 20, body.code.toUpperCase(), body.title, dec(body.units));
         made.mis_code = body.mis_code ?? null;
         s.subjects.push(made); return respond(made, 201);
       }
@@ -302,66 +299,54 @@ test('courses: table, fixed conflict copy, view, delete of an unused course and 
   }, VIEW);
 });
 
-test('subjects: lecture and laboratory units are numeric inputs that disable each other and validate inline', async () => {
+test('subjects: one decimal Units input and one Units column replace lecture and laboratory units (AC-V06)', async () => {
   const fake = server();
   await scene(fake.handle, async (page) => {
     await tab(page, 'Subjects');
-    await page.getByRole('table', { name: 'Subjects' }).waitFor();
+    const table = page.getByRole('table', { name: 'Subjects' });
+    await table.waitFor();
     assert.deepEqual(await page.locator('table thead th').allTextContents(),
-      ['MIS code', 'Subject code', 'Title / Description', 'Lecture units', 'Laboratory units', 'Status', 'Actions']);
-    const nstp = page.getByRole('row', { name: /NSTP 1/ });
-    assert.equal((await nstp.locator('td').nth(3).textContent()).trim(), '—'); // never zero
-    const lecture = page.getByLabel('Lecture units', { exact: true });
-    const lab = page.getByLabel('Laboratory units', { exact: true });
-    // CHANGED EXPECTATION (AC-R01): editable numeric inputs, never dropdowns.
-    for (const input of [lecture, lab]) {
-      assert.deepEqual(await input.evaluate((el) => [el.tagName, el.type, el.min, el.max, el.step, el.inputMode]),
-        ['INPUT', 'number', '0', '30', '0.1', 'decimal']);
-    }
-    assert.equal(await page.locator('form select[id$="lecture_units"], form select[id$="lab_units"]').count(), 0);
+      ['MIS code', 'Subject code', 'Title / Description', 'Units', 'Status', 'Actions']);
+    const cell = async (name) => (await page.getByRole('row', { name }).locator('td').nth(3).textContent()).trim();
+    assert.deepEqual([await cell(/NSTP 1/), await cell(/CC 102L/), await cell(/CC 101/)], ['—', '1.0', '3.0']); // one decimal; none is never zero
+    const units = page.getByLabel('Units', { exact: true });
+    assert.deepEqual(await units.evaluate((el) => [el.tagName, el.type, el.min, el.max, el.step, el.inputMode, el.disabled]),
+      ['INPUT', 'number', '0', '30', '0.1', 'decimal', false]);
+    assert.equal(await page.getByLabel('Lecture units').count(), 0);
+    assert.equal(await page.getByLabel('Laboratory units').count(), 0);
+    assert.equal(await page.locator('form select[id$="units"]').count(), 0); // never a dropdown
     assert.equal(await page.getByText(/classification/i).count(), 0);
     const code = page.getByLabel('Subject code', { exact: true });
     const title = page.getByLabel('Title / Description', { exact: true });
     await code.fill('CC 102'); await title.fill('Computer Programming 1');
-    await lecture.fill('3');
-    assert.deepEqual([await lab.isDisabled(), await lab.inputValue()], [true, '']); // laboratory empty and disabled
-    await page.getByText('Clear lecture units to enter laboratory units.').waitFor();
-    await evidence(page, '01a-subject-lecture-only');
-    await lecture.fill('');
-    assert.deepEqual([await lab.isDisabled(), await lecture.isDisabled()], [false, false]); // clearing re-enables both
-    await lecture.fill('3.25');
-    await page.getByRole('button', { name: 'Add subject' }).click();
-    await page.getByText('Use at most one decimal place, for example 1.5.').waitFor();
+    for (const [raw, message] of [['3.25', 'Use at most one decimal place, for example 1.5.'], ['31', 'Enter a value from 0 to 30.'],
+      ['-1', 'Enter a value from 0 to 30.']]) {
+      await units.fill(raw);
+      await page.getByRole('button', { name: 'Add subject' }).click();
+      await page.getByText(message).waitFor();
+    }
     assert.equal(fake.s.posts.length, 0); // refused locally, nothing sent, nothing rounded
-    await lecture.fill('31');
-    await page.getByRole('button', { name: 'Add subject' }).click();
-    await page.getByText('Enter a value from 0 to 30.').waitFor();
     await evidence(page, '01b-subject-invalid-units');
-    await lecture.fill('3');
-    await page.getByRole('button', { name: 'Add subject' }).click();
-    await page.getByText('CC 102 was added. This change is audited.').waitFor();
-    assert.deepEqual(fake.s.posts.at(-1).body, { code: 'CC 102', title: 'Computer Programming 1', lecture_units: '3', lab_units: null, mis_code: null });
-    await code.fill('CC 103L'); await title.fill('Computer Programming 2 Laboratory');
-    await lab.fill('1');
-    assert.equal(await lecture.isDisabled(), true);
-    await evidence(page, '01c-subject-laboratory-only');
-    await page.getByRole('button', { name: 'Add subject' }).click();
-    await page.getByText('CC 103L was added. This change is audited.').waitFor();
-    assert.deepEqual(fake.s.posts.at(-1).body, { code: 'CC 103L', title: 'Computer Programming 2 Laboratory', lecture_units: null, lab_units: '1', mis_code: null });
-    await code.fill('NSTP 2'); await title.fill('National Service Training Program 2');
-    await evidence(page, '01d-subject-no-units');
-    await page.getByRole('button', { name: 'Add subject' }).click();
-    await page.getByText('NSTP 2 was added. This change is audited.').waitFor();
-    assert.deepEqual(fake.s.posts.at(-1).body, { code: 'NSTP 2', title: 'National Service Training Program 2', lecture_units: null, lab_units: null, mis_code: null });
-    // Editing uses the same inputs and checks.
+    const add = async (subjectCode, subjectTitle, raw, sent) => {
+      await code.fill(subjectCode); await title.fill(subjectTitle); await units.fill(raw);
+      await page.getByRole('button', { name: 'Add subject' }).click();
+      await page.getByText(`${subjectCode} was added. This change is audited.`).waitFor();
+      assert.deepEqual(fake.s.posts.at(-1).body, { code: subjectCode, title: subjectTitle, units: sent, mis_code: null });
+    };
+    await add('CC 102', 'Computer Programming 1', '3', '3');
+    await evidence(page, '01a-subject-units');
+    await add('CC 103L', 'Computer Programming 2 Laboratory', '1.5', '1.5');
+    await add('GE 10', 'Orientation', '0', '0'); // a recorded zero
+    await add('NSTP 2', 'National Service Training Program 2', '', null); // empty -> null, never zero
+    assert.deepEqual([await cell(/CC 103L/), await cell(/GE 10/), await cell(/NSTP 2/)], ['1.5', '0.0', '—']);
+    // Editing uses the same input and checks.
     await page.getByRole('row', { name: /GE 01/ }).getByRole('button', { name: /^Edit/ }).click();
     const dialog = page.getByRole('dialog');
-    assert.equal(await dialog.getByLabel('Lecture units', { exact: true }).inputValue(), '3.0'); // stored value kept
-    assert.equal(await dialog.getByLabel('Laboratory units', { exact: true }).isDisabled(), true);
-    await dialog.getByLabel('Lecture units', { exact: true }).fill('2.55');
+    assert.equal(await dialog.getByLabel('Units', { exact: true }).inputValue(), '3.0'); // stored value kept
+    await dialog.getByLabel('Units', { exact: true }).fill('2.55');
     await dialog.getByRole('button', { name: 'Save changes' }).click();
     await dialog.getByText('Use at most one decimal place, for example 1.5.').waitFor();
-    assert.equal(fake.s.posts.length, 3);
+    assert.equal(fake.s.posts.length, 4);
     await evidence(page, '02-subjects');
   }, VIEW);
 });

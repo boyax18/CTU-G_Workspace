@@ -20,8 +20,7 @@ import type { Notice } from './configUi.tsx';
 import { YEAR_LEVEL_OPTIONS, describedBy, fieldErrors, planGaps } from './configHelpers.ts';
 import { useActiveCourses, useAllSections, useDebounced } from './configHooks.ts';
 
-const unitsText = (s: SubjectRef) => (s.lecture_units ? `${formatUnits(s.lecture_units)} lec`
-  : s.lab_units ? `${formatUnits(s.lab_units)} lab` : 'No units recorded');
+const unitsText = (s: SubjectRef) => (s.units !== null ? `${formatUnits(s.units)} units` : 'No units recorded');
 
 /** Independent searchable multiple selection; chosen subjects stay listed when the search is cleared. */
 export function SubjectPicker({ id, label, selected, onChange, disabled, error }: { id: string; label: string;

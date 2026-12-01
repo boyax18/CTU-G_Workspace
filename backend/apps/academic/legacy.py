@@ -76,9 +76,11 @@ def preflight(connection):
     with connection.cursor() as cursor:
         report = {key: [] for key in BLOCKING}
         report["schema"] = "post_0005" if "section_letter" in _columns(cursor, "academic_sections") else "pre_0005"
-        report["subject_units_conflicts"] = _ids(
-            cursor, "SELECT subject_id FROM academic_subjects WHERE lecture_units IS NOT NULL AND lab_units IS NOT NULL "
-                    "ORDER BY subject_id")
+        # Only meaningful before academic.0009 (AC-V06) merged the two columns into ``units``.
+        if {"lecture_units", "lab_units"} <= _columns(cursor, "academic_subjects"):
+            report["subject_units_conflicts"] = _ids(
+                cursor, "SELECT subject_id FROM academic_subjects WHERE lecture_units IS NOT NULL AND lab_units IS NOT NULL "
+                        "ORDER BY subject_id")
         if report["schema"] == "pre_0005":
             cursor.execute("SELECT s.section_id, s.name, s.year_level, s.course_id, c.code FROM academic_sections s "
                            "JOIN academic_courses c ON c.course_id = s.course_id ORDER BY s.section_id")

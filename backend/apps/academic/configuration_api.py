@@ -26,8 +26,7 @@ FIELD_MESSAGES = {
     "code": "Use 1 to 20 letters, digits, spaces, dots, hyphens or slashes.",
     "name": "Enter a name of up to 150 characters.",
     "title": "Enter a title or description of up to 200 characters.",
-    "lecture_units": "Enter lecture units as a number from 0 to 30, or leave it empty.",
-    "lab_units": "Enter laboratory units as a number from 0 to 30, or leave it empty.",
+    "units": "Enter units as a number from 0 to 30, or leave it empty.",
     "label": "Enter a version label of up to 40 characters.",
     "year_level": "Choose a year level from 1 to 6.",
     "section_letter": "Choose section A, B, C or D.",
@@ -55,7 +54,6 @@ REQUIRED = {"name": "Enter a name.", "title": "Enter a title or description.", "
             "first_term_subject_ids": "Choose at least one First semester subject.",
             "second_term_subject_ids": "Choose at least one Second semester subject."}
 CODE_MESSAGES = {
-    "exclusive": "Choose lecture units or laboratory units, not both.",
     "duplicate": "Each item can be chosen only once.",
     "precision": "Use at most one decimal place, for example 1.5.",
     "out_of_range": "Enter a value from 0 to 30.",
@@ -210,8 +208,8 @@ CourseDelete = _view(
     "CourseDelete", WRITE, fields=("expected_version",),
     post=lambda a, d, course_id: cfg.delete_course(actor=a, course_id=course_id, expected_version=d["expected_version"]))
 
-# ---- Subjects (no classification; lecture XOR laboratory units; partial updates) -------------------
-SUBJECT_FIELDS = ("code", "title", "lecture_units", "lab_units", "mis_code")
+# ---- Subjects (no classification; one optional Units value, AC-V06; partial updates) -------------
+SUBJECT_FIELDS = ("code", "title", "units", "mis_code")
 SubjectCollection = _view(
     "SubjectCollection", BOTH,
     get=lambda a, **q: cfg.list_subjects(actor=a, **q), query=LIST_QUERY, ints=("page",),

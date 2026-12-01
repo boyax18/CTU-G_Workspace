@@ -158,14 +158,14 @@ class AcademicOnboardingLiveAcceptance(LiveServerTestCase):
         # The separate activation phase has its own isolated cache window, like each live phase.
         activation = self.phase("activation", data)
         subjects = {s.code: s for s in Subject.objects.all()}
-        self.assertEqual({c: (str(s.lecture_units) if s.lecture_units is not None else None,
-                              str(s.lab_units) if s.lab_units is not None else None) for c, s in subjects.items()},
-                         {"CC 101": ("3.0", None), "CC 102": ("3.0", None), "CC 102L": (None, "1.0"),
-                          "GE 01": ("1.5", None), "NSTP 1": (None, None), "CC 103": ("3.0", None)})
+        # AC-V06: one unclassified Units value; NULL (not recorded) and 0.0 stay distinct.
+        self.assertEqual({c: (str(s.units) if s.units is not None else None) for c, s in subjects.items()},
+                         {"CC 101": "3.0", "CC 102": "3.0", "CC 102L": "1.0", "GE 01": "1.5", "NSTP 1": None,
+                          "CC 103": "3.0", "GE 00": "0.0"})
         # AC-V05: MIS codes live on the Subject, kept as entered (leading zeros, case); CC 103 edited to 00aB-12.
         self.assertEqual({c: s.mis_code for c, s in subjects.items()},
                          {"CC 101": "010021", "CC 102": "010022", "CC 102L": "010023", "GE 01": "010024", "NSTP 1": "010025",
-                          "CC 103": "00aB-12"})
+                          "CC 103": "00aB-12", "GE 00": None})
         self.assertEqual(dict(Section.objects.filter(course__code="BSIT").values_list("section_letter", "adviser_id")),
                          {"A": w.instructor2.pk, "B": None, "C": None})
         # AC-V03: no offering was created by hand; Instructor Subject Assignments created every class record.

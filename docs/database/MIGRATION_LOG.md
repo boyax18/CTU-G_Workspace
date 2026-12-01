@@ -333,3 +333,57 @@ An isolated copy of the verified backup passed normal School Admin sign-in, acti
 selection and ten authenticated route checks for Academic Settings and Account Management. The
 synthetic test account rolled back and the disposable instance was removed. The retained configuration
 is still visible in development, so a blank Academic Configuration setup could not be verified there.
+
+## Academic Configuration reset under the owner amendment
+
+**1 December 2026, 08:43 Asia/Manila. Partially reset.** The owner authorized a one-time cleanup
+from `0a5343e6085bb78adfc627d2f5f46c09c0f8650f` on `ronald`. The database was the verified
+loopback `ctug_workspace` MySQL 8.4.13 instance on port 3306. The amended assessment treats
+plain audit entity IDs and payload IDs as historical information. Actual foreign keys and the
+retention of Archived periods, offerings and teaching history governed the result. [WF-11.01](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-1101--manage-authorized-academic-period-settings)
+
+The previous backup checksum and restoration proof verified successfully. Its contents differed from
+the current fee schedules, revisions, finance audit log and session table. A fresh encrypted backup
+was captured at 08:42:48 in
+`.local/wf11-inventory-private/wf11-academic-reset-20261201-084248-f227ab58.sql.dpapi`. Its ciphertext
+SHA-256 is `696ad4b1a97a8dcc7e5317fa03b20ee942f5590d7d5568e77087cf7baf1163ec`.
+At 08:43:03, an independent named-pipe-only MySQL restore under UUID
+`26be5329-ed20-11f1-b9a0-36d6d7d82b35` matched all 46 tables and 40 migration entries. The live
+snapshot still matched the verified backup immediately before deletion.
+
+The transaction deleted draft curriculum 3, then course 2 (`BIT-CT`), using only their
+primary keys. The deletion order followed the verified foreign-key graph.
+
+| Table | Before | After | Result |
+| --- | ---: | ---: | --- |
+| `academic_teaching_assignments` | 1 | 1 | Assignment 1 retained as Archived-period teaching history. |
+| `academic_subject_offerings` | 1 | 1 | Offering 1 retained as Archived-period offering and assignment history. |
+| `academic_curriculum_subjects` | 1 | 1 | Entry 2 is referenced by offering 1. |
+| `academic_curriculum_versions` | 2 | 1 | Draft version 3 deleted. Entry 2 references retained version 1. |
+| `academic_sections` | 1 | 1 | Section 1 is referenced by offering 1. |
+| `academic_subjects` | 1 | 1 | Subject 1 is referenced by enrollment evidence and the retained offering and entry. |
+| `academic_courses` | 2 | 1 | Course 2 deleted. Course 1 is referenced by evidence, section and curriculum. |
+| `semesters` | 2 | 2 | Both have fee schedules. Semester 1 is Archived and has enrollment evidence. |
+| `school_years` | 1 | 1 | Year 1 is referenced by both retained semesters. |
+
+`finance_semester_fee_schedules` has two rows. Schedule 1 belongs to Archived semester 1 and points
+to Approved revision 1. Schedule 2 belongs to Draft semester 2 and points to Approved revision 2.
+It also has Draft revision 3. There are three rows in `finance_semester_fee_revisions` and five
+associated audit rows (two for schedule 1's revision and three for schedule 2's revisions).
+`academic_enrollment_evidence` row 1 is Verified and links semester 1 to course 1. Its one
+`academic_enrollment_evidence_subjects` row, ID 1, links it to subject 1. Its verification audit
+event was preserved. There are zero associated participation, onboarding, clearance or fee-obligation
+rows. This local schema has no implemented payment, receivable or expense tables.
+
+The verified change was limited to two rows. All retained rows matched their baseline hashes,
+including 129 access, academic and finance audit entries. Tables, schema, indexes, constraints and
+auto-increment counters matched. Foreign-key checks stayed enabled. All 103 foreign-key checks,
+95 unique-index checks and 78 enforced CHECK constraints passed. The database retained its 40
+migration entries, with no pending migrations or model drift.
+
+The loopback restart retained all 19 launch feature entries. Session and CSRF checks returned 200.
+Anonymous Academic Configuration and Instructor class-list requests returned 401. Authorized
+School Admin and Technical Super Admin service reads returned one course and one curriculum.
+Student onboarding still reports no active semester. Further deletion involving Finance or
+Enrollment Verification requires separate owner authorization. Archived-period and teaching
+history remain subject to WF-11.01 retention.

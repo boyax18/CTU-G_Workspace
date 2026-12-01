@@ -1,6 +1,6 @@
-/** Shared by Subject offerings and Instructor assignments: the dependent School year -> Semester
- * selection and the reassign / revoke / history dialogs. Both interfaces read and write the SAME
- * teaching-assignment records; reassignment ends the previous row and creates a new one. */
+/** Instructor subject assignments: the dependent School year -> Semester selection and the reassign / revoke /
+ * history dialogs of one assigned subject of one class section. Reassignment ends the previous row and
+ * creates a new one; nothing is overwritten. */
 import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import Modal from '../../../components/common/Modal.tsx';
@@ -41,14 +41,14 @@ function PendingRequirementsBlock({ offering, action }: { offering: Offering; ac
   if (!offering.assignment || n === 0) return null;
   return (
     <div role="alert" className="dashboard-error-block space-y-1 rounded-xl border p-3 text-sm">
-      <p className="font-semibold">{action === 'revoke' ? 'This assignment cannot be revoked yet.' : 'This offering cannot be reassigned yet.'}</p>
+      <p className="font-semibold">{action === 'revoke' ? 'This assignment cannot be revoked yet.' : 'This subject cannot be reassigned yet.'}</p>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-        <dt>Offering</dt><dd>{offering.subject.code} · {offering.section.name}</dd>
+        <dt>Subject</dt><dd>{offering.subject.code} · {offering.subject.title} · {offering.section.name}</dd>
         <dt>MIS code</dt><dd className="tabular-nums">{offering.mis_code ?? 'Not recorded'}</dd>
         <dt>Current instructor</dt><dd>{instructorName(offering.assignment.instructor)}</dd>
         <dt>Pending requirements</dt><dd className="tabular-nums">{n}</dd>
       </dl>
-      <p className="text-xs">{n === 1 ? 'A student\'s clearance requirement' : `${n} students' clearance requirements`} for this offering
+      <p className="text-xs">{n === 1 ? 'A student\'s clearance requirement' : `${n} students' clearance requirements`} for this subject
         {n === 1 ? ' is' : ' are'} still pending with the current instructor. {action === 'revoke'
         ? 'Revoking would leave nobody who can act on them.' : 'The Workspace cannot transfer a pending requirement to another instructor.'}
         {' '}The assignment can change after the pending requirements are signed.</p>
@@ -62,7 +62,7 @@ const END_REASONS = [
   { value: 'assignment_error', label: 'Assignment entered in error' },
 ];
 
-/** Assign (when unassigned) or reassign one offering: the current row is ended and kept in history. */
+/** Assign (when unassigned) or reassign one subject of a class section: the current row is ended and kept in history. */
 export function ReassignDialog({ offering, onClose, onDone }: { offering: Offering; onClose: () => void; onDone: (o: Offering) => void }) {
   const ids = useId();
   const [q, setQ] = useState('');
@@ -82,7 +82,7 @@ export function ReassignDialog({ offering, onClose, onDone }: { offering: Offeri
     catch (error: unknown) { setFailure(configErrorText(error)); } finally { setBusy(false); }
   }
   return (
-    <Modal open title={offering.assignment ? 'Reassign this offering?' : 'Assign an instructor?'} busy={busy} onClose={onClose}
+    <Modal open title={offering.assignment ? 'Reassign this subject?' : 'Assign an instructor?'} busy={busy} onClose={onClose}
       actions={<>
         <button type="button" className={secondaryButton} disabled={busy} onClick={onClose}>Cancel</button>
         <button type="button" className={primaryButton} disabled={busy || choice === null || blocked} onClick={() => void confirm()}>
@@ -106,7 +106,7 @@ export function ReassignDialog({ offering, onClose, onDone }: { offering: Offeri
             <label key={i.account_id} className="flex min-h-11 items-center gap-2">
               <input type="radio" name={`${ids}-instructor`} checked={choice === i.account_id} onChange={() => setChoice(i.account_id)} className="h-4 w-4" />
               <span className="dashboard-heading">{instructorName(i)}</span>
-              {i.workload && <span className="dashboard-muted text-xs">· {i.workload.offering_count} offerings this semester</span>}
+              {i.workload && <span className="dashboard-muted text-xs">· {i.workload.offering_count} assigned subjects this semester</span>}
             </label>))}
         </fieldset>)}
       <p className="dashboard-muted text-xs">Only approved, active accounts with a current Instructor role are listed. This is audited.</p></>}
@@ -127,7 +127,7 @@ export function RevokeDialog({ offering, onClose, onDone }: { offering: Offering
       onDone={() => undefined}
       body={blocked ? <PendingRequirementsBlock offering={offering} action="revoke" /> : <>
         <p>{instructorName(assignment.instructor)} will no longer teach {offering.subject.code} ({offering.section.name}). The assignment stays
-          in history, and students cannot complete their academic setup with this offering until a new instructor is assigned. This action is audited.</p>
+          in history, and students cannot complete their academic setup with this subject until a new instructor is assigned. This action is audited.</p>
         <label htmlFor={`${ids}-reason`} className="dashboard-muted mb-1 block text-xs font-medium">Reason</label>
         <select id={`${ids}-reason`} value={reason} onChange={(e) => setReason(e.target.value)} className={fieldClass}>
           <option value="">Choose a reason</option>

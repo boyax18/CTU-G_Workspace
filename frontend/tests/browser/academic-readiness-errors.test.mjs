@@ -76,7 +76,7 @@ test('readiness explains what is missing and links only to pages the session can
     const list = page.getByRole('list', { name: 'Activation readiness, First semester' });
     const text = await list.innerText();
     for (const expected of ['Ready', 'Missing configuration', 'Approve the Draft semester fee.',
-      'Add at least one valid subject offering for this semester.']) assert.ok(text.includes(expected), expected);
+      'Assign at least one curriculum subject with a MIS code to an instructor for this semester.']) assert.ok(text.includes(expected), expected);
     await list.getByRole('button', { name: 'Open semester fees for First semester' }).click();
     await page.waitForURL(/view=semester-fees/);
     assert.equal(fake.state.posts, 0);

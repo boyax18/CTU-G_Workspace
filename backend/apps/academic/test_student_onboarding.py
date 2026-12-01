@@ -29,7 +29,7 @@ from .historical_participation import CORRECTION_CODE as HISTORY
 from .models import (
     AcademicPeriodAuditLog, EnrollmentEvidence, EnrollmentEvidenceSubject, EnrollmentGapException, OnboardingStatus,
     ParticipationSubject, Semester, SemesterOnboarding, SemesterOnboardingSubject, SemesterParticipation, SemesterStatus,
-    SubjectOffering,
+    Subject, SubjectOffering,
 )
 from .test_wf1101_periods import activate, close
 
@@ -70,8 +70,10 @@ def build_catalogue(w):
     directly from a section and reused by every section of the same course and year level (real services)."""
     course = cfg.create_course(actor=w.admin, code="BSIT", name="Bachelor of Science in Information Technology")
     other = cfg.create_course(actor=w.admin, code="BSCS", name="Bachelor of Science in Computer Science")
-    subjects = {code: cfg.create_subject(actor=w.admin, code=code, title=f"{code} title", lecture_units=3)["subject_id"]
-                for code in ("MATH 101", "IT 101", "IT 102", "IT 201", "IT 202", "CS 101", "CS 102")}
+    # AC-V05: the MIS code belongs to the Subject (text: the leading zero must survive).
+    subjects = {code: cfg.create_subject(actor=w.admin, code=code, title=f"{code} title", lecture_units=3,
+                                         mis_code=f"0{10001 + index}")["subject_id"]
+                for index, code in enumerate(("MATH 101", "IT 101", "IT 102", "IT 201", "IT 202", "CS 101", "CS 102"))}
     courses = {"BSIT": course["course_id"], "BSCS": other["course_id"]}
     section_course = {"1-A": ("BSIT", 1), "1-B": ("BSIT", 1), "2-A": ("BSIT", 2), "CS1-A": ("BSCS", 1)}
     sections = {name: cfg.create_section(actor=w.admin, course_id=courses[code], year_level=year,
@@ -98,32 +100,37 @@ def _year(w, cat, start):
     return cat["years"][start]
 
 
-def next_mis(cat):
-    cat["mis"][0] += 1
-    return "0" + str(cat["mis"][0])  # official codes are text: the leading zero must survive
-
-
 def prepare_semester(w, cat, start=2026, term=1, fee="1500.00", assign=True, approve=True, skip=()):
-    """School Admin configuration through the real services: dates, MIS-coded offerings, instructors, fee."""
+    """School Admin configuration through the real services: dates, Instructor Subject Assignments (which
+    create the internal class records, AC-V05) and the fee. ``assign=False`` leaves every class without a
+    current instructor by revoking the assignment through the real service (history is kept)."""
     semester_id = _year(w, cat, start)[term]
+    semester = Semester.objects.select_related("school_year").get(pk=semester_id)
     dates = ((f"{start}-08-10", f"{start}-12-18") if term == 1 else (f"{start + 1}-01-12", f"{start + 1}-05-29"))
-    semester = Semester.objects.get(pk=semester_id)
     services.update_semester_dates(actor=w.admin, semester_id=semester_id, start_date=dates[0], end_date=dates[1],
                                    expected_version=semester.version)
     term_name = "first" if term == 1 else "second"
     offerings = {}
     for section, (course, year) in cat["section_course"].items():
-        for subject, (entry_id, entry_year, entry_term) in cat["entries"].items():
+        chosen = []
+        for subject, (_entry_id, entry_year, entry_term) in cat["entries"].items():
             course_of = "BSCS" if subject.startswith("CS") else "BSIT"
             if course_of != course or entry_year != year or entry_term != term_name or (section, subject) in skip:
                 continue
-            offering = cfg.create_offering(actor=w.admin, semester_id=semester_id, section_id=cat["sections"][section],
-                                           curriculum_subject_id=entry_id, mis_code=next_mis(cat))
-            offerings[(section, subject)] = offering["offering_id"]
-            if assign:
-                instructor = w.instructor if section in ("1-A", "2-A", "CS1-A") else w.instructor2
-                teaching.assign_instructor(actor=w.admin, offering_id=offering["offering_id"],
-                                           instructor_account_id=instructor.pk, expected_assignment_id=None)
+            chosen.append(subject)
+        if not chosen:
+            continue
+        instructor = w.instructor if section in ("1-A", "2-A", "CS1-A") else w.instructor2
+        result = teaching.assign_subjects(actor=w.admin, instructor_account_id=instructor.pk,
+                                          school_year_id=semester.school_year_id, semester_id=semester_id,
+                                          section_id=cat["sections"][section],
+                                          subject_ids=[cat["subjects"][c] for c in chosen])
+        for row in result["results"]:
+            offerings[(section, row["subject"]["code"])] = row["offering_id"]
+            if not assign:
+                teaching.end_assignment(actor=w.admin, offering_id=row["offering_id"],
+                                        expected_assignment_id=row["assignment"]["assignment_id"],
+                                        reason_code="schedule_change")
     if fee is not None:
         fees.save_draft(actor=w.admin, semester_id=semester_id, amount=fee, expected_draft_version=None)
         if approve:
@@ -585,16 +592,17 @@ class OnboardingStepTests(OnboardingBase):
         version, options = regular_options(empty)
         self.assertEqual((options["complete"], options["problems"]),
                          (False, [{"reason": "no_offerings", "subject_code": "BSIT - 1C"}]))
-        offering = cfg.create_offering(actor=self.w.admin, semester_id=self.sem, section_id=empty,
-                                       curriculum_subject_id=self.cat["entries"]["MATH 101"][0], mis_code="77001")
-        teaching.assign_instructor(actor=self.w.admin, offering_id=offering["offering_id"],
-                                   instructor_account_id=self.w.instructor.pk, expected_assignment_id=None)
+        semester = Semester.objects.get(pk=self.sem)
+        offering = teaching.assign_subjects(  # AC-V05: one of the two prescribed subjects assigned
+            actor=self.w.admin, instructor_account_id=self.w.instructor.pk, school_year_id=semester.school_year_id,
+            semester_id=self.sem, section_id=empty, subject_ids=[self.cat["subjects"]["MATH 101"]])["results"][0]
         version, options = regular_options(empty)
         self.assertEqual(options["problems"], [{"reason": "missing_offerings", "subject_code": "IT 101"}])
         error = self.conflict("missing_offerings", onboarding.confirm_subjects, actor=self.w.student,
                               offering_ids=[offering["offering_id"]], expected_version=version)
         self.assertEqual(error.details, ("IT 101",))  # four of five (here one of two) offered is never enough
-        SubjectOffering.objects.filter(pk=self.off[("1-A", "IT 101")]).update(mis_code=None)  # legacy, no MIS code
+        # CHANGED EXPECTATION (AC-V05): the class MIS code is the Subject's; a Subject without one blocks it.
+        Subject.objects.filter(pk=self.cat["subjects"]["IT 101"]).update(mis_code=None)
         version, options = regular_options(self.cat["sections"]["1-A"])
         self.assertEqual(options["problems"], [{"reason": "mis_code_missing", "subject_code": "IT 101"}])
         self.conflict("mis_code_missing", onboarding.confirm_subjects, actor=self.w.student,
@@ -604,6 +612,7 @@ class OnboardingStepTests(OnboardingBase):
         self.assertEqual(options["problems"], [{"reason": "mis_code_invalid", "subject_code": "IT 101"}])
         self.conflict("mis_code_invalid", onboarding.confirm_subjects, actor=self.w.student,
                       offering_ids=[o["offering_id"] for o in options["options"]], expected_version=version)
+        Subject.objects.filter(pk=self.cat["subjects"]["IT 101"]).update(mis_code="010002")  # restored for 1-B
         assignment = teaching.current_assignment(cfg._offerings_qs().get(pk=self.off[("1-B", "IT 101")]))
         teaching.end_assignment(actor=self.w.admin, offering_id=self.off[("1-B", "IT 101")],
                                 expected_assignment_id=assignment.pk, reason_code="instructor_unavailable")
@@ -665,6 +674,29 @@ class FinalizationTests(OnboardingBase):
     def setUp(self):
         self.prepared = open_semester(self.w, self.cat)
         self.sem = self.prepared["semester_id"]
+
+    def test_ac_v04_deactivation_and_reactivation_keep_and_never_duplicate_student_records(self):
+        """AC-V04: deactivation pauses new onboarding only; reactivation creates and duplicates nothing."""
+        from .test_wf1101_lifecycle import deactivate, reactivate
+        regular_steps(self.w.student, self.cat)
+        finalize(self.w.student)
+        done = record_counts()
+        participation = SemesterParticipation.objects.get(student=self.w.student, semester_id=self.sem)
+        late = self.w.account("WF0505-DEACT", "Student")
+        regular_steps(late, self.cat)  # a Draft in progress when the semester is deactivated
+        reviewed = submission(late)
+        deactivate(self.w.admin, self.sem, source=dependencies.DEFAULT_BUNDLE)
+        self.assertEqual(record_counts(), done)  # participation, clearance and fee obligations kept
+        self.assertEqual(onboarding.status(actor=late)["state"], "no_active_semester")
+        self.conflict("no_active_semester", onboarding.finalize, actor=late, **reviewed)
+        self.assertEqual(SemesterOnboarding.objects.get(student=late).status, "Draft")  # the Draft is kept
+        reactivate(self.w.admin, self.sem, source=dependencies.DEFAULT_BUNDLE)
+        self.assertEqual(record_counts(), done)  # reactivation itself creates nothing
+        self.assertEqual(SemesterParticipation.objects.get(student=self.w.student, semester_id=self.sem).pk,
+                         participation.pk)
+        self.assertEqual(onboarding.status(actor=self.w.student)["state"], "completed")  # never a second one
+        onboarding.finalize(actor=late, **reviewed)  # the reviewed Draft completes once reactivated
+        self.assertEqual(record_counts()["participations"], done["participations"] + 1)
 
     def test_valid_self_confirmed_onboarding_finalizes_immediately_without_evidence(self):
         """CHANGED EXPECTATION (30 Nov 2026): previously this held as PendingVerification with nothing created.

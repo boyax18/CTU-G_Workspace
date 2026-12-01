@@ -2,8 +2,8 @@
  *
  * A curriculum is a reusable academic template for one course and year level, created directly
  * (immediately usable) from a chosen section with its First and Second semester subjects. Every
- * section of the same course and year level reuses it. A version already used by offerings is
- * protected: create a replacement version instead of editing it. */
+ * section of the same course and year level reuses it. A version whose subjects are already assigned to
+ * instructors (internal class records, AC-V05) is protected: create a replacement version instead of editing it. */
 import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ACADEMIC_CURRICULUM_WRITES_ENABLED } from '../academicConfigurationConfig.ts';
@@ -124,7 +124,7 @@ function EditDialog({ cur, onClose, onSaved }: { cur: Curriculum; onClose: () =>
     <ConfirmDialog title={`Edit ${cur.label}?`} confirmLabel="Save curriculum" busyLabel="Saving…" onClose={onClose}
       confirm={save} onDone={() => undefined} confirmDisabled={Boolean(planGaps(plan))}
       body={<div className="space-y-3">
-        <p className="dashboard-muted text-xs">{cur.course.code} · Year {cur.year_level}. No offering uses this version yet, so its plan
+        <p className="dashboard-muted text-xs">{cur.course.code} · Year {cur.year_level}. No subject of this version is assigned to an instructor yet, so its plan
           can be replaced. Saving is audited.</p>
         <PlanFields ids={ids} plan={plan} setPlan={setPlan} errors={errors} disabled={busy} />
         <FailureText text={failure} />
@@ -186,7 +186,7 @@ export default function CurriculaTab({ canWrite }: { canWrite: boolean }) {
       const made = await createCurriculum({ section_id: Number(sectionId) || 0, label: plan.label,
         first_term_subject_ids: plan.first.map((s) => s.subject_id), second_term_subject_ids: plan.second.map((s) => s.subject_id) });
       clear();
-      setNotice({ kind: 'success', text: `${made.label} was created for ${made.course.code} year ${made.year_level} and can be used for offerings now.` });
+      setNotice({ kind: 'success', text: `${made.label} was created for ${made.course.code} year ${made.year_level} and can be used for instructor subject assignments now.` });
       setPage(1); reload();
     } catch (error: unknown) {
       const found = fieldErrors(error);
@@ -230,7 +230,7 @@ export default function CurriculaTab({ canWrite }: { canWrite: boolean }) {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h3 id={`${ids}-list`} className="dashboard-heading text-base font-semibold">Curricula</h3>
-            <p className="dashboard-muted mt-1 text-xs">A curriculum used by offerings is protected. Retire it and create a replacement version.</p>
+            <p className="dashboard-muted mt-1 text-xs">A curriculum whose subjects are assigned to instructors is protected. Retire it and create a replacement version.</p>
           </div>
           <div role="search" aria-label="Curricula" className="flex flex-wrap items-end gap-3">
             <label className="dashboard-muted flex flex-col gap-1 text-xs font-medium">Search label or course
@@ -268,7 +268,7 @@ export default function CurriculaTab({ canWrite }: { canWrite: boolean }) {
           rows={[{ label: 'Course', value: `${detail.course.code} · ${detail.course.name}` }, { label: 'Year level', value: yearLabel(detail) },
             { label: 'Status', value: detail.status === 'Superseded' ? 'Retired' : detail.status },
             { label: 'Applicable sections', value: detail.applicable_sections.map((s) => s.name).join(', ') || '—' },
-            { label: 'Offerings using it', value: String(detail.offering_count) },
+            { label: 'Assigned class subjects using it', value: String(detail.offering_count) },
             ...(detail.effective_start_year ? [{ label: 'Effective from (historical)', value: `S.Y. ${detail.effective_start_year}` }] : [])]}>
           {(['first', 'second'] as const).map((term) => {
             const entries = (detail.entries ?? []).filter((e) => e.term === term);
@@ -286,18 +286,18 @@ export default function CurriculaTab({ canWrite }: { canWrite: boolean }) {
         <EditDialog cur={detail} onClose={() => setPending(null)} onSaved={(c) => close(`${c.label} was updated. This change is audited.`)} />)}
       {pending?.kind === 'delete' && (
         <ConfirmDialog title={`Delete ${pending.cur.label}?`} destructive confirmLabel="Delete curriculum" busyLabel="Deleting…"
-          body={<p>No offering uses this curriculum, so it and its subject plan are permanently deleted. Its audit history is kept.</p>}
+          body={<p>No subject of this curriculum is assigned to an instructor, so it and its subject plan are permanently deleted. Its audit history is kept.</p>}
           onClose={() => setPending(null)} confirm={() => deleteCurriculum(pending.cur.curriculum_id, pending.cur.version)}
           onDone={() => close(`${pending.cur.label} was deleted.`)} />)}
       {pending?.kind === 'retire' && (
         <ConfirmDialog title={`Retire ${pending.cur.label}?`} destructive confirmLabel="Retire curriculum" busyLabel="Saving…"
-          body={<p>Offerings already use this version, so it cannot be changed or deleted. Retiring keeps it and its offerings in history,
-            and no new offerings can use it. Create a replacement version for new offerings. This action is audited.</p>}
+          body={<p>Subjects of this version are already assigned to instructors, so it cannot be changed or deleted. Retiring keeps it and those
+            assignments in history, and no new subject can be assigned from it. Create a replacement version for new assignments. This action is audited.</p>}
           onClose={() => setPending(null)} confirm={async () => { await retireCurriculum(pending.cur.curriculum_id, pending.cur.version); }}
           onDone={() => close(`${pending.cur.label} was retired.`)} />)}
       {pending?.kind === 'publish' && (
         <ConfirmDialog title={`Publish ${pending.cur.label}?`} confirmLabel="Publish curriculum" busyLabel="Publishing…"
-          body={<p>This earlier unpublished curriculum becomes usable for offerings and can no longer be edited. This action is audited.</p>}
+          body={<p>This earlier unpublished curriculum becomes usable for instructor subject assignments and can no longer be edited. This action is audited.</p>}
           onClose={() => setPending(null)} confirm={async () => { await publishCurriculum(pending.cur.curriculum_id, pending.cur.version); }}
           onDone={() => close(`${pending.cur.label} was published.`)} />)}
     </div>

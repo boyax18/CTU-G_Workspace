@@ -7,9 +7,10 @@ The summary separates three different questions so that one MIS-coded offering i
   WF-11.01 policy itself is not changed and gains no per-section requirement);
 * ``fee``: the semester's approved organizational fee readiness (apps.finance.fees.fee_readiness);
 * ``sections``: for every Active section of an Active course, the prescribed subjects of its curriculum
-  version for the semester term compared with its actual offerings: valid offerings (every
-  relationship re-validated AND an official MIS code) and offerings with a current ELIGIBLE instructor
-  (counted per offering, not per instructor account).
+  version for the semester term compared with its class records, which Instructor Subject Assignments
+  create (AC-V05): valid classes (every relationship re-validated AND a valid effective MIS code, the
+  Subject's) and classes with a current ELIGIBLE instructor (counted per class, not per instructor).
+  ``missing_offerings`` therefore means "prescribed subject not yet assigned to an instructor".
 
 The Workspace does not record which sections run in a given semester. A section without any offering is
 therefore reported ``not_configured`` and counted separately from ``incomplete``; it is never called
@@ -84,16 +85,17 @@ def _section_row(section, offerings, published, plans, valid_ids, assignment_gap
         if offering.pk not in valid_ids:
             _reason(reasons, "subject_unavailable", code)
             continue
-        if not offering.mis_code:
+        mis_code = configuration.offering_mis_code(offering)
+        if not mis_code:
             _reason(reasons, "mis_code_missing", code)
             continue
-        if not configuration.valid_mis_code(offering.mis_code):
+        if not configuration.valid_mis_code(mis_code):
             _reason(reasons, "mis_code_invalid", code)
             continue
         valid += 1
         gap = assignment_gaps.get(offering.pk, "instructor_unassigned")
         if gap:
-            _reason(reasons, gap, offering.mis_code)
+            _reason(reasons, gap, mis_code)
         else:
             assigned += 1
     for stray in by_subject.values():  # an offering outside the plan never counts

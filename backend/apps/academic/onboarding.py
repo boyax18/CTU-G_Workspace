@@ -189,21 +189,22 @@ def _instructor(offering):
 def _offering_option(offering, student=None, instructor=False):
     """Presentation of one offering; ``ready_for_confirmation`` needs a MIS code and an eligible
     instructor who is not the Student (nobody signs their own clearance requirement)."""
-    from .configuration import valid_mis_code
+    from .configuration import offering_mis_code, valid_mis_code
     from .teaching import _full_name
     teacher = _instructor(offering) if instructor is False else instructor
     subject = offering.subject
+    mis_code = offering_mis_code(offering)
     self_taught = teacher is not None and student is not None and teacher.pk == student.pk
     problem = None
-    if not offering.mis_code:
+    if not mis_code:
         problem = "mis_code_missing"
-    elif not valid_mis_code(offering.mis_code):
+    elif not valid_mis_code(mis_code):
         problem = "mis_code_invalid"
     elif teacher is None:
         problem = "instructor_unassigned"
     elif self_taught:
         problem = "instructor_conflict"
-    return {"offering_id": offering.pk, "mis_code": offering.mis_code,
+    return {"offering_id": offering.pk, "mis_code": mis_code,
             "subject": {"subject_id": subject.pk, "code": subject.code, "title": subject.title,
                         "lecture_units": _units(subject.lecture_units), "lab_units": _units(subject.lab_units)},
             "section": {"section_id": offering.section_id, "name": offering.section.display_name,
@@ -406,8 +407,10 @@ def unit_totals(subjects):
 def _participation_result(participation):
     from apps.clearance.services import clearance_summary
     from apps.finance.obligations import obligation_summary
+    from .configuration import offering_mis_code
     from .teaching import _full_name
-    rows = list(ParticipationSubject.objects.using(DB).select_related("subject", "offering__section__course",
+    rows = list(ParticipationSubject.objects.using(DB).select_related("subject", "offering__subject",
+                                                                       "offering__section__course",
                                                                        "instructor__profile")
                 .filter(participation=participation).order_by("subject__code"))
     return {"participation_id": participation.pk, "source": participation.source,
@@ -418,7 +421,7 @@ def _participation_result(participation):
             "year_level": participation.year_level,
             "section": _section_payload(participation.section) if participation.section_id else None,
             "subjects": [{"subject_id": r.subject_id, "code": r.subject.code, "title": r.subject.title,
-                          "mis_code": r.offering.mis_code, "lecture_units": _units(r.subject.lecture_units),
+                          "mis_code": offering_mis_code(r.offering), "lecture_units": _units(r.subject.lecture_units),
                           "lab_units": _units(r.subject.lab_units), "section": r.offering.section.display_name,
                           "instructor": _full_name(r.instructor)} for r in rows],
             "subject_count": len(rows), "units": unit_totals([r.subject for r in rows]),

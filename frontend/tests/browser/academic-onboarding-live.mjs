@@ -27,7 +27,7 @@ const ONBOARDING = '/api/v1/academic/onboarding/';
 const TEACHING = '/api/v1/academic/teaching/';
 const CONFIRMATION = 'I confirm that my academic information and enrolled subject offerings are accurate and match my official enrolled subjects.';
 const SY = '2026–2027';
-const FLAGS = ['ACADEMIC_PERIODS', 'ACADEMIC_CATALOGUE', 'ACADEMIC_CONFIGURATION', 'ACADEMIC_CURRICULUM_WRITES', 'ACADEMIC_OFFERING_WRITES',
+const FLAGS = ['ACADEMIC_PERIODS', 'ACADEMIC_CATALOGUE', 'ACADEMIC_CONFIGURATION', 'ACADEMIC_CURRICULUM_WRITES',
   'ACADEMIC_TEACHING_ASSIGNMENTS', 'ACADEMIC_PERIOD_TRANSITIONS', 'SEMESTER_FEE_CONFIGURATION', 'SEMESTER_FEE_APPROVAL',
   'STUDENT_ONBOARDING', 'STUDENT_ONBOARDING_FINALIZATION', 'INSTRUCTOR_CLASS_LISTS'];
 
@@ -43,7 +43,7 @@ const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host
 
 const results = { phase };
 let browser;
-async function evidence(page, name, { fullPage = true, region } = {}) {
+async function evidence(page, name, { fullPage = true, region, at } = {}) {
   if (!EVIDENCE) return;
   mkdirSync(EVIDENCE, { recursive: true });
   // Top of the page, nothing focused: fixed headers and the skip link are captured where a person sees them.
@@ -51,6 +51,13 @@ async function evidence(page, name, { fullPage = true, region } = {}) {
     window.scrollTo({ top: 0, behavior: 'instant' });
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   });
+  if (at) { // a viewport capture starting at one panel, just below the fixed dashboard header
+    await at.evaluate((el) => {
+      const header = document.querySelector('header');
+      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - (header ? header.offsetHeight : 0) - 12, behavior: 'instant' });
+    });
+    fullPage = false;
+  }
   const options = { path: join(EVIDENCE, `${name}.jpg`), type: 'jpeg', quality: 75 };
   if (region) await region.screenshot(options);
   else await page.screenshot({ ...options, fullPage });
@@ -100,6 +107,9 @@ async function optionValue(select, prefix) {
 async function chooseFirst(select) { await select.selectOption(await optionValue(select, '')); }
 async function chooseText(select, prefix) { await select.selectOption(await optionValue(select, prefix)); }
 const main = (page) => page.locator('main').innerText();
+const ASSIGN = 'Instructor subject assignments';
+const TABS = ['Courses', 'Subjects', 'Class sections', 'Curriculum', ASSIGN];
+const PRESCRIBED = { 'CC 101': '010021', 'CC 102': '010022', 'CC 102L': '010023', 'GE 01': '010024', 'NSTP 1': '010025' };
 
 // ---- Phase: School Admin configuration ---------------------------------------------------------------------
 async function adminPhase() {
@@ -149,12 +159,12 @@ async function adminPhase() {
   await evidence(page, 'live-02a-subject-invalid-units');
   await lecture.fill('');
   assert.deepEqual([await lab.isDisabled(), await lecture.isDisabled()], [false, false]); // clearing re-enables both
-  await add('CC 101', 'Introduction to Computing', '3', null, 'live-02b-subject-lecture-only');
-  await add('CC 102', 'Computer Programming 1', '3', null, 'live-ac-v01-subject-form', '010021');
-  await add('CC 102L', 'Computer Programming 1 Laboratory', null, '1', 'live-02c-subject-laboratory-only');
-  await add('GE 01', 'Understanding the Self', '1.5', null);
-  await add('NSTP 1', 'National Service Training Program 1', null, null, 'live-02d-subject-no-units');
-  await add('CC 103', 'Computer Programming 2', '3', null);
+  await add('CC 101', 'Introduction to Computing', '3', null, 'live-02b-subject-lecture-only', ' 010021 ');
+  await add('CC 102', 'Computer Programming 1', '3', null, 'live-ac-v01-subject-form', '010022');
+  await add('CC 102L', 'Computer Programming 1 Laboratory', null, '1', 'live-02c-subject-laboratory-only', '010023');
+  await add('GE 01', 'Understanding the Self', '1.5', null, null, '010024');
+  await add('NSTP 1', 'National Service Training Program 1', null, null, 'live-02d-subject-no-units', '010025');
+  await add('CC 103', 'Computer Programming 2', '3', null, null, '010026');
   const both = await api(page, 'POST', `${CONFIG}subjects/`, { code: 'BOTH 1', title: 'Both', lecture_units: '3', lab_units: '1' });
   assert.equal(both.status, 400);
   assert.deepEqual(both.body.error.fields.lecture_units, ['Choose lecture units or laboratory units, not both.']);
@@ -215,78 +225,79 @@ async function adminPhase() {
   await page.getByText(/BSIT Curriculum 2026 was created for BSIT year 1/).waitFor();
   await evidence(page, 'live-03b-curriculum-created');
 
-  // Subject offerings: complete generation (1A), individual + missing-set generation (1B), complete (1C).
-  await tab(page, 'Subject offerings');
-  const generator = page.locator('form').filter({ hasText: 'Applicable curriculum version' });
-  const individual = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Add an individual offering' }) });
-  const prescribed = ['CC 101', 'CC 102', 'CC 102L', 'GE 01', 'NSTP 1'];
-  const generate = async (section, codes, expected) => {
-    await chooseText(generator.getByLabel('Section', { exact: true }), section);
-    await page.getByRole('table', { name: new RegExp(`Prescribed subjects of BSIT Curriculum 2026 for ${section}`) }).waitFor();
-    assert.equal(await generator.getByRole('checkbox').count(), 0);
-    for (const [subject, mis] of Object.entries(codes)) await page.getByLabel(`MIS code for ${subject}`, { exact: true }).fill(mis);
-    return expected;
-  };
-  await generate('BSIT - 1A', { 'CC 101': ' 010021 ', 'CC 102': '10022', 'CC 102L': '10023', 'GE 01': '10024', 'NSTP 1': '10025' });
-  await evidence(page, 'live-04a-generate-complete-section');
-  await page.getByRole('button', { name: 'Generate 5 missing offerings' }).click();
-  await page.getByText('5 missing offerings were created for BSIT - 1A. This change is audited.').waitFor();
-  await page.getByText(/All 5 prescribed offerings of BSIT Curriculum 2026 already exist for BSIT - 1A/).waitFor();
-  await chooseText(individual.getByLabel('Section', { exact: true }), 'BSIT - 1B');
-  await chooseText(individual.getByLabel('Prescribed subject', { exact: true }), 'CC 101');
-  const individualCode = individual.getByLabel('MIS code', { exact: true });
-  const addOffering = individual.getByRole('button', { name: 'Add offering' });
-  await individualCode.fill('０１００２１');
-  await addOffering.click();
-  await individual.getByText('Use 1 to 20 ASCII letters, digits or internal hyphens.').waitFor();
-  await individualCode.fill('010021');
-  await addOffering.click();
-  await individual.getByText(/This MIS code is already used by another offering this semester/).waitFor();
-  await individualCode.fill('  aB-10031  ');
-  await addOffering.click();
-  await page.getByText('CC 101 (BSIT - 1B) was added with MIS code aB-10031. This change is audited.').waitFor();
-  await generate('BSIT - 1B', { 'CC 102': '10032', 'CC 102L': '10033', 'GE 01': '10034', 'NSTP 1': '10035' });
-  const table1b = page.getByRole('table', { name: /for BSIT - 1B/ });
-  assert.equal(await table1b.getByText('Already generated').count(), 1);
-  assert.equal(await table1b.getByText('To be generated').count(), 4);
-  await evidence(page, 'live-04b-generate-missing-only');
-  const sections = (await api(page, 'GET', `${CONFIG}sections/?q=BSIT`)).body.results;
-  const s1b = sections.find((x) => x.name === 'BSIT - 1B').section_id;
-  const curriculumId = (await api(page, 'GET', `${CONFIG}curricula/`)).body.results[0].curriculum_id;
-  const p1b = (await api(page, 'GET', `${CONFIG}offerings/preview/?semester_id=${DATA.semester_id}&section_id=${s1b}&curriculum_id=${curriculumId}`)).body;
-  const next = { semester_id: DATA.semester_id, section_id: sections.find((x) => x.name === 'BSIT - 1C').section_id,
-    curriculum_subject_id: p1b.rows[0].curriculum_subject_id };
-  const unsupported = await api(page, 'POST', `${CONFIG}offerings/`, { ...next, mis_code: 'Ｋ-1031' });
-  assert.equal(unsupported.status, 400);
-  assert.deepEqual(unsupported.body.error.fields.mis_code, ['Use 1 to 20 ASCII letters, digits or internal hyphens for the official MIS code.']);
-  const duplicate = await api(page, 'POST', `${CONFIG}offerings/`, { ...next, mis_code: 'AB-10031' });
-  assert.deepEqual([duplicate.status, duplicate.body.error.reason], [409, 'mis_code_exists']);
-  const subset = await api(page, 'POST', `${CONFIG}offerings/generate/`, { semester_id: DATA.semester_id, section_id: s1b,
-    curriculum_id: curriculumId, rows: [{ curriculum_subject_id: p1b.rows.find((r) => r.status === 'missing').curriculum_subject_id, mis_code: '19999' }] });
-  assert.deepEqual([subset.status, subset.body.error.reason], [409, 'incomplete_batch']); // a client subset is refused
-  await page.getByRole('button', { name: 'Generate 4 missing offerings' }).click();
-  await page.getByText('4 missing offerings were created for BSIT - 1B. This change is audited.').waitFor();
-  await generate('BSIT - 1C', { 'CC 101': '10041', 'CC 102': '10042', 'CC 102L': '10043', 'GE 01': '10044', 'NSTP 1': '10045' });
-  await page.getByRole('button', { name: 'Generate 5 missing offerings' }).click();
-  await page.getByText('5 missing offerings were created for BSIT - 1C. This change is audited.').waitFor();
-  const again = await api(page, 'POST', `${CONFIG}offerings/generate/`, { semester_id: DATA.semester_id, section_id: s1b,
-    curriculum_id: curriculumId, rows: p1b.rows.filter((r) => r.status === 'missing').map((r, n) => ({ curriculum_subject_id: r.curriculum_subject_id, mis_code: `1888${n}` })) });
-  assert.deepEqual([again.status, again.body.error.reason], [409, 'offering_exists']); // no duplicates
+  // AC-V03: Subject offerings are no longer a mini-feature.
+  assert.deepEqual(await page.getByRole('tab').allTextContents(), TABS);
+  await evidence(page, 'live-ac-v03-academic-configuration-tabs', { region: page.getByRole('tablist', { name: 'Academic configuration' }) });
+  for (const removed of ['offerings/generate/', 'offerings/candidates/', 'offerings/preview/', 'offerings/curricula/']) {
+    assert.equal((await api(page, 'POST', `${CONFIG}${removed}`, {})).status, 404, removed);
+  }
+  assert.equal((await api(page, 'POST', `${CONFIG}offerings/`, { semester_id: DATA.semester_id })).status, 405);
 
-  // Instructor assignments: one atomic batch per instructor; one 1C offering stays unassigned.
-  await tab(page, 'Instructor assignments');
-  const assign = async (instructor, codes) => {
+  // AC-V05 Instructor subject assignments: Subjects are assigned directly; no offering is created by hand.
+  await tab(page, ASSIGN);
+  await page.getByRole('heading', { name: 'Assign subjects' }).waitFor();
+  const subjects = page.getByRole('group', { name: /^Subjects/ });
+  const assign = async (instructor, section, picks, shot) => {
     await page.getByLabel('Search name or CTU-G ID').first().fill(instructor);
     await page.getByRole('radio', { name: new RegExp(instructor) }).check();
-    const picker = page.getByRole('group', { name: /Unassigned offerings/ });
-    for (const mis of codes) await picker.getByRole('checkbox', { name: new RegExp(`^${mis} `) }).check();
-    await page.getByRole('button', { name: `Assign ${codes.length} offerings` }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Assign offerings' }).click();
-    await page.getByText(new RegExp(`${codes.length} offerings were assigned to`)).waitFor();
+    await page.getByLabel('Search class section', { exact: true }).fill(section.replace('BSIT - ', ''));
+    await chooseText(page.getByLabel('Class section', { exact: true }), section);
+    await subjects.getByText('BSIT Curriculum 2026').waitFor();
+    const search = subjects.getByLabel('Search MIS code, subject code or title / description');
+    for (const [query, label] of picks) {
+      await search.fill(query);
+      await subjects.getByRole('checkbox', { name: label }).check();
+    }
+    await search.fill('');
+    assert.equal(await subjects.getByRole('table', { name: 'Selected subjects' }).locator('tbody tr').count(), picks.length);
+    if (shot) await evidence(page, shot, { at: page.locator('section').filter({ has: page.getByRole('heading', { name: 'Assign subjects' }) }) });
+    if (shot) await evidence(page, `${shot}-selected-subjects`, { at: subjects.getByText('Selected subjects', { exact: true }) });
+    await page.getByRole('button', { name: 'Assign subjects', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Assign subjects' }).click();
+    await page.getByText(new RegExp(`${picks.length} subjects were assigned to .* for ${section}\\.`)).waitFor();
   };
-  await assign(DATA.accounts.instructor, ['010021', '10022', '10023', '10024', '10025']);
-  await assign(DATA.accounts.instructor2, ['aB-10031', '10032', '10033', '10034', '10035', '10041', '10042', '10043', '10044']);
-  await evidence(page, 'live-05-instructor-assignments');
+  // Search by MIS code, subject code and title / description.
+  const all = [['010021', /^010021 · CC 101 ·/], ['cc 102', /^010022 · CC 102 · Computer Programming 1$/],
+    ['laboratory', /^010023 · CC 102L ·/], ['understanding the self', /^010024 · GE 01 ·/], ['010025', /^010025 · NSTP 1 ·/]];
+  await assign(DATA.accounts.instructor, 'BSIT - 1A', all, 'live-ac-v05-assignment-form');
+  await assign(DATA.accounts.instructor2, 'BSIT - 1B', all);
+  await assign(DATA.accounts.instructor2, 'BSIT - 1C', all.slice(0, 4)); // NSTP 1 of 1C stays unassigned
+  const sections = (await api(page, 'GET', `${CONFIG}assignments/sections/?q=BSIT`)).body.results;
+  const sectionId = (name) => sections.find((x) => x.name === name).section_id;
+  const subjectId = async (code) => (await api(page, 'GET', `${CONFIG}subjects/?q=${encodeURIComponent(code)}`)).body.results
+    .find((x) => x.code === code).subject_id;
+  const yearId = (await api(page, 'GET', `${CONFIG}semesters/`)).body.results.find((x) => x.semester_id === DATA.semester_id).school_year_id;
+  const body = { instructor_account_id: (await api(page, 'GET', `${CONFIG}instructors/?q=${DATA.accounts.instructor}`)).body.results[0].account_id,
+    school_year_id: yearId, semester_id: DATA.semester_id, section_id: sectionId('BSIT - 1C') };
+  const before = (await api(page, 'GET', `${CONFIG}assignments/subjects/?semester_id=${DATA.semester_id}`)).body.counts.total;
+  const legacy = await api(page, 'POST', `${CONFIG}assignments/`, { instructor_account_id: body.instructor_account_id,
+    semester_id: DATA.semester_id, offering_ids: [1] });
+  assert.equal(legacy.status, 400); // Offering IDs are no longer accepted
+  const outside = await api(page, 'POST', `${CONFIG}assignments/`, { ...body, subject_ids: [await subjectId('NSTP 1'), await subjectId('CC 103')] });
+  assert.deepEqual([outside.status, outside.body.error.reason, outside.body.error.details], [409, 'not_in_curriculum', ['CC 103']]);
+  const taken = await api(page, 'POST', `${CONFIG}assignments/`, { ...body, subject_ids: [await subjectId('NSTP 1'), await subjectId('CC 101')] });
+  assert.deepEqual([taken.status, taken.body.error.reason, taken.body.error.details], [409, 'already_assigned', ['010021']]);
+  const after = (await api(page, 'GET', `${CONFIG}assignments/subjects/?semester_id=${DATA.semester_id}`)).body.counts.total;
+  assert.equal(after, before); // the refused requests left no class record or assignment behind (atomic)
+
+  // The Instructor subject assignments table: Title / Description is its own column after Subject Code.
+  const table = page.getByRole('table', { name: ASSIGN });
+  await table.waitFor();
+  assert.deepEqual(await table.locator('thead th').allTextContents(),
+    ['Instructor', 'MIS Code', 'Subject Code', 'Title / Description', 'Class Section', 'Actions']);
+  await page.getByText(/14\s*subjects · 14\s*assigned ·\s*0\s*without an instructor/).waitFor();
+  const firstRow = (await table.locator('tbody tr').first().locator('td').allTextContents()).map((t) => t.trim());
+  assert.deepEqual(firstRow.slice(1, 5), ['010021', 'CC 101', 'Introduction to Computing', 'BSIT - 1A']);
+  await evidence(page, 'live-ac-v05-assignment-table', { at: table.locator('xpath=ancestor::section[1]') });
+  const tableSearch = page.getByLabel('Search MIS code, subject, title or instructor');
+  await tableSearch.fill('010021');
+  await page.getByText(/3\s*subjects · 3\s*assigned/).waitFor();
+  assert.deepEqual((await table.locator('tbody tr').all()).length, 3); // the same Subject in three class sections
+  await evidence(page, 'live-ac-v05-assignment-table-mis-search', { at: table.locator('xpath=ancestor::section[1]') });
+  await tableSearch.fill('laboratory');
+  await page.getByText(/3\s*subjects · 3\s*assigned/).waitFor();
+  await tableSearch.fill('');
+  results.assignment_rows = after;
 }
 
 async function activationPhase() {
@@ -296,10 +307,10 @@ async function activationPhase() {
   // Edit metadata on referenced definitions while the existing historical fields stay protected.
   await tab(page, 'Subjects');
   const subjectTable = page.getByRole('table', { name: 'Subjects' });
-  await subjectTable.getByRole('button', { name: 'Edit CC 102', exact: true }).click();
+  await subjectTable.getByRole('button', { name: 'Edit CC 103', exact: true }).click();
   const subjectEdit = page.getByRole('dialog');
   const editMis = subjectEdit.getByLabel('MIS code', { exact: true });
-  assert.equal(await editMis.inputValue(), '010021');
+  assert.equal(await editMis.inputValue(), '010026');
   assert.equal(await subjectEdit.getByLabel('Subject code', { exact: true }).isDisabled(), true);
   await editMis.fill(' 00aB-12 ');
   await evidence(page, 'live-ac-v01-subject-edit', { fullPage: false });
@@ -330,19 +341,19 @@ async function activationPhase() {
   results.ac_v01_subject_mis_code = '00aB-12';
   results.ac_v02_adviser_changed_and_cleared = true;
 
-  // Academic readiness.
-  await tab(page, 'Subject offerings');
-  const readiness = page.getByRole('table', { name: 'Academic readiness by section' });
+  // Academic readiness (retained inside Instructor subject assignments).
+  await tab(page, ASSIGN);
+  const readiness = page.getByRole('table', { name: 'Academic readiness by class section' });
   await readiness.waitFor();
   const cells = async (name) => (await readiness.getByRole('row', { name: new RegExp(name) }).locator('td').allTextContents()).map((t) => t.trim());
   assert.deepEqual((await cells('BSIT - 1A')).slice(0, 3), ['5', '5', '5']);
   assert.match((await cells('BSIT - 1A'))[3], /Ready/);
-  assert.deepEqual((await cells('BSIT - 1C')).slice(0, 3), ['5', '5', '4']);
-  assert.match((await cells('BSIT - 1C'))[3], /Incomplete.*No instructor assigned: 10045/s);
+  assert.deepEqual((await cells('BSIT - 1C')).slice(0, 3), ['5', '4', '4']);
+  assert.match((await cells('BSIT - 1C'))[3], /Incomplete.*Subjects not yet assigned to an instructor: NSTP 1/s);
   await page.getByText(/This semester cannot be activated yet/).waitFor(); // dates and fee are still missing
   await evidence(page, 'live-06a-readiness-before-activation');
   const readinessPager = page.getByRole('navigation', { name: 'Academic readiness pages' });
-  const summary = page.getByText(/2 ready · 1 incomplete · 48 not configured, of 51 active sections assessed/);
+  const summary = page.getByText(/2 ready · 1 incomplete · 48 not configured, of 51 active class sections assessed/);
   await summary.waitFor();
   assert.equal(await readiness.locator('tbody tr').count(), 50);
   await readinessPager.getByRole('button', { name: 'Next' }).click();
@@ -378,15 +389,48 @@ async function activationPhase() {
   if (await warned.count()) await warned.check();
   await activation.getByRole('button', { name: 'Activate semester' }).click();
   await page.getByRole('button', { name: `Review closure for First semester, S.Y. ${SY}` }).waitFor();
+
+  // AC-V04: Reactivate and Deactivate stay visible after activation; deactivation and reactivation are reversible.
+  const where = `First semester, S.Y. ${SY}`;
+  const card = page.getByRole('article', { name: where });
+  const reactivate = card.getByRole('button', { name: `Reactivate for ${where}` });
+  const deactivate = card.getByRole('button', { name: `Deactivate for ${where}` });
+  await card.getByText('Reactivate is unavailable because this semester is already Active.').waitFor();
+  assert.deepEqual([await reactivate.isVisible(), await reactivate.isDisabled(), await deactivate.isVisible(), await deactivate.isDisabled()],
+    [true, true, true, false]);
+  const draft = page.getByRole('article', { name: `Second semester, S.Y. ${SY}` });
+  for (const action of ['Reactivate', 'Deactivate']) {
+    assert.equal(await draft.getByRole('button', { name: `${action} for Second semester, S.Y. ${SY}` }).isDisabled(), true);
+  }
+  await evidence(page, 'live-ac-v04-active-semester-actions');
+  const confirmLifecycle = async (button, title, confirm, done) => {
+    await button.click();
+    const dialog = page.getByRole('dialog', { name: title });
+    await dialog.getByRole('button', { name: confirm }).waitFor();
+    await page.waitForFunction(() => !document.querySelector('[role="dialog"] [role="status"]')?.textContent?.includes('Checking'));
+    const reviewed = dialog.getByLabel('I reviewed these warnings');
+    if (await reviewed.count()) await reviewed.check();
+    await dialog.getByRole('button', { name: confirm }).click();
+    await page.getByRole('status').filter({ hasText: `${where}, was ${done}.` }).waitFor();
+  };
+  await confirmLifecycle(deactivate, 'Deactivate this semester?', 'Deactivate semester', 'deactivated');
+  await card.getByText(/Deactivate is unavailable because this semester is already deactivated\./).waitFor();
+  assert.deepEqual([await reactivate.isDisabled(), await deactivate.isVisible(), await deactivate.isDisabled()], [false, true, true]);
+  await evidence(page, 'live-ac-v04-deactivated-semester-actions');
+  await card.getByText(/^\W*Deactivated$/).waitFor(); // the status badge
+  await confirmLifecycle(reactivate, 'Reactivate this semester?', 'Reactivate semester', 'reactivated');
+  await card.getByText('Reactivate is unavailable because this semester is already Active.').waitFor();
+  results.ac_v04_cycle = 'Active -> Deactivated -> Active';
+
   await page.goto(`${origin}/dashboard?view=academic-references`);
   const readinessResponse = page.waitForResponse((reply) => new URL(reply.url()).pathname === `${CONFIG}readiness/`);
-  await tab(page, 'Subject offerings');
+  await tab(page, ASSIGN);
   assert.equal((await readinessResponse).status(), 200, 'Readiness should load after semester activation');
   await page.getByText('This semester is active.', { exact: false }).waitFor();
   await page.getByText(/Activation does not wait for every section/).waitFor(); // 1C incomplete: warned, policy unchanged
   await evidence(page, 'live-06c-readiness-after-activation');
-  const offerings = (await api(page, 'GET', `${CONFIG}offerings/?semester_id=${DATA.semester_id}`)).body.results;
-  results.offerings = Object.fromEntries(offerings.map((o) => [o.mis_code, o.offering_id]));
+  const offerings = (await api(page, 'GET', `${CONFIG}assignments/subjects/?semester_id=${DATA.semester_id}`)).body.results;
+  results.offerings = Object.fromEntries(offerings.map((o) => [`${o.mis_code}|${o.section.name}`, o.offering_id]));
   results.unauthorized_student_config = null;
 }
 
@@ -418,7 +462,7 @@ async function studentsPhase() {
   await page.getByRole('button', { name: 'Save and continue' }).click();
   await page.getByRole('heading', { name: 'Step 3: Enrolled subjects' }).waitFor();
   assert.equal(await page.getByRole('checkbox').count(), 0); // prescribed: cannot add or remove
-  for (const mis of ['010021', '10022', '10023', '10024', '10025']) await page.locator('main').getByText(mis).first().waitFor();
+  for (const mis of Object.values(PRESCRIBED)) await page.locator('main').getByText(mis).first().waitFor();
   await evidence(page, 'live-07a-regular-step-3');
   await page.getByRole('button', { name: 'Save and continue' }).click();
   await page.getByRole('heading', { name: 'Step 4: Review and submit' }).waitFor();
@@ -449,15 +493,17 @@ async function studentsPhase() {
   await stepOne(page, 'Irregular');
   await page.getByRole('button', { name: 'Save and continue' }).click();
   await page.getByRole('heading', { name: 'Step 3: Enrolled subjects' }).waitFor();
-  const pick = (mis) => page.getByRole('checkbox', { name: new RegExp(`MIS ${mis} `) });
+  // The same Subject MIS code exists in several class sections: the section and instructor tell them apart.
+  const pick = (mis, section) => page.getByRole('checkbox', { name: new RegExp(`MIS ${mis} .*${section}`) });
   await page.getByLabel('Search offerings').fill('');
-  for (const mis of ['010021', '10032', '10024', '10035', '10023']) {
+  for (const [mis, section] of [['010021', 'BSIT - 1A'], ['010022', 'BSIT - 1B'], ['010024', 'BSIT - 1A'], ['010025', 'BSIT - 1B'],
+    ['010023', 'BSIT - 1A']]) {
     await page.getByLabel('Search offerings').fill(mis);
-    await pick(mis).check();
+    await pick(mis, section).check();
   }
   await page.getByRole('button', { name: 'Remove CC 102L' }).click(); // replace the laboratory section
-  await page.getByLabel('Search offerings').fill('10033');
-  await pick('10033').check();
+  await page.getByLabel('Search offerings').fill('010023');
+  await pick('010023', 'BSIT - 1B').check();
   await page.getByLabel('Search offerings').fill('');
   await page.getByText('Selected offerings (5)').waitFor();
   await evidence(page, 'live-08a-irregular-step-3');
@@ -491,7 +537,7 @@ async function studentsPhase() {
   await chooseText(page.getByLabel('Section *', { exact: true }), 'BSIT - 1C');
   await page.getByRole('button', { name: 'Save and continue' }).click();
   await page.getByRole('heading', { name: 'Step 3: Enrolled subjects' }).waitFor();
-  await page.getByText(/An offering has no eligible assigned instructor yet:/).waitFor();
+  await page.getByText(/A prescribed subject is not yet assigned to an instructor for this class section: NSTP 1/).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Save and continue' }).isDisabled(), true);
   await evidence(page, 'live-09-regular-incomplete-section');
   await blocked.context.close();
@@ -505,15 +551,16 @@ async function instructorPhase() {
   const classes = page.getByRole('table', { name: 'My current offerings' });
   await classes.waitFor();
   const listed = await classes.innerText();
-  for (const mis of ['010021', '10022', '10023', '10024', '10025']) assert.ok(listed.includes(mis), mis);
-  assert.ok(!listed.includes('aB-10031')); // another instructor's offering is not listed
+  for (const mis of Object.values(PRESCRIBED)) assert.ok(listed.includes(mis), mis);
+  assert.ok(listed.includes('Introduction to Computing') && listed.includes('BSIT - 1A'));
+  assert.ok(!listed.includes('BSIT - 1B') && !listed.includes('BSIT - 1C')); // other instructors' classes are not listed
   await classes.getByRole('button', { name: /View students of CC 101/ }).click();
   const roster = page.getByRole('table', { name: 'Enrolled students' });
   await roster.waitFor();
   const students = await roster.innerText();
   assert.ok(students.includes(DATA.accounts.student) && students.includes(DATA.accounts.student2), students);
   await evidence(page, 'live-10-instructor-class-list');
-  const foreign = await api(page, 'GET', `${TEACHING}my-offerings/${DATA.offerings['aB-10031']}/students/`);
+  const foreign = await api(page, 'GET', `${TEACHING}my-offerings/${DATA.offerings['010021|BSIT - 1B']}/students/`);
   assert.equal(foreign.status, 404); // unrelated offerings are indistinguishable from missing ones
   await teacher.context.close();
 
@@ -521,15 +568,15 @@ async function instructorPhase() {
   page = admin.page;
   await page.goto(`${origin}/dashboard?view=academic-references`);
   await page.getByRole('tablist', { name: 'Academic configuration' }).waitFor();
-  await tab(page, 'Subject offerings');
-  const row = page.getByRole('table', { name: 'Subject offerings' }).getByRole('row', { name: /010021/ });
+  await tab(page, ASSIGN);
+  const row = page.getByRole('table', { name: ASSIGN }).getByRole('row', { name: /010021 .*BSIT - 1A/ });
   await row.getByRole('button', { name: /^Reassign/ }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByText('This offering cannot be reassigned yet.').waitFor();
+  await dialog.getByText('This subject cannot be reassigned yet.').waitFor();
   assert.equal(await dialog.getByRole('button', { name: 'Reassign' }).isDisabled(), true);
   await evidence(page, 'live-11-reassignment-blocked');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
-  const offering = DATA.offerings['010021'];
+  const offering = DATA.offerings['010021|BSIT - 1A'];
   const current = (await api(page, 'GET', `${CONFIG}offerings/${offering}/`)).body;
   const refused = await api(page, 'POST', `${CONFIG}offerings/${offering}/instructor/`, {
     instructor_account_id: (await api(page, 'GET', `${CONFIG}instructors/?q=${DATA.accounts.instructor2}`)).body.results[0].account_id,
@@ -548,8 +595,8 @@ async function reassignPhase() {
   let page = admin.page;
   await page.goto(`${origin}/dashboard?view=academic-references`);
   await page.getByRole('tablist', { name: 'Academic configuration' }).waitFor();
-  await tab(page, 'Subject offerings');
-  const row = page.getByRole('table', { name: 'Subject offerings' }).getByRole('row', { name: /010021/ });
+  await tab(page, ASSIGN);
+  const row = page.getByRole('table', { name: ASSIGN }).getByRole('row', { name: /010021 .*BSIT - 1A/ });
   await row.getByRole('button', { name: /^Reassign/ }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('radio', { name: new RegExp(DATA.accounts.instructor2) }).check();
@@ -563,8 +610,7 @@ async function reassignPhase() {
   await page.goto(`${origin}/dashboard?view=my-classes`);
   const classes = page.getByRole('table', { name: 'My current offerings' });
   await classes.waitFor();
-  assert.ok((await classes.innerText()).includes('010021'));
-  await classes.getByRole('row', { name: /010021/ }).getByRole('button', { name: /View students/ }).click();
+  await classes.getByRole('row', { name: /010021 .*BSIT - 1A/ }).getByRole('button', { name: /View students/ }).click();
   await page.getByRole('table', { name: 'Enrolled students' }).waitFor();
   assert.ok((await page.getByRole('table', { name: 'Enrolled students' }).innerText()).includes('Signed'));
   await evidence(page, 'live-13-replacement-instructor');
@@ -574,7 +620,7 @@ async function reassignPhase() {
   page = former.page;
   await page.goto(`${origin}/dashboard?view=my-classes`);
   await page.getByRole('table', { name: 'My current offerings' }).waitFor();
-  assert.ok(!(await page.getByRole('table', { name: 'My current offerings' }).innerText()).includes('010021'));
+  assert.ok(!(await page.getByRole('table', { name: 'My current offerings' }).innerText()).includes('010021')); // CC 101 of 1A moved
   const gone = await api(page, 'GET', `${TEACHING}my-offerings/${DATA.guarded_offering_id}/students/`);
   assert.equal(gone.status, 404); // the former instructor no longer reaches the reassigned offering
   await former.context.close();

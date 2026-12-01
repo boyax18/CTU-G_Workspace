@@ -59,12 +59,12 @@ export default function MyClassesPanel() {
   return (
     <section aria-labelledby="classes-title" className="dashboard-panel space-y-3 rounded-2xl border p-4 sm:p-6">
       <h2 id="classes-title" className="dashboard-heading text-lg font-semibold">My classes</h2>
-      <p className="dashboard-muted text-sm">Offerings of the active semester currently assigned to you.</p>
+      <p className="dashboard-muted text-sm">Subjects and class sections of the active semester currently assigned to you.</p>
       {offerings === null && failure === null && <p role="status" className="dashboard-muted text-sm">Loading your classes…</p>}
       {failure !== null && (
         <div role="alert" className="dashboard-error-block rounded-xl border p-3 text-sm"><p>{onboardingErrorText(failure)}</p>
           <button type="button" className={`${secondaryButton} mt-3`} onClick={() => setReload((n) => n + 1)}>Try again</button></div>)}
-      {offerings && offerings.length === 0 && <p className="dashboard-muted rounded-xl border border-dashed p-4 text-center text-sm">No offerings are assigned to you this semester.</p>}
+      {offerings && offerings.length === 0 && <p className="dashboard-muted rounded-xl border border-dashed p-4 text-center text-sm">No subjects are assigned to you this semester.</p>}
       {offerings && offerings.length > 0 && (
         <div className="relative overflow-x-auto">
           <table className="w-full min-w-[580px] text-left text-sm">

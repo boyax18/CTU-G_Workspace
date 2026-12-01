@@ -1,4 +1,4 @@
-"""Instructor assignments to actual subject offerings (clearance.teaching_assignments.manage).
+"""Instructor Subject Assignments (clearance.teaching_assignments.manage; AC-V05, 1 Dec 2026).
 
 Eligibility is evaluated from the existing role-assignment services every time, never cached
 across requests: an instructor must be a persisted, active, Approved, non-framework account whose
@@ -7,18 +7,23 @@ separate instructor identity exists. An assignment whose instructor later become
 auto-ended; it is reported ``eligible: false`` and the offering is not ready for Student onboarding
 until a School Admin reassigns it.
 
-Relationship rules: one subject has many offerings (distinct MIS codes); one instructor teaches many
-offerings, including the same subject in several sections; an offering has AT MOST ONE current
-instructor (UNIQUE offering/active_slot). Rows are never overwritten or deleted: reassignment ends the
+Relationship rules: one subject has many class records (one per section and semester, natural key
+semester/section/subject; never identified by a MIS code); one instructor teaches many subjects,
+including the same subject in several sections; a class has AT MOST ONE current instructor (UNIQUE
+offering/active_slot). Rows are never overwritten or deleted: reassignment ends the
 current row and creates a new one in the same transaction; revocation ends it. Assignments are
-refused for Closed/Archived semesters. Existing clearance requirements keep the signatory resolved
+refused for Closed/Archived semesters (a Deactivated semester can still be repaired). Existing clearance requirements keep the signatory resolved
 at onboarding finalization (historical signed decisions are untouched; see docs for the pending
 signatory reconciliation policy). This is NOT a section adviser appointment.
 
-Bulk assignment (``assign_offerings``) locks every selected offering in id order and assigns only
-offerings that are currently UNASSIGNED in the chosen semester: any invalid, unavailable,
-cross-semester or already-assigned offering refuses the whole batch (nothing is silently reassigned).
-Writes need WORKSPACE_ACADEMIC_TEACHING_ASSIGNMENTS_ENABLED in addition to the base switch.
+Subject assignment (``assign_subjects``, AC-V03/AC-V05): the School Admin chooses an Instructor, a
+School Year and Semester, a Class Section and several SUBJECTS of the section's curriculum for that
+semester's term. No offering is created by hand: under the section lock the service resolves the
+section's curriculum version, validates every subject (curriculum membership, Active, a valid Subject
+MIS code), then reuses or creates each internal class record and creates the teaching assignments in
+ONE transaction. Any invalid, unavailable or already-assigned subject refuses the whole batch, leaving
+no class record or assignment behind (nothing is silently reassigned). Writes need
+WORKSPACE_ACADEMIC_TEACHING_ASSIGNMENTS_ENABLED in addition to the base switch.
 """
 
 from django.db import DEFAULT_DB_ALIAS
@@ -31,7 +36,9 @@ from apps.accounts.models import Account
 
 from . import configuration, services
 from .configuration import ConfigurationConflict, parse_id, parse_id_list, parse_page, parse_search
-from .models import AssignmentStatus, Semester, SemesterStatus, SubjectOffering, TeachingAssignment
+from .models import (
+    AssignmentStatus, DefinitionStatus, Section, Semester, Subject, SubjectOffering, TeachingAssignment,
+)
 
 DB = DEFAULT_DB_ALIAS
 END_REASONS = frozenset({"instructor_unavailable", "assignment_error", "schedule_change"})
@@ -79,7 +86,8 @@ def assignment_payload(assignment, eligible=None):
 def offering_ready_for_confirmation(offering):
     """WF-05.05 contract: True only with a MIS code and a current assignment whose instructor is eligible NOW."""
     assignment = current_assignment(offering)
-    return configuration.valid_mis_code(offering.mis_code) and assignment is not None and instructor_eligible(assignment.instructor_id)
+    return (configuration.valid_mis_code(configuration.offering_mis_code(offering)) and assignment is not None
+            and instructor_eligible(assignment.instructor_id))
 
 
 def _semester(semester_id):
@@ -189,7 +197,7 @@ def _locked_offering(offering_id):
         pk=offering_id).first()
     if offering is None:
         raise services.AcademicPeriodNotFound()
-    if offering.semester.status not in (SemesterStatus.DRAFT, SemesterStatus.ACTIVE):
+    if offering.semester.status not in configuration.OPEN_FOR_ASSIGNMENTS:
         raise ConfigurationConflict("period_closed")  # historical teaching history is preserved as is
     active = list(TeachingAssignment.objects.using(DB).select_for_update()
                   .filter(offering=offering, status=AssignmentStatus.ACTIVE).order_by("assignment_id"))
@@ -214,7 +222,8 @@ def _guard_requirements(offering, next_instructor_id):
     stranded = [r for r in rows if r["signatory_id"] != next_instructor_id]
     if stranded:
         raise ConfigurationConflict("unresolved_requirements",
-                                    [offering.mis_code or offering.subject.code, str(len(stranded))])
+                                    [configuration.offering_mis_code(offering) or offering.subject.code,
+                                     str(len(stranded))])
 
 
 def lock_eligible_instructor(instructor_id):
@@ -224,44 +233,175 @@ def lock_eligible_instructor(instructor_id):
         raise ConfigurationConflict("instructor_ineligible")
 
 
-def assign_offerings(*, actor, instructor_account_id, semester_id, offering_ids):
-    """Atomic multiple-offering assignment of one eligible instructor to UNASSIGNED offerings."""
+def _label(subject):
+    return subject.mis_code or subject.code
+
+
+def _locked_section(section_id):
+    section = Section.objects.using(DB).select_for_update().select_related("course").filter(pk=section_id).first()
+    if section is None:
+        raise services.AcademicPeriodNotFound()
+    if section.status != DefinitionStatus.ACTIVE or section.course.status != DefinitionStatus.ACTIVE:
+        raise ConfigurationConflict("not_available")
+    return section
+
+
+def assign_subjects(*, actor, instructor_account_id, school_year_id, semester_id, section_id, subject_ids):
+    """AC-V05: assign several curriculum SUBJECTS of one class section to one eligible Instructor.
+
+    All or nothing: the section (then semester, instructor, curriculum, subjects and class records) is
+    locked, every subject is validated, and only then are the missing internal class records created
+    and the assignments written. Concurrent requests for the same section serialize on the section
+    lock; the natural key and UNIQUE(offering, active_slot) remain the database backstop."""
     instructor_id = parse_id(instructor_account_id, "instructor_account_id")
+    school_year_id = parse_id(school_year_id, "school_year_id")
     semester_id = parse_id(semester_id, "semester_id")
-    offering_ids = parse_id_list(offering_ids, "offering_ids", MAX_BATCH, allow_empty=False)
+    section_id = parse_id(section_id, "section_id")
+    subject_ids = parse_id_list(subject_ids, "subject_ids", MAX_BATCH, allow_empty=False)
 
     def apply(auth):
+        section = _locked_section(section_id)
         semester = Semester.objects.using(DB).select_for_update().filter(pk=semester_id).first()
         if semester is None:
             raise services.AcademicPeriodNotFound()
-        if semester.status not in (SemesterStatus.DRAFT, SemesterStatus.ACTIVE):
+        if semester.school_year_id != school_year_id:
+            raise ConfigurationConflict("period_mismatch")
+        if semester.status not in configuration.OPEN_FOR_ASSIGNMENTS:
             raise ConfigurationConflict("period_closed")
-        offerings = list(SubjectOffering.objects.using(DB).select_for_update().select_related("subject", "section__course")
-                         .filter(pk__in=offering_ids).order_by("offering_id"))
-        if len(offerings) != len(offering_ids):
-            raise services.AcademicPeriodNotFound()
-        foreign = [o.mis_code or o.subject.code for o in offerings if o.semester_id != semester.pk]
-        if foreign:
-            raise ConfigurationConflict("cross_semester", foreign)
         lock_eligible_instructor(instructor_id)
+        curriculum = configuration.resolve_curriculum(semester, section, lock=True)
+        subjects = {s.pk: s for s in Subject.objects.using(DB).select_for_update().filter(pk__in=subject_ids)
+                    .order_by("subject_id")}
+        if len(subjects) != len(subject_ids):
+            raise services.AcademicPeriodNotFound()
+        entries = {e.subject_id: e for e in configuration._plan_entries(curriculum, section, semester)}
+        outside = [subjects[i].code for i in subject_ids if i not in entries]
+        if outside:
+            raise ConfigurationConflict("not_in_curriculum", outside)
+        inactive = [subjects[i].code for i in subject_ids if subjects[i].status != DefinitionStatus.ACTIVE]
+        if inactive:
+            raise ConfigurationConflict("not_available", inactive)
+        no_mis = [subjects[i].code for i in subject_ids if not configuration.valid_mis_code(subjects[i].mis_code)]
+        if no_mis:
+            raise ConfigurationConflict("mis_code_missing", no_mis)
+        existing = {o.subject_id: o for o in SubjectOffering.objects.using(DB).select_for_update()
+                    .select_related("subject").filter(semester=semester, section=section, subject_id__in=subject_ids)
+                    .order_by("offering_id")}
         taken = list(TeachingAssignment.objects.using(DB).select_for_update().select_related("offering__subject")
-                     .filter(offering_id__in=offering_ids, status=AssignmentStatus.ACTIVE).order_by("assignment_id"))
+                     .filter(offering__in=list(existing.values()), status=AssignmentStatus.ACTIVE)
+                     .order_by("assignment_id"))
         if taken:
-            raise ConfigurationConflict("already_assigned",
-                                        [t.offering.mis_code or t.offering.subject.code for t in taken])
-        for offering in offerings:
+            raise ConfigurationConflict("already_assigned", [_label(t.offering.subject) for t in taken])
+        for offering in existing.values():
             _guard_requirements(offering, instructor_id)
         created = []
-        for offering in offerings:
+        for subject_id in subject_ids:
+            offering = existing.get(subject_id)
+            if offering is None:
+                entry = entries[subject_id]
+                offering = SubjectOffering.objects.using(DB).create(
+                    semester=semester, section=section, curriculum_subject=entry, subject_id=subject_id,
+                    mis_code=None, created_by=auth.account)
+                configuration.audit(auth, "academic.offering.create", "offering", offering.pk, None,
+                                    {"semester_id": semester.pk, "section_id": section.pk,
+                                     "curriculum_subject_id": entry.pk, "subject_id": subject_id,
+                                     "source": "instructor_subject_assignment",
+                                     "semester_status": semester.status})
             row = TeachingAssignment.objects.using(DB).create(offering=offering, instructor_id=instructor_id,
                                                               active_slot=1, assigned_by=auth.account)
             configuration.audit(auth, "academic.teaching.assign", "offering", offering.pk, None,
-                                {"assignment_id": row.pk, "instructor_account_id": instructor_id, "batch": True})
+                                {"assignment_id": row.pk, "instructor_account_id": instructor_id,
+                                 "subject_id": subject_id, "batch": True})
             created.append(offering.pk)
         return created
     ids = configuration.write(actor, "teaching", apply)
-    return {"assigned": len(ids), "results": [configuration.offering_payload(o) for o in
-                                              configuration._offerings_qs().filter(pk__in=ids).order_by("offering_id")]}
+    rows = {o.pk: o for o in configuration._offerings_qs().filter(pk__in=ids)}
+    return {"assigned": len(ids), "results": [configuration.offering_payload(rows[i]) for i in ids]}
+
+
+def _semester_and_section(semester_id, section_id):
+    semester = _semester(parse_id(semester_id, "semester_id"))
+    section = Section.objects.using(DB).select_related("course").filter(pk=parse_id(section_id, "section_id")).first()
+    if section is None:
+        raise services.AcademicPeriodNotFound()
+    return semester, section
+
+
+def subject_options(*, actor, semester_id, section_id, q=None):
+    """The section's curriculum subjects for the semester's term, searchable by MIS code, subject code or
+    title, each with its current state: ``available``, ``assigned`` (with the instructor) or
+    ``unavailable`` (inactive subject or no valid MIS code). ``blocker`` explains an empty choice."""
+    configuration.authorize_read(actor, "teaching")
+    semester, section = _semester_and_section(semester_id, section_id)
+    q, mis_match = configuration.mis_search_terms(q, fields=("subject__mis_code",))
+    body = {"semester": configuration.semester_ref(semester), "section": configuration.section_ref(section),
+            "curriculum": None, "blocker": None, "results": [], "features": configuration.feature_flags()}
+    if semester.status not in configuration.OPEN_FOR_ASSIGNMENTS:
+        body["blocker"] = "period_closed"
+    elif section.status != DefinitionStatus.ACTIVE or section.course.status != DefinitionStatus.ACTIVE:
+        body["blocker"] = "not_available"
+    try:
+        curriculum = configuration.resolve_curriculum(semester, section)
+    except ConfigurationConflict as exc:
+        body["blocker"] = body["blocker"] or exc.reason
+        return body
+    body["curriculum"] = {"curriculum_id": curriculum.pk, "label": curriculum.label}
+    entries = configuration._plan_entries(curriculum, section, semester)
+    if q:
+        entries = entries.filter(mis_match | Q(subject__code__icontains=q) | Q(subject__title__icontains=q))
+    classes = {o.subject_id: o for o in SubjectOffering.objects.using(DB).filter(semester=semester, section=section)}
+    active = {a.offering_id: a for a in TeachingAssignment.objects.using(DB).select_related("instructor__profile")
+              .filter(offering__in=list(classes.values()), status=AssignmentStatus.ACTIVE)}
+    for entry in entries:
+        subject = entry.subject
+        offering = classes.get(subject.pk)
+        assignment = active.get(offering.pk) if offering is not None else None
+        problem = ("inactive" if subject.status != DefinitionStatus.ACTIVE
+                   else "mis_code_missing" if not configuration.valid_mis_code(subject.mis_code) else None)
+        state = "assigned" if assignment is not None else "unavailable" if problem else "available"
+        body["results"].append({**configuration.subject_ref(subject), "mis_code": subject.mis_code,
+                                "curriculum_subject_id": entry.pk, "state": state, "problem": problem,
+                                "offering_id": offering.pk if offering is not None else None,
+                                "instructor": instructor_ref(assignment.instructor) if assignment else None})
+    return body
+
+
+def assignment_sections(*, actor, q=None):
+    """Searchable Active class sections of Active courses for the assignment form (names only)."""
+    configuration.authorize_read(actor, "teaching")
+    q = parse_search(q)
+    qs = (Section.objects.using(DB).select_related("course")
+          .filter(status=DefinitionStatus.ACTIVE, course__status=DefinitionStatus.ACTIVE)
+          .order_by("course__code", "year_level", "section_letter", "section_id"))
+    if q:
+        qs = configuration._section_search(qs, q)
+    return {"results": [configuration.section_ref(s) for s in qs[:MAX_RESULTS * 2]]}
+
+
+def list_subject_assignments(*, actor, semester_id, section_id=None, q=None, assignment=None, page=1):
+    """The Instructor Subject Assignments table: one row per class of the semester (Instructor, MIS code,
+    subject code, title, class section). Search covers MIS code, subject code, title, course code and
+    instructor name or CTU-G ID; ``assignment`` filters assigned / unassigned classes."""
+    configuration.authorize_read(actor, "teaching")
+    semester = _semester(parse_id(semester_id, "semester_id"))
+    page = parse_page(page)
+    q, mis_match = configuration.mis_search_terms(q)
+    if assignment is not None and assignment not in configuration.ASSIGNMENT_FILTERS:
+        configuration._invalid("assignment")
+    base = configuration._offerings_qs().filter(semester=semester)
+    if section_id is not None:
+        base = base.filter(section_id=parse_id(section_id, "section_id"))
+    if q:
+        base = base.filter(mis_match | Q(subject__code__icontains=q) | Q(subject__title__icontains=q)
+                           | Q(section__course__code__icontains=q)
+                           | Q(pk__in=configuration._teacher_matches(q, AssignmentStatus.ACTIVE)))
+    counts = {"total": base.count(), "assigned": configuration._assignment_filter(base, "assigned").count()}
+    counts["unassigned"] = counts["total"] - counts["assigned"]
+    qs = configuration._assignment_filter(base, assignment) if assignment else base
+    qs = qs.order_by("section__course__code", "section__year_level", "section__section_letter", "subject__code",
+                     "offering_id")
+    return configuration._listing(qs, page, configuration.offering_payload, semester=configuration.semester_ref(semester),
+                                  counts=counts, features=configuration.feature_flags())
 
 
 def assign_instructor(*, actor, offering_id, instructor_account_id, expected_assignment_id):

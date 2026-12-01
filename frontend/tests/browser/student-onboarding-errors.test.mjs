@@ -257,7 +257,7 @@ test('an incomplete prescribed plan is an academic configuration error and canno
     await page.getByLabel('Section *', { exact: true }).selectOption('2');
     await page.getByRole('button', { name: 'Save and continue' }).click();
     await page.getByRole('alert').filter({ hasText: 'Academic configuration error' }).waitFor();
-    await page.getByText('A prescribed subject is not offered to this section yet: CC 102L').waitFor();
+    await page.getByText('A prescribed subject is not yet assigned to an instructor for this class section: CC 102L').waitFor();
     assert.equal(await page.getByRole('button', { name: 'Save and continue' }).isDisabled(), true);
     assert.equal(await page.getByRole('radio', { name: /Irregular/ }).count(), 0); // never switched to Irregular
     await evidence(page, '07-incomplete-configuration');

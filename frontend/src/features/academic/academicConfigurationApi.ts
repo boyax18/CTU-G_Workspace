@@ -38,20 +38,20 @@ export interface Instructor { account_id: number; ctug_id: string; full_name: st
   workload?: { offering_count: number; subject_count: number } }
 export interface Assignment { assignment_id: number; status: 'Active' | 'Ended'; instructor: Instructor; eligible: boolean;
   assigned_at: string | null; ended_at: string | null; end_reason: string | null }
+/** One internal class record (a subject of one class section in one semester; AC-V03). Its MIS code is the
+ * Subject's (AC-V05), or a preserved historical code. Created only by Instructor Subject Assignments. */
 export interface Offering { offering_id: number; mis_code: string | null; semester: SemesterRef; section: SectionRef;
   subject: SubjectRef; curriculum: { curriculum_id: number; label: string }; assignment: Assignment | null;
-  assignment_status: AssignmentStatus; ready_for_confirmation: boolean; can_edit: boolean; can_remove: boolean;
-  /** Pending clearance requirements bound to this offering (a count only). */
+  assignment_status: AssignmentStatus; ready_for_confirmation: boolean; can_change_assignment: boolean;
+  /** Pending clearance requirements bound to this class (a count only). */
   unresolved_requirements: number }
-export interface Candidate { curriculum_subject_id: number; curriculum: { curriculum_id: number; label: string }; subject: SubjectRef }
-export interface ExistingOffering { offering_id: number; mis_code: string | null; assignment_status: AssignmentStatus;
-  ready_for_confirmation: boolean; can_edit: boolean }
-export interface PreviewRow { curriculum_subject_id: number; subject: SubjectRef; status: 'existing' | 'missing';
-  existing_offering: ExistingOffering | null }
-export interface GenerationPreview { semester: SemesterRef; section: SectionRef; curriculum: { curriculum_id: number; label: string };
-  rows: PreviewRow[]; prescribed_count: number; pending_count: number; unavailable_subjects: string[];
-  existing_without_mis_code: number; existing_without_instructor: number; complete: boolean; blockers: string[];
-  can_generate: boolean }
+export type SubjectOptionState = 'available' | 'assigned' | 'unavailable';
+/** A curriculum subject of the chosen class section and semester, for the assignment form (AC-V05). */
+export interface SubjectOption extends SubjectRef { mis_code: string | null; curriculum_subject_id: number;
+  state: SubjectOptionState; problem: 'inactive' | 'mis_code_missing' | null; offering_id: number | null;
+  instructor: Instructor | null }
+export interface SubjectOptions { semester: SemesterRef; section: SectionRef; curriculum: { curriculum_id: number; label: string } | null;
+  blocker: string | null; results: SubjectOption[] }
 export type ReadinessStatus = 'ready' | 'incomplete' | 'not_configured';
 export interface ReadinessRow { section: SectionRef; status: ReadinessStatus; curriculum: { curriculum_id: number; label: string } | null;
   required_subjects: number | null; valid_offerings: number; assigned_offerings: number;
@@ -64,7 +64,7 @@ export interface AcademicReadiness { semester: SemesterRef;
   participation_recorded: boolean; warnings: string[] }
 export interface Workload { account_id: number; ctug_id: string; full_name: string | null; eligible: boolean;
   offering_count: number; subject_count: number }
-export interface Features { curriculum_writes: boolean; offering_writes: boolean; teaching_assignments: boolean }
+export interface Features { curriculum_writes: boolean; teaching_assignments: boolean }
 export interface Page<T> { results: T[]; page: number; has_next: boolean; total: number }
 
 // ---- Errors --------------------------------------------------------------------------------
@@ -96,28 +96,28 @@ export const REASON_TEXT: Record<string, string> = {
   not_published: 'Only a published curriculum can be used for this.',
   curriculum_empty: 'Add at least one subject first.',
   period_closed: 'Closed and Archived semesters cannot be changed.',
-  period_not_draft: 'Offerings can be cancelled only while the semester is Draft or Active.',
   reference_mismatch: "The curriculum subject does not match the section's course, year level or the semester.",
-  offering_in_use: 'This offering already has assignment or student history, so it cannot be changed this way.',
   assignment_changed: 'The instructor assignment changed. Reload and try again.',
   no_change: 'Nothing changed.',
   instructor_ineligible: 'This account is not an eligible Instructor.',
   constraint_conflict: 'The change conflicts with existing records. Reload and try again.',
-  mis_code_exists: 'This MIS code is already used by another offering this semester.',
-  version_mixing: 'This section already has offerings from a different curriculum version this semester.',
+  version_mixing: 'This class section already has subjects from a different curriculum version this semester.',
   not_applicable: "This curriculum does not apply to the section's course and year level.",
-  already_assigned: 'An offering already has an instructor. Use Reassign for that offering.',
-  cross_semester: 'Every offering must belong to the selected semester.',
+  already_assigned: 'A selected subject already has an instructor in this class section. Use Reassign for it.',
   legacy_curriculum: 'This earlier course-wide curriculum cannot be edited. Create a replacement version.',
-  incomplete_batch: 'Every missing prescribed subject must be generated together. Reload the preview and enter a MIS code for each.',
-  unresolved_requirements: "Students' clearance requirements for this offering are still pending with the current instructor, so the assignment cannot change yet.",
+  unresolved_requirements: "Students' clearance requirements for this subject are still pending with the current instructor, so the assignment cannot change yet.",
+  no_curriculum: "No published curriculum applies to this class section's course and year level.",
+  ambiguous_curriculum: 'More than one published curriculum applies to this class section. Retire the older version first.',
+  not_in_curriculum: "A selected subject is not in this class section's curriculum for the semester.",
+  mis_code_missing: 'A selected subject has no valid MIS code. Add it in Subjects first.',
+  period_mismatch: 'The semester does not belong to the selected school year.',
 };
 const REASONS = Object.keys(REASON_TEXT);
 const FIELD_NAMES = ['code', 'name', 'title', 'lecture_units', 'lab_units', 'label', 'year_level', 'section_letter', 'term',
-  'status', 'expected_version', 'expected_mis_code', 'confirmed', 'reason_code', 'q', 'page', 'assignment', 'mis_code', 'rows',
-  'first_term_subject_ids', 'second_term_subject_ids', 'offering_ids', 'course_id', 'subject_id', 'section_id', 'semester_id',
-  'curriculum_id', 'curriculum_subject_id', 'offering_id', 'instructor_account_id', 'expected_assignment_id', 'adviser_account_id'];
-const ROW_FIELD = /^rows\.(\d{1,2})\.mis_code$/;
+  'status', 'expected_version', 'confirmed', 'reason_code', 'q', 'page', 'assignment', 'mis_code',
+  'first_term_subject_ids', 'second_term_subject_ids', 'subject_ids', 'course_id', 'subject_id', 'section_id', 'semester_id',
+  'school_year_id', 'curriculum_id', 'curriculum_subject_id', 'offering_id', 'instructor_account_id', 'expected_assignment_id',
+  'adviser_account_id'];
 const SAFE_FIELD_TEXT = new Set(['Use 1 to 20 letters, digits, spaces, dots, hyphens or slashes.',
   'Enter a name of up to 150 characters.', 'Enter a title or description of up to 200 characters.',
   'Enter lecture units as a number from 0 to 30, or leave it empty.',
@@ -127,13 +127,12 @@ const SAFE_FIELD_TEXT = new Set(['Use 1 to 20 letters, digits, spaces, dots, hyp
   'Confirm the change to continue.', 'Choose a reason.', 'Use up to 50 plain characters.', 'Invalid page.',
   'Choose assigned or unassigned.', 'Enter the official MIS code: 1 to 20 letters, digits or hyphens.',
   'Use 1 to 20 ASCII letters, digits or internal hyphens for the official MIS code.', 'Choose an eligible Instructor.',
-  'Review the generated offerings and try again.', 'Choose up to 30 different subjects.', 'Choose 1 to 30 different offerings.',
+  'Choose up to 30 different subjects.', 'Choose 1 to 30 different subjects.',
   'Choose a valid item.', 'Enter a name.', 'Enter a title or description.', 'Enter a version label.',
   'Enter the official MIS code.', 'Choose at least one First semester subject.',
   'Choose at least one Second semester subject.', 'Use at most one decimal place, for example 1.5.',
   'Enter a value from 0 to 30.',
-  'Choose lecture units or laboratory units, not both.', 'Each item can be chosen only once.',
-  'Each offering needs a different MIS code.']);
+  'Choose lecture units or laboratory units, not both.', 'Each item can be chosen only once.']);
 const CODES: Record<number, string> = { 400: 'invalid_request', 401: 'authentication_required', 403: 'access_denied',
   404: 'not_found', 405: 'method_not_allowed', 409: 'configuration_conflict', 429: 'rate_limited',
   503: 'academic_configuration_unavailable' };
@@ -154,7 +153,7 @@ export function parseConfigError(status: number, body: unknown): ConfigErrorDeta
   const fields: Record<string, string> = {};
   if (status === 400 && isRecord(error.fields)) {
     for (const [name, values] of Object.entries(error.fields)) {
-      if (!FIELD_NAMES.includes(name) && !ROW_FIELD.test(name)) continue;
+      if (!FIELD_NAMES.includes(name)) continue;
       if (Array.isArray(values) && values.length) {
         fields[name] = typeof values[0] === 'string' && SAFE_FIELD_TEXT.has(values[0]) ? values[0] : 'Check this value.';
       }
@@ -379,15 +378,14 @@ export function parseOffering(value: unknown): Offering {
     curriculum: { curriculum_id: id(cur.curriculum_id), label: text(cur.label, 40) },
     assignment: v.assignment === null ? null : parseAssignment(v.assignment),
     assignment_status: oneOf(v.assignment_status, ['assigned', 'unassigned', 'ineligible'] as const),
-    ready_for_confirmation: bool(v.ready_for_confirmation), can_edit: bool(v.can_edit), can_remove: bool(v.can_remove),
+    ready_for_confirmation: bool(v.ready_for_confirmation), can_change_assignment: bool(v.can_change_assignment),
     unresolved_requirements: count(v.unresolved_requirements) };
 }
 
 export function parseFeatures(value: unknown): Features {
   const v = isRecord(value) ? value : {};
   // Fail closed: anything but an exact true is "not enabled".
-  return { curriculum_writes: v.curriculum_writes === true, offering_writes: v.offering_writes === true,
-    teaching_assignments: v.teaching_assignments === true };
+  return { curriculum_writes: v.curriculum_writes === true, teaching_assignments: v.teaching_assignments === true };
 }
 
 function parsePage<T>(value: unknown, item: (v: unknown) => T): Page<T> {
@@ -464,42 +462,6 @@ export async function listSemesters() {
   const value = rec(await configGet('semesters/'));
   return { results: list(value.results, parseSemesterRef, 40), features: parseFeatures(value.features) };
 }
-export interface OfferingQuery { semester_id: number; section_id?: number; q?: string; assignment?: 'assigned' | 'unassigned'; page?: number }
-export async function listOfferings(query: OfferingQuery) {
-  const value = rec(await configGet('offerings/', { ...query }));
-  const counts = rec(value.counts);
-  return { ...parsePage(value, parseOffering), semester: parseSemesterRef(value.semester),
-    counts: { total: count(counts.total), assigned: count(counts.assigned), unassigned: count(counts.unassigned) },
-    valid_offering_count: count(value.valid_offering_count), features: parseFeatures(value.features) };
-}
-export async function applicableCurricula(sectionId: number): Promise<Curriculum[]> {
-  const value = rec(await configGet('offerings/curricula/', { section_id: sectionId }));
-  return list(value.results, parseCurriculum, 50);
-}
-export async function generationPreview(semesterId: number, sectionId: number, curriculumId: number): Promise<GenerationPreview> {
-  return parseGenerationPreview(await configGet('offerings/preview/', { semester_id: semesterId, section_id: sectionId,
-    curriculum_id: curriculumId }));
-}
-export function parseGenerationPreview(value: unknown): GenerationPreview {
-  const v = rec(value);
-  const cur = rec(v.curriculum);
-  return { semester: parseSemesterRef(v.semester), section: parseSectionRef(v.section),
-    curriculum: { curriculum_id: id(cur.curriculum_id), label: text(cur.label, 40) },
-    rows: list(v.rows, (r) => {
-      const row = rec(r); const ex = row.existing_offering === null ? null : rec(row.existing_offering);
-      const status = oneOf(row.status, ['existing', 'missing'] as const);
-      if ((status === 'existing') !== (ex !== null)) throw invalid();
-      return { curriculum_subject_id: id(row.curriculum_subject_id), subject: parseSubjectRef(row.subject), status,
-        existing_offering: ex ? { offering_id: id(ex.offering_id), mis_code: misCode(ex.mis_code, ex.ready_for_confirmation),
-          assignment_status: oneOf(ex.assignment_status, ['assigned', 'unassigned', 'ineligible'] as const),
-          ready_for_confirmation: bool(ex.ready_for_confirmation), can_edit: bool(ex.can_edit) } : null };
-    }, 60),
-    prescribed_count: count(v.prescribed_count), pending_count: count(v.pending_count),
-    unavailable_subjects: list(v.unavailable_subjects, (c) => text(c, 20), 60),
-    existing_without_mis_code: count(v.existing_without_mis_code), existing_without_instructor: count(v.existing_without_instructor),
-    complete: bool(v.complete), blockers: list(v.blockers, (b) => text(b, 40), 10), can_generate: bool(v.can_generate) };
-}
-
 const READINESS_REASONS = ['no_curriculum', 'ambiguous_curriculum', 'no_offerings', 'version_mixing', 'curriculum_term_empty',
   'missing_offerings', 'subject_unavailable', 'mis_code_missing', 'mis_code_invalid', 'instructor_unassigned', 'instructor_ineligible'] as const;
 export async function getReadiness(semesterId: number, page = 1): Promise<AcademicReadiness> {
@@ -535,26 +497,7 @@ export function parseReadiness(value: unknown): AcademicReadiness {
     participation_recorded: bool(v.participation_recorded),
     warnings: list(v.warnings, (w) => oneOf(w, ['incomplete_sections', 'unconfigured_sections'] as const), 2) };
 }
-export async function generateOfferings(body: { semester_id: number; section_id: number; curriculum_id: number;
-  rows: { curriculum_subject_id: number; mis_code: string }[] }) {
-  const v = rec(await configPost('offerings/generate/', body));
-  return { created: count(v.created), results: list(v.results, parseOffering, 60) };
-}
-export async function listCandidates(semesterId: number, sectionId: number): Promise<Candidate[]> {
-  const value = rec(await configGet('offerings/candidates/', { semester_id: semesterId, section_id: sectionId }));
-  return list(value.results, (item) => {
-    const v = rec(item); const c = rec(v.curriculum);
-    return { curriculum_subject_id: id(v.curriculum_subject_id), curriculum: { curriculum_id: id(c.curriculum_id), label: text(c.label, 40) },
-      subject: parseSubjectRef(v.subject) };
-  }, 100);
-}
-export const createOffering = async (body: { semester_id: number; section_id: number; curriculum_subject_id: number; mis_code: string }) =>
-  parseOffering(await configPost('offerings/', body));
 export const getOffering = async (offeringId: number) => parseOffering(await configGet(`offerings/${offeringId}/`));
-export const updateOffering = async (offeringId: number, misCodeValue: string, expectedMisCode: string | null) =>
-  parseOffering(await configPost(`offerings/${offeringId}/`, { mis_code: misCodeValue, expected_mis_code: expectedMisCode }));
-export const removeOffering = async (offeringId: number) =>
-  deleted('offering_id', offeringId)(await configPost(`offerings/${offeringId}/remove/`, {}));
 
 export async function searchInstructors(q: string, semesterId?: number): Promise<Instructor[]> {
   const value = rec(await configGet('instructors/', { q: q.trim() || undefined, semester_id: semesterId }));
@@ -572,9 +515,52 @@ export async function instructorOfferings(semesterId: number, instructorAccountI
   const v = rec(await configGet(`assignments/instructors/${instructorAccountId}/`, { semester_id: semesterId }));
   return { instructor: parseInstructor(v.instructor), results: list(v.results, parseOffering, 200) };
 }
-export async function assignOfferings(body: { instructor_account_id: number; semester_id: number; offering_ids: number[] }) {
+
+// ---- Instructor Subject Assignments (AC-V05) -------------------------------------------------
+
+export interface AssignSubjectsBody { instructor_account_id: number; school_year_id: number; semester_id: number;
+  section_id: number; subject_ids: number[] }
+/** One atomic request: every selected subject is assigned, or nothing is (the server creates the class records). */
+export async function assignSubjects(body: AssignSubjectsBody) {
   const v = rec(await configPost('assignments/', body));
-  return { assigned: count(v.assigned), results: list(v.results, parseOffering, 60) };
+  return { assigned: count(v.assigned), results: list(v.results, parseOffering, 30) };
+}
+export interface SubjectAssignmentQuery { semester_id: number; section_id?: number; q?: string; assignment?: 'assigned' | 'unassigned';
+  page?: number }
+/** The Instructor Subject Assignments table: one row per class of the semester. */
+export async function listSubjectAssignments(query: SubjectAssignmentQuery) {
+  const value = rec(await configGet('assignments/subjects/', { ...query }));
+  const counts = rec(value.counts);
+  return { ...parsePage(value, parseOffering), semester: parseSemesterRef(value.semester),
+    counts: { total: count(counts.total), assigned: count(counts.assigned), unassigned: count(counts.unassigned) },
+    features: parseFeatures(value.features) };
+}
+export function parseSubjectOptions(value: unknown): SubjectOptions {
+  const v = rec(value); const cur = v.curriculum === null ? null : rec(v.curriculum);
+  return { semester: parseSemesterRef(v.semester), section: parseSectionRef(v.section),
+    curriculum: cur ? { curriculum_id: id(cur.curriculum_id), label: text(cur.label, 40) } : null,
+    blocker: v.blocker === null ? null : oneOf(v.blocker, ['period_closed', 'not_available', 'version_mixing', 'not_published',
+      'no_curriculum', 'ambiguous_curriculum'] as const),
+    results: list(v.results, (item): SubjectOption => {
+      const o = rec(item);
+      const state = oneOf(o.state, ['available', 'assigned', 'unavailable'] as const);
+      const instructor = o.instructor === null ? null : parseInstructor(o.instructor);
+      if ((state === 'assigned') !== (instructor !== null)) throw invalid();
+      if (state === 'available' && (o.mis_code === null || o.problem !== null)) throw invalid(); // only MIS-coded subjects are assignable
+      return { ...parseSubjectRef(o), mis_code: misCode(o.mis_code, state === 'available'),
+        curriculum_subject_id: id(o.curriculum_subject_id), state,
+        problem: o.problem === null ? null : oneOf(o.problem, ['inactive', 'mis_code_missing'] as const),
+        offering_id: o.offering_id === null ? null : id(o.offering_id), instructor };
+    }, 60) };
+}
+/** The curriculum subjects of one class section for one semester, searchable by MIS code, code or title. */
+export const subjectOptions = async (semesterId: number, sectionId: number, q = '') =>
+  parseSubjectOptions(await configGet('assignments/subject-options/', { semester_id: semesterId, section_id: sectionId,
+    q: q.trim() || undefined }));
+/** Searchable Active class sections for the assignment form. */
+export async function searchAssignmentSections(q: string): Promise<SectionRef[]> {
+  const value = rec(await configGet('assignments/sections/', { q: q.trim() || undefined }));
+  return list(value.results, parseSectionRef, 40);
 }
 export const assignInstructor = async (offeringId: number, instructorAccountId: number, expectedAssignmentId: number | null) =>
   parseOffering(await configPost(`offerings/${offeringId}/instructor/`,

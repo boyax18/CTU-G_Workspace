@@ -13,7 +13,7 @@ from apps.access_control.models import AccountRole
 
 from . import configuration as cfg
 from . import onboarding, readiness, services, teaching
-from .models import Course, Section, Semester, SubjectOffering
+from .models import Course, Section, Semester, Subject, SubjectOffering
 from .test_student_onboarding import ONBOARD, OnboardingBase, open_semester, prepare_semester, regular_steps
 from .test_wf1101_http import signed_in
 
@@ -95,7 +95,8 @@ class AcademicReadinessTests(OnboardingBase):
         prepared = prepare_semester(self.w, self.cat, skip={("1-B", "IT 101")})
         sem = prepared["semester_id"]
         off = prepared["offerings"]
-        SubjectOffering.objects.filter(pk=off[("2-A", "IT 201")]).update(mis_code=None)  # legacy: no official code
+        # CHANGED EXPECTATION (AC-V05): the class MIS code is the Subject's; a Subject without one is a gap.
+        Subject.objects.filter(pk=self.cat["subjects"]["IT 201"]).update(mis_code=None)
         current = teaching.current_assignment(cfg._offerings_qs().get(pk=off[("CS1-A", "CS 101")]))
         teaching.end_assignment(actor=self.w.admin, offering_id=off[("CS1-A", "CS 101")],
                                 expected_assignment_id=current.pk, reason_code="schedule_change")
@@ -108,11 +109,11 @@ class AcademicReadinessTests(OnboardingBase):
         expect = {
             "BSIT - 1A": ("ready", 2, 2, 2, []),
             "BSIT - 1B": ("incomplete", 2, 1, 0, [("missing_offerings", ["IT 101"]),
-                                                 ("instructor_ineligible", [SubjectOffering.objects.get(
-                                                     pk=off[("1-B", "MATH 101")]).mis_code])]),
+                                                 ("instructor_ineligible", [cfg.offering_mis_code(
+                                                     cfg._offerings_qs().get(pk=off[("1-B", "MATH 101")]))])]),
             "BSIT - 2A": ("incomplete", 1, 0, 0, [("mis_code_missing", ["IT 201"])]),
-            "BSCS - 1A": ("incomplete", 1, 1, 0, [("instructor_unassigned", [SubjectOffering.objects.get(
-                pk=off[("CS1-A", "CS 101")]).mis_code])]),
+            "BSCS - 1A": ("incomplete", 1, 1, 0, [("instructor_unassigned", [cfg.offering_mis_code(
+                cfg._offerings_qs().get(pk=off[("CS1-A", "CS 101")]))])]),
             "BSIT - 1C": ("not_configured", 2, 0, 0, [("no_offerings", [])]),
             "BSCS - 2A": ("not_configured", None, 0, 0, [("no_curriculum", [])]),
         }

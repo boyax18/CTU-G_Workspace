@@ -7,11 +7,11 @@ writes additionally answer 503 ``feature_disabled`` unless their own switch is o
 decided only by apps.academic.configuration / teaching (exact code per area, HDAC, locked re-check).
 Not a RegistrationReviewAPI subclass: the WF-02 release safeguard is unaffected.
 
-Six mini-features share these routes: courses, subjects, class sections, curricula, subject offerings and
-instructor assignments (offerings and assignments read and write the SAME teaching-assignment rows).
+Six mini-features share these routes: school years and semesters (apps.academic.api), courses, subjects,
+class sections, curricula and Instructor Subject Assignments. Since AC-V03 there is no standalone
+Subject Offerings route that writes: internal class records are created only by the subject
+assignment POST (``assignments/``); the read-only offering list and detail remain for compatibility.
 """
-
-import re
 
 from rest_framework import exceptions
 from rest_framework.response import Response
@@ -42,13 +42,13 @@ FIELD_MESSAGES = {
     "page": "Invalid page.",
     "assignment": "Choose assigned or unassigned.",
     "mis_code": "Use 1 to 20 ASCII letters, digits or internal hyphens for the official MIS code.",
-    "rows": "Review the generated offerings and try again.",
     "first_term_subject_ids": "Choose up to 30 different subjects.",
     "second_term_subject_ids": "Choose up to 30 different subjects.",
     "offering_ids": "Choose 1 to 30 different offerings.",
+    "subject_ids": "Choose 1 to 30 different subjects.",
 }
 for _ref in ("course_id", "subject_id", "section_id", "semester_id", "curriculum_id", "curriculum_subject_id",
-             "offering_id", "instructor_account_id", "expected_assignment_id"):
+             "offering_id", "instructor_account_id", "expected_assignment_id", "school_year_id"):
     FIELD_MESSAGES[_ref] = "Choose a valid item."
 REQUIRED = {"name": "Enter a name.", "title": "Enter a title or description.", "label": "Enter a version label.",
             "confirmed": "Confirm the change to continue.", "mis_code": "Enter the official MIS code.",
@@ -57,11 +57,9 @@ REQUIRED = {"name": "Enter a name.", "title": "Enter a title or description.", "
 CODE_MESSAGES = {
     "exclusive": "Choose lecture units or laboratory units, not both.",
     "duplicate": "Each item can be chosen only once.",
-    "duplicate_mis_code": "Each offering needs a different MIS code.",
     "precision": "Use at most one decimal place, for example 1.5.",
     "out_of_range": "Enter a value from 0 to 30.",
 }
-_ROW_FIELD = re.compile(r"rows\.(\d{1,2})\.mis_code")
 CONFLICT_MESSAGES = {
     "code_exists": "This code is already used.",
     "label_exists": "This course and year level already have a curriculum with that version label.",
@@ -86,11 +84,16 @@ CONFLICT_MESSAGES = {
     "mis_code_exists": "This MIS code is already used by another offering this semester.",
     "version_mixing": "This section already has offerings from a different curriculum version this semester.",
     "not_applicable": "This curriculum does not apply to the section's course and year level.",
-    "already_assigned": "An offering already has an instructor. Use Reassign for that offering.",
+    "already_assigned": "A selected subject already has an instructor in this class section. Use Reassign for it.",
     "cross_semester": "Every offering must belong to the selected semester.",
     "legacy_curriculum": "This earlier course-wide curriculum cannot be edited. Create a replacement version.",
     "incomplete_batch": "Every missing prescribed subject must be generated together. Reload the preview and enter a MIS code for each.",
     "unresolved_requirements": "Students' clearance requirements for this offering are still pending with the current instructor, so the assignment cannot change yet.",
+    "no_curriculum": "No published curriculum applies to this class section's course and year level.",
+    "ambiguous_curriculum": "More than one published curriculum applies to this class section. Retire the older version first.",
+    "not_in_curriculum": "A selected subject is not in this class section's curriculum for the semester.",
+    "mis_code_missing": "A selected subject has no valid MIS code. Add it in Subjects first.",
+    "period_mismatch": "The semester does not belong to the selected school year.",
 }
 
 
@@ -129,7 +132,7 @@ class ConfigurationAPI(AcademicPeriodAPI):
                           details=list(exc.details))
         if isinstance(exc, services.AcademicPeriodInvalid):
             fields = {name: [field_message(name, code)] for name, code in exc.fields.items()
-                      if name in FIELD_MESSAGES or _ROW_FIELD.fullmatch(name)}
+                      if name in FIELD_MESSAGES}
             return _error("invalid_request", "Check the submitted details.", 400, fields=fields)
         if isinstance(exc, services.AcademicPeriodFeatureDisabled):
             return _error("feature_disabled", "This academic-configuration change is not enabled.", 503)
@@ -278,55 +281,41 @@ CurriculumDelete = _view(
     post=lambda a, d, curriculum_id: cfg.delete_curriculum(
         actor=a, curriculum_id=curriculum_id, expected_version=d["expected_version"]))
 
-# ---- Subject offerings ------------------------------------------------------------------------------
+# ---- Internal class records (read-only) and Academic Readiness -----------------------------------
 SemesterLookup = _view("SemesterLookup", READ, get=lambda a: cfg.list_semesters(actor=a))
 OfferingCollection = _view(
-    "OfferingCollection", BOTH,
+    "OfferingCollection", READ,
     get=lambda a, **q: cfg.list_offerings(actor=a, semester_id=q.get("semester_id"), section_id=q.get("section_id"),
                                           q=q.get("q"), assignment=q.get("assignment"), page=q.get("page", 1)),
-    query=("semester_id", "section_id", "q", "assignment", "page"), ints=("semester_id", "section_id", "page"),
-    fields=("semester_id", "section_id", "curriculum_subject_id", "mis_code"),
-    post=lambda a, d: cfg.create_offering(actor=a, semester_id=d["semester_id"], section_id=d["section_id"],
-                                          curriculum_subject_id=d["curriculum_subject_id"], mis_code=d["mis_code"]))
-OfferingCurricula = _view(
-    "OfferingCurricula", READ, query=("section_id",), ints=("section_id",),
-    get=lambda a, **q: cfg.applicable_curricula(actor=a, section_id=q.get("section_id")))
-OfferingPreview = _view(
-    "OfferingPreview", READ, query=("semester_id", "section_id", "curriculum_id"),
-    ints=("semester_id", "section_id", "curriculum_id"),
-    get=lambda a, **q: cfg.generation_preview(actor=a, semester_id=q.get("semester_id"), section_id=q.get("section_id"),
-                                              curriculum_id=q.get("curriculum_id")))
+    query=("semester_id", "section_id", "q", "assignment", "page"), ints=("semester_id", "section_id", "page"))
+OfferingDetail = _view("OfferingDetail", READ, get=lambda a, offering_id: cfg.get_offering(actor=a, offering_id=offering_id))
 AcademicReadiness = _view(
     "AcademicReadiness", READ, query=("semester_id", "page"), ints=("semester_id", "page"),
     get=lambda a, **q: readiness.academic_readiness(actor=a, semester_id=q.get("semester_id"), page=q.get("page", 1)))
-OfferingGenerate = _view(
-    "OfferingGenerate", WRITE, fields=("semester_id", "section_id", "curriculum_id", "rows"),
-    post=lambda a, d: cfg.generate_offerings(actor=a, semester_id=d["semester_id"], section_id=d["section_id"],
-                                             curriculum_id=d["curriculum_id"], rows=d["rows"]))
-OfferingCandidates = _view(
-    "OfferingCandidates", READ, query=("semester_id", "section_id"), ints=("semester_id", "section_id"),
-    get=lambda a, **q: cfg.offering_candidates(actor=a, semester_id=q.get("semester_id"), section_id=q.get("section_id")))
-OfferingDetail = _view(
-    "OfferingDetail", BOTH, get=lambda a, offering_id: cfg.get_offering(actor=a, offering_id=offering_id),
-    fields=("mis_code", "expected_mis_code"),
-    post=lambda a, d, offering_id: cfg.update_offering(actor=a, offering_id=offering_id, mis_code=d["mis_code"],
-                                                       expected_mis_code=d["expected_mis_code"]))
-OfferingRemove = _view(
-    "OfferingRemove", WRITE, fields=(),
-    post=lambda a, d, offering_id: cfg.remove_offering(actor=a, offering_id=offering_id))
 
-# ---- Instructor assignments (the same TeachingAssignment rows) ------------------------------------
+# ---- Instructor Subject Assignments (the same TeachingAssignment rows) -----------------------------
 InstructorLookup = _view("InstructorLookup", READ, query=("q", "semester_id"), ints=("semester_id",),
                          get=lambda a, **q: teaching.eligible_instructors(actor=a, q=q.get("q"),
                                                                           semester_id=q.get("semester_id")))
+ASSIGN_FIELDS = ("instructor_account_id", "school_year_id", "semester_id", "section_id", "subject_ids")
 AssignmentCollection = _view(
     "AssignmentCollection", BOTH,
     get=lambda a, **q: teaching.instructor_workloads(actor=a, semester_id=q.get("semester_id"), q=q.get("q"),
                                                      page=q.get("page", 1)),
-    query=("semester_id", "q", "page"), ints=("semester_id", "page"),
-    fields=("instructor_account_id", "semester_id", "offering_ids"),
-    post=lambda a, d: teaching.assign_offerings(actor=a, instructor_account_id=d["instructor_account_id"],
-                                                semester_id=d["semester_id"], offering_ids=d["offering_ids"]))
+    query=("semester_id", "q", "page"), ints=("semester_id", "page"), fields=ASSIGN_FIELDS,
+    post=lambda a, d: teaching.assign_subjects(actor=a, **d))
+SubjectAssignmentList = _view(
+    "SubjectAssignmentList", READ,
+    get=lambda a, **q: teaching.list_subject_assignments(
+        actor=a, semester_id=q.get("semester_id"), section_id=q.get("section_id"), q=q.get("q"),
+        assignment=q.get("assignment"), page=q.get("page", 1)),
+    query=("semester_id", "section_id", "q", "assignment", "page"), ints=("semester_id", "section_id", "page"))
+AssignmentSubjectOptions = _view(
+    "AssignmentSubjectOptions", READ, query=("semester_id", "section_id", "q"), ints=("semester_id", "section_id"),
+    get=lambda a, **q: teaching.subject_options(actor=a, semester_id=q.get("semester_id"),
+                                                section_id=q.get("section_id"), q=q.get("q")))
+AssignmentSections = _view("AssignmentSections", READ, query=("q",),
+                           get=lambda a, **q: teaching.assignment_sections(actor=a, q=q.get("q")))
 InstructorOfferings = _view(
     "InstructorOfferings", READ, query=("semester_id",), ints=("semester_id",),
     get=lambda a, instructor_account_id, **q: teaching.instructor_offerings(

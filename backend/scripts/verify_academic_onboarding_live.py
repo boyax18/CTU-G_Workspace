@@ -86,11 +86,10 @@ def _failing(step):
         raise RuntimeError("injected failure (live acceptance)")
 
 
-from apps.academic import configuration as cfg  # noqa: E402
 from apps.academic import dependencies, instructor_access as ia, services, teaching  # noqa: E402
 from apps.academic.models import (  # noqa: E402
-    MAX_YEAR_LEVEL, SECTION_LETTERS, Course, ParticipationSubject, Section, Semester, SemesterOnboarding,
-    SemesterParticipation, Subject, SubjectOffering, TeachingAssignment,
+    MAX_YEAR_LEVEL, SECTION_LETTERS, AcademicPeriodAuditLog, Course, ParticipationSubject, Section, Semester,
+    SemesterOnboarding, SemesterParticipation, Subject, SubjectOffering, TeachingAssignment,
 )
 from apps.academic.test_academic_configuration import CONFIG  # noqa: E402
 from apps.academic.test_student_onboarding import ONBOARD, OnboardingWorld, approve_fee  # noqa: E402
@@ -163,16 +162,26 @@ class AcademicOnboardingLiveAcceptance(LiveServerTestCase):
                               str(s.lab_units) if s.lab_units is not None else None) for c, s in subjects.items()},
                          {"CC 101": ("3.0", None), "CC 102": ("3.0", None), "CC 102L": (None, "1.0"),
                           "GE 01": ("1.5", None), "NSTP 1": (None, None), "CC 103": ("3.0", None)})
-        self.assertEqual({c: s.mis_code for c, s in subjects.items() if s.mis_code is not None}, {"CC 102": "00aB-12"})
+        # AC-V05: MIS codes live on the Subject, kept as entered (leading zeros, case); CC 103 edited to 00aB-12.
+        self.assertEqual({c: s.mis_code for c, s in subjects.items()},
+                         {"CC 101": "010021", "CC 102": "010022", "CC 102L": "010023", "GE 01": "010024", "NSTP 1": "010025",
+                          "CC 103": "00aB-12"})
         self.assertEqual(dict(Section.objects.filter(course__code="BSIT").values_list("section_letter", "adviser_id")),
                          {"A": w.instructor2.pk, "B": None, "C": None})
+        # AC-V03: no offering was created by hand; Instructor Subject Assignments created every class record.
         offerings = SubjectOffering.objects.filter(semester_id=first)
-        self.assertEqual(offerings.count(), 15)  # three sections x five prescribed subjects
-        self.assertEqual(offerings.filter(mis_code__isnull=True).count(), 0)
-        self.assertEqual(offerings.get(mis_code="010021").mis_code, "010021")
-        self.assertEqual(offerings.get(mis_code="AB-10031").mis_code, "aB-10031")
-        self.assertEqual(TeachingAssignment.objects.filter(status="Active").count(), 14)  # one 1C offering unassigned
+        self.assertEqual(offerings.count(), 14)  # 1A and 1B: five subjects each; 1C: four (NSTP 1 not yet assigned)
+        self.assertEqual(offerings.filter(mis_code__isnull=True).count(), 14)  # the class MIS code is the Subject's
+        self.assertEqual(offerings.filter(subject__code="CC 101").values("section_id").distinct().count(), 3)
+        self.assertEqual(TeachingAssignment.objects.filter(status="Active").count(), 14)
+        self.assertEqual(set(TeachingAssignment.objects.filter(offering__section__section_letter="A")
+                             .values_list("instructor_id", flat=True)), {w.instructor.pk})
+        self.assertFalse(offerings.filter(teaching_assignments__isnull=True).exists())  # refused requests left nothing
+        # AC-V04: the UI deactivated and reactivated the semester; nothing else changed.
         self.assertEqual(Semester.objects.get(pk=first).status, "Active")
+        self.assertEqual(list(AcademicPeriodAuditLog.objects.filter(semester_id=first).order_by("pk")
+                              .values_list("action", flat=True))[-3:],
+                         ["academic.semester.activate", "academic.semester.deactivate", "academic.semester.reactivate"])
 
         # ---- Phase 2: Regular, Irregular and blocked Students ---------------------------------------------
         with patch("apps.academic.onboarding._fail", side_effect=_failing):
@@ -219,14 +228,10 @@ class AcademicOnboardingLiveAcceptance(LiveServerTestCase):
         close(w.admin, first, source=dependencies.DEFAULT_BUNDLE)
         services.update_semester_dates(actor=w.admin, semester_id=second, start_date="2027-01-12", end_date="2027-05-29",
                                        expected_version=Semester.objects.get(pk=second).version)
-        cur = cfg.list_curricula(actor=w.admin)["results"][0]
-        entry = next(e for e in cfg.get_curriculum(actor=w.admin, curriculum_id=cur["curriculum_id"])["entries"]
-                     if e["term"] == "second")
-        section_1a = SubjectOffering.objects.filter(semester_id=first, mis_code="010021").get().section_id
-        made = cfg.create_offering(actor=w.admin, semester_id=second, section_id=section_1a,
-                                   curriculum_subject_id=entry["curriculum_subject_id"], mis_code="20021")
-        teaching.assign_instructor(actor=w.admin, offering_id=made["offering_id"], instructor_account_id=w.instructor.pk,
-                                   expected_assignment_id=None)
+        section_1a = Section.objects.get(course__code="BSIT", year_level=1, section_letter="A").pk
+        teaching.assign_subjects(actor=w.admin, instructor_account_id=w.instructor.pk,
+                                 school_year_id=Semester.objects.get(pk=second).school_year_id, semester_id=second,
+                                 section_id=section_1a, subject_ids=[subjects["CC 103"].pk])
         fees.save_draft(actor=w.admin, semester_id=second, amount="1500.00", expected_draft_version=None)
         approve_fee(w, second)
         activate(w.admin, second, source=dependencies.DEFAULT_BUNDLE)

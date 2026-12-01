@@ -1,4 +1,4 @@
-"""Academic Configuration (WF-11): courses, subjects, sections, curricula and subject offerings.
+"""Academic Configuration (WF-11): courses, subjects, sections, curricula and the internal class records.
 
 Owner-authorized restricted local development (25 Nov 2026; revised 30 Nov 2026). These are
 CTU-G Workspace's own configuration records, used by semester activation and Student Semester
@@ -14,11 +14,11 @@ courses    academic.courses.manage                   "Maintain approved course d
 subjects   clearance.subjects.manage                 "Maintain subjects and lecture/lab units"
 sections   academic.sections.manage                  "course/year/section definitions"
 curricula  academic.courses.manage  (v2.3 clarified) course curriculum definitions
-offerings  academic.periods.manage  (v2.3 clarified) semester subject offerings
+offerings  academic.periods.manage  (v2.3 clarified) semester lookup, readiness (read-only)
 teaching   clearance.teaching_assignments.manage     "subject/period/section" instructors
 =========  ========================================  =====================================
 
-Curricula, offerings and teaching assignments keep their own default-off write switch
+Curricula and teaching assignments keep their own default-off write switch
 (``write_setting``). Writes re-authorize under the shared academic locks and commit with an
 append-only AcademicConfigurationAuditLog row; a referenced record is retired, never deleted.
 
@@ -29,9 +29,13 @@ Revision (30 Nov 2026):
 * Curricula: created directly (Published) from a section, for that section's course and year level,
   with First and Second semester subject lists in one transaction. Reusable by every section of the
   same course and year level. A referenced version is protected: create a replacement version.
-* Offerings: bulk generation from one applicable curriculum with an official MIS code per row (text;
-  leading zeros kept), atomically; a section's offerings in one semester never mix curriculum
-  versions. MIS uniqueness per semester is a PROPOSED policy (academic.0006), not confirmed.
+
+Revision AC-V03 / AC-V05 (1 Dec 2026): Subject Offerings are no longer a mini-feature. There is no
+standalone offering write (generation, individual creation, MIS-code editing and cancellation were
+removed so nothing bypasses the assignment workflow). The internal SubjectOffering class records are
+created automatically by Instructor Subject Assignments (apps.academic.teaching.assign_subjects) and
+keep their natural key (semester, section, subject). The MIS code of a class is the Subject's MIS code
+(``offering_mis_code``); a historical offering's own recorded code is preserved and takes precedence.
 """
 
 import re
@@ -42,7 +46,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.db import DEFAULT_DB_ALIAS, IntegrityError, transaction
 from django.db.models import Count, F, Q
-from django.db.models.functions import Collate
+from django.db.models.functions import Coalesce, Collate
 
 from apps.accounts.fields import CurrentTimestamp
 
@@ -57,7 +61,6 @@ from .periods import term_key
 CONFIG_SETTING = "WORKSPACE_ACADEMIC_CONFIGURATION_ENABLED"
 PAGE_SIZE = 50
 MAX_PLAN_SUBJECTS = 30
-MAX_BATCH = 30
 MAX_ID = services.MAX_ID
 DB = DEFAULT_DB_ALIAS
 UNSET = object()
@@ -91,7 +94,8 @@ class ConfigurationConflict(Exception):
         "period_closed", "period_not_draft", "reference_mismatch", "offering_in_use", "assignment_changed",
         "no_change", "instructor_ineligible", "constraint_conflict", "mis_code_exists", "version_mixing",
         "not_applicable", "already_assigned", "cross_semester", "legacy_curriculum", "incomplete_batch",
-        "unresolved_requirements",
+        "unresolved_requirements", "no_curriculum", "ambiguous_curriculum", "not_in_curriculum",
+        "mis_code_missing", "period_mismatch",
     })
 
     def __init__(self, reason, details=()):
@@ -112,8 +116,7 @@ def write_enabled(area):
 
 def feature_flags():
     """Server switch state for the UI (never authorization)."""
-    return {"curriculum_writes": write_enabled(AREAS["curricula"]), "offering_writes": write_enabled(AREAS["offerings"]),
-            "teaching_assignments": write_enabled(AREAS["teaching"])}
+    return {"curriculum_writes": write_enabled(AREAS["curricula"]), "teaching_assignments": write_enabled(AREAS["teaching"])}
 
 
 def authorize_read(actor, area_key):
@@ -136,9 +139,6 @@ def write(actor, area_key, fn):
             return fn(auth)
     except IntegrityError as exc:
         # Natural keys are checked under the lock first; this is the database backstop.
-        if (area_key == "offerings" and len(exc.args) >= 2 and exc.args[0] == 1062 and str(exc.args[1]).endswith((
-                ".academic_offerings_semester_mis_unique'", "'academic_offerings_semester_mis_unique'"))):
-            raise ConfigurationConflict("mis_code_exists") from exc
         raise ConfigurationConflict("constraint_conflict") from exc
 
 
@@ -303,11 +303,22 @@ def parse_search(raw):
     return text
 
 
-def offering_search_terms(raw):
-    """Keep the general search and match MIS fragments with the identifier's own trim rule."""
+def mis_search_terms(raw, fields=("mis_code", "subject__mis_code")):
+    """Keep the general search and match MIS fragments with the identifier's own trim rule.
+
+    Offering querysets match the historical offering code OR the Subject's code (the effective MIS
+    code of a class); pass ``fields=("mis_code",)`` for a Subject queryset."""
     text = parse_search(raw)
     fragment = raw.strip(_MIS_WHITESPACE) if text else ""
-    return text, Q(mis_code__icontains=fragment) if _MIS_FRAGMENT.fullmatch(fragment) else Q()
+    if not _MIS_FRAGMENT.fullmatch(fragment):
+        return text, Q()
+    match = Q()
+    for field in fields:
+        match |= Q(**{f"{field}__icontains": fragment})
+    return text, match
+
+
+offering_search_terms = mis_search_terms
 
 
 def _iso(value):
@@ -828,16 +839,6 @@ def get_curriculum(*, actor, curriculum_id):
     return {**curriculum_payload(curriculum, entries=True), "features": feature_flags()}
 
 
-def applicable_curricula(*, actor, section_id):
-    """Published versions applicable to a section's course and year level (for offering generation)."""
-    authorize_read(actor, "offerings")
-    section = Section.objects.using(DB).select_related("course").filter(pk=parse_id(section_id, "section_id")).first()
-    if section is None:
-        raise services.AcademicPeriodNotFound()
-    rows = [c for c in CurriculumVersion.objects.using(DB).select_related("course").filter(
-        course_id=section.course_id, status=CurriculumStatus.PUBLISHED).order_by("label", "curriculum_id")
-        if applies_to(c, section.year_level)]
-    return {"section": section_ref(section), "results": [curriculum_payload(c) for c in rows]}
 
 
 def _plan_subjects(first_ids, second_ids):
@@ -1015,9 +1016,12 @@ def delete_curriculum(*, actor, curriculum_id, expected_version):
 delete_draft_curriculum = delete_curriculum  # compatibility name
 
 
-# ---- Semester subject offerings (academic.periods.manage; offering write switch) ---------------
+# ---- Internal class records (read side; academic.periods.manage) -------------------------------
 
-OPEN_FOR_OFFERINGS = (SemesterStatus.DRAFT, SemesterStatus.ACTIVE)
+# Semesters whose class records and instructor assignments may still change. AC-V04: a Deactivated
+# semester is a reversible pause, so its configuration can be repaired before reactivation.
+OPEN_FOR_OFFERINGS = (SemesterStatus.DRAFT, SemesterStatus.ACTIVE, SemesterStatus.DEACTIVATED)
+OPEN_FOR_ASSIGNMENTS = OPEN_FOR_OFFERINGS
 ASSIGNMENT_FILTERS = ("assigned", "unassigned")
 
 
@@ -1046,11 +1050,17 @@ def valid_offerings(semester_id):
                     subject__status=DefinitionStatus.ACTIVE, section__status=DefinitionStatus.ACTIVE))
 
 
+def offering_mis_code(offering):
+    """The MIS code of a class: its preserved historical code, otherwise the Subject's (AC-V03/V05)."""
+    return offering.mis_code if offering.mis_code is not None else offering.subject.mis_code
+
+
 def onboarding_ready_offerings(semester_id):
-    """Valid offerings with a MIS code in the supported format."""
+    """Valid offerings whose effective MIS code is in the supported format."""
     # Use a case-sensitive text collation for format validation. Identity comparisons still use
     # the field collation. ICU's \A and \z anchor to the entire value, including trailing newlines.
-    return (valid_offerings(semester_id).alias(mis_code_format=Collate("mis_code", "utf8mb4_bin"))
+    return (valid_offerings(semester_id)
+            .alias(mis_code_format=Collate(Coalesce("mis_code", "subject__mis_code"), "utf8mb4_bin"))
             .filter(mis_code_format__regex=rf"\A{_MIS.pattern}\z"))
 
 
@@ -1069,10 +1079,9 @@ def offering_payload(offering, assignment=UNSET, eligible=None):
     if assignment is UNSET:
         assignment = teaching.current_assignment(offering)
     current = teaching.assignment_payload(assignment, eligible) if assignment is not None else None
-    references = offering_references(offering)
-    open_period = offering.semester.status in OPEN_FOR_OFFERINGS
     status = "unassigned" if current is None else "assigned" if current["eligible"] else "ineligible"
-    return {"offering_id": offering.pk, "mis_code": offering.mis_code, "semester": semester_ref(offering.semester),
+    mis_code = offering_mis_code(offering)
+    return {"offering_id": offering.pk, "mis_code": mis_code, "semester": semester_ref(offering.semester),
             "section": section_ref(offering.section), "subject": subject_ref(offering.subject),
             "curriculum": {"curriculum_id": offering.curriculum_subject.curriculum_id,
                            "label": offering.curriculum_subject.curriculum.label},
@@ -1081,9 +1090,8 @@ def offering_payload(offering, assignment=UNSET, eligible=None):
             # while non-zero the instructor cannot be revoked or replaced by someone else.
             "unresolved_requirements": unresolved_requirement_count(offering.pk),
             # WF-05.05 contract: a Student may confirm this offering only when this is true.
-            "ready_for_confirmation": bool(valid_mis_code(offering.mis_code) and current and current["eligible"]),
-            "can_edit": open_period and references["participations"] == 0,
-            "can_remove": open_period and not any(references.values()),
+            "ready_for_confirmation": bool(valid_mis_code(mis_code) and current and current["eligible"]),
+            "can_change_assignment": offering.semester.status in OPEN_FOR_ASSIGNMENTS,
             "created_at": _iso(offering.created_at)}
 
 
@@ -1140,274 +1148,39 @@ def get_offering(*, actor, offering_id):
     return offering_payload(offering)
 
 
-def _locked_period_and_section(semester_id, section_id):
-    semester = Semester.objects.using(DB).select_for_update().filter(pk=semester_id).first()
-    section = Section.objects.using(DB).select_for_update().select_related("course").filter(pk=section_id).first()
-    if semester is None or section is None:
-        raise services.AcademicPeriodNotFound()
-    if semester.status not in OPEN_FOR_OFFERINGS:
-        raise ConfigurationConflict("period_closed")  # historical offerings are never added to
-    if section.status != DefinitionStatus.ACTIVE or section.course.status != DefinitionStatus.ACTIVE:
-        raise ConfigurationConflict("not_available")
-    return semester, section
-
-
-def _check_no_mixing(semester, section, curriculum_id):
-    """A section's offerings in one semester all come from ONE curriculum version."""
-    others = (SubjectOffering.objects.using(DB).filter(semester=semester, section=section)
-              .exclude(curriculum_subject__curriculum_id=curriculum_id))
-    if others.exists():
-        raise ConfigurationConflict("version_mixing")
-
-
-def _create_offerings(auth, semester, section, entries_with_codes):
-    """Validated rows -> offerings (all or nothing in the caller's transaction)."""
-    codes = [code for _entry, code in entries_with_codes]
-    taken = set(SubjectOffering.objects.using(DB).filter(semester=semester, mis_code__in=codes)
-                .values_list("mis_code", flat=True))
-    if taken:
-        raise ConfigurationConflict("mis_code_exists", sorted(taken))
-    existing = set(SubjectOffering.objects.using(DB).filter(semester=semester, section=section)
-                   .values_list("subject_id", flat=True))
-    duplicates = [entry.subject.code for entry, _code in entries_with_codes if entry.subject_id in existing]
-    if duplicates:
-        raise ConfigurationConflict("offering_exists", duplicates)
-    created = []
-    for entry, code in entries_with_codes:
-        offering = SubjectOffering.objects.using(DB).create(
-            semester=semester, section=section, curriculum_subject=entry, subject_id=entry.subject_id, mis_code=code,
-            created_by=auth.account)
-        audit(auth, "academic.offering.create", "offering", offering.pk, None,
-              {"semester_id": semester.pk, "section_id": section.pk, "curriculum_subject_id": entry.pk,
-               "subject_id": entry.subject_id, "mis_code": code, "semester_status": semester.status})
-        created.append(offering.pk)
-    return created
-
-
 def _plan_entries(curriculum, section, semester):
     return (CurriculumSubject.objects.using(DB).select_related("subject", "curriculum")
             .filter(curriculum=curriculum, year_level=section.year_level, term=semester.term)
             .order_by("subject__code", "curriculum_subject_id"))
 
 
-def _applicable_curriculum(curriculum_id, section, lock=False):
+def resolve_curriculum(semester, section, *, lock=False):
+    """The ONE curriculum version whose subjects a class section takes in a semester (AC-V05).
+
+    A section's classes in one semester never mix versions: once any class exists, its version is the
+    section's version for that semester (it must still be Published to receive new classes). Otherwise
+    exactly one Published version of the section's course must apply to its year level. Refusals are
+    fixed reasons: ``version_mixing``, ``not_published``, ``no_curriculum``, ``ambiguous_curriculum``.
+    """
+    used = set(SubjectOffering.objects.using(DB).filter(semester=semester, section=section)
+               .values_list("curriculum_subject__curriculum_id", flat=True))
     qs = CurriculumVersion.objects.using(DB).select_related("course")
-    curriculum = (qs.select_for_update() if lock else qs).filter(pk=curriculum_id).first()
-    if curriculum is None:
-        raise services.AcademicPeriodNotFound()
-    if curriculum.status != CurriculumStatus.PUBLISHED:
-        raise ConfigurationConflict("not_published")
-    if curriculum.course_id != section.course_id or not applies_to(curriculum, section.year_level):
-        raise ConfigurationConflict("not_applicable")
-    return curriculum
-
-
-def _generation_state(semester, section, curriculum):
-    """AC-R03: the COMPLETE prescribed set of the version for the section's year level and the
-    semester term, the section's existing offerings (by subject) and the missing remainder."""
-    plan = list(_plan_entries(curriculum, section, semester))
-    existing = {o.subject_id: o for o in _offerings_qs().filter(semester=semester, section=section)}
-    missing = [e for e in plan if e.subject_id not in existing]
-    return plan, existing, missing
-
-
-def _existing_row(offering):
-    from . import teaching
-    assignment = teaching.current_assignment(offering)
-    eligible = assignment is not None and teaching.instructor_eligible(assignment.instructor_id)
-    return {"offering_id": offering.pk, "mis_code": offering.mis_code,
-            "assignment_status": "unassigned" if assignment is None else "assigned" if eligible else "ineligible",
-            "ready_for_confirmation": valid_mis_code(offering.mis_code) and eligible,
-            "can_edit": offering.semester.status in OPEN_FOR_OFFERINGS
-            and offering_references(offering)["participations"] == 0}
-
-
-def generation_preview(*, actor, semester_id, section_id, curriculum_id):
-    """Every prescribed subject of the selected version for the section's year level and the semester
-    term: existing offerings are shown as already generated (never recreated or overwritten) and every
-    missing one must be generated together. ``complete`` only means nothing is missing; it is NOT
-    onboarding readiness (existing offerings may lack a MIS code or an eligible instructor)."""
-    authorize_read(actor, "offerings")
-    semester = Semester.objects.using(DB).select_related("school_year").filter(pk=parse_id(semester_id, "semester_id")).first()
-    section = Section.objects.using(DB).select_related("course").filter(pk=parse_id(section_id, "section_id")).first()
-    if semester is None or section is None:
-        raise services.AcademicPeriodNotFound()
-    curriculum = _applicable_curriculum(parse_id(curriculum_id, "curriculum_id"), section)
-    plan, existing, missing = _generation_state(semester, section, curriculum)
-    mixing = any(o.curriculum_subject.curriculum_id != curriculum.pk for o in existing.values())
-    rows = []
-    for entry in plan:
-        offering = existing.get(entry.subject_id)
-        rows.append({"curriculum_subject_id": entry.pk, "subject": subject_ref(entry.subject),
-                     "status": "existing" if offering is not None else "missing",
-                     "existing_offering": _existing_row(offering) if offering is not None else None})
-    unavailable = [e.subject.code for e in missing if e.subject.status != DefinitionStatus.ACTIVE]
-    blockers = []
-    if semester.status not in OPEN_FOR_OFFERINGS:
-        blockers.append("period_closed")
-    if mixing:
-        blockers.append("version_mixing")
-    if not plan:
-        blockers.append("curriculum_empty")
-    if unavailable:
-        blockers.append("not_available")
-    existing_rows = [r["existing_offering"] for r in rows if r["existing_offering"]]
-    return {"semester": semester_ref(semester), "section": section_ref(section),
-            "curriculum": {"curriculum_id": curriculum.pk, "label": curriculum.label}, "rows": rows,
-            "prescribed_count": len(plan), "pending_count": len(missing), "unavailable_subjects": unavailable,
-            "existing_without_mis_code": sum(1 for r in existing_rows if not valid_mis_code(r["mis_code"])),
-            "existing_without_instructor": sum(1 for r in existing_rows if r["assignment_status"] != "assigned"),
-            "complete": bool(plan) and not missing and not mixing,
-            "blockers": blockers, "can_generate": not blockers and bool(missing), "features": feature_flags()}
-
-
-def _parse_rows(raw):
-    if type(raw) is not list or not 1 <= len(raw) <= MAX_BATCH:
-        _invalid("rows")
-    parsed, errors = [], {}
-    for index, row in enumerate(raw):
-        if type(row) is not dict or set(row) != {"curriculum_subject_id", "mis_code"}:
-            _invalid("rows")
-        entry_id = parse_id(row["curriculum_subject_id"], "rows")
-        try:
-            code = parse_mis_code(row["mis_code"])
-        except services.AcademicPeriodInvalid as exc:
-            errors[f"rows.{index}.mis_code"] = exc.fields.get("mis_code", "invalid")
-            continue
-        parsed.append((entry_id, code))
-    if errors:
-        raise services.AcademicPeriodInvalid(errors)
-    if len({e for e, _c in parsed}) != len(parsed):
-        _invalid("rows", "duplicate")
-    # Only validated ASCII codes enter a new batch. Existing values and final inserts use MySQL.
-    if len({c.lower() for _e, c in parsed}) != len(parsed):
-        raise services.AcademicPeriodInvalid({"rows": "duplicate_mis_code"})
-    return parsed
-
-
-def generate_offerings(*, actor, semester_id, section_id, curriculum_id, rows):
-    """AC-R03 curriculum generation: the server recomputes the COMPLETE missing prescribed set under
-    lock and the request must cover exactly that set (a subset, an already generated subject or a
-    stale preview is refused). Every row is validated, then the whole batch is created atomically;
-    existing offerings and their MIS codes are never touched."""
-    semester_id, section_id = parse_id(semester_id, "semester_id"), parse_id(section_id, "section_id")
-    curriculum_id, parsed = parse_id(curriculum_id, "curriculum_id"), _parse_rows(rows)
-
-    def apply(auth):
-        semester, section = _locked_period_and_section(semester_id, section_id)
-        curriculum = _applicable_curriculum(curriculum_id, section, lock=True)
-        _check_no_mixing(semester, section, curriculum.pk)
-        plan, existing, missing = _generation_state(semester, section, curriculum)
-        by_id = {e.pk: e for e in plan}
-        if any(entry_id not in by_id for entry_id, _code in parsed):
-            raise ConfigurationConflict("reference_mismatch")
-        if not plan:
-            raise ConfigurationConflict("curriculum_empty")
-        already = [by_id[e].subject.code for e, _c in parsed if by_id[e].subject_id in existing]
-        if already:
-            raise ConfigurationConflict("offering_exists", already)  # stale preview: nothing is recreated
-        omitted = sorted(e.subject.code for e in missing if e.pk not in {entry_id for entry_id, _c in parsed})
-        if omitted:
-            raise ConfigurationConflict("incomplete_batch", omitted)  # never a client-chosen subset
-        inactive = [by_id[e].subject.code for e, _c in parsed if by_id[e].subject.status != DefinitionStatus.ACTIVE]
-        if inactive:
-            raise ConfigurationConflict("not_available", inactive)
-        return _create_offerings(auth, semester, section, [(by_id[e], code) for e, code in parsed])
-    ids = write(actor, "offerings", apply)
-    return {"created": len(ids), "results": [offering_payload(o) for o in _offerings_qs().filter(pk__in=ids)
-                                             .order_by("subject__code")]}
-
-
-def offering_candidates(*, actor, semester_id, section_id):
-    """Individual creation: plan entries of applicable Published versions not yet offered to the section."""
-    authorize_read(actor, "offerings")
-    semester = Semester.objects.using(DB).select_related("school_year").filter(pk=parse_id(semester_id, "semester_id")).first()
-    section = Section.objects.using(DB).select_related("course").filter(pk=parse_id(section_id, "section_id")).first()
-    if semester is None or section is None:
-        raise services.AcademicPeriodNotFound()
-    offered = SubjectOffering.objects.using(DB).filter(semester=semester, section=section)
-    used = set(offered.values_list("curriculum_subject__curriculum_id", flat=True))
-    rows = (CurriculumSubject.objects.using(DB).select_related("subject", "curriculum")
-            .filter(curriculum__course_id=section.course_id, curriculum__status=CurriculumStatus.PUBLISHED,
-                    year_level=section.year_level, term=semester.term, subject__status=DefinitionStatus.ACTIVE)
-            .exclude(subject_id__in=offered.values("subject_id")).order_by("subject__code", "curriculum_id"))
+    if lock:
+        qs = qs.select_for_update()
+    if len(used) > 1:
+        raise ConfigurationConflict("version_mixing")
     if used:
-        rows = rows.filter(curriculum_id__in=used)  # never mix versions within one section and semester
-    return {"semester": semester_ref(semester), "section_id": section.pk,
-            "results": [{"curriculum_subject_id": e.pk, "curriculum": {"curriculum_id": e.curriculum_id,
-                                                                       "label": e.curriculum.label},
-                         "subject": subject_ref(e.subject)} for e in rows[:100]]}
-
-
-def create_offering(*, actor, semester_id, section_id, curriculum_subject_id, mis_code):
-    semester_id, section_id = parse_id(semester_id, "semester_id"), parse_id(section_id, "section_id")
-    entry_id, code = parse_id(curriculum_subject_id, "curriculum_subject_id"), parse_mis_code(mis_code)
-
-    def apply(auth):
-        semester, section = _locked_period_and_section(semester_id, section_id)
-        entry = CurriculumSubject.objects.using(DB).select_related("curriculum", "subject").filter(pk=entry_id).first()
-        if entry is None:
-            raise services.AcademicPeriodNotFound()
-        if entry.subject.status != DefinitionStatus.ACTIVE:
-            raise ConfigurationConflict("not_available")
-        if entry.curriculum.status != CurriculumStatus.PUBLISHED:
+        curriculum = qs.get(pk=used.pop())
+        if curriculum.status != CurriculumStatus.PUBLISHED:
             raise ConfigurationConflict("not_published")
-        if (entry.curriculum.course_id != section.course_id or entry.year_level != section.year_level
-                or entry.term != semester.term):
-            raise ConfigurationConflict("reference_mismatch")  # the plan must fit this section and semester
-        _check_no_mixing(semester, section, entry.curriculum_id)
-        return _create_offerings(auth, semester, section, [(entry, code)])[0]
-    return offering_payload(_offerings_qs().get(pk=write(actor, "offerings", apply)))
-
-
-def update_offering(*, actor, offering_id, mis_code, expected_mis_code):
-    """Correct an offering's MIS code while no participation uses it (historical records keep theirs)."""
-    offering_id, code = parse_id(offering_id, "offering_id"), parse_mis_code(mis_code)
-    # The version check must accept the exact value returned by the server, including a legacy one.
-    if expected_mis_code is not None and (type(expected_mis_code) is not str or len(expected_mis_code) > 20):
-        _invalid("expected_mis_code")
-
-    def apply(auth):
-        offering = _locked(SubjectOffering, offering_id)
-        semester = Semester.objects.using(DB).select_for_update().get(pk=offering.semester_id)
-        if offering.mis_code != expected_mis_code:
-            raise ConfigurationConflict("stale_version")
-        if semester.status not in OPEN_FOR_OFFERINGS:
-            raise ConfigurationConflict("period_closed")
-        if code == offering.mis_code:
-            raise ConfigurationConflict("no_change")
-        if offering_references(offering)["participations"]:
-            raise ConfigurationConflict("offering_in_use")
-        if SubjectOffering.objects.using(DB).filter(semester=semester, mis_code=code).exclude(pk=offering.pk).exists():
-            raise ConfigurationConflict("mis_code_exists", [code])
-        SubjectOffering.objects.using(DB).filter(pk=offering.pk).update(mis_code=code)
-        audit(auth, "academic.offering.update", "offering", offering.pk, {"mis_code": offering.mis_code},
-              {"mis_code": code})
-        return offering.pk
-    return offering_payload(_offerings_qs().get(pk=write(actor, "offerings", apply)))
-
-
-def remove_offering(*, actor, offering_id):
-    """Cancel an UNUSED offering of a Draft or Active semester (no assignment history, no student record)."""
-    offering_id = parse_id(offering_id, "offering_id")
-
-    def apply(auth):
-        offering = _locked(SubjectOffering, offering_id)
-        semester = Semester.objects.using(DB).select_for_update().get(pk=offering.semester_id)
-        if semester.status not in OPEN_FOR_OFFERINGS:
-            raise ConfigurationConflict("period_not_draft")
-        if any(offering_references(offering).values()):
-            raise ConfigurationConflict("offering_in_use")  # history is never destroyed
-        snapshot = {"semester_id": offering.semester_id, "section_id": offering.section_id,
-                    "curriculum_subject_id": offering.curriculum_subject_id, "subject_id": offering.subject_id,
-                    "mis_code": offering.mis_code}
-        offering.delete(using=DB)
-        audit(auth, "academic.offering.remove", "offering", offering_id, snapshot, None)
-        return offering_id
-    return {"deleted": True, "offering_id": write(actor, "offerings", apply)}
-
-
-cancel_offering = remove_offering
+        return curriculum
+    applicable = [c for c in qs.filter(course_id=section.course_id, status=CurriculumStatus.PUBLISHED)
+                  .order_by("curriculum_id") if applies_to(c, section.year_level)]
+    if not applicable:
+        raise ConfigurationConflict("no_curriculum")
+    if len(applicable) > 1:
+        raise ConfigurationConflict("ambiguous_curriculum")
+    return applicable[0]
 
 
 def configuration_history(*, actor, area_key, entity_type, entity_id):

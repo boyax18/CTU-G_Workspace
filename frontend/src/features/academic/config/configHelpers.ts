@@ -77,7 +77,8 @@ export const toInt = (value: string | undefined) => (value && /^\d+$/.test(value
 
 export const describedBy = (id: string, error?: string, hint?: string) => (error ? `${id}-error` : hint ? `${id}-hint` : undefined);
 export const instructorName = (i: Instructor) => `${i.full_name ?? 'Name not recorded'} (CTU-G ID ${i.ctug_id})`;
-export const offeringLabel = (o: Offering) => `${o.mis_code ?? 'No MIS code'} · ${o.subject.code} · ${o.section.name}`;
+/** One assigned subject of one class section (the internal class record), for labels and screen readers. */
+export const offeringLabel = (o: Offering) => `${o.mis_code ?? 'No MIS code'} · ${o.subject.code} · ${o.subject.title} · ${o.section.name}`;
 
 /** AC-R02: a curriculum plan needs at least one subject in EACH semester (the server enforces it too). */
 export function planGaps(plan: { first: unknown[]; second: unknown[] }): string {

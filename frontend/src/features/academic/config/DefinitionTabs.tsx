@@ -61,7 +61,7 @@ export function CoursesTab({ canWrite }: { canWrite: boolean }) {
         { header: 'Status', cell: (c) => <StatusBadge status={c.status} /> }]}
       details={(c) => [{ label: 'Course code', value: c.code }, { label: 'Course name', value: c.name },
         { label: 'Status', value: c.status },
-        { label: 'Used by', value: `${c.references.sections} class sections · ${c.references.curricula} curricula · ${c.references.offerings} offerings` }]}
+        { label: 'Used by', value: `${c.references.sections} class sections · ${c.references.curricula} curricula · ${c.references.offerings} assigned class subjects` }]}
       createInitial={{ code: '', name: '' }}
       renderForm={(p, item) => (
         <div className="grid gap-3 sm:grid-cols-2">
@@ -131,7 +131,7 @@ export function SubjectsTab({ canWrite }: { canWrite: boolean }) {
         { label: 'Title / Description', value: s.title },
         { label: 'Lecture units', value: formatUnits(s.lecture_units) }, { label: 'Laboratory units', value: formatUnits(s.lab_units) },
         { label: 'Status', value: s.status },
-        { label: 'Used by', value: `${s.references.curriculum_entries} curriculum entries · ${s.references.offerings} offerings` }]}
+        { label: 'Used by', value: `${s.references.curriculum_entries} curriculum entries · ${s.references.offerings} assigned class subjects` }]}
       createInitial={{ mis_code: '', code: '', title: '', lecture_units: '', lab_units: '' }}
       validate={subjectFieldErrors}
       renderForm={(p, item) => {
@@ -247,7 +247,7 @@ export function SectionsTab({ canWrite }: { canWrite: boolean }) {
         { label: 'Year level', value: `Year ${s.year_level}` }, { label: 'Section letter', value: s.section_letter },
         { label: 'Adviser', value: adviserName(s) },
         { label: 'Status', value: s.status }, ...(s.legacy_name ? [{ label: 'Original name', value: s.legacy_name }] : []),
-        { label: 'Used by', value: `${s.references.offerings} offerings · ${s.references.participations} student records` }]}
+        { label: 'Used by', value: `${s.references.offerings} assigned class subjects · ${s.references.participations} student records` }]}
       createInitial={{ course_id: '', year_level: '', section_letter: '', adviser_account_id: '' }}
       createMessage={(s) => `Class section ${s.name} was added.`} emptyMessage="No class sections found."
       renderForm={(p, item) => (

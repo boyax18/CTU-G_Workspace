@@ -76,9 +76,9 @@ class DatesPrerequisite:
 
 
 class OfferingPrerequisite:
-    """Real read-only check (academic configuration, migrations 0003/0005): at least one offering that
-    is valid for THIS semester AND carries an official MIS code (a legacy offering without one can
-    never be used for onboarding, so it never makes a semester ready). Every relationship is
+    """Real read-only check (academic configuration, migrations 0003/0005): at least one class record
+    (created by Instructor Subject Assignments since AC-V05) that is valid for THIS semester AND has a
+    valid effective MIS code (the Subject's, or a preserved historical offering code). Every relationship is
     re-validated (term, curriculum course/year level, Published/Superseded curriculum, Active subject
     and section). Instructor gaps do not block activation: they block the affected Students'
     onboarding instead, with an academic configuration error."""
@@ -258,7 +258,7 @@ def missing_prerequisites(semester):
 def accepts_new_onboarding(semester):
     """WF-05.05 contract: ONLY the Active semester accepts ordinary new Student onboarding.
 
-    Closed and Archived semesters never do; historical participation needs the separate,
+    Draft, Deactivated (AC-V04), Closed and Archived semesters never do; historical participation needs the separate,
     evidenced correction below.
     """
     from .models import SemesterStatus

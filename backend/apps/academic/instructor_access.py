@@ -77,8 +77,8 @@ def _mine(account):
 
 
 def _offering(offering, students=None):
-    from .configuration import section_ref, semester_ref, subject_ref
-    body = {"offering_id": offering.pk, "mis_code": offering.mis_code, "semester": semester_ref(offering.semester),
+    from .configuration import offering_mis_code, section_ref, semester_ref, subject_ref
+    body = {"offering_id": offering.pk, "mis_code": offering_mis_code(offering), "semester": semester_ref(offering.semester),
             "section": section_ref(offering.section), "subject": subject_ref(offering.subject),
             "student_count": ParticipationSubject.objects.using(DB).filter(offering=offering).count()}
     if students is not None:

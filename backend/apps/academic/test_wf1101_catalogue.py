@@ -40,12 +40,11 @@ class CatalogueWorld(FeeWorld):
 
 def prepare(w, start=2026):
     """School Admin flow through the real services: plan, dates, offering, approved fee."""
-    from .test_academic_configuration import build_plan
+    from .test_academic_configuration import add_class, build_plan
     p = build_plan(w, start)
     services.update_semester_dates(actor=w.admin, semester_id=p["first"], start_date=f"{start}-08-10",
                                    end_date=f"{start}-12-18", expected_version=1)
-    cfg.create_offering(actor=w.admin, semester_id=p["first"], section_id=p["section"]["section_id"],
-                        curriculum_subject_id=p["entries"]["MATH 101"], mis_code="10024")
+    add_class(w, p, p["first"])
     return p
 
 
@@ -121,7 +120,7 @@ class ReadinessAndLifecycleTests(TestCase):
         return first, {c["key"]: (c["status"], c["reason"]) for c in first["activation"]["checks"]}
 
     def test_readiness_reasons_follow_the_real_records(self):
-        from .test_academic_configuration import build_plan
+        from .test_academic_configuration import add_class, build_plan
         p = build_plan(self.w)
         first, checks = self.checks()
         self.assertEqual(checks, {"valid_dates": ("missing", "dates_incomplete"),
@@ -130,8 +129,7 @@ class ReadinessAndLifecycleTests(TestCase):
         self.assertFalse(first["activation"]["available"])
         services.update_semester_dates(actor=self.w.admin, semester_id=p["first"], start_date="2026-08-10",
                                        end_date="2026-12-18", expected_version=1)
-        cfg.create_offering(actor=self.w.admin, semester_id=p["first"], section_id=p["section"]["section_id"],
-                            curriculum_subject_id=p["entries"]["MATH 101"], mis_code="10024")
+        add_class(self.w, p, p["first"])
         fees.save_draft(actor=self.w.admin, semester_id=p["first"], amount="1500", expected_draft_version=None)
         _first, checks = self.checks()
         self.assertEqual(checks["approved_fee"], ("missing", "fee_awaiting_approval"))

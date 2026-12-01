@@ -19,7 +19,7 @@ from django.utils import timezone
 from apps.academic import configuration as cfg
 from apps.academic import lifecycle, services
 from apps.academic.models import Semester
-from apps.academic.test_academic_configuration import CONFIG, ConfigWorld, build_plan
+from apps.academic.test_academic_configuration import CONFIG, ConfigWorld, add_class, build_plan
 from apps.academic.test_wf1101_http import post, signed_in
 from apps.access_control.models import AccountPermission, AccountRole, Permission, RolePermission, Service
 from apps.accounts.active_role_context import bind_role_scope
@@ -325,8 +325,7 @@ class ActivationIntegrationTests(TestCase):
         self.first = self.p["first"]
         services.update_semester_dates(actor=self.w.admin, semester_id=self.first, start_date="2026-08-10",
                                        end_date="2026-12-18", expected_version=1)
-        cfg.create_offering(actor=self.w.admin, semester_id=self.first, section_id=self.p["section"]["section_id"],
-                            curriculum_subject_id=self.p["entries"]["MATH 101"], mis_code="10024")
+        add_class(self.w, self.p, self.first)
 
     def prerequisites(self):
         preview = lifecycle.activation_preview(actor=self.w.admin, semester_id=self.first)

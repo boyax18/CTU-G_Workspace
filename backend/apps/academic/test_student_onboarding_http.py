@@ -173,9 +173,11 @@ class IntegratedEndToEndTests(TestCase):
         # School Admin: course, lecture-only / laboratory-only / no-unit subjects.
         course = ok(self, post(admin, CFG + "courses/", {"code": "BSIT", "name": "Bachelor of Science in Information Technology"}), 201)
         subjects = {}
+        mis = iter(range(10021, 10100))
         for code, lec, lab in (("CC 101", "3", None), ("CC 102", "3", None), ("CC 102L", None, "1"), ("GE 01", "3", None),
                                ("NSTP 1", None, None), ("CC 103", "3", None)):
-            body = {"code": code, "title": f"{code} description", "lecture_units": lec, "lab_units": lab}
+            body = {"code": code, "title": f"{code} description", "lecture_units": lec, "lab_units": lab,
+                    "mis_code": f"0{next(mis)}"}  # AC-V05: the MIS code is entered once, on the Subject
             subjects[code] = ok(self, post(admin, CFG + "subjects/", body), 201)["subject_id"]
         both = post(admin, CFG + "subjects/", {"code": "CC 199", "title": "Both", "lecture_units": "3", "lab_units": "1"})
         self.assertEqual((both.status_code, both.json()["error"]["fields"]["lab_units"]),
@@ -191,31 +193,23 @@ class IntegratedEndToEndTests(TestCase):
                                                                "second_term_subject_ids": [subjects["CC 103"]]}), 201)
         self.assertEqual((curriculum["status"], curriculum["first_count"], len(curriculum["applicable_sections"])),
                          ("Published", 5, 2))
-        # School year, dates, and offerings generated with distinct MIS codes for both sections.
+        # School year and dates; no offering is created by hand (AC-V03).
         year = ok(self, post(admin, ROOT + "school-years/", {"start_year": 2026}), 201)
         sem = year["semesters"][0]["semester_id"]
         ok(self, post(admin, f"{ROOT}semesters/{sem}/dates/", {"start_date": "2026-08-10", "end_date": "2026-12-18",
                                                                "expected_version": 1}))
-        mis = iter(range(10021, 10100))
-        for letter in ("A", "B"):
-            preview = ok(self, admin.get(CFG + "offerings/preview/", {"semester_id": sem, "section_id": sections[letter]["section_id"],
-                                                                     "curriculum_id": curriculum["curriculum_id"]}))
-            rows = [{"curriculum_subject_id": r["curriculum_subject_id"], "mis_code": f"{next(mis):05d}"} for r in preview["rows"]]
-            generated = ok(self, post(admin, CFG + "offerings/generate/", {"semester_id": sem,
-                                                                          "section_id": sections[letter]["section_id"],
-                                                                          "curriculum_id": curriculum["curriculum_id"],
-                                                                          "rows": rows}))
-            self.assertEqual(generated["created"], 5)
-        listing = ok(self, admin.get(CFG + "offerings/", {"semester_id": sem}))
-        self.assertEqual(listing["counts"], {"total": 10, "assigned": 0, "unassigned": 10})
+        # Instructor Subject Assignments: Instructor A teaches all of 1A, Instructor B all of 1B (AC-V05).
+        for teacher, letter in ((w.instructor, "A"), (w.instructor2, "B")):
+            assigned = ok(self, post(admin, CFG + "assignments/", {
+                "instructor_account_id": teacher.pk, "school_year_id": year["school_year_id"], "semester_id": sem,
+                "section_id": sections[letter]["section_id"], "subject_ids": first}), 201)
+            self.assertEqual(assigned["assigned"], 5)
+        listing = ok(self, admin.get(CFG + "assignments/subjects/", {"semester_id": sem}))
+        self.assertEqual(listing["counts"], {"total": 10, "assigned": 10, "unassigned": 0})
+        self.assertEqual(len({o["mis_code"] for o in listing["results"]}), 5)  # one Subject MIS code, two sections
         by_section = {}
         for o in listing["results"]:
             by_section.setdefault(o["section"]["name"], []).append(o["offering_id"])
-        # Bulk assignment: Instructor A teaches all of 1A, Instructor B all of 1B.
-        for teacher, name in ((w.instructor, "BSIT - 1A"), (w.instructor2, "BSIT - 1B")):
-            assigned = ok(self, post(admin, CFG + "assignments/", {"instructor_account_id": teacher.pk, "semester_id": sem,
-                                                                   "offering_ids": by_section[name]}), 201)
-            self.assertEqual(assigned["assigned"], 5)
         workloads = ok(self, admin.get(CFG + "assignments/", {"semester_id": sem}))["results"]
         self.assertEqual({r["ctug_id"]: (r["offering_count"], r["subject_count"]) for r in workloads if r["offering_count"]},
                          {"WF1101-INST1": (5, 5), "WF1101-INST2": (5, 5)})

@@ -30,14 +30,14 @@ const periodLabel = (p: PeriodRef) => `${p.label}, S.Y. ${p.school_year_label}`;
 const unitText = (o: Pick<Option['subject'], 'lecture_units' | 'lab_units'>) => (o.lecture_units ? `${o.lecture_units.replace(/\.0$/, '')} lecture`
   : o.lab_units ? `${o.lab_units.replace(/\.0$/, '')} laboratory` : 'Units not recorded');
 const PROBLEM_TEXT: Record<string, string> = {
-  no_offerings: 'No subject offerings are configured for this section yet.',
-  missing_offerings: 'A prescribed subject is not offered to this section yet:',
-  mis_code_missing: 'An offering has no official MIS code yet:',
+  no_offerings: 'No subjects are assigned to instructors for this class section yet.',
+  missing_offerings: 'A prescribed subject is not yet assigned to an instructor for this class section:',
+  mis_code_missing: 'A subject has no official MIS code yet:',
   mis_code_invalid: 'The School Admin must correct the MIS code for',
-  instructor_unassigned: 'An offering has no eligible assigned instructor yet:',
+  instructor_unassigned: 'A subject has no eligible assigned instructor yet:',
   instructor_conflict: 'You are the assigned instructor of:',
-  subject_unavailable: 'An offering is no longer valid for this semester:',
-  ambiguous_curriculum: 'The section mixes curriculum versions:',
+  subject_unavailable: 'A subject is no longer valid for this semester:',
+  ambiguous_curriculum: 'The class section mixes curriculum versions:',
 };
 
 function ErrorBlock({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
@@ -252,7 +252,7 @@ function StepSubjects({ status, draft, onSaved }: { status: Status; draft: Draft
     try { onSaved(await confirmSubjects({ offering_ids: ids, expected_version: draft.version })); }
     catch (e: unknown) { setFailure(e); } finally { setBusy(false); }
   }
-  if (!data) return failure !== null ? <ErrorBlock error={failure} /> : <p role="status" className="dashboard-muted text-sm">Loading your subject offerings…</p>;
+  if (!data) return failure !== null ? <ErrorBlock error={failure} /> : <p role="status" className="dashboard-muted text-sm">Loading your subjects…</p>;
   return (
     <form noValidate onSubmit={(e) => void submit(e)} aria-busy={busy} className="space-y-4">
       {regular ? (<>
@@ -287,7 +287,7 @@ function StepSubjects({ status, draft, onSaved }: { status: Status; draft: Draft
           <input id="offering-search" type="search" value={query} maxLength={50} placeholder="MIS code, subject code, description or section"
             onChange={(e) => setQuery(e.target.value)} className={fieldClass} />
         </div>
-        {data.options.length === 0 && <p className="dashboard-muted text-sm">No offering of your course matches.</p>}
+        {data.options.length === 0 && <p className="dashboard-muted text-sm">No subject of your course matches.</p>}
         {data.options.length > 0 && (
           <fieldset className="space-y-2">
             <legend className="dashboard-heading text-sm font-semibold">Matching offerings of your course</legend>

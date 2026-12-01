@@ -48,13 +48,21 @@ const sectionRef = { section_id: 4, name: 'BSIT - 1A', short_name: '1A', year_le
 const offering = (overrides = {}) => ({ offering_id: 11, mis_code: '010024', semester, section: sectionRef,
   subject: { subject_id: 5, code: 'IT 101', title: 'Introduction', lecture_units: '3.0', lab_units: null, status: 'Active' },
   curriculum: { curriculum_id: 7, label: '2024' }, assignment: null, assignment_status: 'unassigned', ready_for_confirmation: false,
-  can_edit: true, can_remove: true, unresolved_requirements: 0, created_at: null, ...overrides });
+  can_change_assignment: true, unresolved_requirements: 0, created_at: null, ...overrides });
 
 test('every switch is off by default and the navigation item stays "Soon"', () => {
-  for (const name of ['ACADEMIC_CONFIGURATION_ENABLED', 'ACADEMIC_CURRICULUM_WRITES_ENABLED', 'ACADEMIC_OFFERING_WRITES_ENABLED',
+  for (const name of ['ACADEMIC_CONFIGURATION_ENABLED', 'ACADEMIC_CURRICULUM_WRITES_ENABLED',
     'ACADEMIC_TEACHING_ASSIGNMENTS_ENABLED']) assert.equal(config[name], false, name);
+  // CHANGED EXPECTATION (AC-V03): the Subject Offering write switch is inert. It stays defined (off) only for the
+  // owner-approved launcher registry; no component reads it.
+  assert.equal(config.ACADEMIC_OFFERING_WRITES_ENABLED, false);
+  for (const file of ['AcademicSettingsPanel.tsx', 'config/InstructorAssignmentsTab.tsx', 'config/CurriculaTab.tsx',
+    'config/DefinitionTabs.tsx', 'config/ReadinessPanel.tsx', 'config/periodAndAssignments.tsx']) {
+    const component = readFileSync(new URL(`../src/features/academic/${file}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(component, /ACADEMIC_OFFERING_WRITES_ENABLED/, file);
+  }
   const text = readFileSync(new URL('../src/features/academic/academicConfigurationConfig.ts', import.meta.url), 'utf8');
-  for (const flag of ['CURRICULUM_WRITES', 'OFFERING_WRITES', 'TEACHING_ASSIGNMENTS']) {
+  for (const flag of ['CURRICULUM_WRITES', 'TEACHING_ASSIGNMENTS']) {
     assert.match(text, new RegExp(`ACADEMIC_CONFIGURATION_ENABLED\\s*&& flag\\(import\\.meta\\.env\\?\\.VITE_WORKSPACE_ACADEMIC_${flag}_ENABLED\\)`));
   }
   const item = navigation.getDashboardItem('academic-references');
@@ -90,12 +98,14 @@ test('strict parsing accepts the server shape and rejects anything else', () => 
   }
   assert.equal(api.parseOffering(offering()).mis_code, '010024'); // leading zero preserved as text
   assert.equal(api.parseOffering(offering({ mis_code: null })).mis_code, null); // legacy offering without a code
+  assert.equal(api.parseOffering(offering({ semester: { ...semester, status: 'Deactivated' } })).semester.status, 'Deactivated');
   for (const bad of [offering({ semester: { ...semester, status: 'Reopened' } }), offering({ mis_code: 'has space', ready_for_confirmation: true }),
-    offering({ mis_code: 10024 }), offering({ assignment_status: 'maybe' }), offering({ section: { ...sectionRef, section_letter: 'E' } })]) {
+    offering({ mis_code: 10024 }), offering({ assignment_status: 'maybe' }), offering({ section: { ...sectionRef, section_letter: 'E' } }),
+    offering({ can_change_assignment: 'yes' })]) {
     assert.throws(() => api.parseOffering(bad));
   }
-  assert.deepEqual(api.parseFeatures({ curriculum_writes: 'true', offering_writes: true }),
-    { curriculum_writes: false, offering_writes: true, teaching_assignments: false });
+  assert.deepEqual(api.parseFeatures({ curriculum_writes: 'true', offering_writes: true, teaching_assignments: true }),
+    { curriculum_writes: false, teaching_assignments: true }); // the removed offering switch is ignored
   assert.equal(api.formatUnits(null), '—'); // missing units are never shown as zero
   assert.equal(api.formatUnits('3.0'), '3');
   assert.equal(api.formatUnits('1.5'), '1.5');
@@ -109,16 +119,19 @@ test('refusals use allowlisted codes, reasons, record codes and field text only'
   assert.equal(api.parseConfigError(403, { error: { code: 'access_denied', reason: 'admin_context_required' } }).reason,
     'admin_context_required');
   const fields = api.parseConfigError(400, { error: { fields: { code: ['<img src=x>'], name: ['Enter a name.'], password: ['x'],
-    adviser_account_id: ['Choose an eligible Instructor.'],
-    'rows.1.mis_code': ['Enter the official MIS code: 1 to 20 letters, digits or hyphens.'], 'rows.x.mis_code': ['x'] } } }).fields;
+    adviser_account_id: ['Choose an eligible Instructor.'], subject_ids: ['Choose 1 to 30 different subjects.'],
+    'rows.1.mis_code': ['Enter the official MIS code: 1 to 20 letters, digits or hyphens.'] } } }).fields;
   assert.deepEqual(fields, { code: 'Check this value.', name: 'Enter a name.',
-    adviser_account_id: 'Choose an eligible Instructor.',
-    'rows.1.mis_code': 'Enter the official MIS code: 1 to 20 letters, digits or hyphens.' });
+    adviser_account_id: 'Choose an eligible Instructor.', subject_ids: 'Choose 1 to 30 different subjects.' });
   assert.equal(api.configErrorText(new api.ConfigApiError('x', conflict)),
     'This change is unavailable while the record is in use.');
-  const mis = api.parseConfigError(409, { error: { reason: 'mis_code_exists', details: ['10021', '<script>'] } });
-  assert.equal(api.configErrorText(new api.ConfigApiError('x', mis)),
-    'This MIS code is already used by another offering this semester. (10021)'); // unsafe detail dropped
+  const taken = api.parseConfigError(409, { error: { reason: 'already_assigned', details: ['010021', '<script>'] } });
+  assert.equal(api.configErrorText(new api.ConfigApiError('x', taken)),
+    'A selected subject already has an instructor in this class section. Use Reassign for it. (010021)'); // unsafe detail dropped
+  for (const reason of ['not_in_curriculum', 'mis_code_missing', 'no_curriculum', 'ambiguous_curriculum', 'period_mismatch']) {
+    assert.equal(api.parseConfigError(409, { error: { reason } }).reason, reason);
+  }
+  assert.equal(api.parseConfigError(409, { error: { reason: 'incomplete_batch' } }).reason, ''); // generation removed (AC-V03)
   const both = api.parseConfigError(400, { error: { fields: { lecture_units: ['Choose lecture units or laboratory units, not both.'] } } });
   assert.equal(both.fields.lecture_units, 'Choose lecture units or laboratory units, not both.');
 });
@@ -172,7 +185,8 @@ test('AC-R01: lecture and laboratory units are editable numeric inputs that disa
   assert.match(tsx, /validate=\{subjectFieldErrors\}/);
   const panel = readFileSync(new URL('../src/features/academic/AcademicSettingsPanel.tsx', import.meta.url), 'utf8');
   const labels = [...panel.matchAll(/\{ id: '([a-z]+)', label: '([^']+)'/g)].map((m) => m[2]);
-  assert.deepEqual(labels, ['Courses', 'Subjects', 'Class sections', 'Curriculum', 'Subject offerings', 'Instructor assignments']);
+  // CHANGED EXPECTATION (AC-V03/AC-V05): Subject offerings removed; Instructor assignments renamed.
+  assert.deepEqual(labels, ['Courses', 'Subjects', 'Class sections', 'Curriculum', 'Instructor subject assignments']);
 });
 
 test('Subject MIS codes and class-section advisers use their nullable record contracts', async () => {
@@ -225,26 +239,41 @@ test('MIS input trims Unicode whitespace and preserves every character of a vali
   assert.throws(() => api.parseOffering(offering({ mis_code: 102 })));
 });
 
-test('AC-R03: the preview lists every prescribed subject and generation always sends the whole missing set', async () => {
-  const load = async (body) => api.parseGenerationPreview(body);
-  const row = (id, status, existing = null) => ({ curriculum_subject_id: id, status, existing_offering: existing,
-    subject: { subject_id: id, code: `CC ${id}`, title: 'T', lecture_units: '3.0', lab_units: null, status: 'Active' } });
-  const preview = { semester, section: sectionRef, curriculum: { curriculum_id: 7, label: '2024' },
-    rows: [row(1, 'existing', { offering_id: 3, mis_code: '10024', assignment_status: 'assigned', ready_for_confirmation: true, can_edit: true }),
-      row(2, 'missing'), row(3, 'existing', { offering_id: 4, mis_code: null, assignment_status: 'unassigned', ready_for_confirmation: false, can_edit: true })],
-    prescribed_count: 3, pending_count: 1, unavailable_subjects: [], existing_without_mis_code: 1, existing_without_instructor: 1,
-    complete: false, blockers: [], can_generate: true, features: {} };
-  const parsed = await load(preview);
-  assert.deepEqual(parsed.rows.map((r) => r.status), ['existing', 'missing', 'existing']);
-  assert.equal(parsed.rows[2].existing_offering.mis_code, null);
-  await assert.rejects(load({ ...preview, rows: [row(9, 'missing', preview.rows[0].existing_offering)] })); // inconsistent
-  await assert.rejects(load({ ...preview, rows: [row(9, 'skipped')] }));
-  const tools = readFileSync(new URL('../src/features/academic/config/OfferingTools.tsx', import.meta.url), 'utf8');
-  assert.doesNotMatch(tools, /type="checkbox"/); // CHANGED EXPECTATION: no Include checkboxes in curriculum generation
-  assert.match(tools, /rows: missing\.map\(/); // the complete missing set, always
-  assert.match(tools, /Add an individual offering/); // the separate individual action remains
-  assert.equal(api.configErrorText(new api.ConfigApiError('x', api.parseConfigError(409, { error: { reason: 'incomplete_batch',
-    details: ['CC 102L'] } }))), `${api.REASON_TEXT.incomplete_batch} (CC 102L)`);
+test('AC-V03/AC-V05: subjects are assigned directly; the table shows MIS code, subject code and title separately', () => {
+  const option = (overrides = {}) => ({ subject_id: 21, code: 'CC-101', title: 'Introduction to Computing', lecture_units: '3.0',
+    lab_units: null, status: 'Active', mis_code: '010021', curriculum_subject_id: 31, state: 'available', problem: null,
+    offering_id: null, instructor: null, ...overrides });
+  const body = { semester, section: sectionRef, curriculum: { curriculum_id: 7, label: '2024' }, blocker: null,
+    results: [option(), option({ subject_id: 22, code: 'CC-102', mis_code: '010022', state: 'assigned', offering_id: 40,
+      instructor: { account_id: 8, ctug_id: '007', full_name: 'Instructor A' } }),
+    option({ subject_id: 23, code: 'CC-102L', mis_code: null, state: 'unavailable', problem: 'mis_code_missing' })], features: {} };
+  const parsed = api.parseSubjectOptions(body);
+  assert.deepEqual(parsed.results.map((o) => [o.mis_code, o.code, o.title, o.state]), [
+    ['010021', 'CC-101', 'Introduction to Computing', 'available'], ['010022', 'CC-102', 'Introduction to Computing', 'assigned'],
+    [null, 'CC-102L', 'Introduction to Computing', 'unavailable']]); // leading zeros kept as text
+  assert.equal(api.parseSubjectOptions({ ...body, curriculum: null, blocker: 'no_curriculum', results: [] }).blocker, 'no_curriculum');
+  for (const bad of [{ ...body, blocker: 'guess' }, { ...body, results: [option({ state: 'assigned' })] }, // assigned needs its instructor
+    { ...body, results: [option({ mis_code: null })] }, { ...body, results: [option({ problem: 'other' })] }]) {
+    assert.throws(() => api.parseSubjectOptions(bad));
+  }
+  const tab = readFileSync(new URL('../src/features/academic/config/InstructorAssignmentsTab.tsx', import.meta.url), 'utf8');
+  const headers = [...tab.matchAll(/\{ header: '([^']+)'/g)].map((m) => m[1]);
+  assert.deepEqual(headers, ['Instructor', 'MIS Code', 'Subject Code', 'Title / Description', 'Class Section']); // Actions follow
+  assert.match(tab, /header: 'Subject Code', cell: \(o\) => <span[^>]*>\{o\.subject\.code\}<\/span>/); // never combined
+  assert.match(tab, /header: 'Title \/ Description', cell: \(o\) => <span[^>]*>\{o\.subject\.title\}<\/span>/);
+  for (const text of ['Assign subjects', 'Selected subjects', 'Search MIS code, subject code or title / description', 'Class section']) {
+    assert.ok(tab.includes(text), text);
+  }
+  assert.doesNotMatch(tab, /Assign offerings|Select offerings|Selected offerings|Assigned offerings/);
+  assert.match(tab, /subject_ids: selected\.map\(\(o\) => o\.subject_id\)/); // Subject IDs, never offering IDs
+  const panel = readFileSync(new URL('../src/features/academic/AcademicSettingsPanel.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(panel, /OfferingsTab|Subject offerings'|Generate curriculum offerings|Add individual offering/);
+  for (const removed of ['generateOfferings', 'createOffering', 'updateOffering', 'removeOffering', 'generationPreview',
+    'listCandidates', 'assignOfferings', 'listOfferings']) {
+    assert.equal(api[removed], undefined, removed);
+  }
+  assert.throws(() => readFileSync(new URL('../src/features/academic/config/OfferingsTab.tsx', import.meta.url)));
+  assert.throws(() => readFileSync(new URL('../src/features/academic/config/OfferingTools.tsx', import.meta.url)));
 });
 
 test('AC-R05: a reassignment that would strand pending requirements is explained, with counts only', () => {
@@ -312,17 +341,18 @@ test('GET queries are built from defined values only', async () => {
   });
 });
 
-test('bulk generation and bulk assignment send exactly the reviewed rows once', async () => {
+test('subject assignment sends Subject IDs once, as one atomic request', async () => {
   const enabledPost = (path, body) => api.configPost(path, body, true);
-  await withFetch(() => reply(200, { created: 1, results: [offering()] }), async (calls) => {
-    const body = { semester_id: 9, section_id: 4, curriculum_id: 7, rows: [{ curriculum_subject_id: 21, mis_code: '010024' }] };
-    await enabledPost('offerings/generate/', body);
-    assert.deepEqual(posts(calls).map((c) => [c.path, JSON.parse(c.body)]), [[`${ROOT}offerings/generate/`, body]]);
+  const body = { instructor_account_id: 8, school_year_id: 2, semester_id: 9, section_id: 4, subject_ids: [21, 22, 23] };
+  await withFetch(() => reply(201, { assigned: 3, results: [offering()] }), async (calls) => {
+    await enabledPost('assignments/', body);
+    assert.deepEqual(posts(calls).map((c) => [c.path, JSON.parse(c.body)]), [[`${ROOT}assignments/`, body]]);
   });
   await withFetch(() => reply(409, { error: { code: 'configuration_conflict', reason: 'already_assigned', details: ['010024'] } }),
     async (calls) => {
-      await assert.rejects(enabledPost('assignments/', { instructor_account_id: 8, semester_id: 9, offering_ids: [11, 12] }),
+      await assert.rejects(enabledPost('assignments/', body),
         (e) => e.detail.reason === 'already_assigned' && e.detail.details[0] === '010024' && !e.outcomeUnknown);
       assert.equal(posts(calls).length, 1); // a refusal is never retried
     });
+  await assert.rejects(api.assignSubjects(body), (e) => e.code === 'academic_configuration_unavailable'); // off in this build
 });

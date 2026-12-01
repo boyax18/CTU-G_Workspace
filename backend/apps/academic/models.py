@@ -182,7 +182,9 @@ class AcademicPeriodAuditLog(models.Model):
 
 # ---- Academic configuration foundation (restricted local development, 25 Nov 2026) ------------
 # Course -> CurriculumVersion -> (year level, term) -> CurriculumSubject (planned requirement)
-# School Year -> Semester -> SubjectOffering (actual offering for a section) -> TeachingAssignment
+# School Year -> Semester -> SubjectOffering (internal class record for a section) -> TeachingAssignment
+# Since AC-V03/AC-V05 (1 Dec 2026) offerings are created only by Instructor Subject Assignments
+# (apps.academic.teaching.assign_subjects); there is no standalone offering management.
 # Definitions are never hard-deleted once referenced: they are retired. Foreign keys are PROTECT.
 # These are CTU-G Workspace configuration records; they are not CTU enrollment records.
 
@@ -385,12 +387,15 @@ class CurriculumSubject(models.Model):
 
 
 class SubjectOffering(models.Model):
-    """An actual class: one curriculum subject offered to one section in one semester (not the plan).
+    """An actual class instance: one curriculum subject for one section in one semester (not the plan).
 
-    ``mis_code`` is the official MIS code of the class, kept as text so leading zeros survive. It is
-    required for every offering created since academic.0005; an older offering without one is kept
-    as history but can never be used for new onboarding. Proposed uniqueness (academic.0006, NOT
-    confirmed institutional policy): one MIS code per semester.
+    The class identity is the natural key (semester, section, subject); a MIS code never identifies it.
+    Since AC-V03/AC-V05 these internal records are created automatically when a School Admin assigns
+    a curriculum subject of a class section to an instructor, and ``mis_code`` stays NULL: the MIS code
+    shown and used is the Subject's own (``apps.academic.configuration.offering_mis_code``). A value
+    stored here is a historical identifier of an offering created between academic.0005 and AC-V03; it
+    is preserved exactly and still takes precedence for that offering. UNIQUE(semester, mis_code)
+    (academic.0006) therefore only constrains those historical values (MySQL NULLs never collide).
     """
 
     offering_id = models.AutoField(primary_key=True)

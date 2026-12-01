@@ -173,7 +173,7 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
   // Instructor read-only class lists: own current offerings and enrolled students (default-off switch).
   { id: 'my-classes', label: 'My classes', icon: 'book', group: 'teaching',
     requiredAny: ['clearance.assignments.self.read'], integration: INSTRUCTOR_CLASS_LISTS_ENABLED ? 'shell' : planned,
-    description: 'Your current subject offerings, enrolled students and their subject clearance status.' },
+    description: 'Your currently assigned subjects and class sections, enrolled students and their subject clearance status.' },
   { id: 'student-lists', label: 'Student lists', icon: 'users', group: 'teaching',
     requiredAny: ['academic.advisees.read'], integration: planned,
     description: 'Students assigned to you.' },
@@ -221,7 +221,7 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
     requiredAny: ['academic.courses.manage', 'academic.sections.manage', 'clearance.subjects.manage',
       'clearance.teaching_assignments.manage'],
     integration: ACADEMIC_CONFIGURATION_ENABLED ? 'shell' : planned,
-    description: 'Courses, subjects, class sections, curriculum, subject offerings and instructor assignments.' },
+    description: 'Courses, subjects, class sections, curriculum and instructor subject assignments.' },
 
   // WF-05.04 minimum (R-02 lane 2): School Admin in-person CTU verification; proposed academic.profiles.manage mapping.
   { id: 'student-verification', label: 'Enrollment verification', icon: 'users', group: 'academic-configuration',

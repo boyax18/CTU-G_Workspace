@@ -1,5 +1,5 @@
-// Academic Configuration: the six interfaces (Courses, Subjects, Class sections, Curriculum, Subject offerings,
-// Instructor assignments). Every API call is mocked by a small stateful fake; the configuration switches
+// Academic Configuration (AC-V03/AC-V05): Courses, Subjects, Class sections, Curriculum and Instructor subject
+// assignments (Subject offerings are no longer a mini-feature). Every API call is mocked by a small stateful fake; the configuration switches
 // are on for this Vite only. No real database, session or record change. Set CTUG_UI_EVIDENCE_DIR to save
 // screenshots of every interface (evidence only; nothing is written otherwise).
 import assert from 'node:assert/strict';
@@ -11,14 +11,14 @@ import { contrastReport, DASHBOARD_TEXT } from './contrastProbe.mjs';
 
 process.env.VITE_WORKSPACE_ACADEMIC_CONFIGURATION_ENABLED = '1';
 process.env.VITE_WORKSPACE_ACADEMIC_CURRICULUM_WRITES_ENABLED = '1';
-process.env.VITE_WORKSPACE_ACADEMIC_OFFERING_WRITES_ENABLED = '1';
 process.env.VITE_WORKSPACE_ACADEMIC_TEACHING_ASSIGNMENTS_ENABLED = '1';
 
 const VIEW = '/dashboard?view=academic-references';
 const API = '/api/v1/academic/config/';
 const ALL = ['academic.courses.manage', 'clearance.subjects.manage', 'academic.sections.manage', 'academic.periods.manage',
   'clearance.teaching_assignments.manage'];
-const TABS = ['Courses', 'Subjects', 'Class sections', 'Curriculum', 'Subject offerings', 'Instructor assignments'];
+const TABS = ['Courses', 'Subjects', 'Class sections', 'Curriculum', 'Instructor subject assignments'];
+const ASSIGN = 'Instructor subject assignments';
 const EVIDENCE = process.env.CTUG_UI_EVIDENCE_DIR;
 async function evidence(page, name) {
   if (!EVIDENCE) return;
@@ -29,7 +29,7 @@ async function evidence(page, name) {
 
 const listing = (rows, extra = {}) => ({ results: rows, page: 1, page_size: 50, has_next: false, total: rows.length, ...extra });
 const semester = { semester_id: 9, term: 'first', label: 'First semester', status: 'Draft', school_year_id: 2, school_year_label: '2026–2027' };
-const features = { curriculum_writes: true, offering_writes: true, teaching_assignments: true };
+const features = { curriculum_writes: true, teaching_assignments: true };
 
 function world() {
   const course = (id, code, name, extra = {}) => ({ course_id: id, code, name, status: 'Active', version: 1, in_use: false, can_delete: true,
@@ -72,11 +72,12 @@ function offeringPayload(s, o) {
   const sec = s.sections.find((x) => x.section_id === o.section_id);
   const assignment = o.instructor ? { assignment_id: 500 + o.offering_id, status: 'Active', eligible: true, assigned_at: null, ended_at: null,
     end_reason: null, instructor: s.instructors.find((i) => i.account_id === o.instructor) } : null;
-  return { offering_id: o.offering_id, mis_code: o.mis_code, semester,
+  const subject = s.subjects.find((x) => x.subject_id === o.subject_id);
+  return { offering_id: o.offering_id, mis_code: o.mis_code !== undefined ? o.mis_code : subject.mis_code, semester,
     section: { section_id: sec.section_id, name: sec.name, short_name: sec.short_name, year_level: 1, section_letter: sec.section_letter, course_id: 1, course_code: 'BSIT' },
     subject: subjectRef(s.subjects.find((x) => x.subject_id === o.subject_id)), curriculum: { curriculum_id: 70, label: 'BSIT Curriculum 2026' },
     assignment, assignment_status: assignment ? 'assigned' : 'unassigned', ready_for_confirmation: Boolean(assignment && o.mis_code),
-    can_edit: true, can_remove: !assignment, unresolved_requirements: o.pending ?? 0, created_at: null };
+    can_change_assignment: true, unresolved_requirements: o.pending ?? 0, created_at: null };
 }
 function readinessPayload(s, requestedPage) {
   const plan = s.curricula[0]?.first ?? [];
@@ -90,9 +91,10 @@ function readinessPayload(s, requestedPage) {
     if (!mine.length) return { section: ref, status: 'not_configured', curriculum: { curriculum_id: 70, label: s.curricula[0].label },
       required_subjects: plan.length, valid_offerings: 0, assigned_offerings: 0, reasons: [{ reason: 'no_offerings', subjects: [] }] };
     const missing = plan.filter((id) => !mine.some((o) => o.subject_id === id)).map(code);
-    const valid = mine.filter((o) => o.mis_code);
-    const noMis = mine.filter((o) => !o.mis_code).map((o) => code(o.subject_id));
-    const unassigned = valid.filter((o) => !o.instructor).map((o) => o.mis_code);
+    const mis = (o) => (o.mis_code !== undefined ? o.mis_code : s.subjects.find((x) => x.subject_id === o.subject_id).mis_code);
+    const valid = mine.filter((o) => mis(o));
+    const noMis = mine.filter((o) => !mis(o)).map((o) => code(o.subject_id));
+    const unassigned = valid.filter((o) => !o.instructor).map((o) => mis(o));
     const reasons = [missing.length && { reason: 'missing_offerings', subjects: missing }, noMis.length && { reason: 'mis_code_missing', subjects: noMis },
       unassigned.length && { reason: 'instructor_unassigned', subjects: unassigned }].filter(Boolean);
     return { section: ref, status: reasons.length ? 'incomplete' : 'ready', curriculum: { curriculum_id: 70, label: s.curricula[0].label },
@@ -161,22 +163,21 @@ function server({ permissions = ALL, seed = () => undefined } = {}) {
         const c = { id: 70, label: body.label, first: body.first_term_subject_ids, second: body.second_term_subject_ids };
         s.curricula.push(c); return respond(curriculumPayload(s, c), 201);
       }
-      const misEdit = path.match(/offerings\/(\d+)\/$/);
-      if (misEdit) {
-        const o = s.offerings.find((x) => x.offering_id === Number(misEdit[1]));
-        o.mis_code = body.mis_code; return respond(offeringPayload(s, o));
-      }
-      if (path === `${API}offerings/generate/`) {
-        const bad = body.rows.findIndex((r) => r.mis_code === 'DUPLICATE');
-        if (bad >= 0) return respond({ error: { code: 'configuration_conflict', reason: 'mis_code_exists', details: ['DUPLICATE'] } }, 409);
-        const made = body.rows.map((r, n) => ({ offering_id: 100 + s.offerings.length + n, mis_code: r.mis_code, section_id: body.section_id,
-          subject_id: s.curricula[0].first[r.curriculum_subject_id - 200], instructor: null }));
-        s.offerings.push(...made);
-        return respond({ created: made.length, results: made.map((o) => offeringPayload(s, o)) });
-      }
       if (path === `${API}assignments/`) {
-        for (const id of body.offering_ids) s.offerings.find((o) => o.offering_id === id).instructor = body.instructor_account_id;
-        return respond({ assigned: body.offering_ids.length, results: body.offering_ids.map((id) => offeringPayload(s, s.offerings.find((o) => o.offering_id === id))) }, 201);
+        // AC-V05: Subject IDs for one class section, all or nothing; the class records are created here.
+        const taken = body.subject_ids.map((id) => s.offerings.find((o) => o.section_id === body.section_id && o.subject_id === id))
+          .filter((o) => o && o.instructor);
+        if (taken.length) {
+          return respond({ error: { code: 'configuration_conflict', reason: 'already_assigned',
+            details: taken.map((o) => s.subjects.find((x) => x.subject_id === o.subject_id).mis_code) } }, 409);
+        }
+        const made = body.subject_ids.map((id) => {
+          let o = s.offerings.find((x) => x.section_id === body.section_id && x.subject_id === id);
+          if (!o) { o = { offering_id: 100 + s.offerings.length, section_id: body.section_id, subject_id: id }; s.offerings.push(o); }
+          o.instructor = body.instructor_account_id;
+          return o;
+        });
+        return respond({ assigned: made.length, results: made.map((o) => offeringPayload(s, o)) }, 201);
       }
       return respond({ error: { code: 'not_found' } }, 404);
     }
@@ -192,36 +193,39 @@ function server({ permissions = ALL, seed = () => undefined } = {}) {
     if (path === `${API}curricula/`) return respond(listing(s.curricula.map((c) => curriculumPayload(s, c)), { features }));
     if (path === `${API}curricula/70/`) return respond({ ...curriculumPayload(s, s.curricula[0]), features });
     if (path === `${API}semesters/`) return respond({ results: [semester], features });
-    if (path === `${API}offerings/curricula/`) return respond({ section: {}, results: s.curricula.map((c) => curriculumPayload(s, c)) });
-    if (path === `${API}offerings/preview/`) {
-      const c = s.curricula[0]; const sid = Number(url.searchParams.get('section_id'));
-      return respond({ semester, section: { section_id: sid, name: 'BSIT - 1A', short_name: '1A', year_level: 1, section_letter: 'A', course_id: 1, course_code: 'BSIT' },
-        curriculum: { curriculum_id: 70, label: c.label },
-        rows: c.first.map((id, n) => {
-          const existing = s.offerings.find((o) => o.section_id === sid && o.subject_id === id);
-          return { curriculum_subject_id: 200 + n, subject: subjectRef(s.subjects.find((x) => x.subject_id === id)),
-            status: existing ? 'existing' : 'missing',
-            existing_offering: existing ? { offering_id: existing.offering_id, mis_code: existing.mis_code,
-              assignment_status: existing.instructor ? 'assigned' : 'unassigned', ready_for_confirmation: Boolean(existing.instructor && existing.mis_code),
-              can_edit: true } : null };
-        }),
-        ...(() => {
-          const mine = s.offerings.filter((o) => o.section_id === sid && c.first.includes(o.subject_id));
-          const pending = c.first.length - mine.length;
-          return { prescribed_count: c.first.length, pending_count: pending, unavailable_subjects: [],
-            existing_without_mis_code: mine.filter((o) => !o.mis_code).length, existing_without_instructor: mine.filter((o) => !o.instructor).length,
-            complete: pending === 0, blockers: [], can_generate: pending > 0 };
-        })(), features });
-    }
     if (path === `${API}readiness/`) return respond(readinessPayload(s, Number(url.searchParams.get('page') ?? 1)));
-    if (path === `${API}offerings/candidates/`) return respond({ semester, section_id: 4, results: [] });
-    if (path === `${API}offerings/`) {
+    if (path === `${API}assignments/sections/`) {
+      return respond({ results: s.sections.filter((x) => !q || x.name.toLowerCase().includes(q)).map((x) => ({ section_id: x.section_id,
+        name: x.name, short_name: x.short_name, year_level: x.year_level, section_letter: x.section_letter, course_id: 1, course_code: 'BSIT' })) });
+    }
+    if (path === `${API}assignments/subject-options/`) {
+      const sid = Number(url.searchParams.get('section_id'));
+      const sec = s.sections.find((x) => x.section_id === sid);
+      const ref = { section_id: sid, name: sec.name, short_name: sec.short_name, year_level: 1, section_letter: sec.section_letter,
+        course_id: 1, course_code: 'BSIT' };
+      const c = s.curricula[0];
+      if (!c) return respond({ semester, section: ref, curriculum: null, blocker: 'no_curriculum', results: [], features });
+      const results = c.first.map((id, n) => {
+        const x = s.subjects.find((row) => row.subject_id === id);
+        const o = s.offerings.find((row) => row.section_id === sid && row.subject_id === id);
+        const instructor = o?.instructor ? s.instructors.find((i) => i.account_id === o.instructor) : null;
+        return { ...subjectRef(x), mis_code: x.mis_code, curriculum_subject_id: 200 + n, offering_id: o?.offering_id ?? null, instructor,
+          state: instructor ? 'assigned' : x.mis_code ? 'available' : 'unavailable', problem: !instructor && !x.mis_code ? 'mis_code_missing' : null };
+      }).filter((x) => !q || `${x.mis_code ?? ''} ${x.code} ${x.title}`.toLowerCase().includes(q));
+      return respond({ semester, section: ref, curriculum: { curriculum_id: 70, label: c.label }, blocker: null, results, features });
+    }
+    if (path === `${API}assignments/subjects/`) {
       const assignment = url.searchParams.get('assignment');
       let rows = s.offerings.map((o) => offeringPayload(s, o));
       const counts = { total: rows.length, assigned: rows.filter((o) => o.assignment).length, unassigned: rows.filter((o) => !o.assignment).length };
       if (assignment) rows = rows.filter((o) => o.assignment_status === assignment);
-      if (q) rows = rows.filter((o) => `${o.mis_code} ${o.subject.code} ${o.subject.title} ${o.section.name}`.toLowerCase().includes(q));
-      return respond(listing(rows, { semester, counts, valid_offering_count: rows.length, features }));
+      const sid = url.searchParams.get('section_id');
+      if (sid) rows = rows.filter((o) => o.section.section_id === Number(sid));
+      if (q) {
+        rows = rows.filter((o) => `${o.mis_code} ${o.subject.code} ${o.subject.title} ${o.assignment?.instructor.full_name ?? ''}`
+          .toLowerCase().includes(q));
+      }
+      return respond(listing(rows, { semester, counts, features }));
     }
     if (path === `${API}instructors/`) {
       return respond({ results: s.instructors.filter((i) => !q || `${i.full_name} ${i.ctug_id}`.toLowerCase().includes(q))
@@ -248,14 +252,20 @@ const tab = async (page, name) => {
   await page.getByRole('tab', { name }).click();
   await page.getByRole('heading', { level: 2, name }).waitFor();
 };
-const seedCurriculum = (s) => { s.curricula.push({ id: 70, label: 'BSIT Curriculum 2026', first: [5, 6, 7, 8, 9], second: [10] }); };
+const seedCurriculum = (s) => {
+  s.curricula.push({ id: 70, label: 'BSIT Curriculum 2026', first: [5, 6, 7, 8, 9], second: [10] });
+  for (const [id, mis] of [[5, '010021'], [6, '010022'], [7, '010023'], [8, '010024'], [9, '010025'], [10, '010026']]) {
+    s.subjects.find((x) => x.subject_id === id).mis_code = mis; // AC-V05: the MIS code is on the Subject record
+  }
+};
 
-test('exactly six interfaces, each shown only for its exact permission code', async () => {
+test('exactly five interfaces, each shown only for its exact permission code; Subject offerings removed', async () => {
   const full = server();
   await scene(full.handle, async (page) => {
     await page.getByRole('tablist', { name: 'Academic configuration' }).waitFor();
     assert.deepEqual(await page.getByRole('tab').allTextContents(), TABS);
-    assert.equal(await page.getByRole('tab', { name: 'Offerings & instructors' }).count(), 0); // the combined interface is split
+    assert.equal(await page.getByRole('tab', { name: 'Subject offerings' }).count(), 0); // AC-V03
+    assert.equal(await page.getByRole('tab', { name: 'Instructor assignments', exact: true }).count(), 0); // AC-V05 rename
   }, VIEW);
   const subjectsOnly = server({ permissions: ['clearance.subjects.manage'] });
   await scene(subjectsOnly.handle, async (page) => {
@@ -278,7 +288,7 @@ test('courses: table, fixed conflict copy, view, delete of an unused course and 
     await page.getByRole('button', { name: 'Add course' }).click();
     await page.getByText('BSCS was added. This change is audited.').waitFor();
     await page.getByRole('button', { name: 'View BSIT' }).click();
-    await page.getByRole('dialog').getByText('2 class sections · 1 curricula · 0 offerings').waitFor();
+    await page.getByRole('dialog').getByText('2 class sections · 1 curricula · 0 assigned class subjects').waitFor();
     await page.getByRole('button', { name: 'Close' }).click();
     assert.equal(await page.getByRole('button', { name: 'Delete BSIT' }).count(), 0); // referenced: retire only
     await page.getByRole('button', { name: 'Retire BSIT' }).waitFor();
@@ -485,92 +495,12 @@ test('curriculum: one section, two independent subject searches, kept selections
     assert.equal(await page.getByText(/First school year/).count(), 0); // removed from the interface
     await evidence(page, '04-curriculum-create');
     await page.getByRole('button', { name: 'Create curriculum' }).click();
-    await page.getByText(/BSIT Curriculum 2026 was created for BSIT year 1 and can be used for offerings now\./).waitFor();
+    await page.getByText(/BSIT Curriculum 2026 was created for BSIT year 1 and can be used for instructor subject assignments now./).waitFor();
     assert.deepEqual(fake.s.posts.at(-1).body, { section_id: 4, label: 'BSIT Curriculum 2026', first_term_subject_ids: [5, 6, 7, 9],
       second_term_subject_ids: [10] });
     const row = page.getByRole('row', { name: /BSIT Curriculum 2026/ });
     assert.deepEqual((await row.locator('td').allTextContents()).slice(1, 5).map((t) => t.trim()), ['BSIT · Year 1', '1A, 1B', '4', '1']);
     await evidence(page, '04-curriculum-list');
-  }, VIEW);
-});
-
-test('subject offerings: dependent period, applicable curriculum, editable MIS preview and atomic generation', async () => {
-  const fake = server({ seed: seedCurriculum });
-  await scene(fake.handle, async (page) => {
-    await tab(page, 'Subject offerings');
-    await page.getByLabel('School year', { exact: true }).waitFor();
-    assert.equal(await page.getByLabel('Semester', { exact: true }).inputValue(), '9');
-    await page.locator('form').filter({ hasText: 'Applicable curriculum version' }).getByLabel('Section', { exact: true }).selectOption('4');
-    await page.getByLabel('Applicable curriculum version').waitFor();
-    await page.getByRole('table', { name: 'Prescribed subjects of BSIT Curriculum 2026 for BSIT - 1A' }).waitFor();
-    assert.equal(await page.getByRole('checkbox').count(), 0); // CHANGED EXPECTATION (AC-R03): no deselection
-    const generate = page.getByRole('button', { name: 'Generate 5 missing offerings' });
-    await generate.click();
-    await page.getByText('Enter the official MIS code.').first().waitFor(); // inline validation, nothing sent
-    assert.equal(fake.s.posts.length, 0);
-    const codes = ['010024', '10021', '10027', '10026', 'DUPLICATE'];
-    for (const [n, code] of ['CC 101', 'CC 102', 'CC 102L', 'GE 01', 'NSTP 1'].entries()) {
-      await page.getByLabel(`MIS code for ${code}`, { exact: true }).fill(codes[n]);
-    }
-    await generate.click();
-    await page.getByText(/Nothing was created\. This MIS code is already used by another offering this semester\. \(DUPLICATE\)/).waitFor();
-    assert.equal(fake.s.offerings.length, 0);
-    await page.getByLabel('MIS code for NSTP 1', { exact: true }).fill('10028');
-    await evidence(page, '05-offerings-preview');
-    await generate.click();
-    await page.getByText('5 missing offerings were created for BSIT - 1A. This change is audited.').waitFor();
-    await page.getByText(/All 5 prescribed offerings of BSIT Curriculum 2026 already exist for BSIT - 1A/).waitFor();
-    assert.equal(await page.getByRole('button', { name: 'Nothing to generate' }).isDisabled(), true);
-    assert.deepEqual(fake.s.posts.at(-1).body.rows.map((r) => r.mis_code), ['010024', '10021', '10027', '10026', '10028']);
-    const table = page.getByRole('table', { name: 'Subject offerings' });
-    await table.getByRole('cell', { name: '010024', exact: true }).waitFor(); // leading zero kept
-    assert.deepEqual(await table.locator('thead th').allTextContents(),
-      ['MIS code', 'Subject', 'Section', 'Assigned instructor', 'Assignment status', 'Actions']);
-    await page.getByText(/5\s*total · 0\s*assigned ·\s*5\s*unassigned/).waitFor();
-    await page.getByLabel('Search MIS code, subject, section or instructor').fill('10027');
-    await table.locator('tbody tr').first().getByText('CC 102L', { exact: true }).first().waitFor();
-    assert.equal(await table.locator('tbody tr').count(), 1);
-    await evidence(page, '05-offerings-list');
-  }, VIEW);
-});
-
-test('subject offerings: a partially configured section generates every missing offering and keeps the existing ones', async () => {
-  const fake = server({ seed: (s) => {
-    seedCurriculum(s);
-    s.offerings.push({ offering_id: 101, mis_code: '10024', section_id: 4, subject_id: 5, instructor: 31 },
-      { offering_id: 102, mis_code: null, section_id: 4, subject_id: 6, instructor: null }); // legacy: no MIS code
-  } });
-  await scene(fake.handle, async (page) => {
-    await tab(page, 'Subject offerings');
-    await page.getByRole('heading', { name: 'Generate curriculum offerings' }).waitFor();
-    await page.getByRole('heading', { name: 'Add an individual offering' }).waitFor(); // a clearly separate action
-    await page.locator('form').filter({ hasText: 'Applicable curriculum version' }).getByLabel('Section', { exact: true }).selectOption('4');
-    const table = page.getByRole('table', { name: /Prescribed subjects of BSIT Curriculum 2026/ });
-    await table.waitFor();
-    assert.equal(await table.getByText('Already generated').count(), 2);
-    assert.equal(await table.getByText('To be generated').count(), 3);
-    assert.equal(await page.getByRole('checkbox').count(), 0);
-    await page.getByText(/1 offering without a valid MIS code\. 1 offering without an eligible instructor\./).waitFor();
-    const generate = page.getByRole('button', { name: 'Generate 3 missing offerings' });
-    for (const [n, code] of ['CC 102L', 'GE 01', 'NSTP 1'].entries()) {
-      await page.getByLabel(`MIS code for ${code}`, { exact: true }).fill(`1002${7 + n}`);
-    }
-    await evidence(page, '05a-offerings-partial-generation');
-    await generate.click();
-    await page.getByText('3 missing offerings were created for BSIT - 1A. This change is audited.').waitFor();
-    assert.deepEqual(fake.s.posts.at(-1).body.rows.map((r) => r.curriculum_subject_id), [202, 203, 204]); // only the missing set
-    assert.equal(fake.s.offerings.find((o) => o.offering_id === 101).mis_code, '10024'); // untouched
-    await table.getByRole('button', { name: 'Enter MIS code' }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByLabel('MIS code', { exact: true }).fill('１００２２');
-    await dialog.getByRole('button', { name: 'Save changes' }).click();
-    await dialog.getByText('Use 1 to 20 ASCII letters, digits or internal hyphens.').waitFor();
-    assert.equal(fake.s.posts.filter((post) => post.path === `${API}offerings/102/`).length, 0);
-    await dialog.getByLabel('MIS code', { exact: true }).fill('  ab-10022  ');
-    await dialog.getByRole('button', { name: 'Save changes' }).click();
-    await page.getByText('CC 102 (BSIT - 1A) now has MIS code ab-10022. This change is audited.').first().waitFor();
-    assert.equal(fake.s.posts.at(-1).body.mis_code, 'ab-10022');
-    await page.getByText(/All 5 prescribed offerings/).waitFor();
   }, VIEW);
 });
 
@@ -584,16 +514,17 @@ test('academic readiness separates activation from section readiness and names e
       { offering_id: 113, mis_code: null, section_id: 14, subject_id: 7, instructor: null });
   } });
   await scene(fake.handle, async (page) => {
-    await tab(page, 'Subject offerings');
-    const table = page.getByRole('table', { name: 'Academic readiness by section' });
+    await tab(page, ASSIGN); // Academic Readiness is retained inside Instructor subject assignments (AC-V03)
+    const table = page.getByRole('table', { name: 'Academic readiness by class section' });
     await table.waitFor();
     assert.deepEqual(await table.locator('thead th').allTextContents(),
-      ['Section', 'Required subjects', 'Valid offerings', 'Assigned offerings', 'Status']);
+      ['Class section', 'Required subjects', 'Valid subjects', 'Assigned subjects', 'Status']);
     const cells = async (name) => (await table.getByRole('row', { name: new RegExp(name) }).locator('td').allTextContents()).map((t) => t.trim());
     assert.deepEqual((await cells('BSIT - 1A')).slice(0, 3), ['5', '5', '5']);
     assert.match((await cells('BSIT - 1A'))[3], /Ready/);
     assert.deepEqual((await cells('BSIT - 1B')).slice(0, 3), ['5', '2', '1']);
-    assert.match((await cells('BSIT - 1B'))[3], /Incomplete.*Missing offerings: GE 01, NSTP 1.*No MIS code: CC 102L.*No instructor assigned: 10032/s);
+    assert.match((await cells('BSIT - 1B'))[3],
+      /Incomplete.*Subjects not yet assigned to an instructor: GE 01, NSTP 1.*Subject has no MIS code: CC 102L.*No instructor assigned: 10032/s);
     assert.deepEqual((await cells('BSIT - 1C')).slice(0, 3), ['5', '0', '0']);
     assert.match((await cells('BSIT - 1C'))[3], /Not configured/);
     await page.getByText('This semester can be activated. Organizational fee: approved.').waitFor();
@@ -608,10 +539,10 @@ test('readiness pagination changes section rows while keeping the complete asses
     s.readinessSections = Array.from({ length: 49 }, (_, i) => ({ ...s.section(100 + i, 1, 'A'), name: `TEST-${100 + i} - 1A` }));
   } });
   await scene(fake.handle, async (page) => {
-    await tab(page, 'Subject offerings');
-    const rows = page.getByRole('table', { name: 'Academic readiness by section' }).locator('tbody tr');
+    await tab(page, ASSIGN);
+    const rows = page.getByRole('table', { name: 'Academic readiness by class section' }).locator('tbody tr');
     const pager = page.getByRole('navigation', { name: 'Academic readiness pages' });
-    const total = page.getByText(/51 not configured, of 51 active sections assessed/);
+    const total = page.getByText(/51 not configured, of 51 active class sections assessed/);
     await pager.getByText('51 records · page 1').waitFor();
     assert.equal(await rows.count(), 50);
     await total.waitFor();
@@ -627,18 +558,18 @@ test('readiness pagination changes section rows while keeping the complete asses
   }, VIEW);
 });
 
-test('instructor assignments: pending clearance requirements block reassignment and revocation with counts only', async () => {
+test('instructor subject assignments: pending clearance requirements block reassignment and revocation with counts only', async () => {
   const fake = server({ seed: (s) => {
     seedCurriculum(s);
-    s.offerings.push({ offering_id: 101, mis_code: '10021', section_id: 4, subject_id: 6, instructor: 31, pending: 2 });
+    s.offerings.push({ offering_id: 101, section_id: 4, subject_id: 6, instructor: 31, pending: 2 });
   } });
   await scene(fake.handle, async (page) => {
-    await tab(page, 'Subject offerings');
-    const row = page.getByRole('table', { name: 'Subject offerings' }).getByRole('row', { name: /10021/ });
+    await tab(page, ASSIGN);
+    const row = page.getByRole('table', { name: ASSIGN }).getByRole('row', { name: /010022/ });
     await row.getByRole('button', { name: /^Reassign/ }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByText('This offering cannot be reassigned yet.').waitFor();
-    await dialog.getByText(/2 students' clearance requirements for this offering are still pending with the current instructor/).waitFor();
+    await dialog.getByText('This subject cannot be reassigned yet.').waitFor();
+    await dialog.getByText(/2 students' clearance requirements for this subject are still pending with the current instructor/).waitFor();
     assert.equal(await dialog.getByRole('button', { name: 'Reassign' }).isDisabled(), true);
     assert.equal(await dialog.getByRole('radio').count(), 0); // no replacement can be chosen
     await evidence(page, '06a-reassignment-blocked');
@@ -650,38 +581,107 @@ test('instructor assignments: pending clearance requirements block reassignment 
   }, VIEW);
 });
 
-test('instructor assignments: search an instructor, choose and remove offerings, projected counts and one atomic assignment', async () => {
-  const fake = server({ seed: (s) => {
-    seedCurriculum(s);
-    s.offerings.push({ offering_id: 101, mis_code: '10021', section_id: 4, subject_id: 6, instructor: null },
-      { offering_id: 102, mis_code: '10022', section_id: 14, subject_id: 6, instructor: null },
-      { offering_id: 103, mis_code: '10023', section_id: 14, subject_id: 5, instructor: null });
-  } });
+test('instructor subject assignments: instructor, period, searchable class section and subjects, removal, one atomic request', async () => {
+  const fake = server({ seed: seedCurriculum });
   await scene(fake.handle, async (page) => {
-    await tab(page, 'Instructor assignments');
+    await tab(page, ASSIGN);
+    await page.getByRole('heading', { name: 'Assign subjects' }).waitFor();
+    assert.equal(await page.getByLabel('School year', { exact: true }).inputValue(), '2'); // existing selectors
+    assert.equal(await page.getByLabel('Semester', { exact: true }).inputValue(), '9');
     await page.getByLabel('Search name or CTU-G ID').first().fill('7261001');
     await page.getByRole('radio', { name: /Maria Santos/ }).check();
     await page.getByText(/Selected:\s*Maria Santos/).waitFor();
-    const picker = page.getByRole('group', { name: /Unassigned offerings/ });
-    await picker.getByRole('checkbox', { name: /^10021/ }).check();
-    await picker.getByRole('checkbox', { name: /^10022/ }).check();
-    await picker.getByRole('checkbox', { name: /^10023/ }).check();
-    await picker.getByRole('button', { name: /Remove 10023/ }).click();
-    await page.getByText(/Current assignments:\s*0 · After assigning:\s*2/).waitFor();
-    await evidence(page, '06-instructor-assignments-form');
-    await page.getByRole('button', { name: 'Assign 2 offerings' }).click();
+    await page.getByLabel('Search class section', { exact: true }).fill('1a');
+    await page.getByLabel('Class section', { exact: true }).selectOption('4');
+    const subjects = page.getByRole('group', { name: /^Subjects/ });
+    await subjects.getByText('BSIT Curriculum 2026').waitFor();
+    const search = subjects.getByLabel('Search MIS code, subject code or title / description');
+    for (const [q, label] of [['010021', /^010021 · CC 101 · Introduction to Computing/], ['cc 102', /^010022 · CC 102 · Computer Programming 1$/],
+      ['laboratory', /^010023 · CC 102L · Computer Programming 1 Laboratory/], ['understanding', /^010024 · GE 01/]]) {
+      await search.fill(q); // MIS code, subject code and title / description
+      await subjects.getByRole('checkbox', { name: label }).check();
+    }
+    await search.fill('');
+    const selected = subjects.getByRole('table', { name: 'Selected subjects' });
+    assert.deepEqual(await selected.locator('thead th').allTextContents(), ['MIS Code', 'Subject Code', 'Title / Description', 'Action']);
+    assert.equal(await selected.locator('tbody tr').count(), 4); // kept after clearing the search
+    await selected.getByRole('button', { name: /Remove 010024 · GE 01/ }).click();
+    assert.deepEqual((await selected.locator('tbody tr').first().locator('td').allTextContents()).slice(0, 3),
+      ['010021', 'CC 101', 'Introduction to Computing']);
+    await page.getByText(/Current assignments:\s*0 · After assigning:\s*3/).waitFor();
+    await evidence(page, '06-instructor-subject-assignments-form');
+    assert.equal(fake.s.posts.length, 0);
+    await page.getByRole('button', { name: 'Assign subjects', exact: true }).click();
     await page.getByRole('dialog').getByText(/nothing is assigned/).waitFor();
-    await page.getByRole('button', { name: 'Assign offerings' }).click();
-    await page.getByText('2 offerings were assigned to Maria Santos (CTU-G ID 7261001).').waitFor();
-    assert.deepEqual(fake.s.posts.at(-1), { path: `${API}assignments/`, body: { instructor_account_id: 31, semester_id: 9, offering_ids: [101, 102] },
-      csrf: fake.s.posts.at(-1).csrf });
-    const table = page.getByRole('table', { name: 'Instructors' });
-    assert.deepEqual(await table.locator('thead th').allTextContents(), ['Instructor name', 'CTU-G ID', 'Unique subjects', 'Assigned offerings', 'Actions']);
-    const maria = table.getByRole('row', { name: /Maria Santos/ });
-    assert.deepEqual((await maria.locator('td').allTextContents()).slice(1, 4).map((t) => t.trim()), ['7261001', '1', '2']);
-    await maria.getByRole('button', { name: /View assignments/ }).click();
-    await page.getByRole('dialog').getByText('10022 · CC 102 · BSIT - 1B').first().waitFor(); // same subject, two sections, one instructor
-    await evidence(page, '06-instructor-assignments-detail');
+    await page.getByRole('dialog').getByRole('button', { name: 'Assign subjects' }).click();
+    await page.getByText('3 subjects were assigned to Maria Santos (CTU-G ID 7261001) for BSIT - 1A.').waitFor();
+    assert.deepEqual(fake.s.posts.at(-1).body, { instructor_account_id: 31, school_year_id: 2, semester_id: 9, section_id: 4,
+      subject_ids: [5, 6, 7] }); // Subject IDs, never offering IDs
+    assert.equal(fake.s.posts.length, 1);
+  }, VIEW);
+});
+
+test('instructor subject assignments table: separate Title / Description column, search, filters and cross-section rows', async () => {
+  const fake = server({ seed: (s) => {
+    seedCurriculum(s);
+    s.offerings.push({ offering_id: 101, section_id: 4, subject_id: 5, instructor: 31 }, { offering_id: 102, section_id: 4, subject_id: 6, instructor: 31 },
+      { offering_id: 103, section_id: 14, subject_id: 5, instructor: 32 }, { offering_id: 104, section_id: 14, subject_id: 7, instructor: 32 },
+      { offering_id: 105, section_id: 14, subject_id: 6, instructor: null });
+  } });
+  await scene(fake.handle, async (page) => {
+    await tab(page, ASSIGN);
+    const table = page.getByRole('table', { name: ASSIGN });
+    await table.waitFor();
+    assert.deepEqual(await table.locator('thead th').allTextContents(),
+      ['Instructor', 'MIS Code', 'Subject Code', 'Title / Description', 'Class Section', 'Actions']);
+    const rows = async () => (await table.locator('tbody tr').all()).length;
+    const cells = async (n) => (await table.locator('tbody tr').nth(n).locator('td').allTextContents()).map((t) => t.trim());
+    assert.deepEqual((await cells(0)).slice(0, 5), ['Maria SantosCTU-G ID 7261001', '010021', 'CC 101', 'Introduction to Computing', 'BSIT - 1A']);
+    assert.deepEqual((await cells(2)).slice(1, 5), ['010021', 'CC 101', 'Introduction to Computing', 'BSIT - 1B']); // same subject, other section
+    assert.deepEqual((await cells(3)).slice(0, 5), ['Jose ReyesCTU-G ID 7261002', '010023', 'CC 102L', 'Computer Programming 1 Laboratory', 'BSIT - 1B']);
+    assert.equal((await cells(4))[0], 'Not assigned');
+    await page.getByText(/5\s*subjects · 4\s*assigned ·\s*1\s*without an instructor/).waitFor();
+    await evidence(page, '06-instructor-subject-assignments-table');
+    const search = page.getByLabel('Search MIS code, subject, title or instructor');
+    await search.fill('010021');
+    await table.locator('tbody tr').nth(1).getByRole('cell', { name: 'BSIT - 1B', exact: true }).waitFor();
+    assert.equal(await rows(), 2);
+    await search.fill('laboratory');
+    await table.getByRole('cell', { name: 'CC 102L', exact: true }).waitFor();
+    assert.equal(await rows(), 1);
+    await search.fill('');
+    await page.getByLabel('Assignment status').selectOption('unassigned');
+    await table.getByRole('cell', { name: 'Not assigned' }).waitFor();
+    assert.equal(await rows(), 1);
+    await page.getByLabel('Assignment status').selectOption('');
+    await page.getByLabel('Filter by class section', { exact: true }).selectOption('4');
+    await table.locator('tbody tr').nth(1).getByRole('cell', { name: '010022', exact: true }).waitFor();
+    assert.equal(await rows(), 2);
+    await table.getByRole('row', { name: /010022/ }).getByRole('button', { name: /^History/ }).waitFor(); // existing actions remain
+    await table.getByRole('row', { name: /010022/ }).getByRole('button', { name: /^Revoke/ }).waitFor();
+  }, VIEW);
+});
+
+test('instructor subject assignments: an already assigned subject refuses the whole request and nothing changes', async () => {
+  const fake = server({ seed: (s) => {
+    seedCurriculum(s);
+    s.offerings.push({ offering_id: 101, section_id: 4, subject_id: 6, instructor: 32 });
+  } });
+  await scene(fake.handle, async (page) => {
+    await tab(page, ASSIGN);
+    await page.getByRole('radio', { name: /Maria Santos/ }).check();
+    await page.getByLabel('Class section', { exact: true }).selectOption('4');
+    const subjects = page.getByRole('group', { name: /^Subjects/ });
+    await subjects.getByText(/Already assigned to Jose Reyes/).waitFor();
+    assert.equal(await subjects.getByRole('checkbox', { name: /^010022/ }).isDisabled(), true);
+    await subjects.getByRole('checkbox', { name: /^010021/ }).check();
+    // Someone else assigns CC 101 meanwhile: the server refuses the whole request.
+    fake.s.offerings.push({ offering_id: 102, section_id: 4, subject_id: 5, instructor: 32 });
+    await page.getByRole('button', { name: 'Assign subjects', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Assign subjects' }).click();
+    await page.getByRole('dialog').getByText(/A selected subject already has an instructor in this class section\. Use Reassign for it\. \(010021\)/).waitFor();
+    assert.equal(fake.s.offerings.find((o) => o.offering_id === 102).instructor, 32);
+    assert.equal(fake.s.posts.length, 1); // never retried
   }, VIEW);
 });
 

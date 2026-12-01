@@ -1,9 +1,11 @@
-/** Academic Configuration: exactly six mini-features — Courses, Subjects, Class sections, Curriculum,
- * Subject offerings and Instructor assignments.
+/** Academic Configuration tabs (AC-V03/AC-V05): Courses, Subjects, Class sections, Curriculum and Instructor
+ * subject assignments. School years & semesters and Semester fees are their own pages in the same group.
+ * Subject Offerings are no longer a mini-feature: the internal class records are created by Instructor
+ * subject assignments.
  *
  * Tabs appear only for the exact permission codes the session reports (presentation only); Django
- * re-checks the exact code, Admin role context and Deny precedence on every request. Curriculum,
- * offering and instructor-assignment writes also need their own server switches and build flags.
+ * re-checks the exact code, Admin role context and Deny precedence on every request. Curriculum and
+ * instructor subject assignment writes also need their own server switches and build flags.
  * School years, semesters and the semester fee stay in their own settings pages.
  */
 import { useId, useRef, useState } from 'react';
@@ -13,10 +15,9 @@ import { AREA_CODES } from './academicConfigurationConfig.ts';
 import CurriculaTab from './config/CurriculaTab.tsx';
 import { CoursesTab, SectionsTab, SubjectsTab } from './config/DefinitionTabs.tsx';
 import InstructorAssignmentsTab from './config/InstructorAssignmentsTab.tsx';
-import OfferingsTab from './config/OfferingsTab.tsx';
 import { ring } from './academicStyles.ts';
 
-type TabId = 'courses' | 'subjects' | 'sections' | 'curricula' | 'offerings' | 'assignments';
+type TabId = 'courses' | 'subjects' | 'sections' | 'curricula' | 'assignments';
 const TABS: { id: TabId; label: string; description: string; codes: readonly string[] }[] = [
   { id: 'courses', label: 'Courses', codes: [AREA_CODES.courses],
     description: 'Course codes and names, for example BSIT · Bachelor of Science in Information Technology.' },
@@ -26,10 +27,8 @@ const TABS: { id: TabId; label: string; description: string; codes: readonly str
     description: 'Reusable class sections with an optional adviser, for example BSIT - 1A.' },
   { id: 'curricula', label: 'Curriculum', codes: [AREA_CODES.curricula],
     description: 'Prescribed First and Second semester subjects for a course and year level.' },
-  { id: 'offerings', label: 'Subject offerings', codes: [AREA_CODES.offerings],
-    description: 'Actual MIS-coded classes of a semester, generated from a curriculum.' },
-  { id: 'assignments', label: 'Instructor assignments', codes: [AREA_CODES.teaching],
-    description: 'Eligible instructors assigned to subject offerings, with workload and history.' },
+  { id: 'assignments', label: 'Instructor subject assignments', codes: [AREA_CODES.teaching],
+    description: 'Assign curriculum subjects of a class section to eligible instructors, with academic readiness and history.' },
 ];
 
 export default function AcademicSettingsPanel() {
@@ -88,11 +87,10 @@ export default function AcademicSettingsPanel() {
         {active === 'subjects' && <SubjectsTab canWrite />}
         {active === 'sections' && <SectionsTab canWrite />}
         {active === 'curricula' && <CurriculaTab canWrite />}
-        {active === 'offerings' && <OfferingsTab canWriteOfferings canAssign={grants.has(AREA_CODES.teaching)} />}
         {active === 'assignments' && (periods
           ? <InstructorAssignmentsTab canAssign />
-          : <p className="dashboard-muted text-sm">Instructor assignments also need the academic-period permission to list semesters and
-            offerings. Ask a School Admin to check your access.</p>)}
+          : <p className="dashboard-muted text-sm">Instructor subject assignments also need the academic-period permission to list school
+            years, semesters and academic readiness. Ask a School Admin to check your access.</p>)}
       </div>
     </div>
   );

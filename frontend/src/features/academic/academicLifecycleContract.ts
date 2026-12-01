@@ -169,7 +169,7 @@ export function parseHistoryPage(value: unknown, page: number): HistoryPage {
 export const PREREQUISITE_LABELS: Record<PrerequisiteKey, string> = {
   valid_dates: 'Valid start and end dates',
   approved_fee: 'Approved semester organization fee',
-  academic_offerings: 'Curriculum and subject offerings',
+  academic_offerings: 'Curriculum subjects assigned to instructors',
 };
 export const OBLIGATION_LABELS: Record<ObligationKey, string> = {
   outstanding_clearance_signatures: 'Outstanding clearance signatures',

@@ -47,7 +47,7 @@ function StatusBadge({ status }: { status: SemesterStatus | SchoolYearStatus }) 
 const REQUIREMENT_LABELS: Record<ActivationRequirement, string> = {
   valid_dates: 'Valid start and end dates',
   approved_fee: 'Approved semester organization fee',
-  academic_offerings: 'Curriculum and subject offerings',
+  academic_offerings: 'Curriculum subjects assigned to instructors',
 };
 
 function failureCopy(error: AcademicApiError | null): { title: string; detail: string; retry: boolean } {
@@ -97,7 +97,7 @@ const READINESS_COPY: Record<string, string> = {
   finance_service_inactive: 'The finance service is not active.',
   approved_fee_inconsistent: 'The fee approval record could not be verified. Ask the Technical Super Admin to check it.',
   fee_source_unavailable: 'Fee records cannot be read right now.',
-  no_valid_offerings: 'Add at least one valid subject offering for this semester.',
+  no_valid_offerings: 'Assign at least one curriculum subject with a MIS code to an instructor for this semester.',
   source_unavailable: 'This check cannot be completed right now.',
 };
 const STATUS_TEXT = { ready: 'Ready', missing: 'Missing configuration', unavailable: 'Not available yet' } as const;

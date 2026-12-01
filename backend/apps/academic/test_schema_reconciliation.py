@@ -150,4 +150,9 @@ class SchemaReconciliationTests(TransactionTestCase):
         self.assertIn(("adviser_account_id", "accounts", "account_id"), schema["academic_sections"]["fks"])
         self.assertTrue(schema["academic_semester_participations"]["columns"]["evidence_id"]["null"])
         self.assertEqual(schema["academic_semester_onboardings"]["columns"]["status"]["type"], "enum('Draft','Completed')")
+        # AC-V04 (academic.0008): reversible deactivation is a real ENUM value guarded by the lifecycle CHECK.
+        self.assertEqual(schema["semesters"]["columns"]["status"]["type"],
+                         "enum('Draft','Active','Closed','Archived','Deactivated')")
+        self.assertEqual(schema["semesters"]["constraints"].get("semesters_lifecycle_consistent"), "CHECK")
+        self.assertEqual(schema["semesters"]["constraints"].get("semesters_active_slot_matches_status"), "CHECK")
         self.assertIn("classification", schema["academic_subjects"]["columns"])  # retired, preserved, not dropped

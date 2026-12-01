@@ -351,7 +351,7 @@ export function parseCurriculum(value: unknown): Curriculum {
 export function parseSemesterRef(value: unknown): SemesterRef {
   const v = rec(value);
   return { semester_id: id(v.semester_id), term: oneOf(v.term, TERMS), label: text(v.label, 40),
-    status: oneOf(v.status, ['Draft', 'Active', 'Closed', 'Archived'] as const), school_year_id: id(v.school_year_id),
+    status: oneOf(v.status, ['Draft', 'Active', 'Deactivated', 'Closed', 'Archived'] as const), school_year_id: id(v.school_year_id),
     school_year_label: text(v.school_year_label, 20) };
 }
 

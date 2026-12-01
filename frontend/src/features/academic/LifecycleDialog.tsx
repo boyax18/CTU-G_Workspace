@@ -1,4 +1,5 @@
-/** WF-11.01 activation (D02-D04, D10), closure (D11) and archiving (D12): review, then explicit confirmation.
+/** WF-11.01 activation (D02-D04, D10), closure (D11), archiving (D12) and the AC-V04 reversible deactivation and
+ * reactivation: review, then explicit confirmation.
  *
  * The dialog shows the server's preview exactly (prerequisites, obligations, warnings, blockers) and
  * sends back what was reviewed: the semester version, the Active semester shown and the warnings shown.
@@ -32,7 +33,17 @@ const COPY: Record<Transition, { title: string; confirm: string; busy: string; e
     title: 'Archive this semester?', confirm: 'Archive semester', busy: 'Archiving…',
     effect: 'Archiving keeps all academic, financial and clearance history and authorized access to resolve it. The semester cannot be reopened, activated again or deleted.',
   },
+  deactivation: {
+    title: 'Deactivate this semester?', confirm: 'Deactivate semester', busy: 'Deactivating…',
+    effect: 'Deactivation pauses the semester: new student onboarding stops and no semester is Active until one is activated or reactivated. Every student record, clearance requirement and fee obligation stays exactly as it is. You can reactivate it later; this is not a closure.',
+  },
+  reactivation: {
+    title: 'Reactivate this semester?', confirm: 'Reactivate semester', busy: 'Reactivating…',
+    effect: 'Reactivation makes this semester the Active semester again after its activation requirements are checked. It does not close another semester and creates no student, clearance or fee record; existing records are kept and never duplicated.',
+  },
 };
+const DONE: Record<Transition, string> = { activation: 'activated', closure: 'closed', archive: 'archived',
+  deactivation: 'deactivated', reactivation: 'reactivated' };
 
 const PREREQUISITE_STATUS: Record<string, { mark: string; text: string; tone: string }> = {
   ready: { mark: '✓', text: 'Ready', tone: 'dashboard-accent font-semibold' },
@@ -52,7 +63,9 @@ function refusalText(error: unknown): string {
     case 'prerequisites_missing': return 'Activation prerequisites are not met.';
     case 'active_changed': case 'warnings_changed': return 'The situation changed since this review. Review it again.';
     case 'stale_version': return 'This semester was changed by someone else. Reload and review again.';
-    case 'not_draft': case 'not_active': case 'not_closed': return 'This semester is no longer in the expected status. Reload the list.';
+    case 'not_draft': case 'not_active': case 'not_closed': case 'not_deactivated':
+      return 'This semester is no longer in the expected status. Reload the list.';
+    case 'active_exists': return 'Another semester is Active. Deactivate or close it before reactivating this one.';
     default: return 'The change could not be applied. Reload the list and try again.';
   }
 }
@@ -77,8 +90,8 @@ export default function LifecycleDialog({ transition, semester, yearLabel, build
 
   useEffect(() => {
     let cancelled = false;
-    const request = transition === 'activation'
-      ? getActivationPreview(semester.semester_id) : getObligationPreview(semester.semester_id, transition);
+    const request = transition === 'activation' || transition === 'reactivation'
+      ? getActivationPreview(semester.semester_id, undefined, transition) : getObligationPreview(semester.semester_id, transition);
     request
       .then((data) => { if (!cancelled) setLoad({ status: 'ready', data }); })
       .catch((e: unknown) => {
@@ -105,8 +118,7 @@ export default function LifecycleDialog({ transition, semester, yearLabel, build
         expected_version: data.semester.version, acknowledged_warnings: warnings,
         expected_active_semester_id: 'current_active' in data ? data.current_active?.semester_id ?? null : undefined,
       });
-      const done = transition === 'activation' ? 'activated' : transition === 'closure' ? 'closed' : 'archived';
-      onDone(result, `${semester.label}, S.Y. ${yearLabel}, was ${done}.`);
+      onDone(result, `${semester.label}, S.Y. ${yearLabel}, was ${DONE[transition]}.`);
     } catch (e: unknown) {
       setError(refusalText(e));
     } finally {
@@ -183,7 +195,11 @@ export default function LifecycleDialog({ transition, semester, yearLabel, build
             </div>
           )}
           {!featureOff && !data.can_confirm && (
-            <p className="dashboard-muted text-xs">This action is not possible until every requirement above is ready.</p>
+            <p className="dashboard-muted text-xs">{data.blockers.includes('active_exists')
+              ? 'Another semester is Active. Only one semester can be Active: deactivate or close it first.'
+              : data.blockers.some((b) => b.startsWith('not_'))
+                ? 'This semester is not in a status that allows this action. Reload the list.'
+                : 'This action is not possible until every requirement above is ready.'}</p>
           )}
           {error && (
             <div role="alert" className="dashboard-error-block rounded-xl border p-3">

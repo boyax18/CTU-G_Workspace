@@ -16,7 +16,8 @@ from config import dev_features
 
 from .api import (
     CurrentAcademicPeriodView, SchoolYearCollectionView, SchoolYearDeleteView, SchoolYearHistoryView, SemesterActivationView,
-    SemesterArchiveView, SemesterClosureView, SemesterCorrectionView, SemesterDatesView,
+    SemesterArchiveView, SemesterClosureView, SemesterCorrectionView, SemesterDatesView, SemesterDeactivationView,
+    SemesterReactivationView,
 )
 from .models import AcademicPeriodAuditLog, SchoolYear, Semester
 from .test_wf1101_periods import GATE, World
@@ -82,6 +83,9 @@ class RouteSurfaceTests(SimpleTestCase):
             "api/v1/academic/semesters/<int:semester_id>/activation/": SemesterActivationView,
             "api/v1/academic/semesters/<int:semester_id>/closure/": SemesterClosureView,
             "api/v1/academic/semesters/<int:semester_id>/archive/": SemesterArchiveView,
+            # AC-V04 (owner-approved 1 Dec 2026): reversible deactivation and reactivation.
+            "api/v1/academic/semesters/<int:semester_id>/deactivation/": SemesterDeactivationView,
+            "api/v1/academic/semesters/<int:semester_id>/reactivation/": SemesterReactivationView,
             "api/v1/academic/semesters/<int:semester_id>/corrections/": SemesterCorrectionView,
             "api/v1/academic/catalogue/current-period/": CurrentAcademicPeriodView,
         })

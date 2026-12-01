@@ -39,6 +39,23 @@ def year_with_dates(admin, start=2026):
     return payload["school_year_id"], first, second
 
 
+def deactivate(actor, semester_id, source=READY_BUNDLE):
+    """AC-V04: deactivate through the real preview + confirmation (acknowledging what the preview showed)."""
+    with dependencies.isolated_bundle(source):
+        preview = lifecycle.deactivation_preview(actor=actor, semester_id=semester_id)
+        return lifecycle.deactivate_semester(actor=actor, semester_id=semester_id,
+                                             expected_version=preview["semester"]["version"],
+                                             acknowledged_warnings=preview["warnings"], confirmed=True)
+
+
+def reactivate(actor, semester_id, source=READY_BUNDLE):
+    with dependencies.isolated_bundle(source):
+        preview = lifecycle.reactivation_preview(actor=actor, semester_id=semester_id)
+        return lifecycle.reactivate_semester(actor=actor, semester_id=semester_id,
+                                             expected_version=preview["semester"]["version"],
+                                             acknowledged_warnings=preview["warnings"], confirmed=True)
+
+
 def rows():
     return list(Semester.objects.values().order_by("pk"))
 
@@ -302,6 +319,124 @@ class ClosureAndArchiveTests(TestCase):
 
 
 @override_settings(**CORRECTIONS)
+class DeactivationTests(TestCase):
+    """AC-V04 (owner-approved 1 Dec 2026): Active -> Deactivated -> Active, separate from Closed/Archived."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.w = World()
+
+    def setUp(self):
+        self.year, self.first, self.second = year_with_dates(self.w.admin)
+        activate(self.w.admin, self.first)
+
+    def refused(self, reason, fn, *args, **kwargs):
+        before, audits = rows(), AcademicPeriodAuditLog.objects.count()
+        with self.assertRaises(lifecycle.TransitionRefused) as caught:
+            fn(*args, **kwargs)
+        self.assertEqual(caught.exception.reason, reason)
+        self.assertEqual((before, audits), (rows(), AcademicPeriodAuditLog.objects.count()))
+        return caught.exception
+
+    def test_deactivation_and_reactivation_are_reversible_audited_and_keep_every_record(self):
+        others = other_table_counts()
+        activated = Semester.objects.get(pk=self.first)
+        self.assertEqual(deactivate(self.w.admin, self.first)["status"], "Deactivated")
+        row = Semester.objects.get(pk=self.first)
+        self.assertEqual((row.status, row.active_slot, row.activated_at, row.closed_at, row.archived_at),
+                         ("Deactivated", None, activated.activated_at, None, None))
+        self.assertFalse(dependencies.accepts_new_onboarding(row))  # new onboarding stops while deactivated
+        year = services.list_school_years(actor=self.w.admin)["results"][0]
+        self.assertEqual((year["status"], [s["status"] for s in year["semesters"]]),
+                         ("Between semesters", ["Deactivated", "Draft"]))
+        self.assertEqual(reactivate(self.w.admin, self.first)["status"], "Active")
+        row = Semester.objects.get(pk=self.first)
+        self.assertEqual((row.status, row.active_slot, row.activated_at, row.closed_at), ("Active", 1, activated.activated_at,
+                                                                                          None))
+        self.assertTrue(dependencies.accepts_new_onboarding(row))
+        self.assertEqual(other_table_counts(), others)  # no participation, clearance or fee record created or deleted
+        self.assertEqual(list(AcademicPeriodAuditLog.objects.filter(semester_id=self.first).order_by("pk")
+                              .values_list("action", flat=True))[-3:],
+                         [lifecycle.ACTIVATE_ACTION, lifecycle.DEACTIVATE_ACTION, lifecycle.REACTIVATE_ACTION])
+        events = history.school_year_history(actor=self.w.admin, school_year_id=self.year)["results"]
+        self.assertEqual([(e["description"], e["changes"].get("status")) for e in events[:2]],
+                         [("Semester reactivated", {"before": "Deactivated", "after": "Active"}),
+                          ("Semester deactivated", {"before": "Active", "after": "Deactivated"})])
+
+    def test_invalid_transitions_are_refused_and_closed_or_archived_never_return(self):
+        self.refused("not_deactivated", reactivate, self.w.admin, self.first)  # Active
+        self.refused("not_active", deactivate, self.w.admin, self.second)  # Draft
+        self.assertEqual(lifecycle.reactivation_preview(actor=self.w.admin, semester_id=self.second)["blockers"][:1],
+                         ["not_deactivated"])
+        deactivate(self.w.admin, self.first)
+        self.refused("not_active", deactivate, self.w.admin, self.first)  # already deactivated
+        self.refused("not_active", close, self.w.admin, self.first)  # never closed directly
+        self.refused("not_closed", close, self.w.admin, self.first, archive=True)
+        # Single-Active rule: another Active semester blocks reactivation; it is never closed by it.
+        activate(self.w.admin, self.second)
+        with dependencies.isolated_bundle(READY_BUNDLE):
+            preview = lifecycle.reactivation_preview(actor=self.w.admin, semester_id=self.first)
+        self.assertEqual((preview["blockers"], preview["current_active"]["semester_id"], preview["can_confirm"]),
+                         (["active_exists"], self.second, False))
+        self.refused("active_exists", reactivate, self.w.admin, self.first)
+        self.assertEqual(statuses(), {self.first: "Deactivated", self.second: "Active"})
+        deactivate(self.w.admin, self.second)
+        reactivate(self.w.admin, self.first)
+        close(self.w.admin, self.first)
+        self.refused("not_deactivated", reactivate, self.w.admin, self.first)  # Closed is permanent
+        self.refused("not_active", deactivate, self.w.admin, self.first)
+        close(self.w.admin, self.first, archive=True)
+        self.refused("not_deactivated", reactivate, self.w.admin, self.first)  # Archived is permanent
+        for changes in (dict(status="Deactivated"), dict(status="Active", active_slot=1)):
+            with self.subTest(changes=changes), self.assertRaises(IntegrityError), transaction.atomic():
+                Semester.objects.filter(pk=self.first).update(**changes)  # database CHECK backstop
+        draft = services.create_school_year(actor=self.w.admin, start_year=2030)["semesters"][0]["semester_id"]
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Semester.objects.filter(pk=draft).update(status="Deactivated")  # never activated, no dates
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Semester.objects.filter(pk=self.second).update(active_slot=1)  # a Deactivated row never holds the slot
+
+    def test_reactivation_rechecks_prerequisites_confirmation_and_version(self):
+        deactivate(self.w.admin, self.first)
+        missing = bundle(fee=dependencies.MISSING)
+        with dependencies.isolated_bundle(missing):
+            self.assertIn("prerequisites_missing",
+                          lifecycle.reactivation_preview(actor=self.w.admin, semester_id=self.first)["blockers"])
+        error = self.refused("prerequisites_missing", reactivate, self.w.admin, self.first, source=missing)
+        self.assertEqual(error.missing, ("approved_fee",))
+        with dependencies.isolated_bundle(READY_BUNDLE):
+            preview = lifecycle.reactivation_preview(actor=self.w.admin, semester_id=self.first)
+            version, warnings = preview["semester"]["version"], preview["warnings"]
+            wrong = [] if warnings else ["outside_semester_dates"]
+            call = dict(actor=self.w.admin, semester_id=self.first)
+            self.refused("confirmation_required", lifecycle.reactivate_semester, **call, expected_version=version,
+                         acknowledged_warnings=warnings, confirmed=False)
+            self.refused("warnings_changed", lifecycle.reactivate_semester, **call, expected_version=version,
+                         acknowledged_warnings=wrong, confirmed=True)
+            self.refused("stale_version", lifecycle.reactivate_semester, **call, expected_version=version - 1,
+                         acknowledged_warnings=warnings, confirmed=True)
+            lifecycle.reactivate_semester(**call, expected_version=version, acknowledged_warnings=warnings, confirmed=True)
+        self.assertEqual(statuses()[self.first], "Active")
+
+    def test_gates_permission_and_deny(self):
+        with override_settings(WORKSPACE_ACADEMIC_PERIOD_TRANSITIONS_ENABLED=False):
+            preview = lifecycle.deactivation_preview(actor=self.w.admin, semester_id=self.first)
+            self.assertEqual((preview["feature_enabled"], preview["blockers"]), (False, ["feature_disabled"]))
+            for fn in (lifecycle.deactivate_semester, lifecycle.reactivate_semester):
+                with self.subTest(fn=fn.__name__), self.assertRaises(services.AcademicPeriodFeatureDisabled):
+                    fn(actor=self.w.admin, semester_id=self.first, expected_version=2, acknowledged_warnings=[],
+                       confirmed=True)
+        student = self.w.account("WF1101-DSTU", "Student")
+        for fn in (lifecycle.deactivation_preview, lifecycle.reactivation_preview):
+            with self.subTest(fn=fn.__name__), self.assertRaises(services.AcademicPeriodDenied):
+                fn(actor=student, semester_id=self.first)
+        AccountPermission.objects.create(account=self.w.admin, permission=self.w.perm, effect="Deny")
+        with self.assertRaises(services.AcademicPeriodDenied):
+            deactivate(self.w.admin, self.first)
+        self.assertEqual(statuses()[self.first], "Active")
+
+
+@override_settings(**CORRECTIONS)
 class CorrectionTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -468,6 +603,28 @@ class LifecycleConcurrencyTests(TransactionTestCase):
         self.assertEqual(AcademicPeriodAuditLog.objects.filter(action=lifecycle.ACTIVATE_ACTION).count(), 1)
 
     @override_settings(**CORRECTIONS)
+    def test_reactivation_racing_an_activation_never_produces_two_active_semesters(self):
+        w = World()
+        _, first, second = year_with_dates(w.admin)
+        with dependencies.isolated_bundle(READY_BUNDLE):
+            activate(w.admin, first)
+            deactivate(w.admin, first)
+            back = lifecycle.reactivation_preview(actor=w.admin, semester_id=first)
+            other = lifecycle.activation_preview(actor=w.admin, semester_id=second)
+        results = self.race(
+            lambda: lifecycle.reactivate_semester(actor=w.admin, semester_id=first,
+                                                  expected_version=back["semester"]["version"],
+                                                  acknowledged_warnings=back["warnings"], confirmed=True),
+            lambda: lifecycle.activate_semester(actor=w.admin, semester_id=second,
+                                                expected_version=other["semester"]["version"],
+                                                expected_active_semester_id=None,
+                                                acknowledged_warnings=other["warnings"], confirmed=True))
+        self.assertEqual(sum(r[0] == "ok" for r in results), 1, results)
+        refused = next(r[1] for r in results if r[0] == "error")
+        self.assertIn(getattr(refused, "reason", None), ("active_exists", "active_changed"), refused)
+        self.assertEqual(Semester.objects.filter(status="Active").count(), 1)
+
+    @override_settings(**CORRECTIONS)
     def test_concurrent_corrections_with_one_version_apply_once(self):
         w = World()
         _, first, _ = year_with_dates(w.admin)
@@ -538,6 +695,41 @@ class LifecycleHTTPTests(TestCase):
         events = self.client.get(f"{ROOT}school-years/{self.year}/history/").json()["results"]
         self.assertEqual(events[0]["event"], corrections.HISTORICAL_CORRECTION_ACTION)
         self.assertEqual(self.client.get(f"{ROOT}school-years/999999/history/").status_code, 404)
+
+    def test_deactivation_and_reactivation_routes(self):
+        activate(self.w.admin, self.first)
+        preview = self.client.get(f"{ROOT}semesters/{self.first}/deactivation/")
+        self.assertEqual(preview.status_code, 200, preview.content)
+        self.assertEqual(set(preview.json()), {"semester", "obligations", "warnings", "blockers", "feature_enabled",
+                                               "can_confirm"})
+        body = {"confirmed": True, "expected_version": preview.json()["semester"]["version"],
+                "acknowledged_warnings": preview.json()["warnings"]}
+        self.assertEqual(post(self.client, f"{ROOT}semesters/{self.first}/deactivation/", body, csrf=False).status_code, 403)
+        reply = post(self.client, f"{ROOT}semesters/{self.first}/deactivation/", body)
+        self.assertEqual((reply.status_code, reply.json()["status"]), (200, "Deactivated"), reply.content)
+        listing = self.client.get(f"{ROOT}school-years/").json()["results"][0]
+        self.assertEqual(listing["semesters"][0]["status"], "Deactivated")
+        preview = self.client.get(f"{ROOT}semesters/{self.first}/reactivation/").json()
+        self.assertEqual(set(preview), {"semester", "current_active", "prerequisites", "warnings", "blockers",
+                                        "feature_enabled", "can_confirm"})
+        body = {"confirmed": True, "expected_version": preview["semester"]["version"],
+                "acknowledged_warnings": preview["warnings"]}
+        refused = post(self.client, f"{ROOT}semesters/{self.first}/reactivation/", body)  # real sources: no fee
+        self.assertEqual((refused.status_code, refused.json()["error"]["reason"]), (409, "prerequisites_missing"))
+        again = post(self.client, f"{ROOT}semesters/{self.first}/deactivation/", body)
+        self.assertEqual((again.status_code, again.json()["error"]["reason"], again.json()["error"]["message"]),
+                         (409, "not_active", "Only the Active semester can be closed or deactivated."))
+        with dependencies.isolated_bundle(READY_BUNDLE):
+            reply = post(self.client, f"{ROOT}semesters/{self.first}/reactivation/", body)
+        self.assertEqual((reply.status_code, reply.json()["status"]), (200, "Active"), reply.content)
+        events = self.client.get(f"{ROOT}school-years/{self.year}/history/").json()["results"]
+        self.assertEqual([e["event"] for e in events[:2]], [lifecycle.REACTIVATE_ACTION, lifecycle.DEACTIVATE_ACTION])
+        with override_settings(WORKSPACE_ACADEMIC_PERIOD_TRANSITIONS_ENABLED=False):
+            for path in ("deactivation", "reactivation"):
+                reply = post(self.client, f"{ROOT}semesters/{self.first}/{path}/", body)
+                self.assertEqual((reply.status_code, reply.json()["error"]["code"]), (503, "feature_disabled"), path)
+        student = signed_in(self.w.account("WF1101-HDST", "Student"))
+        self.assertEqual(student.get(f"{ROOT}semesters/{self.first}/reactivation/").status_code, 403)
 
     def test_disabled_lifecycle_gates_answer_feature_disabled(self):
         with override_settings(WORKSPACE_ACADEMIC_PERIOD_TRANSITIONS_ENABLED=False,

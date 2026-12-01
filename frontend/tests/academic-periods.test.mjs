@@ -291,3 +291,32 @@ test('history parses minimized entries and rejects unexpected fields', async () 
   assert.throws(() => lifecycleContract.parseHistoryPage(wrap({ ...entry, actor: 'ADMIN-001' }), 1));
   assert.throws(() => lifecycleContract.parseHistoryPage(wrap({ ...entry, changes: { password: { before: null, after: 'x' } } }), 1));
 });
+
+test('AC-V04: Reactivate and Deactivate stay visible and follow the reversible lifecycle', async () => {
+  const rules = Object.fromEntries(['Draft', 'Active', 'Deactivated', 'Closed', 'Archived'].map((status) => {
+    const r = contract.reversibleActions(status);
+    return [status, [r.reactivate, r.deactivate]];
+  }));
+  assert.deepEqual(rules, { Draft: [false, false], Active: [false, true], Deactivated: [true, false], Closed: [false, false],
+    Archived: [false, false] });
+  for (const status of ['Draft', 'Active', 'Deactivated', 'Closed', 'Archived']) {
+    assert.ok(contract.reversibleActions(status).note.length > 20, status); // every unavailable action is explained
+  }
+  assert.match(contract.reversibleActions('Closed').note, /permanent/);
+  const card = readFileSync(new URL('../src/features/academic/SchoolPeriodsPanel.tsx', import.meta.url), 'utf8');
+  // Both buttons are always rendered (never conditionally hidden); only `disabled` changes.
+  assert.match(card, /disabled=\{!reversible\.reactivate\} aria-describedby=\{noteId\}/);
+  assert.match(card, /disabled=\{!reversible\.deactivate\} aria-describedby=\{noteId\}/);
+  assert.equal(lifecycleContract.parseSemesterRef(ref({ status: 'Deactivated' })).status, 'Deactivated');
+  await withFetch(() => reply(200, ref({ status: 'Deactivated', version: 4 })), async (calls) => {
+    await lifecycleApi.confirmTransition(7, 'deactivation', { expected_version: 3, acknowledged_warnings: [] }, true);
+    assert.deepEqual(posts(calls).map((c) => [c.path, JSON.parse(c.body)]), [[`${ROOT}semesters/7/deactivation/`,
+      { confirmed: true, expected_version: 3, acknowledged_warnings: [] }]]); // no Active-semester field
+  });
+  await withFetch(() => reply(409, { error: { code: 'period_conflict', reason: 'active_exists' } }), async (calls) => {
+    await assert.rejects(lifecycleApi.confirmTransition(7, 'reactivation', { expected_version: 4, acknowledged_warnings: [] }, true),
+      (e) => e.detail.reason === 'active_exists' && !e.outcomeUnknown);
+    assert.equal(posts(calls)[0].path, `${ROOT}semesters/7/reactivation/`);
+    assert.equal(posts(calls).length, 1);
+  });
+});

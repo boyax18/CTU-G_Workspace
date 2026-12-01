@@ -1,4 +1,4 @@
-// WF-11.01 lifecycle UI: activation, closure, corrections and history. Every API call is mocked; the three
+// WF-11.01 lifecycle UI: activation, closure, the AC-V04 reversible deactivation/reactivation, corrections and history. Every API call is mocked; the three
 // academic switches are on for this Vite only. No real database, session or period change.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -37,12 +37,12 @@ function server({ prerequisitesReady = true, impactEvaluated = false } = {}) {
     if (path === `${API}school-years/1/history/`) {
       return respond({ results: state.history, page: 1, page_size: 20, has_next: false });
     }
-    const match = path.match(/semesters\/(\d+)\/(activation|closure|archive|corrections)\/$/);
+    const match = path.match(/semesters\/(\d+)\/(activation|closure|archive|corrections|deactivation|reactivation)\/$/);
     if (!match) return respond({ error: { code: 'not_found' } }, 404);
     const target = find(Number(match[1]));
     const action = match[2];
     if (request.method() === 'GET') {
-      if (action === 'activation') {
+      if (action === 'activation' || action === 'reactivation') {
         const ready = prerequisitesReady ? 'ready' : 'unavailable';
         return respond({ semester: ref(target), current_active: null, warnings: ['outside_semester_dates'],
           prerequisites: [{ key: 'valid_dates', status: 'ready', reason: '' }, { key: 'approved_fee', status: ready, reason: '' },
@@ -67,7 +67,7 @@ function server({ prerequisitesReady = true, impactEvaluated = false } = {}) {
         changes: { start_date: { before: '2026-08-10', after: body.start_date } }, reason: body.reason_code, note: body.reason_note });
       return respond(state.year);
     }
-    const next = { activation: 'Active', closure: 'Closed', archive: 'Archived' }[action];
+    const next = { activation: 'Active', closure: 'Closed', archive: 'Archived', deactivation: 'Deactivated', reactivation: 'Active' }[action];
     Object.assign(target, { status: next, version: target.version + 1, can_edit_dates: false });
     state.year.status = next === 'Active' ? 'Active' : 'Between semesters';
     state.year.can_delete = false;
@@ -97,6 +97,72 @@ test('activation requires reviewing warnings, then sends one confirmation with w
       { confirmed: true, expected_version: 2, acknowledged_warnings: ['outside_semester_dates'], expected_active_semester_id: null }]]);
     assert.ok(fake.state.posts[0].csrf);
     await page.getByRole('button', { name: 'Review closure for First semester, S.Y. 2026–2027' }).waitFor();
+  }, VIEW);
+});
+
+test('AC-V04: Reactivate and Deactivate stay visible after activation and follow the reversible lifecycle', async () => {
+  const fake = server();
+  await scene(fake.handle, async (page) => {
+    await open(page);
+    const where = 'First semester, S.Y. 2026–2027';
+    const card = page.getByRole('article', { name: where });
+    const reactivate = card.getByRole('button', { name: `Reactivate for ${where}` });
+    const deactivate = card.getByRole('button', { name: `Deactivate for ${where}` });
+    // Draft: both visible, both unavailable, with the reason.
+    assert.deepEqual([await reactivate.isVisible(), await reactivate.isDisabled(), await deactivate.isVisible(), await deactivate.isDisabled()],
+      [true, true, true, true]);
+    await card.getByText(/A Draft semester has never been activated: use Review activation\./).waitFor();
+    await card.getByRole('button', { name: `Review activation for ${where}` }).click();
+    let dialog = page.getByRole('dialog', { name: 'Activate this semester?' });
+    await dialog.getByLabel('I reviewed these warnings').check();
+    await dialog.getByRole('button', { name: 'Activate semester' }).click();
+    await page.getByRole('status').filter({ hasText: `${where}, was activated.` }).waitFor();
+    // Active: the actions stay visible; Reactivate is disabled, Deactivate is enabled.
+    await card.getByText('Reactivate is unavailable because this semester is already Active.').waitFor();
+    assert.deepEqual([await reactivate.isVisible(), await reactivate.isDisabled(), await deactivate.isVisible(), await deactivate.isDisabled()],
+      [true, true, true, false]);
+    await deactivate.click();
+    dialog = page.getByRole('dialog', { name: 'Deactivate this semester?' });
+    await dialog.getByText(/Every student record, clearance requirement and fee obligation stays exactly as it is\./).waitFor();
+    await dialog.getByLabel('I reviewed these warnings').check();
+    await dialog.getByRole('button', { name: 'Deactivate semester' }).click();
+    await page.getByRole('status').filter({ hasText: `${where}, was deactivated.` }).waitFor();
+    await card.getByText(/^\W*Deactivated$/).waitFor(); // the status badge
+    // Previously deactivated: Reactivate enabled, Deactivate visible but disabled.
+    await card.getByText(/Deactivate is unavailable because this semester is already deactivated\./).waitFor();
+    assert.deepEqual([await reactivate.isDisabled(), await deactivate.isVisible(), await deactivate.isDisabled()], [false, true, true]);
+    await reactivate.click();
+    dialog = page.getByRole('dialog', { name: 'Reactivate this semester?' });
+    await dialog.getByText(/It does not close another semester and creates no student, clearance or fee record/).waitFor();
+    await dialog.getByLabel('I reviewed these warnings').check();
+    await dialog.getByRole('button', { name: 'Reactivate semester' }).click();
+    await page.getByRole('status').filter({ hasText: `${where}, was reactivated.` }).waitFor();
+    await card.getByText('Reactivate is unavailable because this semester is already Active.').waitFor();
+    assert.deepEqual([await reactivate.isDisabled(), await deactivate.isDisabled()], [true, false]);
+    assert.deepEqual(fake.state.posts.map((p) => [p.path, p.body]), [
+      [`${API}semesters/11/activation/`, { confirmed: true, expected_version: 2, acknowledged_warnings: ['outside_semester_dates'],
+        expected_active_semester_id: null }],
+      [`${API}semesters/11/deactivation/`, { confirmed: true, expected_version: 3, acknowledged_warnings: OBLIGATIONS.map((k) => `${k}_unavailable`) }],
+      [`${API}semesters/11/reactivation/`, { confirmed: true, expected_version: 4, acknowledged_warnings: ['outside_semester_dates'] }]]);
+  }, VIEW);
+});
+
+test('AC-V04: Closed and Archived semesters keep both actions visible but unavailable', async () => {
+  const fake = server();
+  fake.state.year = year({ status: 'Closed', can_edit_dates: false, version: 5 }, { status: 'Archived', can_edit_dates: false, version: 6 },
+    'Archived');
+  await scene(fake.handle, async (page) => {
+    await open(page);
+    for (const [label, status] of [['First semester', 'Closed'], ['Second semester', 'Archived']]) {
+      const where = `${label}, S.Y. 2026–2027`;
+      const card = page.getByRole('article', { name: where });
+      for (const action of ['Reactivate', 'Deactivate']) {
+        const button = card.getByRole('button', { name: `${action} for ${where}` });
+        assert.deepEqual([await button.isVisible(), await button.isDisabled()], [true, true], `${status} ${action}`);
+      }
+      await card.getByText(`A ${status} semester is permanent: it cannot be reactivated or deactivated.`).waitFor();
+    }
+    assert.equal(fake.state.posts.length, 0);
   }, VIEW);
 });
 

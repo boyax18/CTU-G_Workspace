@@ -18,6 +18,8 @@ EVENTS = {
     "academic.semester.activate": "Semester activated",
     "academic.semester.close": "Semester closed",
     "academic.semester.archive": "Semester archived",
+    "academic.semester.deactivate": "Semester deactivated",
+    "academic.semester.reactivate": "Semester reactivated",
     "academic.semester.active_edit": "Active semester edited",
     "academic.semester.historical_correction": "Historical correction",
 }

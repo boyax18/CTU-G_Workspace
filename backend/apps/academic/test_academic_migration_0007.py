@@ -40,7 +40,7 @@ class AcademicMigration0007Tests(TransactionTestCase):
         before = [(model, snapshot(model)) for model in models]
         migrate(LATEST)
 
-        self.assertEqual(applied(), before_migrations | set(LATEST))
+        self.assertEqual(applied(), before_migrations | {("academic", "0007_subject_mis_code_section_adviser")} | set(LATEST))
         self.assertLessEqual(before_keys, foreign_keys())
         for model, rows in before:
             with self.subTest(table=model._meta.db_table):

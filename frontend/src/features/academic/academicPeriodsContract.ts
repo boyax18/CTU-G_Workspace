@@ -2,7 +2,8 @@
  * client-side mirror of the server's date rules (for early feedback only; Django decides). */
 import { ApiError } from '../../api/client.ts';
 
-export type SemesterStatus = 'Draft' | 'Active' | 'Closed' | 'Archived';
+/** AC-V04: Deactivated is a reversible pause of an activated semester (Closed and Archived stay permanent). */
+export type SemesterStatus = 'Draft' | 'Active' | 'Deactivated' | 'Closed' | 'Archived';
 export type SchoolYearStatus = 'Draft' | 'Active' | 'Between semesters' | 'Completed' | 'Archived';
 export type SemesterTerm = 'first' | 'second';
 export type ActivationRequirement = 'valid_dates' | 'approved_fee' | 'academic_offerings';
@@ -58,7 +59,7 @@ export interface DatesRequest {
 
 export const MIN_START_YEAR = 2000;
 export const MAX_START_YEAR = 2100;
-const SEMESTER_STATUSES: readonly string[] = ['Draft', 'Active', 'Closed', 'Archived'];
+const SEMESTER_STATUSES: readonly string[] = ['Draft', 'Active', 'Deactivated', 'Closed', 'Archived'];
 const YEAR_STATUSES: readonly string[] = ['Draft', 'Active', 'Between semesters', 'Completed', 'Archived'];
 const REQUIREMENTS: readonly string[] = ['valid_dates', 'approved_fee', 'academic_offerings'];
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -181,11 +182,12 @@ export function buildDeleteRequest(root: string, schoolYearId: number, expectedS
 export type ConflictReason = 'school_year_exists' | 'stale_version' | 'period_not_draft' | 'semesters_overlap'
   | 'cross_year_overlap' | 'period_in_use' | 'confirmation_mismatch' | 'period_is_draft' | 'impact_unavailable'
   | 'impact_review_required' | 'no_change' | 'not_draft' | 'not_active' | 'not_closed' | 'prerequisites_missing'
-  | 'active_changed' | 'confirmation_required' | 'warnings_changed' | 'transition_conflict';
+  | 'active_changed' | 'confirmation_required' | 'warnings_changed' | 'transition_conflict' | 'not_deactivated'
+  | 'active_exists';
 const CONFLICTS: readonly string[] = ['school_year_exists', 'stale_version', 'period_not_draft', 'semesters_overlap',
   'cross_year_overlap', 'period_in_use', 'confirmation_mismatch', 'period_is_draft', 'impact_unavailable',
   'impact_review_required', 'no_change', 'not_draft', 'not_active', 'not_closed', 'prerequisites_missing',
-  'active_changed', 'confirmation_required', 'warnings_changed', 'transition_conflict'];
+  'active_changed', 'confirmation_required', 'warnings_changed', 'transition_conflict', 'not_deactivated', 'active_exists'];
 /** Dependency keys the server may name in a refusal's `details`. */
 export const DETAIL_KEYS: readonly string[] = ['valid_dates', 'approved_fee', 'academic_offerings',
   'outstanding_clearance_signatures', 'unpaid_fee_obligations', 'incomplete_onboarding',
@@ -282,4 +284,19 @@ export function semestersOverlap(first: [string | null, string | null], second: 
   const b = second.filter((d): d is string => d !== null);
   if (!a.length || !b.length) return false;
   return !(a.reduce((x, y) => (x > y ? x : y)) < b.reduce((x, y) => (x < y ? x : y)));
+}
+
+/** AC-V04: Reactivate and Deactivate stay visible on every semester card; the lifecycle decides which one is
+ * enabled, and the note says why the other is unavailable. Django re-checks every confirmation. */
+export function reversibleActions(status: SemesterStatus): { reactivate: boolean; deactivate: boolean; note: string } {
+  switch (status) {
+    case 'Active': return { reactivate: false, deactivate: true,
+      note: 'Reactivate is unavailable because this semester is already Active.' };
+    case 'Deactivated': return { reactivate: true, deactivate: false,
+      note: 'Deactivate is unavailable because this semester is already deactivated. Reactivation checks the activation requirements again.' };
+    case 'Draft': return { reactivate: false, deactivate: false,
+      note: 'A Draft semester has never been activated: use Review activation. Deactivate and Reactivate apply only after activation.' };
+    default: return { reactivate: false, deactivate: false,
+      note: `A ${status} semester is permanent: it cannot be reactivated or deactivated.` };
+  }
 }

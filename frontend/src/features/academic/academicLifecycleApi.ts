@@ -16,7 +16,8 @@ import type {
   ActivationPreview, CorrectionPreview, HistoryPage, ImpactKey, ObligationPreview, ReasonCode, SemesterRef,
 } from './academicLifecycleContract.ts';
 
-export type Transition = 'activation' | 'closure' | 'archive';
+/** AC-V04 adds the reversible deactivation and reactivation (same switch, confirmation and audit). */
+export type Transition = 'activation' | 'closure' | 'archive' | 'deactivation' | 'reactivation';
 
 const off = (code = 'academic_periods_unavailable', status = 503) =>
   new AcademicApiError('This academic-period action is not available.', { status, code, reason: '', fields: {}, details: [] });
@@ -26,12 +27,14 @@ function semesterPath(semesterId: number, action: Transition | 'corrections'): s
   return `${ACADEMIC_PERIODS_ROUTE_ROOT}semesters/${semesterId}/${action}/`;
 }
 
-export async function getActivationPreview(semesterId: number, enabled = ACADEMIC_PERIODS_ENABLED): Promise<ActivationPreview> {
+/** Activation and reactivation share one preview shape: prerequisites and the current Active semester. */
+export async function getActivationPreview(semesterId: number, enabled = ACADEMIC_PERIODS_ENABLED,
+  transition: 'activation' | 'reactivation' = 'activation'): Promise<ActivationPreview> {
   if (!enabled) throw off();
-  return parseActivationPreview(await getAcademic(semesterPath(semesterId, 'activation')));
+  return parseActivationPreview(await getAcademic(semesterPath(semesterId, transition)));
 }
 
-export async function getObligationPreview(semesterId: number, transition: 'closure' | 'archive',
+export async function getObligationPreview(semesterId: number, transition: 'closure' | 'archive' | 'deactivation',
   enabled = ACADEMIC_PERIODS_ENABLED): Promise<ObligationPreview> {
   if (!enabled) throw off();
   return parseObligationPreview(await getAcademic(semesterPath(semesterId, transition)));

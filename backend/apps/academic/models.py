@@ -6,9 +6,11 @@ Owner-authorized restricted local development, 25 November 2026 (WF11-D01 to D13
   no status column of its own: its status is derived from its two semesters (WF11-D09).
 * Every School Year has exactly one First and one Second Semester, created together in one
   transaction by ``apps.academic.services.create_school_year`` (WF11-D01).
-* Semester status is Draft, Active, Closed or Archived. Lifecycle timestamps and the database
-  CHECK constraints below keep the states consistent: a Draft has never been activated, and a
-  period never returns to Draft or Active once Closed (WF11-D02, D11, D12).
+* Semester status is Draft, Active, Deactivated, Closed or Archived. Lifecycle timestamps and the
+  database CHECK constraints below keep the states consistent: a Draft has never been activated, and a
+  period never returns to Draft or Active once Closed (WF11-D02, D11, D12). Deactivated (AC-V04,
+  owner-approved 1 Dec 2026) is a reversible pause of an activated semester: Active -> Deactivated ->
+  Active. It keeps every record, never holds the single Active slot and is never Closed or Archived.
 * MySQL has no partial unique index, so "at most one Active semester campus-wide" (WF11-D04) is a
   UNIQUE nullable ``active_slot`` that is 1 only while Active (NULLs never collide), tied to the
   status by a CHECK constraint. Transitions also serialize on a row lock (see lifecycle.py).
@@ -41,6 +43,8 @@ class SemesterStatus(models.TextChoices):
     ACTIVE = "Active", "Active"
     CLOSED = "Closed", "Closed"
     ARCHIVED = "Archived", "Archived"
+    # AC-V04: reversible deactivation (appended last so the MySQL ENUM change keeps existing indexes).
+    DEACTIVATED = "Deactivated", "Deactivated"
 
 
 class SchoolYear(models.Model):
@@ -80,7 +84,7 @@ class Semester(models.Model):
         SchoolYear, db_column="school_year_id", on_delete=models.PROTECT, related_name="semesters",
     )
     term = models.PositiveSmallIntegerField(choices=SemesterTerm.choices)
-    status = MySQLEnumField(max_length=8, choices=SemesterStatus.choices, default=SemesterStatus.DRAFT,
+    status = MySQLEnumField(max_length=11, choices=SemesterStatus.choices, default=SemesterStatus.DRAFT,
                             db_default=SemesterStatus.DRAFT)
     # 1 while Active, otherwise NULL. UNIQUE: at most one Active semester campus-wide.
     active_slot = models.PositiveSmallIntegerField(null=True, blank=True, unique=True, editable=False)
@@ -110,13 +114,16 @@ class Semester(models.Model):
                            | (~Q(status=SemesterStatus.ACTIVE) & Q(active_slot__isnull=True))),
                 name="semesters_active_slot_matches_status",
             ),
-            # Lifecycle consistency: Draft was never activated; Active is open; Closed/Archived are
-            # never reopened; any non-Draft period has a complete date range.
+            # Lifecycle consistency: Draft was never activated; Active and Deactivated were activated and
+            # are not closed; Closed/Archived are never reopened; any non-Draft period has a complete
+            # date range.
             models.CheckConstraint(
                 condition=(
                     Q(status=SemesterStatus.DRAFT, activated_at__isnull=True, closed_at__isnull=True,
                       archived_at__isnull=True)
                     | Q(status=SemesterStatus.ACTIVE, activated_at__isnull=False, closed_at__isnull=True,
+                        archived_at__isnull=True, start_date__isnull=False, end_date__isnull=False)
+                    | Q(status=SemesterStatus.DEACTIVATED, activated_at__isnull=False, closed_at__isnull=True,
                         archived_at__isnull=True, start_date__isnull=False, end_date__isnull=False)
                     | Q(status=SemesterStatus.CLOSED, activated_at__isnull=False, closed_at__isnull=False,
                         archived_at__isnull=True, start_date__isnull=False, end_date__isnull=False)

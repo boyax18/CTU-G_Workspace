@@ -66,7 +66,7 @@ const PREREQUISITES: readonly string[] = ['valid_dates', 'approved_fee', 'academ
 const OBLIGATIONS: readonly string[] = ['outstanding_clearance_signatures', 'unpaid_fee_obligations', 'incomplete_onboarding'];
 const IMPACTS: readonly string[] = ['student_participation', 'fee_obligations', 'clearance_records'];
 const REASONS: readonly string[] = ['calendar_change', 'data_entry_correction', 'institutional_directive'];
-const STATUSES: readonly string[] = ['Draft', 'Active', 'Closed', 'Archived'];
+const STATUSES: readonly string[] = ['Draft', 'Active', 'Deactivated', 'Closed', 'Archived'];
 const CODE = /^[a-z][a-z_]{0,59}$/;
 const MAX_ID = 2_147_483_647;
 

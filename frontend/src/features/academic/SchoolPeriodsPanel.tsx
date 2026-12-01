@@ -21,7 +21,7 @@ import {
   badgeClass, compactButton, destructiveButton, fieldClass, formatDate, primaryButton, secondaryButton,
 } from './academicStyles.ts';
 import {
-  parseStartYear, schoolYearBounds, semestersOverlap, validateSemesterRange,
+  parseStartYear, reversibleActions, schoolYearBounds, semestersOverlap, validateSemesterRange,
 } from './academicPeriodsContract.ts';
 import type { ActivationRequirement, FieldName, SchoolYear, SchoolYearPage, SchoolYearStatus, Semester, SemesterStatus } from './academicPeriodsContract.ts';
 import { useDashboardContext } from '../../hooks/useDashboardContext';
@@ -36,7 +36,7 @@ const asAcademic = (error: unknown) => (error instanceof AcademicApiError ? erro
 type Dialog = { kind: Transition | 'correction'; year: SchoolYear; semester: Semester } | null;
 
 const STATUS_MARKS: Record<SemesterStatus | SchoolYearStatus, string> = {
-  Draft: '○', Active: '●', Closed: '■', Archived: '▣', 'Between semesters': '◐', Completed: '✓',
+  Draft: '○', Active: '●', Deactivated: '◌', Closed: '■', Archived: '▣', 'Between semesters': '◐', Completed: '✓',
 };
 
 function StatusBadge({ status }: { status: SemesterStatus | SchoolYearStatus }) {
@@ -252,11 +252,13 @@ function SemesterCard({ year, semester, editing, onEdit, onAction, children }: {
   year: SchoolYear; semester: Semester; editing: boolean; onEdit: () => void;
   onAction: (kind: Transition | 'correction') => void; children?: ReactNode;
 }) {
+  const noteId = useId();
   const where = <span className="sr-only"> for {semester.label}, S.Y. {year.label}</span>;
   const actions: [Transition | 'correction', string][] = semester.status === 'Draft' ? [['activation', 'Review activation']]
     : semester.status === 'Active' ? [['closure', 'Review closure'], ['correction', 'Edit active semester']]
       : semester.status === 'Closed' ? [['archive', 'Review archiving'], ['correction', 'Correct dates']]
-        : [['correction', 'Correct dates']];
+        : semester.status === 'Deactivated' ? [] : [['correction', 'Correct dates']];
+  const reversible = reversibleActions(semester.status);
   return (
     <article className="dashboard-panel rounded-xl border p-4" aria-label={`${semester.label}, S.Y. ${year.label}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -273,6 +275,11 @@ function SemesterCard({ year, semester, editing, onEdit, onAction, children }: {
           {actions.map(([kind, label]) => (
             <button key={kind} type="button" className={compactButton} onClick={() => onAction(kind)}>{label}{where}</button>
           ))}
+          <button type="button" className={compactButton} disabled={!reversible.reactivate} aria-describedby={noteId}
+            onClick={() => onAction('reactivation')}>Reactivate{where}</button>
+          <button type="button" className={compactButton} disabled={!reversible.deactivate} aria-describedby={noteId}
+            onClick={() => onAction('deactivation')}>Deactivate{where}</button>
+          <p id={noteId} className="dashboard-muted basis-full text-xs">{reversible.note}</p>
         </div>
       )}
       {semester.status === 'Draft' && <Prerequisites semester={semester} />}

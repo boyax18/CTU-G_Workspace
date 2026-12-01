@@ -6,7 +6,8 @@ from . import configuration_api as c
 from . import student_api as st
 from .api import (
     CurrentAcademicPeriodView, SchoolYearCollectionView, SchoolYearDeleteView, SchoolYearHistoryView, SemesterActivationView,
-    SemesterArchiveView, SemesterClosureView, SemesterCorrectionView, SemesterDatesView,
+    SemesterArchiveView, SemesterClosureView, SemesterCorrectionView, SemesterDatesView, SemesterDeactivationView,
+    SemesterReactivationView,
 )
 
 configuration_urls = [
@@ -94,6 +95,11 @@ urlpatterns = [
          name="academic-semester-activation"),
     path("semesters/<int:semester_id>/closure/", SemesterClosureView.as_view(), name="academic-semester-closure"),
     path("semesters/<int:semester_id>/archive/", SemesterArchiveView.as_view(), name="academic-semester-archive"),
+    # AC-V04 reversible deactivation / reactivation (same transitions switch).
+    path("semesters/<int:semester_id>/deactivation/", SemesterDeactivationView.as_view(),
+         name="academic-semester-deactivation"),
+    path("semesters/<int:semester_id>/reactivation/", SemesterReactivationView.as_view(),
+         name="academic-semester-reactivation"),
     # GET impact preview / POST reasoned edit (WORKSPACE_ACADEMIC_PERIOD_CORRECTIONS_ENABLED).
     path("semesters/<int:semester_id>/corrections/", SemesterCorrectionView.as_view(),
          name="academic-semester-corrections"),

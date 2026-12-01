@@ -1,4 +1,5 @@
-"""WF-11.01 semester lifecycle: activation (D02-D04, D10), closure (D11) and archiving (D12).
+"""WF-11.01 semester lifecycle: activation (D02-D04, D10), closure (D11), archiving (D12) and the
+AC-V04 reversible deactivation / reactivation (owner-approved 1 Dec 2026).
 
 Every transition is a two-step, manual operation: a read-only *preview* (authorized, never
 locking) and an explicit *confirmation*. Nothing is ever date-triggered.
@@ -18,6 +19,12 @@ Preserved invariants: at most one Active semester (UNIQUE active_slot + CHECK, p
 on the locked service row); Closed/Archived never return to Draft or Active; closing and archiving
 change only the semester row: Student records, fee obligations, clearance signatures and audit
 history are never touched, settled, cleared or deleted.
+
+AC-V04: Active -> Deactivated frees the single Active slot and stops new onboarding; nothing else
+changes. Deactivated -> Active is refused while another semester is Active (it never closes one) and
+re-evaluates the activation prerequisites; it keeps the original ``activated_at`` and creates no
+participation, clearance or fee record (finalization is the only creator, and it is unique per
+Student and semester). A Deactivated semester is never closed or archived directly.
 """
 
 from datetime import datetime
@@ -35,6 +42,8 @@ TRANSITIONS_SETTING = "WORKSPACE_ACADEMIC_PERIOD_TRANSITIONS_ENABLED"
 ACTIVATE_ACTION = "academic.semester.activate"
 CLOSE_ACTION = "academic.semester.close"
 ARCHIVE_ACTION = "academic.semester.archive"
+DEACTIVATE_ACTION = "academic.semester.deactivate"
+REACTIVATE_ACTION = "academic.semester.reactivate"
 REASON_TRANSITION = "manual_transition"
 CAMPUS_TZ = ZoneInfo("Asia/Manila")
 MAX_WARNINGS = 20
@@ -44,7 +53,8 @@ class TransitionRefused(Exception):
     """A lifecycle rule refused the transition; nothing changed."""
 
     REASONS = frozenset({"not_draft", "not_active", "not_closed", "prerequisites_missing", "active_changed",
-                         "confirmation_required", "warnings_changed", "stale_version", "transition_conflict"})
+                         "confirmation_required", "warnings_changed", "stale_version", "transition_conflict",
+                         "not_deactivated", "active_exists"})
 
     def __init__(self, reason, missing=()):
         self.reason = reason if reason in self.REASONS else "transition_conflict"
@@ -156,6 +166,40 @@ def archive_preview(*, actor, semester_id):
                                lambda s, o, _today: _obligation_warnings(o))
 
 
+def deactivation_preview(*, actor, semester_id):
+    """AC-V04: Active -> Deactivated. Outstanding records are shown; they stay exactly as they are."""
+    services.authorize(actor)
+    return _obligation_preview(_load(semester_id), SemesterStatus.ACTIVE, "not_active",
+                               lambda s, o, _today: _obligation_warnings(o))
+
+
+def _reactivation_warnings(semester, today):
+    return _activation_warnings(semester, None, today)
+
+
+def reactivation_preview(*, actor, semester_id):
+    """AC-V04: Deactivated -> Active, with the activation prerequisites and the single-Active rule."""
+    services.authorize(actor)
+    semester = _load(semester_id)
+    actives = _current_active(exclude_id=semester.pk)
+    current = actives[0] if actives else None
+    checks = dependencies.evaluate_prerequisites(semester)
+    blockers = []
+    if semester.status != SemesterStatus.DEACTIVATED:
+        blockers.append("not_deactivated")
+    if current is not None:
+        blockers.append("active_exists")
+    if any(c.status != dependencies.READY for c in checks):
+        blockers.append("prerequisites_missing")
+    enabled = transitions_enabled()
+    if not enabled:
+        blockers.append("feature_disabled")
+    return {"semester": _ref(semester), "current_active": _ref(current) if current else None,
+            "prerequisites": [c.as_dict() for c in checks],
+            "warnings": _reactivation_warnings(semester, campus_today()),
+            "blockers": blockers, "feature_enabled": enabled, "can_confirm": not blockers}
+
+
 # ---- Confirmations --------------------------------------------------------------------------
 
 def _validate_request(semester_id, expected_version, acknowledged_warnings, confirmed):
@@ -260,8 +304,9 @@ def _obligation_transition(*, actor, semester_id, expected_version, acknowledged
             if frozenset(warnings) != acknowledged:
                 raise TransitionRefused("warnings_changed")
             before = services.semester_snapshot(semester)
-            changes = {"status": target_status, stamp_field: CurrentTimestamp(),
-                       "version": expected_version + 1, "updated_at": CurrentTimestamp()}
+            changes = {"status": target_status, "version": expected_version + 1, "updated_at": CurrentTimestamp()}
+            if stamp_field is not None:
+                changes[stamp_field] = CurrentTimestamp()
             if source == SemesterStatus.ACTIVE:
                 changes["active_slot"] = None
             changed = Semester.objects.using(DEFAULT_DB_ALIAS).filter(
@@ -297,3 +342,54 @@ def archive_semester(*, actor, semester_id, expected_version, acknowledged_warni
         acknowledged_warnings=acknowledged_warnings, confirmed=confirmed, source=SemesterStatus.CLOSED,
         target_status=SemesterStatus.ARCHIVED, stamp_field="archived_at", action=ARCHIVE_ACTION,
         refusal="not_closed", warnings_for=lambda s, o, _today: _obligation_warnings(o))
+
+
+def deactivate_semester(*, actor, semester_id, expected_version, acknowledged_warnings, confirmed):
+    """AC-V04: reversible deactivation of the Active semester. Frees the single Active slot; every
+    participation, clearance requirement, fee obligation and audit row is kept unchanged."""
+    return _obligation_transition(
+        actor=actor, semester_id=semester_id, expected_version=expected_version,
+        acknowledged_warnings=acknowledged_warnings, confirmed=confirmed, source=SemesterStatus.ACTIVE,
+        target_status=SemesterStatus.DEACTIVATED, stamp_field=None, action=DEACTIVATE_ACTION, refusal="not_active",
+        warnings_for=lambda s, o, _today: _obligation_warnings(o))
+
+
+def reactivate_semester(*, actor, semester_id, expected_version, acknowledged_warnings, confirmed):
+    """AC-V04: Deactivated -> Active under the activation prerequisites and the single-Active rule.
+
+    Refused (``active_exists``) while another semester is Active: reactivation never closes another
+    semester. ``activated_at`` keeps the first activation; no Student record is created or duplicated.
+    """
+    acknowledged = _validate_request(semester_id, expected_version, acknowledged_warnings, confirmed)
+    services.authorize(actor)
+    try:
+        with transaction.atomic(using=DEFAULT_DB_ALIAS, durable=True):
+            auth = services.lock_and_authorize(actor)
+            target, actives = _locked(semester_id)
+            if target.status != SemesterStatus.DEACTIVATED:
+                raise TransitionRefused("not_deactivated")
+            if target.version != expected_version:
+                raise TransitionRefused("stale_version")
+            if actives:
+                raise TransitionRefused("active_exists")
+            missing = [c.key for c in dependencies.evaluate_prerequisites(target) if c.status != dependencies.READY]
+            if missing:
+                raise TransitionRefused("prerequisites_missing", missing)
+            warnings = _reactivation_warnings(target, campus_today())
+            if frozenset(warnings) != acknowledged:
+                raise TransitionRefused("warnings_changed")
+            before = services.semester_snapshot(target)
+            changed = Semester.objects.using(DEFAULT_DB_ALIAS).filter(
+                pk=target.pk, status=SemesterStatus.DEACTIVATED, version=expected_version).update(
+                status=SemesterStatus.ACTIVE, active_slot=1, version=expected_version + 1, updated_at=CurrentTimestamp())
+            if changed != 1:
+                raise TransitionRefused("transition_conflict")
+            target.refresh_from_db()
+            services.write_audit(auth, action=REACTIVATE_ACTION, school_year_id=target.school_year_id,
+                                 semester_id=target.pk, old_value=before, reason=REASON_TRANSITION,
+                                 new_value=_audit_snapshot(target, acknowledged_warnings=sorted(warnings)))
+            SchoolYear.objects.using(DEFAULT_DB_ALIAS).filter(pk=target.school_year_id).update(
+                updated_at=CurrentTimestamp())
+    except IntegrityError as exc:
+        raise TransitionRefused("transition_conflict") from exc
+    return _ref(Semester.objects.using(DEFAULT_DB_ALIAS).select_related("school_year").get(pk=target.pk))

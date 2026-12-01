@@ -10,7 +10,7 @@ This is deliberately NOT a RegistrationReviewAPI subclass: the existing WF-02 re
 (init_registration_review_metadata_local_dev.unexpected_review_routes) keeps covering exactly the
 review routes it was approved for, and these routes neither match nor weaken it.
 
-Lifecycle (activation/closure/archive) and correction confirmations are additionally gated by
+Lifecycle (activation/closure/archive/deactivation/reactivation) and correction confirmations are additionally gated by
 WORKSPACE_ACADEMIC_PERIOD_TRANSITIONS_ENABLED / WORKSPACE_ACADEMIC_PERIOD_CORRECTIONS_ENABLED
 (default off, refused in production); their GET previews need only the base gate and report
 ``feature_enabled``. No fee-setting or curriculum route exists here.
@@ -69,8 +69,10 @@ CONFLICT_MESSAGES = {
 }
 TRANSITION_MESSAGES = {
     "not_draft": "Only a Draft semester can be activated.",
-    "not_active": "Only the Active semester can be closed.",
+    "not_active": "Only the Active semester can be closed or deactivated.",
     "not_closed": "Only a Closed semester can be archived.",
+    "not_deactivated": "Only a Deactivated semester can be reactivated.",
+    "active_exists": "Another semester is Active. Deactivate or close it before reactivating this one.",
     "prerequisites_missing": "Activation prerequisites are not met.",
     "active_changed": "The Active semester changed. Review the summary again.",
     "confirmation_required": "Confirm the change to continue.",
@@ -278,6 +280,28 @@ class SemesterArchiveView(_SemesterPreviewConfirmView):
 
     def confirm(self, actor, semester_id, data):
         return lifecycle.archive_semester(
+            actor=actor, semester_id=semester_id, expected_version=data["expected_version"],
+            acknowledged_warnings=data["acknowledged_warnings"], confirmed=data["confirmed"])
+
+
+class SemesterDeactivationView(_SemesterPreviewConfirmView):
+    """AC-V04: reversible deactivation (same transition switch, HDAC and confirmation protocol)."""
+
+    preview = staticmethod(lifecycle.deactivation_preview)
+    confirm_fields = TRANSITION_FIELDS
+
+    def confirm(self, actor, semester_id, data):
+        return lifecycle.deactivate_semester(
+            actor=actor, semester_id=semester_id, expected_version=data["expected_version"],
+            acknowledged_warnings=data["acknowledged_warnings"], confirmed=data["confirmed"])
+
+
+class SemesterReactivationView(_SemesterPreviewConfirmView):
+    preview = staticmethod(lifecycle.reactivation_preview)
+    confirm_fields = TRANSITION_FIELDS
+
+    def confirm(self, actor, semester_id, data):
+        return lifecycle.reactivate_semester(
             actor=actor, semester_id=semester_id, expected_version=data["expected_version"],
             acknowledged_warnings=data["acknowledged_warnings"], confirmed=data["confirmed"])
 

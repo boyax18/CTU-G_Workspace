@@ -4457,8 +4457,9 @@ the Class Section while access, teaching assignments and student records continu
 existing rules. Generated names, A–D letters, version checks and historical protections still apply.
 
 Migration `academic.0007_subject_mis_code_section_adviser` was verified with fresh and populated
-disposable MySQL 8.4 databases. The new fields are staged for manual acceptance and the local
-`ctug_workspace` migration is pending separate authorization. [Migration Log](../database/MIGRATION_LOG.md#academic-configuration-ac-v01-and-ac-v02--1-december-2026) · [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v01-and-ac-v02)
+disposable MySQL 8.4 databases. The owner-authorized local application to `ctug_workspace` completed
+on 1 December 2026 after a verified backup restoration and rehearsal. Manual acceptance is pending.
+[Migration Log](../database/MIGRATION_LOG.md#owner-authorized-local-application-of-academic0007) · [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v01-and-ac-v02)
 
 Human Approval: ☐ Approved by: ______  Date: ______
 

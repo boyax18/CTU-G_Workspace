@@ -467,5 +467,38 @@ Section natural key and the offering MIS code constraints remained enforced. Ful
 was regenerated from the disposable schema, and the Django autodetector reported zero drift.
 [Full Schema](full_schema.dbml) · [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v01-and-ac-v02)
 
-The new migration is staged for local acceptance. Applying `0007` to `ctug_workspace` requires
-separate owner authorization. WF-11.01 Human Approval is pending.
+At implementation handoff, application to `ctug_workspace` awaited separate owner authorization.
+
+### Owner-authorized local application of academic.0007
+
+On 1 December 2026, the owner authorized `academic.0007_subject_mis_code_section_adviser` on
+`ctug_workspace`. The preflight ran from clean `ronald` at
+`16506add8137065fc8e5d894c6ce96fa494d0e4e`. Django connected over TLS to MySQL 8.4.13 at
+`127.0.0.1:3306`, server UUID `572f22ac-f59d-11f0-9fed-47ab84955e15`. The migration graph
+contained exactly one pending forward step and the source ledger held 40 entries. The operator
+stopped the launcher's Django, Vite and outbox worker process trees before the backup and live verification.
+
+| Check | Execution evidence, Asia/Manila |
+| --- | --- |
+| Fresh encrypted backup | Captured at 19:37:16 as `.local/wf11-inventory-private/wf11-ac-v01-v02-20261201-193716-5ba495c6.sql.dpapi` using Windows CurrentUser DPAPI. The 151,910-byte ciphertext has SHA-256 `98bacc2f130b97b4e026920b231b8897e5d1a6d424b03fc26e833be5a38f77cb`. The consistent InnoDB dump stayed in memory before encryption. Source write counters and snapshots matched across the backup. |
+| Verified restoration | At 19:37:27 the independent MySQL instance `9158cc3f-ed7b-11f1-a47c-36d6d7d82b35` matched all 46 tables, row hashes, column and key metadata, and 40 migration entries. Restoration used a named pipe with TCP, MySQL X and events off. MySQL validated the restored foreign keys when they were installed. The DDL comparison normalized 36 equivalent character-set spellings. |
+| Rehearsal | Django applied the single target on the restored copy. Its generated DDL SHA-256 was `7410de0f3f27cd4e4658c1271e6721d79e0675248d4d775145e8932b49cc6545`. The existing rows and migration history matched the backup. The isolated browser signed in normally and passed both workflows. The isolated server shut down and its directory was removed. |
+| Local application | Django applied `0007` at 19:44:51 using the same generated DDL. At 19:44:52 all pre-existing row hashes matched across the 46 tables, projecting the original columns on Subjects and Class Sections. The 40 original ledger rows, including their timestamps, matched, and the one added entry was `0007`. `showmigrations`, the Django system check and the migration drift check passed. |
+| New columns and integrity | MySQL reported nullable `academic_subjects.mis_code` as `varchar(20)` and nullable `academic_sections.adviser_account_id` as `int`. The latter references `accounts.account_id` with `NO ACTION` for deletion and update. The one existing Class Section retained its identity and read back with a `NULL` Adviser. There were zero existing Subjects. The 104 foreign-key and 95 unique-index checks found zero violations. All 78 CHECK constraints were enforced. |
+
+The verified snapshots cover accounts, permissions, sessions, audits, academic and enrollment
+records, and clearance and finance tables. Subject offerings and Instructor assignments each
+contained zero rows both before and after, and their schema, relationships and constraints matched.
+
+The existing `Start-CTUG-LAN.ps1 -Local` launcher restarted Django and Vite on loopback, with the
+19-entry feature registry reporting Ready and Active Role switching on. The verification launch
+used process-local in-memory mail with the delivery worker off. At 19:45:03, the dashboard, session
+and CSRF routes returned HTTP 200. The five protected endpoints checked returned HTTP 401 for an
+anonymous client. Read-only School Admin checks found one Class Section and two eligible Instructor
+candidates. The source smoke checks performed zero writes.
+
+The isolated browser used the real Vite and Django application on the migrated restore. It verified
+Subject MIS code creation, editing, listing and search, with case and leading zeros in MySQL. It
+verified the Class sections wording and Adviser lookup by name and CTU-G ID, assignment,
+replacement and clearing. The source database contains the owner's records for manual acceptance.
+WF-11.01 Human Approval remains pending.

@@ -285,6 +285,14 @@ Related decision register: D-79, D-80, D-81, D-82, D-85, D-88, D-89, D-90, and p
 | FR-ACA-09 | P1 | Onboarding SHALL be distinct for each Student and academic period, preserve previous-period submissions, accept controlled corrections/reverification, and show a clear status (Not Started, Draft, Submitted, Needs Correction, Verified). If official verification is unavailable, it SHALL support a recoverable pending state without falsely declaring eligibility. |
 | FR-ACA-10 | P0 | Verified subject-to-class/Instructor assignments for clearance or group-rating eligibility SHALL originate from official CTU information or authorized verification, not merely from a typed subject name. Irregular, transferee, newcomer, absent and returning Student cases SHALL be assessed for the selected period without retroactively fabricating enrollment. |
 
+#### Academic Configuration revisions for FR-ACA-01 and FR-ACA-04
+
+- **AC-V01** adds optional Subject MIS code text to create, edit, list and search. The Workspace format preserves leading zeros and case. Offering MIS codes retain their separate semester-scoped identity.
+- **AC-V02** names the interface **Class sections**. The existing Class Section authority can assign, replace or clear an eligible Instructor as Adviser. This relationship carries zero additional privileges or student-record access.
+- Existing Subject and Class Section records retain their identities and history. The fields are nullable, and version checking and auditing apply to changes through Academic Configuration.
+
+Implementation evidence is recorded in [WF-11.01](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-1101--manage-authorized-academic-period-settings) and [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v01-and-ac-v02).
+
 ### 5.6 Finance and the SSG Advisor (Finance Monitor) responsibility
 
 | ID | Priority | Requirement |

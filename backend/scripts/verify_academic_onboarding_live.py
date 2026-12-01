@@ -1,4 +1,4 @@
-"""AC-R01..06 real-stack acceptance: real browser -> Vite -> Django live server -> disposable MySQL.
+"""Academic Configuration and onboarding real-stack acceptance on disposable MySQL.
 
 Run from backend (blank LAN role-context variables, like every isolated run):
     .venv/Scripts/python.exe scripts/verify_academic_onboarding_live.py [evidence-directory]
@@ -156,11 +156,16 @@ class AcademicOnboardingLiveAcceptance(LiveServerTestCase):
 
         # ---- Phase 1: School Admin configuration through the real UI --------------------------------
         admin = self.phase("admin", data)
+        # The separate activation phase has its own isolated cache window, like each live phase.
+        activation = self.phase("activation", data)
         subjects = {s.code: s for s in Subject.objects.all()}
         self.assertEqual({c: (str(s.lecture_units) if s.lecture_units is not None else None,
                               str(s.lab_units) if s.lab_units is not None else None) for c, s in subjects.items()},
                          {"CC 101": ("3.0", None), "CC 102": ("3.0", None), "CC 102L": (None, "1.0"),
                           "GE 01": ("1.5", None), "NSTP 1": (None, None), "CC 103": ("3.0", None)})
+        self.assertEqual({c: s.mis_code for c, s in subjects.items() if s.mis_code is not None}, {"CC 102": "00aB-12"})
+        self.assertEqual(dict(Section.objects.filter(course__code="BSIT").values_list("section_letter", "adviser_id")),
+                         {"A": w.instructor2.pk, "B": None, "C": None})
         offerings = SubjectOffering.objects.filter(semester_id=first)
         self.assertEqual(offerings.count(), 15)  # three sections x five prescribed subjects
         self.assertEqual(offerings.filter(mis_code__isnull=True).count(), 0)
@@ -171,7 +176,7 @@ class AcademicOnboardingLiveAcceptance(LiveServerTestCase):
 
         # ---- Phase 2: Regular, Irregular and blocked Students ---------------------------------------------
         with patch("apps.academic.onboarding._fail", side_effect=_failing):
-            students = self.phase("students", {**data, **admin})
+            students = self.phase("students", {**data, **activation})
         self.assertEqual(FAIL_NEXT["fired"], 1)  # the injected failure really happened and rolled back
         regular = SemesterParticipation.objects.get(student=w.student, semester_id=first)
         irregular = SemesterParticipation.objects.get(student=w.student2, semester_id=first)
@@ -194,7 +199,7 @@ class AcademicOnboardingLiveAcceptance(LiveServerTestCase):
         self.assertEqual(sections, {"BSIT - 1A", "BSIT - 1B"})  # offerings from two sections
 
         # ---- Phase 3: Instructor visibility and the reassignment guard ------------------------------------
-        reassign = self.phase("instructor", {**data, **admin, **students})
+        reassign = self.phase("instructor", {**data, **activation, **students})
         target = SubjectOffering.objects.get(pk=reassign["guarded_offering_id"])
         self.assertEqual(teaching.current_assignment(target).instructor_id, w.instructor.pk)  # refused: unchanged
         pending = ClearanceRequirement.objects.filter(offering=target)
@@ -204,7 +209,7 @@ class AcademicOnboardingLiveAcceptance(LiveServerTestCase):
         # this one offering. Only then may it change hands; the signed decisions must stay untouched.
         pending.update(status="Signed", signed_at=timezone.now())
         decisions = list(pending.order_by("pk").values("pk", "signatory_id", "status", "signed_at"))
-        moved = self.phase("reassign", {**data, **admin, **students, **reassign})
+        moved = self.phase("reassign", {**data, **activation, **students, **reassign})
         self.assertEqual(teaching.current_assignment(target).instructor_id, w.instructor2.pk)
         self.assertEqual(list(ClearanceRequirement.objects.filter(offering=target).order_by("pk")
                               .values("pk", "signatory_id", "status", "signed_at")), decisions)
@@ -227,7 +232,7 @@ class AcademicOnboardingLiveAcceptance(LiveServerTestCase):
         activate(w.admin, second, source=dependencies.DEFAULT_BUNDLE)
         blocked = self.phase("next-semester", data)
         self.assertFalse(SemesterParticipation.objects.filter(semester_id=second).exists())
-        print(json.dumps({"database": settings.REGISTRATION_TEST_DATABASE, "admin": admin, "students": students,
+        print(json.dumps({"database": settings.REGISTRATION_TEST_DATABASE, "admin": admin, "activation": activation, "students": students,
                           "instructor": reassign, "reassign": moved, "next_semester": blocked}, indent=1))
 
 

@@ -2,8 +2,8 @@
 
 Run: python manage.py test apps.academic.test_academic_migration_0005 --settings=config.test_settings --noinput
 
-A fresh install is exercised by every isolated run (the runner migrates the empty database through
-0006). These tests roll the academic app back to the 0004 baseline, write representative historical
+A fresh install is exercised by every isolated run (the runner migrates the empty database to the
+latest state). These tests roll the academic app back to the 0004 baseline, write representative historical
 rows with the 0004 schema, and migrate forward again:
 
 * legacy data is preserved (primary keys, foreign keys, classification values, original section
@@ -27,7 +27,7 @@ from . import legacy
 from .test_wf1101_periods import World
 
 BASELINE = [("academic", "0004_student_semester_onboarding")]
-LATEST = [("academic", "0006_offering_mis_code_semester_unique")]
+LATEST = [("academic", "0007_subject_mis_code_section_adviser")]
 
 
 def migrate(targets):
@@ -80,9 +80,9 @@ class AcademicMigration0005Tests(TransactionTestCase):
             migrate(LATEST)
         except legacy.LegacyConflict:
             sql("UPDATE academic_subjects SET lab_units = NULL WHERE lecture_units IS NOT NULL")
-            sql("SET FOREIGN_KEY_CHECKS = 0")
-            sql("DELETE FROM academic_sections")
-            sql("SET FOREIGN_KEY_CHECKS = 1")
+            if legacy.preflight(connection)["blocking"]:
+                # The invalid-name test only creates unreferenced sections.
+                sql("DELETE FROM academic_sections")
             migrate(LATEST)
 
     # ---- representative 0004 data (raw SQL against the 0004 schema) ---------------------------

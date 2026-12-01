@@ -214,7 +214,8 @@ export function ConfirmDialog({ title, body, confirmLabel, busyLabel, destructiv
 export interface FilterSpec { name: string; label: string; options: { value: string; label: string }[] }
 type Listing<T> = { status: 'loading'; key: string } | { status: 'failed'; error: unknown; key: string }
   | { status: 'ready'; data: Page<T>; key: string };
-type RowAction<T> = { kind: 'view' | 'edit' | 'delete'; item: T } | { kind: 'status'; item: T; status: DefinitionStatus } | null;
+type RowAction<T> = { kind: 'view' | 'delete'; item: T } | { kind: 'edit'; item: T; trigger: HTMLButtonElement }
+  | { kind: 'status'; item: T; status: DefinitionStatus } | null;
 
 export interface RecordManagerProps<T> {
   noun: string;
@@ -235,6 +236,9 @@ export interface RecordManagerProps<T> {
   update: (item: T, values: Values) => Promise<T>;
   editInitial: (item: T) => Values;
   editNote?: (item: T) => string | null;
+  editTitle?: (item: T) => string;
+  createMessage?: (item: T) => string;
+  emptyMessage?: string;
   canDelete: (item: T) => boolean;
   remove: (item: T) => Promise<void>;
   setStatus: (item: T, status: DefinitionStatus) => Promise<T>;
@@ -284,7 +288,8 @@ export function RecordManager<T>(props: RecordManagerProps<T>) {
     try {
       const made = await props.create(create.values);
       create.setValues(props.createInitial);
-      setNotice({ kind: 'success', text: `${props.labelOf(made)} was added. This change is audited.` });
+      const message = props.createMessage?.(made) ?? `${props.labelOf(made)} was added.`;
+      setNotice({ kind: 'success', text: `${message} This change is audited.` });
       setPage(1); reload();
     } catch (error: unknown) {
       const found = fieldErrors(error);
@@ -343,7 +348,7 @@ export function RecordManager<T>(props: RecordManagerProps<T>) {
         {listing.status === 'failed' && <LoadFailure error={listing.error} onRetry={reload} />}
         {listing.status === 'ready' && rows.length === 0 && (
           <p className="dashboard-muted mt-4 rounded-xl border border-dashed p-4 text-center text-sm">
-            {q || Object.values(filters).some(Boolean) ? 'Nothing matches this search.' : `No ${props.noun}s yet.`}</p>)}
+            {props.emptyMessage ?? (q || Object.values(filters).some(Boolean) ? 'Nothing matches this search.' : `No ${props.noun}s yet.`)}</p>)}
         {rows.length > 0 && (
           <DataTable caption={props.title} columns={props.columns} rows={rows} keyOf={props.keyOf} dimmed={updating}
             actions={(item) => {
@@ -353,7 +358,9 @@ export function RecordManager<T>(props: RecordManagerProps<T>) {
                 <button type="button" className={compactButton} onClick={() => setAction({ kind: 'view', item })}>
                   View<span className="sr-only"> {label}</span></button>
                 {props.canWrite && !retired && (
-                  <button type="button" className={compactButton} onClick={() => { setNotice(null); setAction({ kind: 'edit', item }); }}>
+                  <button type="button" className={compactButton} onClick={(event) => {
+                    setNotice(null); setAction({ kind: 'edit', item, trigger: event.currentTarget });
+                  }}>
                     Edit<span className="sr-only"> {label}</span></button>)}
                 {props.canWrite && statusActions(item).map((a) => (
                   <button key={a.status} type="button" className={compactButton}
@@ -374,9 +381,13 @@ export function RecordManager<T>(props: RecordManagerProps<T>) {
       {action?.kind === 'view' && (
         <DetailsDialog title={props.labelOf(action.item)} rows={props.details(action.item)} onClose={() => setAction(null)} />)}
       {action?.kind === 'edit' && (
-        <FormDialog key={props.keyOf(action.item)} title={`Edit ${props.labelOf(action.item)}?`} initial={props.editInitial(action.item)}
+        <FormDialog key={props.keyOf(action.item)} title={props.editTitle?.(action.item) ?? `Edit ${props.labelOf(action.item)}?`}
+          initial={props.editInitial(action.item)}
           note={props.editNote?.(action.item) ?? null} render={(p) => props.renderForm(p, action.item)} validate={props.validate}
-          save={(values) => props.update(action.item, values)} onClose={() => setAction(null)}
+          save={(values) => props.update(action.item, values)} onClose={() => {
+            setAction(null);
+            requestAnimationFrame(() => action.trigger.focus());
+          }}
           onSaved={(saved) => done(`${props.labelOf(saved)} was updated. This change is audited.`)} />)}
       {action?.kind === 'delete' && (
         <ConfirmDialog title={`Delete ${props.labelOf(action.item)}?`} destructive confirmLabel={`Delete ${props.noun}`} busyLabel="Deleting…"

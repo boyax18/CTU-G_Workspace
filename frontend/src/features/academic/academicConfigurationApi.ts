@@ -17,12 +17,13 @@ export interface Course { course_id: number; code: string; name: string; status:
   in_use: boolean; can_delete: boolean; references: { curricula: number; sections: number; offerings: number } }
 export interface SubjectRef { subject_id: number; code: string; title: string; lecture_units: string | null;
   lab_units: string | null; status: DefinitionStatus }
-export interface Subject extends SubjectRef { version: number; in_use: boolean; can_delete: boolean;
+export interface Subject extends SubjectRef { mis_code: string | null; version: number; in_use: boolean; can_delete: boolean;
   references: { curriculum_entries: number; offerings: number } }
 export interface SectionRef { section_id: number; name: string; short_name: string; year_level: number;
   section_letter: string; course_id: number; course_code: string }
 export interface Section extends SectionRef { course: { course_id: number; code: string; name: string };
-  legacy_name: string | null; status: DefinitionStatus; version: number; in_use: boolean; can_delete: boolean;
+  adviser: Instructor | null; legacy_name: string | null; status: DefinitionStatus; version: number;
+  in_use: boolean; can_delete: boolean;
   references: { offerings: number; onboardings: number; participations: number } }
 export interface CurriculumEntry { curriculum_subject_id: number; year_level: number; term: Term; subject: SubjectRef }
 export interface Curriculum { curriculum_id: number; course: { course_id: number; code: string; name: string };
@@ -84,11 +85,11 @@ export class ConfigApiError extends ApiError {
 export const REASON_TEXT: Record<string, string> = {
   code_exists: 'This code is already used.',
   label_exists: 'This course and year level already have a curriculum with that version label.',
-  section_exists: 'This section already exists for the course and year level.',
+  section_exists: 'This class section already exists for the course and year level.',
   entry_exists: 'This subject is already in the curriculum.',
   offering_exists: 'This subject is already offered to the section this semester.',
   stale_version: 'This record was changed by someone else. Reload and try again.',
-  in_use: 'This record is already used, so it can only be retired, not changed or deleted.',
+  in_use: 'This change is unavailable while the record is in use.',
   invalid_transition: 'This status change is not allowed.',
   not_available: 'An inactive or retired definition cannot be used here.',
   not_draft: 'Only an unpublished curriculum can be published.',
@@ -115,7 +116,7 @@ const REASONS = Object.keys(REASON_TEXT);
 const FIELD_NAMES = ['code', 'name', 'title', 'lecture_units', 'lab_units', 'label', 'year_level', 'section_letter', 'term',
   'status', 'expected_version', 'expected_mis_code', 'confirmed', 'reason_code', 'q', 'page', 'assignment', 'mis_code', 'rows',
   'first_term_subject_ids', 'second_term_subject_ids', 'offering_ids', 'course_id', 'subject_id', 'section_id', 'semester_id',
-  'curriculum_id', 'curriculum_subject_id', 'offering_id', 'instructor_account_id', 'expected_assignment_id'];
+  'curriculum_id', 'curriculum_subject_id', 'offering_id', 'instructor_account_id', 'expected_assignment_id', 'adviser_account_id'];
 const ROW_FIELD = /^rows\.(\d{1,2})\.mis_code$/;
 const SAFE_FIELD_TEXT = new Set(['Use 1 to 20 letters, digits, spaces, dots, hyphens or slashes.',
   'Enter a name of up to 150 characters.', 'Enter a title or description of up to 200 characters.',
@@ -125,6 +126,7 @@ const SAFE_FIELD_TEXT = new Set(['Use 1 to 20 letters, digits, spaces, dots, hyp
   'Choose the First or Second semester.', 'Choose a valid status.', 'Reload and try again.',
   'Confirm the change to continue.', 'Choose a reason.', 'Use up to 50 plain characters.', 'Invalid page.',
   'Choose assigned or unassigned.', 'Enter the official MIS code: 1 to 20 letters, digits or hyphens.',
+  'Use 1 to 20 ASCII letters, digits or internal hyphens for the official MIS code.', 'Choose an eligible Instructor.',
   'Review the generated offerings and try again.', 'Choose up to 30 different subjects.', 'Choose 1 to 30 different offerings.',
   'Choose a valid item.', 'Enter a name.', 'Enter a title or description.', 'Enter a version label.',
   'Enter the official MIS code.', 'Choose at least one First semester subject.',
@@ -299,8 +301,9 @@ export function parseSubjectRef(value: unknown): SubjectRef {
 
 export function parseSubject(value: unknown): Subject {
   const v = rec(value); const r = rec(v.references);
-  if ('classification' in v || 'mis_code' in v) throw invalid(); // retired / belongs to offerings
-  return { ...parseSubjectRef(v), version: id(v.version), in_use: bool(v.in_use), can_delete: bool(v.can_delete),
+  if ('classification' in v) throw invalid(); // retired
+  return { ...parseSubjectRef(v), mis_code: misCode(v.mis_code, true), version: id(v.version),
+    in_use: bool(v.in_use), can_delete: bool(v.can_delete),
     references: { curriculum_entries: count(r.curriculum_entries), offerings: count(r.offerings) } };
 }
 
@@ -314,6 +317,7 @@ export function parseSectionRef(value: unknown): SectionRef {
 export function parseSection(value: unknown): Section {
   const v = rec(value); const c = rec(v.course); const r = rec(v.references);
   return { ...parseSectionRef(v), course: { course_id: id(c.course_id), code: text(c.code, 20), name: text(c.name, 150) },
+    adviser: v.adviser === null ? null : parseInstructor(v.adviser),
     legacy_name: optText(v.legacy_name, 20), status: oneOf(v.status, STATUSES), version: id(v.version), in_use: bool(v.in_use),
     can_delete: bool(v.can_delete),
     references: { offerings: count(r.offerings), onboardings: count(r.onboardings), participations: count(r.participations) } };
@@ -411,7 +415,7 @@ export const deleteCourse = async (courseId: number, expectedVersion: number) =>
   deleted('course_id', courseId)(await configPost(`courses/${courseId}/delete/`, { expected_version: expectedVersion }));
 
 /** Lecture and laboratory units are mutually exclusive; ``null`` means None (never zero). */
-export interface SubjectBody { code: string; title: string; lecture_units: string | null; lab_units: string | null }
+export interface SubjectBody { code: string; title: string; lecture_units: string | null; lab_units: string | null; mis_code?: string | null }
 export const listSubjects = async (query: ListQuery = {}) => parsePage(await configGet('subjects/', query), parseSubject);
 export const createSubject = async (body: SubjectBody) => parseSubject(await configPost('subjects/', body));
 export const updateSubject = async (subjectId: number, body: Partial<SubjectBody> & { expected_version: number }) =>
@@ -423,14 +427,19 @@ export const deleteSubject = async (subjectId: number, expectedVersion: number) 
 
 export const listSections = async (query: ListQuery & { course_id?: number; year_level?: number } = {}) =>
   parsePage(await configGet('sections/', query), parseSection);
-export const createSection = async (body: { course_id: number; year_level: number; section_letter: string }) =>
+interface SectionBody { year_level: number; section_letter: string; adviser_account_id?: number | null }
+export const createSection = async (body: SectionBody & { course_id: number }) =>
   parseSection(await configPost('sections/', body));
-export const updateSection = async (sectionId: number, body: { year_level: number; section_letter: string; expected_version: number }) =>
+export const updateSection = async (sectionId: number, body: SectionBody & { expected_version: number }) =>
   parseSection(await configPost(`sections/${sectionId}/`, body));
 export const setSectionStatus = async (sectionId: number, status: DefinitionStatus, expectedVersion: number) =>
   parseSection(await configPost(`sections/${sectionId}/status/`, { status, expected_version: expectedVersion }));
 export const deleteSection = async (sectionId: number, expectedVersion: number) =>
   deleted('section_id', sectionId)(await configPost(`sections/${sectionId}/delete/`, { expected_version: expectedVersion }));
+export async function searchSectionAdvisers(q: string): Promise<Instructor[]> {
+  const value = rec(await configGet('sections/advisers/', { q: q.trim() || undefined }));
+  return list(value.results, parseInstructor, 20);
+}
 
 export interface PlanBody { label: string; first_term_subject_ids: number[]; second_term_subject_ids: number[] }
 export async function listCurricula(query: ListQuery & { course_id?: number; year_level?: number } = {}) {

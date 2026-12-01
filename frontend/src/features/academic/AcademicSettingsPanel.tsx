@@ -1,4 +1,4 @@
-/** Academic Configuration: exactly six mini-features — Courses, Subjects, Sections, Curriculum,
+/** Academic Configuration: exactly six mini-features — Courses, Subjects, Class sections, Curriculum,
  * Subject offerings and Instructor assignments.
  *
  * Tabs appear only for the exact permission codes the session reports (presentation only); Django
@@ -21,9 +21,9 @@ const TABS: { id: TabId; label: string; description: string; codes: readonly str
   { id: 'courses', label: 'Courses', codes: [AREA_CODES.courses],
     description: 'Course codes and names, for example BSIT · Bachelor of Science in Information Technology.' },
   { id: 'subjects', label: 'Subjects', codes: [AREA_CODES.subjects],
-    description: 'Subject codes and descriptions with lecture units or laboratory units.' },
-  { id: 'sections', label: 'Sections', codes: [AREA_CODES.sections],
-    description: 'Reusable sections by course, year level and letter A to D, for example BSIT - 1A.' },
+    description: 'Subject codes and descriptions with optional MIS codes and units.' },
+  { id: 'sections', label: 'Class sections', codes: [AREA_CODES.sections],
+    description: 'Reusable class sections with an optional adviser, for example BSIT - 1A.' },
   { id: 'curricula', label: 'Curriculum', codes: [AREA_CODES.curricula],
     description: 'Prescribed First and Second semester subjects for a course and year level.' },
   { id: 'offerings', label: 'Subject offerings', codes: [AREA_CODES.offerings],

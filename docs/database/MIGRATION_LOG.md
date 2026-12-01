@@ -450,3 +450,22 @@ The owner accepted the Academic Configuration reset and its recorded verificatio
 at commit `0cceca41fc0ecaf2f9a2c40df80139cc9e097d70` on `ronald`. The loopback application is
 running for manual user acceptance testing. The owner will rebuild the academic configuration
 through the School Admin interfaces. Workflow Human Approval remains pending that testing.
+
+## Academic Configuration AC-V01 and AC-V02 — 1 December 2026
+
+`academic.0007_subject_mis_code_section_adviser` follows `academic.0006_offering_mis_code_semester_unique`
+and depends on the configured account model. It adds `academic_subjects.mis_code` as nullable
+`varchar(20)` and `academic_sections.adviser_account_id` as a nullable foreign key to
+`accounts.account_id`. The migration leaves both values `NULL` for pre-existing rows. The Django
+relationship uses `SET_NULL` when an account can be deleted. MySQL enforces the foreign key without
+cascading section deletion.
+
+MySQL 8.4.13 verified a fresh installation and a populated `0006` upgrade. The upgrade test
+compared pre-existing column values across academic, account, access-control, clearance and finance
+tables, including their audit and historical relationships. The Subject unit checks, the Class
+Section natural key and the offering MIS code constraints remained enforced. Full Schema section 8
+was regenerated from the disposable schema, and the Django autodetector reported zero drift.
+[Full Schema](full_schema.dbml) · [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v01-and-ac-v02)
+
+The new migration is staged for local acceptance. Applying `0007` to `ctug_workspace` requires
+separate owner authorization. WF-11.01 Human Approval is pending.

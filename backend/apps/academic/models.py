@@ -222,12 +222,15 @@ class Course(models.Model):
         db_table = "academic_courses"
 
 
+MIS_CODE_MAX = 20
+
+
 class Subject(models.Model):
     """clearance.subjects.manage: a reusable subject with optional lecture OR laboratory units.
 
     Lecture and laboratory units are optional and mutually exclusive (database CHECK
     ``academic_subjects_units_exclusive``): a subject with both components is two subject records
-    (for example CC 102 and CC 102L). MIS codes belong to subject offerings, never to subjects.
+    (for example CC 102 and CC 102L). The optional subject MIS code is independent of offering MIS codes.
     ``classification`` is a retired legacy column (academic.0005): it is no longer read or written by
     any API and is kept only so existing values are preserved until an approved removal.
     """
@@ -235,6 +238,7 @@ class Subject(models.Model):
     subject_id = models.AutoField(primary_key=True)
     code = models.CharField(max_length=20, unique=True)
     title = models.CharField(max_length=200)
+    mis_code = models.CharField(max_length=MIS_CODE_MAX, null=True, blank=True)
     classification = models.CharField(max_length=60, null=True, blank=True, editable=False)  # legacy, read-only
     lecture_units = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
     lab_units = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
@@ -261,7 +265,7 @@ SECTION_LETTERS = ("A", "B", "C", "D")
 
 
 class Section(models.Model):
-    """academic.sections.manage: a reusable course/year-level section (BSIT - 1A), across school years.
+    """academic.sections.manage: a reusable class section (BSIT - 1A), across school years.
 
     The canonical identity is (course, year level, section letter A-D); the display name is derived,
     never stored. ``legacy_name`` (physical column ``name``) keeps the original free-text name of a
@@ -272,6 +276,8 @@ class Section(models.Model):
     course = models.ForeignKey(Course, db_column="course_id", on_delete=models.PROTECT, related_name="sections")
     year_level = models.PositiveSmallIntegerField()
     section_letter = models.CharField(max_length=1)
+    adviser = models.ForeignKey(settings.AUTH_USER_MODEL, db_column="adviser_account_id", on_delete=models.SET_NULL,
+                                related_name="academic_sections_advised", null=True, blank=True)
     legacy_name = models.CharField(max_length=20, db_column="name", null=True, blank=True, editable=False)
     status = _status_field()
     version = models.PositiveIntegerField(default=1, db_default=1)
@@ -371,9 +377,6 @@ class CurriculumSubject(models.Model):
         indexes = [models.Index(fields=["curriculum", "year_level", "term"], name="academic_curriculum_plan_idx")]
 
 
-MIS_CODE_MAX = 20
-
-
 class SubjectOffering(models.Model):
     """An actual class: one curriculum subject offered to one section in one semester (not the plan).
 
@@ -409,8 +412,8 @@ class SubjectOffering(models.Model):
 class TeachingAssignment(models.Model):
     """clearance.teaching_assignments.manage: one instructor for one offering, with full history.
 
-    Distinct from section adviser appointments (academic.advisers.manage), which are not modelled
-    here. ``active_slot`` is 1 only while Active (UNIQUE with the offering): at most one current
+    Independent of the optional class section adviser. ``active_slot`` is 1 only while Active
+    (UNIQUE with the offering): at most one current
     instructor per offering on MySQL. Ended rows are kept; nothing is ever overwritten.
     """
 

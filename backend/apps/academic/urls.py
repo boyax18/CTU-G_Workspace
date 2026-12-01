@@ -19,6 +19,7 @@ configuration_urls = [
     path("subjects/<int:subject_id>/status/", c.SubjectStatus.as_view(), name="academic-config-subject-status"),
     path("subjects/<int:subject_id>/delete/", c.SubjectDelete.as_view(), name="academic-config-subject-delete"),
     path("sections/", c.SectionCollection.as_view(), name="academic-config-sections"),
+    path("sections/advisers/", c.SectionAdvisers.as_view(), name="academic-config-section-advisers"),
     path("sections/<int:section_id>/", c.SectionDetail.as_view(), name="academic-config-section"),
     path("sections/<int:section_id>/status/", c.SectionStatus.as_view(), name="academic-config-section-status"),
     path("sections/<int:section_id>/delete/", c.SectionDelete.as_view(), name="academic-config-section-delete"),

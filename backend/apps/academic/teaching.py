@@ -111,6 +111,15 @@ def _instructor_accounts(q):
 def eligible_instructors(*, actor, q=None, semester_id=None):
     """Existing approved, active, eligible Instructor accounts (search by name or CTU-G ID)."""
     configuration.authorize_read(actor, "teaching")
+    return _eligible_instructor_results(q, semester_id)
+
+
+def eligible_advisers(*, actor, q=None):
+    configuration.authorize_read(actor, "sections")
+    return _eligible_instructor_results(q)
+
+
+def _eligible_instructor_results(q, semester_id=None):
     q = parse_search(q)
     if semester_id is not None:
         semester_id = parse_id(semester_id, "semester_id")
@@ -208,7 +217,7 @@ def _guard_requirements(offering, next_instructor_id):
                                     [offering.mis_code or offering.subject.code, str(len(stranded))])
 
 
-def _lock_eligible_instructor(instructor_id):
+def lock_eligible_instructor(instructor_id):
     if not Account.objects.using(DB).select_for_update().filter(pk=instructor_id).exists():
         raise services.AcademicPeriodNotFound()
     if not instructor_eligible(instructor_id):
@@ -234,7 +243,7 @@ def assign_offerings(*, actor, instructor_account_id, semester_id, offering_ids)
         foreign = [o.mis_code or o.subject.code for o in offerings if o.semester_id != semester.pk]
         if foreign:
             raise ConfigurationConflict("cross_semester", foreign)
-        _lock_eligible_instructor(instructor_id)
+        lock_eligible_instructor(instructor_id)
         taken = list(TeachingAssignment.objects.using(DB).select_for_update().select_related("offering__subject")
                      .filter(offering_id__in=offering_ids, status=AssignmentStatus.ACTIVE).order_by("assignment_id"))
         if taken:
@@ -269,7 +278,7 @@ def assign_instructor(*, actor, offering_id, instructor_account_id, expected_ass
             raise ConfigurationConflict("assignment_changed")
         if current is not None and current.instructor_id == instructor_id:
             raise ConfigurationConflict("no_change")
-        _lock_eligible_instructor(instructor_id)
+        lock_eligible_instructor(instructor_id)
         _guard_requirements(offering, instructor_id)
         if current is not None:
             _end(auth, current, "replaced")

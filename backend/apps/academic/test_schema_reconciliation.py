@@ -125,7 +125,7 @@ class SchemaReconciliationTests(TransactionTestCase):
     def test_revised_rules_are_real_database_constraints(self):
         schema = live_schema()
         expected = {
-            "academic_subjects": {"academic_subjects_units_exclusive": "CHECK"},
+            "academic_subjects": {"academic_subjects_units_exclusive": "CHECK", "academic_subjects_units_range": "CHECK"},
             "academic_sections": {"academic_sections_canonical_unique": "UNIQUE", "academic_sections_letter_valid": "CHECK"},
             "academic_curriculum_versions": {"academic_curricula_plan_label_unique": "UNIQUE",
                                              "academic_curricula_year_level_range": "CHECK"},
@@ -143,6 +143,11 @@ class SchemaReconciliationTests(TransactionTestCase):
         for gone in ("academic_sections_unique", "academic_curricula_course_label_unique", "academic_curriculum_subject_unique"):
             self.assertFalse(any(gone in t["constraints"] for t in schema.values()), gone)
         self.assertEqual(schema["academic_subject_offerings"]["columns"]["mis_code"]["type"], "varchar(20)")
+        subject_mis = schema["academic_subjects"]["columns"]["mis_code"]
+        adviser = schema["academic_sections"]["columns"]["adviser_account_id"]
+        self.assertEqual((subject_mis["type"], subject_mis["null"], subject_mis["key"]), ("varchar(20)", True, ""))
+        self.assertEqual((adviser["type"], adviser["null"]), ("int", True))
+        self.assertIn(("adviser_account_id", "accounts", "account_id"), schema["academic_sections"]["fks"])
         self.assertTrue(schema["academic_semester_participations"]["columns"]["evidence_id"]["null"])
         self.assertEqual(schema["academic_semester_onboardings"]["columns"]["status"]["type"], "enum('Draft','Completed')")
         self.assertIn("classification", schema["academic_subjects"]["columns"])  # retired, preserved, not dropped

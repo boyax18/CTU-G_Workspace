@@ -24,7 +24,7 @@ Abbreviations: `cfg` = `backend/apps/academic/test_academic_configuration.py`, `
 | Subjects: lecture-only, laboratory-only, neither accepted; both refused (frontend, backend, DB) | `configuration.check_units_exclusive`, CHECK `academic_subjects_units_exclusive`, `UnitFields` | cfg `test_units_are_optional_and_mutually_exclusive`, mig upgrade test, br-cfg "subjects…", fe-cfg | PASS |
 | Partial updates cannot introduce conflicts; decimals preserved; invalid values refused | `update_subject` (UNSET semantics, effective final values) | cfg `test_partial_updates_validate_the_effective_final_values`, cfgh end-to-end | PASS |
 | Classification removed from active UI/API; legacy values preserved | `Subject.classification` editable=False; API fields; 0005 keeps the column | cfg (TypeError on `classification`), cfgh (400), fe-cfg (`doesNotMatch classification`), mig (value preserved) | PASS |
-| MIS code absent from Subject | `subject_payload`, `parseSubject` | cfg, fe-cfg strict parsing | PASS |
+| Subject contract at the 30 November baseline omitted MIS code | `subject_payload`, `parseSubject` before AC-V01 | cfg, fe-cfg strict parsing at that baseline | PASS |
 | Referenced subjects keep code/title/units; deletion refused | `subject_in_use`, `subject_references` | cfg `test_referenced_subjects_keep_their_definition…` | PASS |
 | Legacy subjects with both units handled without data loss | `legacy.py` preflight; 0005 stage 1 | mig `test_subject_with_both_units_refuses_before_any_schema_change` | PASS |
 | Sections: A–D accepted, invalid letters refused, generated names, duplicates refused, search and filters | `create_section`, `_section_search`, CHECK + UNIQUE | cfg `SectionTests` (3), br-cfg "sections…" | PASS |
@@ -95,3 +95,14 @@ Abbreviations: `cfg` = `backend/apps/academic/test_academic_configuration.py`, `
 
 Full regression totals, commands and database identities are recorded in `docs/testing/TEST_RESULTS.md`
 (30 November 2026 section) and the Migration Log entry.
+
+## Academic Configuration AC-V01 and AC-V02 — 1 December 2026
+
+| Revision | Current contract | Verification |
+| --- | --- | --- |
+| AC-V01 | The Subject form, edit dialog, table and search support optional MIS code text. The `subjects/` contract trims surrounding Unicode White_Space, preserves case and leading zeros, rejects unsupported characters and stores blank as `NULL`. A Subject MIS code can be shared by several subjects. Offering MIS codes retain their semester-scoped key. | `SubjectTests`, `ConfigurationHTTPTests`, frontend contract and browser tests |
+| AC-V02 naming | The existing `sections/` endpoints serve the **Class sections** tab, form, edit dialog and table. The canonical course, year and A–D letter still generate `BSIT - 1A`. | `SectionTests`, Academic Configuration browser test |
+| AC-V02 adviser | `sections/advisers/` uses `academic.sections.manage` with the existing Instructor eligibility rules. Selection uses account ID, and the form and table use the account's name and CTU-G ID. Administrators can assign, replace or clear an adviser. Missing selections display **Not assigned**. | `SectionTests`, `ConfigurationHTTPTests`, Academic Configuration browser test |
+| History and migration | `academic.0007` adds two nullable columns. Edits to the Subject MIS code or Adviser remain available on referenced records, with version and audit checks. Existing references protect Subject definitions, Class Section identity and deletion of referenced records. | `AcademicMigration0007Tests`, `SchemaReconciliationTests`, Subject and Section service tests |
+
+Run counts and real-stack evidence are in [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v01-and-ac-v02).

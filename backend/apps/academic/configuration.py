@@ -181,13 +181,17 @@ def valid_mis_code(value):
     return isinstance(value, str) and _MIS.fullmatch(value) is not None
 
 
-def parse_mis_code(raw, field="mis_code"):
+def parse_mis_code(raw, field="mis_code", *, required=True):
     """Trim surrounding whitespace and validate the preserved identifier."""
+    if raw is None and not required:
+        return None
     if type(raw) is not str:
         _invalid(field, "required" if raw is None else "invalid")
     text = raw.strip(_MIS_WHITESPACE)
     if not text:
-        _invalid(field, "required")
+        if required:
+            _invalid(field, "required")
+        return None
     if not valid_mis_code(text):
         _invalid(field)
     return text
@@ -497,7 +501,7 @@ def subject_ref(subject):
 
 def subject_payload(subject):
     references = subject_references(subject)
-    return {**subject_ref(subject), "version": subject.version,
+    return {**subject_ref(subject), "mis_code": subject.mis_code, "version": subject.version,
             "in_use": references["curriculum_entries"] > 0 or references["offerings"] > 0,
             "references": {k: references[k] for k in ("curriculum_entries", "offerings")},
             "can_delete": not any(references.values()),
@@ -511,58 +515,61 @@ def list_subjects(*, actor, q=None, status=None, page=1):
     if status is not None:
         qs = qs.filter(status=parse_status(status))
     if q:
-        qs = qs.filter(Q(code__icontains=q) | Q(title__icontains=q))
+        qs = qs.filter(Q(code__icontains=q) | Q(title__icontains=q) | Q(mis_code__icontains=q))
     return _listing(qs, page, subject_payload)
 
 
-def create_subject(*, actor, code, title, lecture_units=None, lab_units=None):
+def create_subject(*, actor, code, title, lecture_units=None, lab_units=None, mis_code=None):
     code, title = normalize_code(code, "code"), clean_text(title, "title", 200)
+    mis_code = parse_mis_code(mis_code, required=False)
     lecture, lab = parse_units(lecture_units, "lecture_units"), parse_units(lab_units, "lab_units")
     check_units_exclusive(lecture, lab)
 
     def apply(auth):
         if Subject.objects.using(DB).filter(code=code).exists():
             raise ConfigurationConflict("code_exists")
-        subject = Subject.objects.using(DB).create(code=code, title=title, lecture_units=lecture, lab_units=lab,
-                                                   created_by=auth.account)
+        subject = Subject.objects.using(DB).create(code=code, title=title, mis_code=mis_code,
+                                                   lecture_units=lecture, lab_units=lab, created_by=auth.account)
         audit(auth, "academic.subject.create", "subject", subject.pk, None,
-              {"code": code, "title": title, "lecture_units": _units(lecture), "lab_units": _units(lab)})
+              {"code": code, "title": title, "mis_code": mis_code,
+               "lecture_units": _units(lecture), "lab_units": _units(lab)})
         return subject.pk
     return subject_payload(Subject.objects.using(DB).get(pk=write(actor, "subjects", apply)))
 
 
 def update_subject(*, actor, subject_id, expected_version, code=UNSET, title=UNSET, lecture_units=UNSET,
-                   lab_units=UNSET):
+                   lab_units=UNSET, mis_code=UNSET):
     """Partial update: an omitted field keeps its stored value. The EFFECTIVE final values are
     validated (so a partial update can never pair lecture and laboratory units)."""
     subject_id, expected_version = parse_id(subject_id, "subject_id"), parse_version(expected_version)
-    given = {"code": None if code is UNSET else normalize_code(code, "code"),
-             "title": None if title is UNSET else clean_text(title, "title", 200),
+    given = {"code": UNSET if code is UNSET else normalize_code(code, "code"),
+             "title": UNSET if title is UNSET else clean_text(title, "title", 200),
              "lecture_units": UNSET if lecture_units is UNSET else parse_units(lecture_units, "lecture_units"),
              "lab_units": UNSET if lab_units is UNSET else parse_units(lab_units, "lab_units")}
+    mis_code = UNSET if mis_code is UNSET else parse_mis_code(mis_code, required=False)
 
     def apply(auth):
         subject = _locked(Subject, subject_id)
         _check_version(subject, expected_version)
         current = {"code": subject.code, "title": subject.title, "lecture_units": subject.lecture_units,
                    "lab_units": subject.lab_units}
-        final = {"code": given["code"] or current["code"], "title": given["title"] or current["title"],
-                 "lecture_units": current["lecture_units"] if given["lecture_units"] is UNSET else given["lecture_units"],
-                 "lab_units": current["lab_units"] if given["lab_units"] is UNSET else given["lab_units"]}
+        final = {field: current[field] if value is UNSET else value for field, value in given.items()}
+        next_mis_code = subject.mis_code if mis_code is UNSET else mis_code
         check_units_exclusive(final["lecture_units"], final["lab_units"])
-        if final == current:
+        if final == current and next_mis_code == subject.mis_code:
             raise ConfigurationConflict("no_change")
-        # Version-safe references: a referenced subject keeps its code, title and units.
-        if subject_in_use(subject):
+        # Versions protect the referenced subject definition. A subject MIS code does not identify an offering.
+        if final != current and subject_in_use(subject):
             raise ConfigurationConflict("in_use")
         if final["code"] != subject.code and Subject.objects.using(DB).filter(code=final["code"]).exclude(
                 pk=subject.pk).exists():
             raise ConfigurationConflict("code_exists")
-        before = {**current, "lecture_units": _units(current["lecture_units"]),
+        before = {**current, "mis_code": subject.mis_code, "lecture_units": _units(current["lecture_units"]),
                   "lab_units": _units(current["lab_units"]), "version": subject.version}
-        _bump(Subject, subject, **final)
+        _bump(Subject, subject, **final, mis_code=next_mis_code)
         audit(auth, "academic.subject.update", "subject", subject.pk, before,
-              {**final, "lecture_units": _units(final["lecture_units"]), "lab_units": _units(final["lab_units"]),
+              {**final, "mis_code": next_mis_code, "lecture_units": _units(final["lecture_units"]),
+               "lab_units": _units(final["lab_units"]),
                "version": subject.version})
         return subject.pk
     return subject_payload(Subject.objects.using(DB).get(pk=write(actor, "subjects", apply)))
@@ -582,8 +589,9 @@ def delete_subject(*, actor, subject_id, expected_version):
     def apply(auth):
         subject = _locked(Subject, subject_id)
         return _delete(auth, Subject, subject, expected_version, "subject",
-                       {"code": subject.code, "title": subject.title, "lecture_units": _units(subject.lecture_units),
-                        "lab_units": _units(subject.lab_units)}, subject_references(subject))
+                       {"code": subject.code, "title": subject.title, "mis_code": subject.mis_code,
+                        "lecture_units": _units(subject.lecture_units), "lab_units": _units(subject.lab_units)},
+                       subject_references(subject))
     return {"deleted": True, "subject_id": write(actor, "subjects", apply)}
 
 
@@ -603,9 +611,12 @@ def section_references(section):
 
 
 def section_payload(section):
+    from .teaching import instructor_ref
+
     references = section_references(section)
     return {**section_ref(section), "course": {"course_id": section.course_id, "code": section.course.code,
                                                "name": section.course.name},
+            "adviser": instructor_ref(section.adviser) if section.adviser_id is not None else None,
             "legacy_name": section.legacy_name, "status": section.status, "version": section.version,
             "in_use": any(references.values()), "references": references, "can_delete": not any(references.values()),
             "created_at": _iso(section.created_at), "updated_at": _iso(section.updated_at)}
@@ -626,11 +637,14 @@ def _section_search(qs, q):
     return qs.filter(Q(course__code__icontains=q) | Q(course__name__icontains=q))
 
 
+def _sections_qs():
+    return Section.objects.using(DB).select_related("course", "adviser__profile")
+
+
 def list_sections(*, actor, q=None, course_id=None, year_level=None, status=None, page=1):
     authorize_read(actor, "sections")
     q, page = parse_search(q), parse_page(page)
-    qs = Section.objects.using(DB).select_related("course").order_by("course__code", "year_level", "section_letter",
-                                                                     "section_id")
+    qs = _sections_qs().order_by("course__code", "year_level", "section_letter", "section_id")
     if course_id is not None:
         qs = qs.filter(course_id=parse_id(course_id, "course_id"))
     if year_level is not None:
@@ -643,12 +657,25 @@ def list_sections(*, actor, q=None, course_id=None, year_level=None, status=None
 
 
 def _section_snapshot(section):
-    return {"course_id": section.course_id, "year_level": section.year_level, "section_letter": section.section_letter}
+    return {"course_id": section.course_id, "year_level": section.year_level, "section_letter": section.section_letter,
+            "adviser_account_id": section.adviser_id}
 
 
-def create_section(*, actor, course_id, year_level, section_letter):
+def _validate_adviser(adviser_id):
+    from .teaching import lock_eligible_instructor
+
+    if adviser_id is not None:
+        try:
+            lock_eligible_instructor(adviser_id)
+        except (services.AcademicPeriodNotFound, ConfigurationConflict):
+            _invalid("adviser_account_id")
+
+
+def create_section(*, actor, course_id, year_level, section_letter, adviser_account_id=None):
     course_id, year_level = parse_id(course_id, "course_id"), parse_year_level(year_level)
     letter = parse_letter(section_letter)
+    if adviser_account_id is not None:
+        adviser_account_id = parse_id(adviser_account_id, "adviser_account_id")
 
     def apply(auth):
         course = Course.objects.using(DB).select_for_update().filter(pk=course_id).first()
@@ -658,33 +685,43 @@ def create_section(*, actor, course_id, year_level, section_letter):
             raise ConfigurationConflict("not_available")
         if Section.objects.using(DB).filter(course=course, year_level=year_level, section_letter=letter).exists():
             raise ConfigurationConflict("section_exists")
+        _validate_adviser(adviser_account_id)
         section = Section.objects.using(DB).create(course=course, year_level=year_level, section_letter=letter,
-                                                   created_by=auth.account)
+                                                   adviser_id=adviser_account_id, created_by=auth.account)
         audit(auth, "academic.section.create", "section", section.pk, None, _section_snapshot(section))
         return section.pk
-    return section_payload(Section.objects.using(DB).select_related("course").get(pk=write(actor, "sections", apply)))
+    return section_payload(_sections_qs().get(pk=write(actor, "sections", apply)))
 
 
-def update_section(*, actor, section_id, year_level, section_letter, expected_version):
+def update_section(*, actor, section_id, year_level, section_letter, expected_version, adviser_account_id=UNSET):
     section_id, expected_version = parse_id(section_id, "section_id"), parse_version(expected_version)
     year_level, letter = parse_year_level(year_level), parse_letter(section_letter)
+    if adviser_account_id is not UNSET and adviser_account_id is not None:
+        adviser_account_id = parse_id(adviser_account_id, "adviser_account_id")
 
     def apply(auth):
         section = _locked(Section, section_id)
         _check_version(section, expected_version)
-        if (section.year_level, section.section_letter) == (year_level, letter):
+        identity_changed = (section.year_level, section.section_letter) != (year_level, letter)
+        adviser_changed = adviser_account_id is not UNSET and adviser_account_id != section.adviser_id
+        if not identity_changed and not adviser_changed:
             raise ConfigurationConflict("no_change")
-        if any(section_references(section).values()):
-            raise ConfigurationConflict("in_use")  # never silently moves historical offerings or students
-        if Section.objects.using(DB).filter(course_id=section.course_id, year_level=year_level,
-                                            section_letter=letter).exclude(pk=section.pk).exists():
-            raise ConfigurationConflict("section_exists")
+        if identity_changed:
+            if any(section_references(section).values()):
+                raise ConfigurationConflict("in_use")  # preserves the section identity used by offerings and students
+            if Section.objects.using(DB).filter(course_id=section.course_id, year_level=year_level,
+                                                section_letter=letter).exclude(pk=section.pk).exists():
+                raise ConfigurationConflict("section_exists")
+        changes = {"year_level": year_level, "section_letter": letter}
+        if adviser_changed:
+            _validate_adviser(adviser_account_id)
+            changes["adviser_id"] = adviser_account_id
         before = {**_section_snapshot(section), "version": section.version}
-        _bump(Section, section, year_level=year_level, section_letter=letter)
+        _bump(Section, section, **changes)
         audit(auth, "academic.section.update", "section", section.pk, before,
               {**_section_snapshot(section), "version": section.version})
         return section.pk
-    return section_payload(Section.objects.using(DB).select_related("course").get(pk=write(actor, "sections", apply)))
+    return section_payload(_sections_qs().get(pk=write(actor, "sections", apply)))
 
 
 def set_section_status(*, actor, section_id, status, expected_version):
@@ -692,7 +729,7 @@ def set_section_status(*, actor, section_id, status, expected_version):
 
     def apply(auth):
         return _set_status(auth, Section, _locked(Section, section_id), status, expected_version, "section").pk
-    return section_payload(Section.objects.using(DB).select_related("course").get(pk=write(actor, "sections", apply)))
+    return section_payload(_sections_qs().get(pk=write(actor, "sections", apply)))
 
 
 def delete_section(*, actor, section_id, expected_version):

@@ -221,7 +221,7 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
     requiredAny: ['academic.courses.manage', 'academic.sections.manage', 'clearance.subjects.manage',
       'clearance.teaching_assignments.manage'],
     integration: ACADEMIC_CONFIGURATION_ENABLED ? 'shell' : planned,
-    description: 'Courses, subjects, sections, curriculum, subject offerings and instructor assignments.' },
+    description: 'Courses, subjects, class sections, curriculum, subject offerings and instructor assignments.' },
 
   // WF-05.04 minimum (R-02 lane 2): School Admin in-person CTU verification; proposed academic.profiles.manage mapping.
   { id: 'student-verification', label: 'Enrollment verification', icon: 'users', group: 'academic-configuration',

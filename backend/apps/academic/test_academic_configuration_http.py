@@ -7,9 +7,13 @@ from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
 
 from apps.access_control.management.commands import init_registration_review_metadata_local_dev as p1
+from apps.access_control.models import AccountPermission, AccountRole, RolePermission
+from apps.access_control.services import get_effective_permissions
+from apps.accounts.models import UserProfile
 
+from . import configuration as cfg
 from . import services
-from .models import AcademicConfigurationAuditLog, Course, SubjectOffering, TeachingAssignment
+from .models import AcademicConfigurationAuditLog, Course, Section, Subject, SubjectOffering, TeachingAssignment
 from .test_academic_configuration import CONFIG, ConfigWorld
 from .test_wf1101_http import TOKEN, post, signed_in
 
@@ -122,6 +126,104 @@ class ConfigurationHTTPTests(TestCase):
         self.assertEqual(post(self.client, ROOT + "sections/", {"course_id": 1, "year_level": 1, "name": "1-A"}).status_code, 400)
         self.assertEqual(self.client.get(ROOT + "curricula/1/entries/").status_code, 404)  # Draft entry editing removed
 
+    def test_subject_mis_code_is_optional_searchable_case_preserving_and_non_unique(self):
+        first = self.ok(post(self.client, ROOT + "subjects/", {
+            "code": "CC-212", "title": "Computer Programming", "lecture_units": "3", "mis_code": "\u0085 010021\u3000",
+        }), 201)
+        duplicate = self.ok(post(self.client, ROOT + "subjects/", {
+            "code": "CC-213", "title": "Another subject", "mis_code": "010021",
+        }), 201)
+        old = self.ok(post(self.client, ROOT + "subjects/", {"code": "CC-214", "title": "Subject without a code"}), 201)
+        self.assertIsNone(old["mis_code"])
+        found = self.ok(self.client.get(ROOT + "subjects/", {"q": "010021"}))["results"]
+        self.assertEqual(found, [first, duplicate])
+
+        url = f"{ROOT}subjects/{first['subject_id']}/"
+        for invalid in (10021, True, "０１００２１", "AB‐12", "-ABC", "0_21", "\ufeff010021", "A" * 21):
+            with self.subTest(invalid=invalid):
+                response = post(self.client, url, {"mis_code": invalid, "expected_version": 1})
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(set(response.json()["error"]["fields"]), {"mis_code"})
+        mixed = self.ok(post(self.client, url, {"mis_code": "\t 00aB-12 \n", "expected_version": 1}))
+        self.assertEqual((mixed["mis_code"], mixed["title"], mixed["lecture_units"], mixed["lab_units"]),
+                         ("00aB-12", first["title"], "3.0", None))
+        self.assertEqual(Subject.objects.get(pk=first["subject_id"]).mis_code, "00aB-12")
+        self.assertEqual(self.ok(self.client.get(ROOT + "subjects/", {"q": "aB-12"}))["results"], [mixed])
+        cleared = self.ok(post(self.client, url, {"mis_code": "\u2003", "expected_version": 2}))
+        self.assertIsNone(cleared["mis_code"])
+
+    def test_adviser_directory_and_writes_require_section_authority_and_add_no_access(self):
+        # Section authority allows adviser lookup independently of the teaching directory.
+        RolePermission.objects.filter(permission=self.w.perms["clearance.teaching_assignments.manage"]).delete()
+        course = cfg.create_course(actor=self.w.admin, code="BSIT", name="Information Technology")
+        instructor = self.w.instructor
+        UserProfile.objects.create(account=instructor, first_name="Sample", last_name="Instructor")
+        inactive = self.w.account("WF1101-ADV-STOP", "Instructor", active=False)
+        perms = get_effective_permissions(instructor)
+        authority_counts = (AccountRole.objects.count(), AccountPermission.objects.count(), RolePermission.objects.count())
+        legacy = cfg.create_section(actor=self.w.admin, course_id=course["course_id"], year_level=1, section_letter="B")
+        self.assertIsNone(legacy["adviser"])
+        directory = ROOT + "sections/advisers/"
+        identity = {"account_id": instructor.pk, "ctug_id": instructor.school_id, "full_name": "Sample Instructor"}
+        with override_settings(WORKSPACE_ACADEMIC_TEACHING_ASSIGNMENTS_ENABLED=False):
+            for q in ("Sample", instructor.school_id):
+                self.assertEqual(self.ok(self.client.get(directory, {"q": q})), {"results": [identity]})
+        self.assertEqual(self.ok(self.client.get(directory, {"q": inactive.school_id})), {"results": []})
+        self.assertEqual(self.client.get(ROOT + "instructors/").status_code, 403)
+        self.assertEqual(self.client.get(directory, {"semester_id": 1}).status_code, 400)
+
+        definition = {"course_id": course["course_id"], "year_level": 1, "section_letter": "A"}
+        created = self.ok(post(self.client, ROOT + "sections/", {**definition, "adviser_account_id": instructor.pk}), 201)
+        self.assertEqual((created["name"], created["adviser"]), ("BSIT - 1A", identity))
+        listed = self.ok(self.client.get(ROOT + "sections/"))["results"]
+        self.assertEqual([s["adviser"] for s in listed], [identity, None])
+        url = f"{ROOT}sections/{created['section_id']}/"
+        edit = {"year_level": 1, "section_letter": "A", "expected_version": 1}
+        for invalid in (str(instructor.pk), True, 0, cfg.MAX_ID, inactive.pk, self.w.admin.pk):
+            with self.subTest(invalid=invalid):
+                response = post(self.client, url, {**edit, "adviser_account_id": invalid})
+                self.assertEqual((response.status_code, response.json()["error"]["fields"]),
+                                 (400, {"adviser_account_id": ["Choose an eligible Instructor."]}))
+        self.assertEqual(post(self.client, ROOT + "sections/", {
+            **definition, "section_letter": "C", "adviser_account_id": inactive.pk,
+        }).status_code, 400)
+        edited = self.ok(post(self.client, url, {**edit, "adviser_account_id": self.w.instructor2.pk}))
+        self.assertEqual(edited["adviser"]["account_id"], self.w.instructor2.pk)
+        self.assertEqual(Section.objects.get(pk=created["section_id"]).adviser_id, self.w.instructor2.pk)
+        preserved = self.ok(post(self.client, url, {"year_level": 2, "section_letter": "A", "expected_version": 2}))
+        self.assertEqual(preserved["adviser"], edited["adviser"])
+        cleared = self.ok(post(self.client, url, {"year_level": 2, "section_letter": "A", "expected_version": 3,
+                                                "adviser_account_id": None}))
+        self.assertIsNone(cleared["adviser"])
+        self.assertEqual(get_effective_permissions(instructor), perms)
+        self.assertEqual((AccountRole.objects.count(), AccountPermission.objects.count(), RolePermission.objects.count()),
+                         authority_counts)
+        self.assertFalse(TeachingAssignment.objects.exists())
+
+    def test_subject_mis_and_adviser_writes_enforce_deny_and_csrf(self):
+        course = cfg.create_course(actor=self.w.admin, code="BSIT", name="Information Technology")
+        section = cfg.create_section(actor=self.w.admin, course_id=course["course_id"], year_level=1, section_letter="A")
+        subject = cfg.create_subject(actor=self.w.admin, code="CC-212", title="Computer Programming")
+        subject_url = f"{ROOT}subjects/{subject['subject_id']}/"
+        section_url = f"{ROOT}sections/{section['section_id']}/"
+        subject_edit = {"expected_version": 1, "mis_code": "010021"}
+        section_edit = {"expected_version": 1, "year_level": 1, "section_letter": "A",
+                        "adviser_account_id": self.w.instructor.pk}
+        audit_count = AcademicConfigurationAuditLog.objects.count()
+        for url, body in ((subject_url, subject_edit), (section_url, section_edit)):
+            csrf = post(self.client, url, body, csrf=False)
+            self.assertEqual((csrf.status_code, csrf.json()["error"]["code"]), (403, "csrf_failed"))
+            self.assertEqual(post(signed_in(self.w.instructor), url, body).status_code, 403)
+        self.w.deny_code(self.w.admin, "academic.sections.manage")
+        self.w.deny_code(self.w.admin, "clearance.subjects.manage")
+        self.assertEqual(self.client.get(ROOT + "sections/advisers/").status_code, 403)
+        self.assertEqual(self.client.get(ROOT + "instructors/").status_code, 200)
+        self.assertEqual(post(self.client, subject_url, subject_edit).status_code, 403)
+        self.assertEqual(post(self.client, section_url, section_edit).status_code, 403)
+        self.assertIsNone(Subject.objects.get(pk=subject["subject_id"]).mis_code)
+        self.assertIsNone(Section.objects.get(pk=section["section_id"]).adviser_id)
+        self.assertEqual(AcademicConfigurationAuditLog.objects.count(), audit_count)
+
     def test_unauthenticated_csrf_and_role_refusals_change_nothing(self):
         anonymous = Client(enforce_csrf_checks=True)
         self.assertEqual(anonymous.get(ROOT + "courses/").status_code, 401)
@@ -129,7 +231,7 @@ class ConfigurationHTTPTests(TestCase):
         self.assertEqual((reply.status_code, reply.json()["error"]["code"]), (403, "csrf_failed"))
         for role in ("Student", "Instructor", "Treasurer"):
             client = signed_in(self.w.account(f"WF1101-H{role[:3].upper()}", role))
-            for path in ("courses/", "subjects/", "sections/", "curricula/", "semesters/", "instructors/",
+            for path in ("courses/", "subjects/", "sections/", "sections/advisers/", "curricula/", "semesters/", "instructors/",
                          "assignments/?semester_id=1"):
                 with self.subTest(role=role, path=path):
                     self.assertEqual(client.get(ROOT + path).status_code, 403)
@@ -166,7 +268,8 @@ class ConfigurationDefaultOffTests(TestCase):
     def test_every_configuration_route_is_unavailable_by_default(self):
         cache.clear()
         client = signed_in(self.w.admin)
-        gets = ("courses/", "subjects/", "sections/", "curricula/", "curricula/1/", "semesters/", "offerings/?semester_id=1",
+        gets = ("courses/", "subjects/", "sections/", "sections/advisers/", "curricula/", "curricula/1/", "semesters/",
+                "offerings/?semester_id=1",
                 "offerings/candidates/?semester_id=1&section_id=1", "offerings/curricula/?section_id=1",
                 "offerings/preview/?semester_id=1&section_id=1&curriculum_id=1", "offerings/1/", "instructors/",
                 "assignments/?semester_id=1", "assignments/instructors/1/?semester_id=1",

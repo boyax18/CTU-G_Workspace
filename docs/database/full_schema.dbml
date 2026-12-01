@@ -339,7 +339,7 @@ Table student_fee_exemptions {
 
 // SUPERSEDED by academic_subjects and academic_subject_offerings (section 8).
 Table subjects {
-  Note: 'SUPERSEDED design table: implemented as academic_subjects. The MIS code belongs to the actual class: academic_subject_offerings.mis_code.'
+  Note: 'SUPERSEDED design table. Subject and offering MIS codes are stored independently in academic_subjects.mis_code and academic_subject_offerings.mis_code.'
   subject_id int [pk, increment]
   mis_code varchar(50) [not null, default: '']
   subject_code varchar(50) [not null]
@@ -703,13 +703,15 @@ Ref: registration_bulk_job_items.target_account_id > accounts.account_id
 Ref: registration_bulk_job_items.decision_audit_log_id > access_audit_logs.access_audit_log_id
 
 // ===== 8. IMPLEMENTED ACADEMIC, CLEARANCE AND FINANCE SCHEMA =====
-// IMPLEMENTED. Generated from the migrated disposable MySQL 8.4 schema (academic 0001-0006,
+// IMPLEMENTED. Generated from the migrated disposable MySQL 8.4 schema (academic 0001-0007,
 // clearance 0001, finance 0001-0002) by apps.academic.test_schema_reconciliation
 // (CTUG_SCHEMA_DBML_OUT), which also asserts parity with the Django models. Do not edit by hand:
 // regenerate. CHECK names ending in _chk_N are MySQL's automatic non-negative checks of unsigned columns.
 // academic_offerings_semester_mis_unique (academic.0006) is a PROPOSED MIS-code policy, not yet
 // confirmed institutional policy. academic_subjects.classification is a retired column kept with its
 // legacy values. academic_sections.name holds the original legacy name (NULL for newer sections).
+// academic.0007 adds optional subject MIS codes and class section advisers. Django clears the
+// adviser on ORM account deletion. The database foreign key has no cascading delete.
 
 Table school_years {
   school_year_id int [pk, increment, not null]
@@ -789,6 +791,7 @@ Table academic_subjects {
   created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
   updated_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
   created_by int [not null]
+  mis_code varchar(20)
 
   indexes {
     code [unique, name: 'code']
@@ -807,6 +810,7 @@ Table academic_sections {
   course_id int [not null]
   created_by int [not null]
   section_letter varchar(1) [not null]
+  adviser_account_id int
 
   indexes {
     (course_id, year_level, section_letter) [unique, name: 'academic_sections_canonical_unique']
@@ -1131,6 +1135,7 @@ Ref: semesters.school_year_id > school_years.school_year_id
 Ref: academic_period_audit_logs.actor_account_id > accounts.account_id
 Ref: academic_courses.created_by > accounts.account_id
 Ref: academic_subjects.created_by > accounts.account_id
+Ref: academic_sections.adviser_account_id > accounts.account_id
 Ref: academic_sections.course_id > academic_courses.course_id
 Ref: academic_sections.created_by > accounts.account_id
 Ref: academic_curriculum_versions.course_id > academic_courses.course_id

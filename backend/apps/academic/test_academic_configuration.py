@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.db import IntegrityError, connections, transaction
+from django.db.models.deletion import ProtectedError
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
@@ -164,7 +165,7 @@ class SubjectTests(Base):
                          [("CC 101", "3.0", None), ("CC 102L", None, "1.0"), ("NSTP 1", None, None), ("GE 09", "1.5", None)])
         for payload in (lecture, lab, none):
             self.assertNotIn("classification", payload)
-            self.assertNotIn("mis_code", payload)  # MIS codes belong to offerings
+            self.assertIsNone(payload["mis_code"])  # optional subject identifier
         error = self.invalid("lecture_units", cfg.create_subject, actor=self.w.admin, code="CC 102", title="Both",
                              lecture_units=3, lab_units=1)
         self.assertEqual(error.fields, {"lecture_units": "exclusive", "lab_units": "exclusive"})
@@ -253,6 +254,23 @@ class SubjectTests(Base):
         self.assertEqual([s["code"] for s in cfg.list_subjects(actor=self.w.admin, q="laboratory")["results"]], ["IT 102L"])
         self.assertEqual([s["code"] for s in cfg.list_subjects(actor=self.w.admin, q="102")["results"]], ["IT 102", "IT 102L"])
 
+    def test_referenced_subject_mis_edit_is_audited_and_independent_of_offerings(self):
+        plan = build_plan(self.w)
+        subject_id = plan["math"]["subject_id"]
+        offering = cfg.create_offering(actor=self.w.admin, semester_id=plan["first"],
+                                       section_id=plan["section"]["section_id"],
+                                       curriculum_subject_id=plan["entries"]["MATH 101"], mis_code="010021")
+        edited = cfg.update_subject(actor=self.w.admin, subject_id=subject_id, mis_code="00aB-01", expected_version=1)
+        self.assertEqual((edited["mis_code"], edited["version"], edited["lecture_units"]), ("00aB-01", 2, "3.0"))
+        self.conflict("in_use", cfg.update_subject, actor=self.w.admin, subject_id=subject_id, expected_version=2,
+                      title="Would alter the definition", mis_code="Could-Not-Save")
+        self.conflict("stale_version", cfg.update_subject, actor=self.w.admin, subject_id=subject_id, expected_version=1,
+                      mis_code="Stale")
+        self.assertEqual(Subject.objects.get(pk=subject_id).mis_code, "00aB-01")
+        self.assertEqual(cfg.get_offering(actor=self.w.admin, offering_id=offering["offering_id"]), offering)
+        audit = AcademicConfigurationAuditLog.objects.get(action="academic.subject.update", entity_id=subject_id)
+        self.assertEqual((audit.old_value["mis_code"], audit.new_value["mis_code"]), (None, "00aB-01"))
+
 
 # ---- Sections -------------------------------------------------------------------------------------
 
@@ -311,6 +329,45 @@ class SectionTests(Base):
         self.conflict("in_use", cfg.delete_section, actor=self.w.admin, section_id=sid, expected_version=1)
         self.assertEqual(cfg.set_section_status(actor=self.w.admin, section_id=sid, status="Retired",
                                                 expected_version=1)["status"], "Retired")
+
+    def test_adviser_can_change_on_a_referenced_section_without_affecting_its_history(self):
+        plan = build_plan(self.w)
+        sid = plan["section"]["section_id"]
+        offering = cfg.create_offering(actor=self.w.admin, semester_id=plan["first"], section_id=sid,
+                                       curriculum_subject_id=plan["entries"]["MATH 101"], mis_code="10024")
+        teaching.assign_instructor(actor=self.w.admin, offering_id=offering["offering_id"],
+                                   instructor_account_id=self.w.instructor.pk, expected_assignment_id=None)
+        before = cfg.get_offering(actor=self.w.admin, offering_id=offering["offering_id"])
+        edited = cfg.update_section(actor=self.w.admin, section_id=sid, year_level=1, section_letter="A",
+                                    adviser_account_id=self.w.instructor2.pk, expected_version=1)
+        self.assertEqual((edited["name"], edited["adviser"]["account_id"], edited["version"], edited["can_delete"]),
+                         ("BSIT - 1A", self.w.instructor2.pk, 2, False))
+        self.conflict("stale_version", cfg.update_section, actor=self.w.admin, section_id=sid, year_level=1,
+                      section_letter="A", adviser_account_id=None, expected_version=1)
+        self.conflict("in_use", cfg.update_section, actor=self.w.admin, section_id=sid, year_level=1,
+                      section_letter="B", adviser_account_id=None, expected_version=2)
+        self.conflict("in_use", cfg.delete_section, actor=self.w.admin, section_id=sid, expected_version=2)
+        self.assertEqual(cfg.get_offering(actor=self.w.admin, offering_id=offering["offering_id"]), before)
+        self.assertEqual(Section.objects.get(pk=sid).adviser_id, self.w.instructor2.pk)
+        audit = AcademicConfigurationAuditLog.objects.get(action="academic.section.update", entity_id=sid)
+        self.assertEqual((audit.old_value["adviser_account_id"], audit.new_value["adviser_account_id"]),
+                         (None, self.w.instructor2.pk))
+
+    def test_deleting_the_adviser_account_keeps_the_class_section_and_its_audit(self):
+        plan = build_plan(self.w)
+        sid = plan["section"]["section_id"]
+        cfg.update_section(actor=self.w.admin, section_id=sid, year_level=1, section_letter="A",
+                           adviser_account_id=self.w.instructor2.pk, expected_version=1)
+        adviser_id = self.w.instructor2.pk
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Section.objects.filter(pk=sid).update(adviser_id=cfg.MAX_ID)
+        with self.assertRaises(ProtectedError):
+            Account.objects.get(pk=adviser_id).delete()  # the existing role relationship still protects the account
+        AccountRole.objects.filter(account_id=adviser_id).delete()
+        Account.objects.get(pk=adviser_id).delete()
+        self.assertIsNone(Section.objects.get(pk=sid).adviser_id)
+        audit = AcademicConfigurationAuditLog.objects.get(action="academic.section.update", entity_id=sid)
+        self.assertEqual(audit.new_value["adviser_account_id"], adviser_id)
 
 
 # ---- Curricula ------------------------------------------------------------------------------------

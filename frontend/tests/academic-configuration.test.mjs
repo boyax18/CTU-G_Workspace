@@ -41,7 +41,7 @@ const posts = (calls) => calls.filter((c) => c.method === 'POST');
 const course = (overrides = {}) => ({ course_id: 3, code: 'BSIT', name: 'Information Technology', status: 'Active', version: 1,
   in_use: false, can_delete: true, references: { curricula: 0, sections: 0, offerings: 0 }, created_at: null, updated_at: null,
   ...overrides });
-const subject = (overrides = {}) => ({ subject_id: 5, code: 'IT 101', title: 'Introduction', lecture_units: '2.0', lab_units: null,
+const subject = (overrides = {}) => ({ subject_id: 5, code: 'IT 101', title: 'Introduction', lecture_units: '2.0', lab_units: null, mis_code: null,
   status: 'Active', version: 1, in_use: false, can_delete: true, references: { curriculum_entries: 0, offerings: 0 }, ...overrides });
 const semester = { semester_id: 9, term: 'first', label: 'First semester', status: 'Draft', school_year_id: 2, school_year_label: '2026–2027' };
 const sectionRef = { section_id: 4, name: 'BSIT - 1A', short_name: '1A', year_level: 1, section_letter: 'A', course_id: 3, course_code: 'BSIT' };
@@ -79,13 +79,14 @@ test('no request is sent while the configuration switch is off', async () => {
 test('strict parsing accepts the server shape and rejects anything else', () => {
   assert.equal(api.parseCourse(course()).code, 'BSIT');
   assert.equal(api.parseSubject(subject()).lecture_units, '2.0');
+  assert.equal(api.parseSubject(subject()).mis_code, null);
   for (const bad of [course({ status: 'Deleted' }), course({ course_id: 0 }), course({ references: null }), course({ code: '' }),
     course({ can_delete: 'yes' })]) {
     assert.throws(() => api.parseCourse(bad));
   }
   for (const bad of [subject({ lecture_units: 3 }), subject({ lecture_units: '3' }), subject({ lab_units: '100.0' }),
-    subject({ lab_units: '1.0' }), subject({ classification: 'GE' }), subject({ mis_code: '1' })]) {
-    assert.throws(() => api.parseSubject(bad)); // never both units; classification retired; MIS codes belong to offerings
+    subject({ lab_units: '1.0' }), subject({ classification: 'GE' }), subject({ mis_code: 1 }), subject({ mis_code: '１' })]) {
+    assert.throws(() => api.parseSubject(bad));
   }
   assert.equal(api.parseOffering(offering()).mis_code, '010024'); // leading zero preserved as text
   assert.equal(api.parseOffering(offering({ mis_code: null })).mis_code, null); // legacy offering without a code
@@ -108,11 +109,13 @@ test('refusals use allowlisted codes, reasons, record codes and field text only'
   assert.equal(api.parseConfigError(403, { error: { code: 'access_denied', reason: 'admin_context_required' } }).reason,
     'admin_context_required');
   const fields = api.parseConfigError(400, { error: { fields: { code: ['<img src=x>'], name: ['Enter a name.'], password: ['x'],
+    adviser_account_id: ['Choose an eligible Instructor.'],
     'rows.1.mis_code': ['Enter the official MIS code: 1 to 20 letters, digits or hyphens.'], 'rows.x.mis_code': ['x'] } } }).fields;
   assert.deepEqual(fields, { code: 'Check this value.', name: 'Enter a name.',
+    adviser_account_id: 'Choose an eligible Instructor.',
     'rows.1.mis_code': 'Enter the official MIS code: 1 to 20 letters, digits or hyphens.' });
   assert.equal(api.configErrorText(new api.ConfigApiError('x', conflict)),
-    'This record is already used, so it can only be retired, not changed or deleted.');
+    'This change is unavailable while the record is in use.');
   const mis = api.parseConfigError(409, { error: { reason: 'mis_code_exists', details: ['10021', '<script>'] } });
   assert.equal(api.configErrorText(new api.ConfigApiError('x', mis)),
     'This MIS code is already used by another offering this semester. (10021)'); // unsafe detail dropped
@@ -166,10 +169,29 @@ test('AC-R01: lecture and laboratory units are editable numeric inputs that disa
   // Creation and editing share the same checks.
   const ui = readFileSync(new URL('../src/features/academic/config/configUi.tsx', import.meta.url), 'utf8');
   assert.match(ui, /validate=\{props\.validate\}/);
-  assert.match(tsx, /validate=\{subjectUnitErrors\}/);
+  assert.match(tsx, /validate=\{subjectFieldErrors\}/);
   const panel = readFileSync(new URL('../src/features/academic/AcademicSettingsPanel.tsx', import.meta.url), 'utf8');
   const labels = [...panel.matchAll(/\{ id: '([a-z]+)', label: '([^']+)'/g)].map((m) => m[2]);
-  assert.deepEqual(labels, ['Courses', 'Subjects', 'Sections', 'Curriculum', 'Subject offerings', 'Instructor assignments']);
+  assert.deepEqual(labels, ['Courses', 'Subjects', 'Class sections', 'Curriculum', 'Subject offerings', 'Instructor assignments']);
+});
+
+test('Subject MIS codes and class-section advisers use their nullable record contracts', async () => {
+  const helpers = await loadHelpers();
+  for (const mis_code of ['', '\u3000', ' 010021 ', '\u0085Ab-01\u00a0']) {
+    assert.deepEqual(helpers.subjectFieldErrors({ mis_code }), {});
+    assert.equal(api.parseSubject(subject({ mis_code: normalizeMis(mis_code) || null })).mis_code, normalizeMis(mis_code) || null);
+  }
+  for (const mis_code of ['A'.repeat(21), 'ab‐102', '０１００２１', '\uFEFF010021']) {
+    assert.ok(helpers.subjectFieldErrors({ mis_code }).mis_code, mis_code);
+    assert.throws(() => api.parseSubject(subject({ mis_code })));
+  }
+  const section = { ...sectionRef, course: course(), adviser: null, legacy_name: null, status: 'Active', version: 1, in_use: false,
+    can_delete: true, references: { offerings: 0, onboardings: 0, participations: 0 } };
+  const adviser = { account_id: 8, ctug_id: '007', full_name: 'Sample Instructor' };
+  assert.equal(api.parseSection(section).adviser, null);
+  assert.deepEqual(api.parseSection({ ...section, adviser }).adviser, adviser);
+  assert.throws(() => api.parseSection({ ...section, adviser: 'Sample Instructor' }));
+  assert.throws(() => api.parseSection({ ...section, adviser: { ...adviser, account_id: -1 } }));
 });
 
 test('AC-R02 and AC-R04: both semesters are required and MIS codes keep their case', async () => {

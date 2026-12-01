@@ -1,6 +1,100 @@
 ﻿# Test Results and Evidence — CTU-G Workspace
 
-**As of 30 November 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
+**As of 1 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
+
+## 1 December 2026 — Academic Configuration AC-V01 and AC-V02
+
+The starting point was clean `ronald` at `5ef87e2acd44e05908eff6d9891217a20e6c7607`.
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Django Academic Configuration, HTTP, HDAC fixtures, migrations and schema | 77 passed of 77 on disposable MySQL 8.4.13 | 0 |
+| Full Django regression | 2,505 passed of 2,505 across 148 modules in 1,162.755 seconds on disposable MySQL | 0 |
+| Django migration autodetector and generated Full Schema | Zero model drift. The committed DBML section 8 matches the schema exported from disposable MySQL. | 0 |
+| Academic Configuration Node unit tests | 15 passed of 15 | 0 |
+| Full frontend unit tests | 298 passed of 298 | 0 |
+| Full mocked browser regression | 200 passed of 201, including all 13 Academic Configuration scenarios. The current-period header check timed out. | 1 |
+| Isolated Academic Readiness browser retry | 4 passed of 4, including the current-period header check. Every distinct mocked browser case passed across the full run and retry. | 0 |
+| TypeScript | `tsc -b --pretty false` completed successfully | 0 |
+| ESLint | 0 errors and 0 warnings | 0 |
+| Production build | Vite built the application. The main JavaScript chunk was 564.65 kB before gzip. An earlier successful build emitted the chunk-size warning. | 0 |
+| Real-stack browser and database acceptance | 1 passed of 1 in 122.488 seconds. All six browser phases exited 0. | 0 |
+
+The Django suites used `config.test_settings` with `IsolatedMySQLRunner`. The loopback launcher
+checked the randomized target before schema creation and proved no database was selected during
+that preflight. The populated upgrade test compared the `0006` rows before and after `0007`,
+including existing enrollment, clearance, fee and audit data. MySQL and Django both verified the
+new adviser relationship. Subject units, Class Section uniqueness and the offering MIS code key
+were exercised against the database. `0007` awaits authorization for `ctug_workspace`.
+
+The live test used the application UI and real HTTP endpoints for Subject MIS code creation,
+search and edit, as well as Class Section Adviser selection, replacement and clearing. It checked
+the resulting rows, then exercised curriculum, offerings, readiness, semester activation, Regular
+and Irregular onboarding, instructor class lists, automatic clearance and fee creation, and the
+following semester's previous-clearance check. The synthetic browser phases shared the disposable
+database and used separate test cache windows. The test asserted rollback after an injected fee
+creation failure.
+
+An earlier mocked run passed 199 of 201 and exited 1. The enrollment-verification fixture now
+includes the nullable Subject MIS code from the API, and the rejection-dialog layout check passed
+on the next full run. The later serial attempt stopped during the session pause before producing
+a full summary. Mocked browser runs used synthetic API responses.
+
+**Actual application screenshots** from headless Edge, Vite, Django and disposable MySQL. All
+accounts and records shown are synthetic.
+
+| Interface | Create | Edit | List |
+| --- | --- | --- | --- |
+| Subjects | [Subject form](evidence/2026-12-01-ac-v01-v02/real-stack/live-ac-v01-subject-form.jpg) | [Subject edit](evidence/2026-12-01-ac-v01-v02/real-stack/live-ac-v01-subject-edit.jpg) | [Subject table filtered by MIS code](evidence/2026-12-01-ac-v01-v02/real-stack/live-ac-v01-subject-table.jpg) |
+| Class sections | [Class section form](evidence/2026-12-01-ac-v01-v02/real-stack/live-ac-v02-class-section-form.jpg) | [Class section edit](evidence/2026-12-01-ac-v01-v02/real-stack/live-ac-v02-class-section-edit.jpg) | [Class section table](evidence/2026-12-01-ac-v01-v02/real-stack/live-ac-v02-class-section-table.jpg) |
+
+### Commands
+
+From the repository root, the Django runs used the existing `.local/final-maintenance/isolated_check.py`
+launcher. `CTUG_SCHEMA_DBML_OUT` was set to a scratch file for the focused run to regenerate the Full Schema.
+
+```powershell
+$python = '.\backend\.venv\Scripts\python.exe'
+$launcher = '.local/final-maintenance/isolated_check.py'
+& $python $launcher --drift
+$focused = @(
+    'apps.academic.test_academic_configuration',
+    'apps.academic.test_academic_configuration_http',
+    'apps.academic.test_academic_migration_0005',
+    'apps.academic.test_academic_migration_0007',
+    'apps.academic.test_schema_reconciliation',
+    'apps.access_control.test_academic_phase1_provisioning',
+    'apps.access_control.test_academic_phase2_provisioning',
+    'apps.access_control.test_academic_v2_3_provisioning'
+)
+& $python $launcher manage.py test @focused --settings=config.test_settings --noinput -v 2
+$backendRoot = (Resolve-Path -LiteralPath 'backend').Path
+$modules = @(Get-ChildItem -Path 'backend/apps/*/test_*.py','backend/apps/*/tests.py','backend/config/test_*.py' -File |
+    Sort-Object FullName | ForEach-Object { ($_.FullName.Substring($backendRoot.Length + 1) -replace '\.py$','') -replace '[\\/]','.' })
+& $python $launcher manage.py test @modules --settings=config.test_settings --noinput -v 2
+$evidence = Join-Path (Get-Location) '.local/ac-v01-v02/real-stack'
+& $python $launcher scripts/verify_academic_onboarding_live.py $evidence
+```
+
+From `frontend`.
+
+```powershell
+node --test tests/academic-configuration.test.mjs
+npm.cmd test
+node --test --test-concurrency=2 tests/browser/*-errors.test.mjs
+node --test tests/browser/academic-readiness-errors.test.mjs
+.\node_modules\.bin\tsc.cmd -b --pretty false
+npm.cmd run build
+npm.cmd run lint
+```
+
+### Changed files
+
+- Backend application under `backend/apps/academic/` includes `configuration.py`, `configuration_api.py`, `models.py`, `teaching.py`, `urls.py` and `migrations/0007_subject_mis_code_section_adviser.py`.
+- Frontend application under `frontend/src/features/` includes `academic/AcademicSettingsPanel.tsx`, `academic/academicConfigurationApi.ts`, `academic/config/DefinitionTabs.tsx`, `academic/config/configHelpers.ts`, `academic/config/configUi.tsx` and `dashboard/navigation.ts`.
+- Django verification under `backend/apps/academic/` includes `test_academic_configuration.py`, `test_academic_configuration_http.py`, `test_academic_migration_0005.py`, `test_academic_migration_0007.py` and `test_schema_reconciliation.py`. The live runner is `backend/scripts/verify_academic_onboarding_live.py`.
+- Frontend verification includes `frontend/tests/academic-configuration.test.mjs` and the browser suites `academic-settings-errors.test.mjs`, `academic-onboarding-live.mjs` and `student-onboarding-errors.test.mjs`.
+- Documentation includes the Workflow Catalogue, Full Schema, Migration Log, SRS, Academic Configuration traceability, component reference and this test record. The six linked app screenshots are under `docs/testing/evidence/2026-12-01-ac-v01-v02/real-stack/`.
 
 ## 30 November 2026 — maintenance tasks 2–6
 

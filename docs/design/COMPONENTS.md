@@ -159,9 +159,10 @@ Shared by the six Academic Configuration interfaces (`features/academic/config/c
 
 | Component | Use | Rules |
 | --- | --- | --- |
-| `RecordManager<T>` | Create form + searchable, filterable, paginated table + row actions | Search is debounced ~300 ms; filters apply at once and return to page 1; previous rows stay dimmed while new results load. Row actions in this order: View, Edit, status change, Delete (only when the server reports `can_delete`) or Retire. Delete and Retire always confirm and state the consequence and audit |
+| `RecordManager<T>` | Create form + searchable, filterable, paginated table + row actions | Search is debounced ~300 ms; filters apply at once and return to page 1; previous rows stay dimmed while new results load. Row actions in this order: View, Edit, status change, Delete (only when the server reports `can_delete`) or Retire. Dismissing an edit returns focus to its row's Edit button. Delete and Retire always confirm and state the consequence and audit |
 | `DataTable<T>` | A record table (PATTERNS §6 classes) | The wrapper is `relative overflow-x-auto`: **`relative` is required** so the visually-hidden (`sr-only`, absolutely positioned) labels inside row buttons stay inside the scroll container; without it they widen the page at 360 px |
 | `SearchableSelect` | A filter box above a native `<select>` (accessible "searchable dropdown") | Visible label; the filter keeps the current value listed; native keyboard behaviour |
+| `AdviserInput` (`DefinitionTabs.tsx`, 1 Dec 2026) | Class section Instructor search and optional Adviser selection | A debounced directory lookup precedes a native `<select>`. The selected instructor stays visible during search and result changes. Select **Not assigned** to clear the adviser. |
 | `DetailsDialog` / `FormDialog` / `ConfirmDialog` | View, edit and confirm on the shared `Modal` | Refusals stay inside the dialog; field errors inline |
 | `SubjectPicker` (`CurriculaTab.tsx`) | Independent searchable multiple selection | Selected items stay listed with individual Remove buttons when the search is cleared |
 | `RecordManager` / `FormDialog` `validate` prop | Client checks shared by the create form and the edit dialog | A non-empty `{field: message}` result blocks the request, shows the messages inline and focuses the first invalid field; the server still decides |

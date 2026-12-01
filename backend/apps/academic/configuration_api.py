@@ -7,7 +7,7 @@ writes additionally answer 503 ``feature_disabled`` unless their own switch is o
 decided only by apps.academic.configuration / teaching (exact code per area, HDAC, locked re-check).
 Not a RegistrationReviewAPI subclass: the WF-02 release safeguard is unaffected.
 
-Six mini-features share these routes: courses, subjects, sections, curricula, subject offerings and
+Six mini-features share these routes: courses, subjects, class sections, curricula, subject offerings and
 instructor assignments (offerings and assignments read and write the SAME teaching-assignment rows).
 """
 
@@ -31,6 +31,7 @@ FIELD_MESSAGES = {
     "label": "Enter a version label of up to 40 characters.",
     "year_level": "Choose a year level from 1 to 6.",
     "section_letter": "Choose section A, B, C or D.",
+    "adviser_account_id": "Choose an eligible Instructor.",
     "term": "Choose the First or Second semester.",
     "status": "Choose a valid status.",
     "expected_version": "Reload and try again.",
@@ -64,11 +65,11 @@ _ROW_FIELD = re.compile(r"rows\.(\d{1,2})\.mis_code")
 CONFLICT_MESSAGES = {
     "code_exists": "This code is already used.",
     "label_exists": "This course and year level already have a curriculum with that version label.",
-    "section_exists": "This section already exists for the course and year level.",
+    "section_exists": "This class section already exists for the course and year level.",
     "entry_exists": "This subject is already in the curriculum.",
     "offering_exists": "This subject is already offered to the section this semester.",
     "stale_version": "This record was changed by someone else. Reload and try again.",
-    "in_use": "This record is already used, so it can only be retired, not changed or deleted.",
+    "in_use": "This change is unavailable while the record is in use.",
     "invalid_transition": "This status change is not allowed.",
     "not_available": "An inactive or retired definition cannot be used here.",
     "not_draft": "Only an unpublished curriculum can be published.",
@@ -207,13 +208,12 @@ CourseDelete = _view(
     post=lambda a, d, course_id: cfg.delete_course(actor=a, course_id=course_id, expected_version=d["expected_version"]))
 
 # ---- Subjects (no classification; lecture XOR laboratory units; partial updates) -------------------
-SUBJECT_FIELDS = ("code", "title", "lecture_units", "lab_units")
+SUBJECT_FIELDS = ("code", "title", "lecture_units", "lab_units", "mis_code")
 SubjectCollection = _view(
     "SubjectCollection", BOTH,
     get=lambda a, **q: cfg.list_subjects(actor=a, **q), query=LIST_QUERY, ints=("page",),
     fields=SUBJECT_FIELDS, required=("code", "title"),
-    post=lambda a, d: cfg.create_subject(actor=a, code=d["code"], title=d["title"],
-                                         lecture_units=d.get("lecture_units"), lab_units=d.get("lab_units")))
+    post=lambda a, d: cfg.create_subject(actor=a, **d))
 SubjectDetail = _view(
     "SubjectDetail", WRITE, fields=SUBJECT_FIELDS + ("expected_version",), required=("expected_version",),
     post=lambda a, d, subject_id: cfg.update_subject(actor=a, subject_id=subject_id, expected_version=d["expected_version"],
@@ -227,18 +227,20 @@ SubjectDelete = _view(
     post=lambda a, d, subject_id: cfg.delete_subject(actor=a, subject_id=subject_id,
                                                      expected_version=d["expected_version"]))
 
-# ---- Sections (course + year level + letter A-D; derived name) -------------------------------------
+# ---- Class sections (course + year level + letter A-D; derived name) -------------------------------
+SECTION_FIELDS = ("year_level", "section_letter")
 SectionCollection = _view(
     "SectionCollection", BOTH,
     get=lambda a, **q: cfg.list_sections(actor=a, **q), query=("q", "course_id", "year_level", "status", "page"),
-    ints=("course_id", "year_level", "page"), fields=("course_id", "year_level", "section_letter"),
-    post=lambda a, d: cfg.create_section(actor=a, course_id=d["course_id"], year_level=d["year_level"],
-                                         section_letter=d["section_letter"]))
+    ints=("course_id", "year_level", "page"), fields=("course_id",) + SECTION_FIELDS + ("adviser_account_id",),
+    required=("course_id",) + SECTION_FIELDS,
+    post=lambda a, d: cfg.create_section(actor=a, **d))
 SectionDetail = _view(
-    "SectionDetail", WRITE, fields=("year_level", "section_letter", "expected_version"),
-    post=lambda a, d, section_id: cfg.update_section(actor=a, section_id=section_id, year_level=d["year_level"],
-                                                     section_letter=d["section_letter"],
-                                                     expected_version=d["expected_version"]))
+    "SectionDetail", WRITE, fields=SECTION_FIELDS + ("expected_version", "adviser_account_id"),
+    required=SECTION_FIELDS + ("expected_version",),
+    post=lambda a, d, section_id: cfg.update_section(actor=a, section_id=section_id, **d))
+SectionAdvisers = _view("SectionAdvisers", READ, query=("q",),
+                        get=lambda a, **q: teaching.eligible_advisers(actor=a, **q))
 SectionStatus = _view(
     "SectionStatus", WRITE, fields=STATUS_FIELDS,
     post=lambda a, d, section_id: cfg.set_section_status(actor=a, section_id=section_id, status=d["status"],

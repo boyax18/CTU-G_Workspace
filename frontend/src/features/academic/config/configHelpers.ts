@@ -1,6 +1,7 @@
 /** Non-component helpers shared by the Academic Configuration interfaces. */
 import { ConfigApiError } from '../academicConfigurationApi.ts';
 import type { Instructor, Offering } from '../academicConfigurationApi.ts';
+import { MIS_CODE_RULE, normalizeMis } from '../misCode.ts';
 
 export function fieldErrors(error: unknown): Record<string, string> {
   return error instanceof ConfigApiError ? error.detail.fields : {};
@@ -56,6 +57,16 @@ export function subjectUnitErrors(values: Record<string, string>): Record<string
   if (!errors.lecture_units && !errors.lab_units && (values.lecture_units ?? '').trim() && (values.lab_units ?? '').trim()) {
     errors.lecture_units = 'Choose lecture units or laboratory units, not both.';
     errors.lab_units = 'Choose lecture units or laboratory units, not both.';
+  }
+  return errors;
+}
+
+/** The subject MIS code is optional and uses the Workspace MIS identifier format. */
+export function subjectFieldErrors(values: Record<string, string>): Record<string, string> {
+  const errors = subjectUnitErrors(values);
+  const misCode = normalizeMis(values.mis_code ?? '');
+  if (misCode && !MIS_CODE_RULE.test(misCode)) {
+    errors.mis_code = 'Use 1 to 20 ASCII letters, digits or internal hyphens.';
   }
   return errors;
 }

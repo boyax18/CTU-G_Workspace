@@ -43,18 +43,26 @@ const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host
 
 const results = { phase };
 let browser;
-async function evidence(page, name) {
+async function evidence(page, name, { fullPage = true, region } = {}) {
   if (!EVIDENCE) return;
   mkdirSync(EVIDENCE, { recursive: true });
   // Top of the page, nothing focused: fixed headers and the skip link are captured where a person sees them.
-  await page.evaluate(() => { window.scrollTo(0, 0); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); });
-  await page.screenshot({ path: join(EVIDENCE, `${name}.jpg`), fullPage: true, type: 'jpeg', quality: 75 });
+  await page.evaluate(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  });
+  const options = { path: join(EVIDENCE, `${name}.jpg`), type: 'jpeg', quality: 75 };
+  if (region) await region.screenshot(options);
+  else await page.screenshot({ ...options, fullPage });
 }
 async function session(schoolId) {
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
   const page = await context.newPage();
   page.setDefaultTimeout(20000);
   page.setDefaultNavigationTimeout(30000);
+  page.on('response', (reply) => {
+    if (reply.status() === 429) process.stderr.write(`Rate limited during ${phase}: ${new URL(reply.url()).pathname}\n`);
+  });
   await page.route('**/*', (route) => (new URL(route.request().url()).origin === origin ? route.continue() : route.abort()));
   await page.goto(`${origin}/`);
   await page.getByLabel('CTU-G ID', { exact: true }).fill(schoolId);
@@ -113,14 +121,16 @@ async function adminPhase() {
 
   // Subjects: numeric inputs, mutual exclusion, invalid values, lecture-only / laboratory-only / no units / decimal.
   await tab(page, 'Subjects');
+  const mis = page.getByLabel('MIS code', { exact: true });
   const code = page.getByLabel('Subject code', { exact: true });
   const title = page.getByLabel('Title / Description', { exact: true });
   const lecture = page.getByLabel('Lecture units', { exact: true });
   const lab = page.getByLabel('Laboratory units', { exact: true });
   assert.deepEqual(await lecture.evaluate((el) => [el.tagName, el.type, el.min, el.max, el.step]), ['INPUT', 'number', '0', '30', '0.1']);
   assert.deepEqual(await lab.evaluate((el) => [el.tagName, el.type]), ['INPUT', 'number']);
-  const add = async (subjectCode, subjectTitle, lec, labUnits, shot) => {
+  const add = async (subjectCode, subjectTitle, lec, labUnits, shot, misCode = '') => {
     await code.fill(subjectCode); await title.fill(subjectTitle);
+    await mis.fill(misCode);
     if (lec !== null) await lecture.fill(lec);
     if (labUnits !== null) await lab.fill(labUnits);
     if (lec !== null) assert.equal(await lab.isDisabled(), true);
@@ -140,7 +150,7 @@ async function adminPhase() {
   await lecture.fill('');
   assert.deepEqual([await lab.isDisabled(), await lecture.isDisabled()], [false, false]); // clearing re-enables both
   await add('CC 101', 'Introduction to Computing', '3', null, 'live-02b-subject-lecture-only');
-  await add('CC 102', 'Computer Programming 1', '3', null);
+  await add('CC 102', 'Computer Programming 1', '3', null, 'live-ac-v01-subject-form', '010021');
   await add('CC 102L', 'Computer Programming 1 Laboratory', null, '1', 'live-02c-subject-laboratory-only');
   await add('GE 01', 'Understanding the Self', '1.5', null);
   await add('NSTP 1', 'National Service Training Program 1', null, null, 'live-02d-subject-no-units');
@@ -151,16 +161,36 @@ async function adminPhase() {
   const precise = await api(page, 'POST', `${CONFIG}subjects/`, { code: 'PREC 1', title: 'Precise', lecture_units: '3.15' });
   assert.deepEqual([precise.status, precise.body.error.fields.lecture_units], [400, ['Use at most one decimal place, for example 1.5.']]);
   await evidence(page, 'live-02e-subjects');
+  const subjectSearch = page.getByLabel('Search MIS code, subject code or description');
+  await subjectSearch.fill('010021');
+  const subjectTable = page.getByRole('table', { name: 'Subjects' });
+  await subjectTable.getByRole('cell', { name: '010021', exact: true }).waitFor();
+  await page.getByText('1 record', { exact: true }).waitFor();
+  await evidence(page, 'live-ac-v01-subject-table', { region: page.getByRole('region', { name: 'Subjects', exact: true }) });
 
-  // Sections A, B, C for BSIT year 1.
-  await tab(page, 'Sections');
+  // Class sections A, B, C for BSIT year 1. Two have advisers and one starts unassigned.
+  await tab(page, 'Class sections');
+  const sectionForm = page.getByRole('region', { name: 'Add a class section' });
+  const sectionTable = page.getByRole('table', { name: 'Class sections' });
+  const adviserSearchLabel = 'Search instructors by name or CTU-G ID';
   for (const letter of ['A', 'B', 'C']) {
-    await chooseFirst(page.getByLabel('Course', { exact: true }));
-    await page.getByLabel('Year level', { exact: true }).selectOption('1');
-    await page.getByLabel('Section', { exact: true }).selectOption(letter);
-    await page.getByRole('button', { name: 'Add section' }).click();
-    await page.getByText(`BSIT - 1${letter} was added. This change is audited.`).waitFor();
+    await chooseFirst(sectionForm.getByLabel('Course', { exact: true }));
+    await sectionForm.getByLabel('Year level', { exact: true }).selectOption('1');
+    await sectionForm.getByLabel('Section', { exact: true }).selectOption(letter);
+    if (letter !== 'C') {
+      await sectionForm.getByLabel(adviserSearchLabel).fill(letter === 'A' ? 'Santos' : 'Reyes');
+      await chooseText(sectionForm.getByLabel('Adviser', { exact: true }), letter === 'A' ? 'Maria Santos' : 'Jose Reyes');
+    }
+    if (letter === 'A') await evidence(page, 'live-ac-v02-class-section-form', { fullPage: false });
+    await sectionForm.getByRole('button', { name: 'Add class section' }).click();
+    await page.getByText(`Class section BSIT - 1${letter} was added. This change is audited.`).waitFor();
   }
+  await page.getByLabel('Search class sections (BSIT - 1A)').fill('BSIT - 1');
+  await page.getByText('3 records', { exact: true }).waitFor();
+  for (const [letter, label] of [['A', 'Maria Santos'], ['B', 'Jose Reyes'], ['C', 'Not assigned']]) {
+    await sectionTable.getByRole('row', { name: new RegExp(`BSIT - 1${letter}`) }).getByRole('cell', { name: new RegExp(label) }).waitFor();
+  }
+  await evidence(page, 'live-ac-v02-class-section-table', { region: page.getByRole('region', { name: 'Class sections', exact: true }) });
 
   // Curriculum: both semesters required.
   await tab(page, 'Curriculum');
@@ -257,6 +287,48 @@ async function adminPhase() {
   await assign(DATA.accounts.instructor, ['010021', '10022', '10023', '10024', '10025']);
   await assign(DATA.accounts.instructor2, ['aB-10031', '10032', '10033', '10034', '10035', '10041', '10042', '10043', '10044']);
   await evidence(page, 'live-05-instructor-assignments');
+}
+
+async function activationPhase() {
+  const { page } = await session(DATA.accounts.admin);
+  await page.goto(`${origin}/dashboard?view=academic-references`);
+
+  // Edit metadata on referenced definitions while the existing historical fields stay protected.
+  await tab(page, 'Subjects');
+  const subjectTable = page.getByRole('table', { name: 'Subjects' });
+  await subjectTable.getByRole('button', { name: 'Edit CC 102', exact: true }).click();
+  const subjectEdit = page.getByRole('dialog');
+  const editMis = subjectEdit.getByLabel('MIS code', { exact: true });
+  assert.equal(await editMis.inputValue(), '010021');
+  assert.equal(await subjectEdit.getByLabel('Subject code', { exact: true }).isDisabled(), true);
+  await editMis.fill(' 00aB-12 ');
+  await evidence(page, 'live-ac-v01-subject-edit', { fullPage: false });
+  await subjectEdit.getByRole('button', { name: 'Save changes' }).click();
+  await subjectTable.getByRole('cell', { name: '00aB-12', exact: true }).waitFor();
+
+  await tab(page, 'Class sections');
+  const sectionTable = page.getByRole('table', { name: 'Class sections' });
+  for (const [letter, before, after, id] of [['A', 'Maria Santos', 'Jose Reyes', DATA.accounts.instructor2],
+    ['B', 'Jose Reyes', 'Not assigned', null]]) {
+    const name = `BSIT - 1${letter}`;
+    const row = sectionTable.getByRole('row', { name: new RegExp(name) });
+    await row.getByRole('button', { name: `Edit ${name}`, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: `Edit class section ${name}` });
+    const select = dialog.getByLabel('Adviser', { exact: true });
+    assert.match(await select.locator('option:checked').textContent(), new RegExp(before));
+    assert.equal(await dialog.getByLabel('Section', { exact: true }).isDisabled(), true);
+    if (id) {
+      await dialog.getByLabel('Search instructors by name or CTU-G ID').fill(id);
+      await chooseText(select, after);
+      await evidence(page, 'live-ac-v02-class-section-edit', { fullPage: false });
+    } else {
+      await select.selectOption('');
+    }
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await row.getByRole('cell', { name: new RegExp(after) }).waitFor();
+  }
+  results.ac_v01_subject_mis_code = '00aB-12';
+  results.ac_v02_adviser_changed_and_cleared = true;
 
   // Academic readiness.
   await tab(page, 'Subject offerings');
@@ -307,7 +379,9 @@ async function adminPhase() {
   await activation.getByRole('button', { name: 'Activate semester' }).click();
   await page.getByRole('button', { name: `Review closure for First semester, S.Y. ${SY}` }).waitFor();
   await page.goto(`${origin}/dashboard?view=academic-references`);
+  const readinessResponse = page.waitForResponse((reply) => new URL(reply.url()).pathname === `${CONFIG}readiness/`);
   await tab(page, 'Subject offerings');
+  assert.equal((await readinessResponse).status(), 200, 'Readiness should load after semester activation');
   await page.getByText('This semester is active.', { exact: false }).waitFor();
   await page.getByText(/Activation does not wait for every section/).waitFor(); // 1C incomplete: warned, policy unchanged
   await evidence(page, 'live-06c-readiness-after-activation');
@@ -524,7 +598,7 @@ try {
   browser = await chromium.launch({ headless: true,
     ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH }
       : { channel: process.env.CTUG_TEST_BROWSER_CHANNEL || (process.platform === 'win32' ? 'msedge' : 'chromium') }) });
-  const phases = { admin: adminPhase, students: studentsPhase, instructor: instructorPhase, reassign: reassignPhase,
+  const phases = { admin: adminPhase, activation: activationPhase, students: studentsPhase, instructor: instructorPhase, reassign: reassignPhase,
     'next-semester': nextSemesterPhase };
   assert.ok(phases[phase], `unknown phase ${phase}`);
   await phases[phase]();

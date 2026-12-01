@@ -4445,6 +4445,21 @@ Evidence level: **Source-inspected documentation baseline** (2026-11-25 uploaded
 
 **Verified local migration and access, 30 Nov 2026.** The owner accepted the encrypted backup, restoration verification and applied `academic.0005` and `0006` migrations. The loopback launcher is running with the approved academic switches. Read-only service checks passed for the six configuration areas, readiness, fees and lifecycle previews in authorized contexts. The owner approved preserving the referenced one-term curriculum and archived offering until official information becomes available. Their reconciliation is deferred independently of local access. [Migration, activation and legacy evidence](../database/MIGRATION_LOG.md#owner-authorized-instructor-class-list-activation)
 
+AC-V01 (1 Dec 2026) adds an optional Subject MIS code to creation, editing, the Subject list and
+search. Workspace validation preserves leading zeros and letter case and trims surrounding Unicode
+whitespace. The Subject and offering have independent codes. `academic.0006` continues to enforce
+semester-scoped offering uniqueness.
+
+AC-V02 names the mini-feature **Class sections** and adds an optional Adviser. The School Admin uses
+`academic.sections.manage` to find eligible Instructors and assign, replace or clear the Adviser.
+The account's name and CTU-G ID identify the selection. The assignment records a relationship with
+the Class Section while access, teaching assignments and student records continue to follow their
+existing rules. Generated names, A–D letters, version checks and historical protections still apply.
+
+Migration `academic.0007_subject_mis_code_section_adviser` was verified with fresh and populated
+disposable MySQL 8.4 databases. The new fields are staged for manual acceptance and the local
+`ctug_workspace` migration is pending separate authorization. [Migration Log](../database/MIGRATION_LOG.md#academic-configuration-ac-v01-and-ac-v02--1-december-2026) · [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v01-and-ac-v02)
+
 Human Approval: ☐ Approved by: ______  Date: ______
 
 Next flow: WF-11.02. Do not start until Approved is ticked.

@@ -1,4 +1,4 @@
-// Academic Configuration: the six interfaces (Courses, Subjects, Sections, Curriculum, Subject offerings,
+// Academic Configuration: the six interfaces (Courses, Subjects, Class sections, Curriculum, Subject offerings,
 // Instructor assignments). Every API call is mocked by a small stateful fake; the configuration switches
 // are on for this Vite only. No real database, session or record change. Set CTUG_UI_EVIDENCE_DIR to save
 // screenshots of every interface (evidence only; nothing is written otherwise).
@@ -18,7 +18,7 @@ const VIEW = '/dashboard?view=academic-references';
 const API = '/api/v1/academic/config/';
 const ALL = ['academic.courses.manage', 'clearance.subjects.manage', 'academic.sections.manage', 'academic.periods.manage',
   'clearance.teaching_assignments.manage'];
-const TABS = ['Courses', 'Subjects', 'Sections', 'Curriculum', 'Subject offerings', 'Instructor assignments'];
+const TABS = ['Courses', 'Subjects', 'Class sections', 'Curriculum', 'Subject offerings', 'Instructor assignments'];
 const EVIDENCE = process.env.CTUG_UI_EVIDENCE_DIR;
 async function evidence(page, name) {
   if (!EVIDENCE) return;
@@ -34,11 +34,12 @@ const features = { curriculum_writes: true, offering_writes: true, teaching_assi
 function world() {
   const course = (id, code, name, extra = {}) => ({ course_id: id, code, name, status: 'Active', version: 1, in_use: false, can_delete: true,
     references: { curricula: 0, sections: 0, offerings: 0 }, created_at: null, updated_at: null, ...extra });
-  const subject = (id, code, title, lec, lab) => ({ subject_id: id, code, title, lecture_units: lec, lab_units: lab, status: 'Active',
+  const subject = (id, code, title, lec, lab) => ({ subject_id: id, code, title, lecture_units: lec, lab_units: lab, mis_code: null, status: 'Active',
     version: 1, in_use: false, can_delete: true, references: { curriculum_entries: 0, offerings: 0 } });
   const section = (id, year, letter) => ({ section_id: id, name: `BSIT - ${year}${letter}`, short_name: `${year}${letter}`, year_level: year,
     section_letter: letter, course_id: 1, course_code: 'BSIT', course: { course_id: 1, code: 'BSIT', name: 'Bachelor of Science in Information Technology' },
-    legacy_name: null, status: 'Active', version: 1, in_use: false, can_delete: true, references: { offerings: 0, onboardings: 0, participations: 0 } });
+    adviser: null, legacy_name: null, status: 'Active', version: 1, in_use: false, can_delete: true,
+    references: { offerings: 0, onboardings: 0, participations: 0 } });
   const s = {
     courses: [course(1, 'BSIT', 'Bachelor of Science in Information Technology', { in_use: true, can_delete: false,
       references: { curricula: 1, sections: 2, offerings: 0 } })],
@@ -50,6 +51,7 @@ function world() {
     offerings: [],
     instructors: [{ account_id: 31, ctug_id: '7261001', full_name: 'Maria Santos' }, { account_id: 32, ctug_id: '7261002', full_name: 'Jose Reyes' }],
     posts: [],
+    adviserSearches: [],
     subject, section,
   };
   return s;
@@ -133,11 +135,27 @@ function server({ permissions = ALL, seed = () => undefined } = {}) {
         }
         const dec = (v) => (v == null ? null : Number(v).toFixed(1)); // the server answers DECIMAL(3,1) text
         const made = s.subject(s.subjects.length + 20, body.code.toUpperCase(), body.title, dec(body.lecture_units), dec(body.lab_units));
+        made.mis_code = body.mis_code ?? null;
         s.subjects.push(made); return respond(made, 201);
+      }
+      const editSubject = path.match(/subjects\/(\d+)\/$/);
+      if (editSubject) {
+        const x = s.subjects.find((row) => row.subject_id === Number(editSubject[1]));
+        x.mis_code = body.mis_code;
+        x.version += 1;
+        return respond(x);
       }
       if (path === `${API}sections/`) {
         const made = s.section(40 + s.sections.length, body.year_level, body.section_letter);
+        made.adviser = s.instructors.find((i) => i.account_id === body.adviser_account_id) ?? null;
         s.sections.push(made); return respond(made, 201);
+      }
+      const editSection = path.match(/sections\/(\d+)\/$/);
+      if (editSection) {
+        const x = s.sections.find((row) => row.section_id === Number(editSection[1]));
+        x.adviser = s.instructors.find((i) => i.account_id === body.adviser_account_id) ?? null;
+        x.version += 1;
+        return respond(x);
       }
       if (path === `${API}curricula/`) {
         const c = { id: 70, label: body.label, first: body.first_term_subject_ids, second: body.second_term_subject_ids };
@@ -163,8 +181,14 @@ function server({ permissions = ALL, seed = () => undefined } = {}) {
       return respond({ error: { code: 'not_found' } }, 404);
     }
     if (path === `${API}courses/`) return respond(listing(s.courses.filter((c) => !q || `${c.code} ${c.name}`.toLowerCase().includes(q))));
-    if (path === `${API}subjects/`) return respond(listing(s.subjects.filter((x) => !q || `${x.code} ${x.title}`.toLowerCase().includes(q))));
+    if (path === `${API}subjects/`) {
+      return respond(listing(s.subjects.filter((x) => !q || `${x.code} ${x.title} ${x.mis_code ?? ''}`.toLowerCase().includes(q))));
+    }
     if (path === `${API}sections/`) return respond(listing(s.sections.filter((x) => !q || x.name.toLowerCase().includes(q))));
+    if (path === `${API}sections/advisers/`) {
+      s.adviserSearches.push(q);
+      return respond({ results: s.instructors.filter((i) => !q || `${i.full_name} ${i.ctug_id}`.toLowerCase().includes(q)) });
+    }
     if (path === `${API}curricula/`) return respond(listing(s.curricula.map((c) => curriculumPayload(s, c)), { features }));
     if (path === `${API}curricula/70/`) return respond({ ...curriculumPayload(s, s.curricula[0]), features });
     if (path === `${API}semesters/`) return respond({ results: [semester], features });
@@ -254,7 +278,7 @@ test('courses: table, fixed conflict copy, view, delete of an unused course and 
     await page.getByRole('button', { name: 'Add course' }).click();
     await page.getByText('BSCS was added. This change is audited.').waitFor();
     await page.getByRole('button', { name: 'View BSIT' }).click();
-    await page.getByRole('dialog').getByText('2 sections · 1 curricula · 0 offerings').waitFor();
+    await page.getByRole('dialog').getByText('2 class sections · 1 curricula · 0 offerings').waitFor();
     await page.getByRole('button', { name: 'Close' }).click();
     assert.equal(await page.getByRole('button', { name: 'Delete BSIT' }).count(), 0); // referenced: retire only
     await page.getByRole('button', { name: 'Retire BSIT' }).waitFor();
@@ -274,9 +298,9 @@ test('subjects: lecture and laboratory units are numeric inputs that disable eac
     await tab(page, 'Subjects');
     await page.getByRole('table', { name: 'Subjects' }).waitFor();
     assert.deepEqual(await page.locator('table thead th').allTextContents(),
-      ['Subject code', 'Title / Description', 'Lecture units', 'Laboratory units', 'Status', 'Actions']);
+      ['MIS code', 'Subject code', 'Title / Description', 'Lecture units', 'Laboratory units', 'Status', 'Actions']);
     const nstp = page.getByRole('row', { name: /NSTP 1/ });
-    assert.equal((await nstp.locator('td').nth(2).textContent()).trim(), '—'); // never zero
+    assert.equal((await nstp.locator('td').nth(3).textContent()).trim(), '—'); // never zero
     const lecture = page.getByLabel('Lecture units', { exact: true });
     const lab = page.getByLabel('Laboratory units', { exact: true });
     // CHANGED EXPECTATION (AC-R01): editable numeric inputs, never dropdowns.
@@ -306,19 +330,19 @@ test('subjects: lecture and laboratory units are numeric inputs that disable eac
     await lecture.fill('3');
     await page.getByRole('button', { name: 'Add subject' }).click();
     await page.getByText('CC 102 was added. This change is audited.').waitFor();
-    assert.deepEqual(fake.s.posts.at(-1).body, { code: 'CC 102', title: 'Computer Programming 1', lecture_units: '3', lab_units: null });
+    assert.deepEqual(fake.s.posts.at(-1).body, { code: 'CC 102', title: 'Computer Programming 1', lecture_units: '3', lab_units: null, mis_code: null });
     await code.fill('CC 103L'); await title.fill('Computer Programming 2 Laboratory');
     await lab.fill('1');
     assert.equal(await lecture.isDisabled(), true);
     await evidence(page, '01c-subject-laboratory-only');
     await page.getByRole('button', { name: 'Add subject' }).click();
     await page.getByText('CC 103L was added. This change is audited.').waitFor();
-    assert.deepEqual(fake.s.posts.at(-1).body, { code: 'CC 103L', title: 'Computer Programming 2 Laboratory', lecture_units: null, lab_units: '1' });
+    assert.deepEqual(fake.s.posts.at(-1).body, { code: 'CC 103L', title: 'Computer Programming 2 Laboratory', lecture_units: null, lab_units: '1', mis_code: null });
     await code.fill('NSTP 2'); await title.fill('National Service Training Program 2');
     await evidence(page, '01d-subject-no-units');
     await page.getByRole('button', { name: 'Add subject' }).click();
     await page.getByText('NSTP 2 was added. This change is audited.').waitFor();
-    assert.deepEqual(fake.s.posts.at(-1).body, { code: 'NSTP 2', title: 'National Service Training Program 2', lecture_units: null, lab_units: null });
+    assert.deepEqual(fake.s.posts.at(-1).body, { code: 'NSTP 2', title: 'National Service Training Program 2', lecture_units: null, lab_units: null, mis_code: null });
     // Editing uses the same inputs and checks.
     await page.getByRole('row', { name: /GE 01/ }).getByRole('button', { name: /^Edit/ }).click();
     const dialog = page.getByRole('dialog');
@@ -332,25 +356,105 @@ test('subjects: lecture and laboratory units are numeric inputs that disable eac
   }, VIEW);
 });
 
-test('sections: searchable course dropdown, A to D letters and a generated section name', async () => {
+test('Subject MIS code is editable, validated, searchable and preserved as text', async () => {
   const fake = server();
   await scene(fake.handle, async (page) => {
-    await tab(page, 'Sections');
-    await page.getByRole('table', { name: 'Sections' }).waitFor();
-    assert.deepEqual(await page.locator('table thead th').allTextContents(), ['Section', 'Course', 'Year level', 'Status', 'Actions']);
+    await tab(page, 'Subjects');
+    const mis = page.getByLabel('MIS code', { exact: true });
+    await page.getByLabel('Subject code', { exact: true }).fill('CC-212');
+    await page.getByLabel('Title / Description', { exact: true }).fill('Computer Programming');
+    await mis.fill('０１００２１');
+    const add = page.getByRole('button', { name: 'Add subject' });
+    await add.click();
+    await page.getByText('Use 1 to 20 ASCII letters, digits or internal hyphens.').waitFor();
+    assert.equal(await mis.evaluate((el) => el === document.activeElement), true);
+    assert.equal(fake.s.posts.length, 0);
+    await mis.fill(' A12345678901234567890 ');
+    await add.click();
+    assert.equal(await mis.getAttribute('aria-invalid'), 'true');
+    assert.equal(fake.s.posts.length, 0);
+    await mis.fill(' 010021 ');
+    await add.click();
+    await page.getByText('CC-212 was added. This change is audited.').waitFor();
+    assert.equal(fake.s.posts.at(-1).body.mis_code, '010021');
+    const table = page.getByRole('table', { name: 'Subjects' });
+    const search = page.getByLabel('Search MIS code, subject code or description');
+    await search.fill('010021');
+    const row = table.getByRole('row', { name: /CC-212/ });
+    await row.getByRole('cell', { name: '010021' }).waitFor();
+    await page.getByText('1 record', { exact: true }).waitFor();
+    const edit = row.getByRole('button', { name: 'Edit CC-212' });
+    await edit.click();
+    const dialog = page.getByRole('dialog');
+    const editMis = dialog.getByLabel('MIS code', { exact: true });
+    assert.equal(await editMis.inputValue(), '010021');
+    await editMis.fill(' 00aB-12 ');
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(fake.s.posts.at(-1).body.mis_code, '00aB-12');
+    await search.fill('aB-12');
+    await row.getByRole('cell', { name: '00aB-12' }).waitFor();
+    await edit.click();
+    await dialog.waitFor();
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    await page.waitForFunction((name) => document.activeElement?.textContent?.trim() === name, 'Edit CC-212');
+  }, VIEW);
+});
+
+test('Class sections keep course search, A to D and generated names, with adviser search, edit and clear', async () => {
+  const fake = server();
+  await scene(fake.handle, async (page) => {
+    await tab(page, 'Class sections');
+    const table = page.getByRole('table', { name: 'Class sections' });
+    await table.waitFor();
+    assert.deepEqual(await table.locator('thead th').allTextContents(), ['Class section', 'Course', 'Year level', 'Adviser', 'Status', 'Actions']);
+    await table.getByRole('row', { name: /BSIT - 1A/ }).getByRole('cell', { name: 'Not assigned' }).waitFor();
+    const form = page.getByRole('region', { name: 'Add a class section' });
     await page.getByLabel('Search course', { exact: true }).fill('Information');
     await page.getByLabel('Course', { exact: true }).selectOption('1');
     await page.getByLabel('Year level', { exact: true }).selectOption('2');
     const letters = await page.getByLabel('Section', { exact: true }).locator('option').allTextContents();
     assert.deepEqual(letters, ['Choose…', 'A', 'B', 'C', 'D']);
     await page.getByLabel('Section', { exact: true }).selectOption('C');
-    await page.getByText('Section name:').getByText('BSIT - 2C').waitFor();
-    await page.getByRole('button', { name: 'Add section' }).click();
-    await page.getByText('BSIT - 2C was added. This change is audited.').waitFor();
-    assert.deepEqual(fake.s.posts.at(-1).body, { course_id: 1, year_level: 2, section_letter: 'C' });
-    await page.getByLabel('Search a section (BSIT - 1A)').fill('BSIT - 1B');
-    await page.getByRole('row', { name: /BSIT - 1B/ }).waitFor();
-    await evidence(page, '03-sections');
+    await form.getByText(/Class section name/).getByText('BSIT - 2C').waitFor();
+    const adviserSearch = form.getByLabel('Search instructors by name or CTU-G ID');
+    const adviser = form.getByLabel('Adviser', { exact: true });
+    await adviserSearch.fill('Santos');
+    await page.waitForFunction((id) => document.getElementById(id)?.getAttribute('aria-busy') === 'false', await adviser.getAttribute('id'));
+    assert.equal(fake.s.adviserSearches.at(-1), 'santos');
+    await adviser.selectOption({ label: 'Maria Santos (CTU-G ID 7261001)' });
+    await adviserSearch.fill('Nobody');
+    await adviserSearch.press('Enter');
+    await form.getByText('No eligible instructors found.').waitFor();
+    assert.equal(await adviser.inputValue(), '31');
+    assert.equal(fake.s.posts.length, 0);
+    await form.getByRole('button', { name: 'Add class section' }).click();
+    await page.getByText('Class section BSIT - 2C was added. This change is audited.').waitFor();
+    assert.deepEqual(fake.s.posts.at(-1).body, { course_id: 1, year_level: 2, section_letter: 'C', adviser_account_id: 31 });
+
+    const search = page.getByLabel('Search class sections (BSIT - 1A)');
+    await search.fill('BSIT - 2C');
+    const row = table.getByRole('row', { name: /BSIT - 2C/ });
+    await row.getByRole('cell', { name: 'Maria Santos (CTU-G ID 7261001)' }).waitFor();
+    const edit = row.getByRole('button', { name: 'Edit BSIT - 2C' });
+    await edit.click();
+    const dialog = page.getByRole('dialog', { name: 'Edit class section BSIT - 2C' });
+    const editAdviser = dialog.getByLabel('Adviser', { exact: true });
+    assert.equal(await editAdviser.inputValue(), '31');
+    await dialog.getByLabel('Search instructors by name or CTU-G ID').fill('7261002');
+    await editAdviser.selectOption({ label: 'Jose Reyes (CTU-G ID 7261002)' });
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await row.getByRole('cell', { name: 'Jose Reyes (CTU-G ID 7261002)' }).waitFor();
+    assert.equal(fake.s.posts.at(-1).body.adviser_account_id, 32);
+    await edit.click();
+    await editAdviser.selectOption('');
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await row.getByRole('cell', { name: 'Not assigned' }).waitFor();
+    assert.equal(fake.s.posts.at(-1).body.adviser_account_id, null);
+    await evidence(page, '03-class-sections');
+    await search.fill('Missing class section');
+    await page.getByText('No class sections found.').waitFor();
   }, VIEW);
 });
 
@@ -588,7 +692,7 @@ test('Academic configuration keeps AA contrast and fits 360–1440px in all thre
   } });
   await scene(fake.handle, async (page) => {
     for (const [preference, scheme] of [['light', 'light'], ['system', 'dark'], ['dark', 'dark']]) {
-      await page.emulateMedia({ colorScheme: scheme });
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
       await page.evaluate((v) => localStorage.setItem('ctug-theme', v), preference);
       for (const width of [360, 768, 1024, 1440]) {
         await page.setViewportSize({ width, height: 900 });

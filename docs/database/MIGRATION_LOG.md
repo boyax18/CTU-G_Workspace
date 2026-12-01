@@ -387,3 +387,59 @@ School Admin and Technical Super Admin service reads returned one course and one
 Student onboarding still reports no active semester. Further deletion involving Finance or
 Enrollment Verification requires separate owner authorization. Archived-period and teaching
 history remain subject to WF-11.01 retention.
+
+## Academic Configuration reset completion
+
+**1 December 2026, 08:51 Asia/Manila. Complete.** The owner explicitly authorized the remaining
+17 rows in the local development database from `16981ecdeb5ab0a84f2951ee94b220c98750772c` on
+`ronald`. The operation targeted `ctug_workspace` on loopback MySQL 8.4.13 (port 3306, UUID
+`572f22ac-f59d-11f0-9fed-47ab84955e15`) over TLS. This was one-time database maintenance. The
+normal WF-11.01 archival and deletion rules continue to apply in the application.
+
+The previous archive passed checksum and restoration-proof checks. Since it preceded the deletion
+of draft curriculum 3 and course 2, a fresh Windows DPAPI archive was captured at 08:50:59.
+Its path is `.local/wf11-inventory-private/wf11-academic-reset-20261201-085059-f61f2f78.sql.dpapi`
+and its ciphertext SHA-256 is `ba4d343e717661b905d81c38d89e450a0d1ed61255de596be909f4ef84ce0e0b`.
+At 08:51:13 an independent named-pipe restore (UUID `4b207d09-ed21-11f1-86d2-36d6d7d82b35`)
+matched all 46 tables and 40 migration entries. The exact 17-row transaction passed on that
+isolated instance before its working directory was removed.
+
+The preflight found 34 inbound foreign keys, including 17 from outside the deletion scope with
+zero referencing rows. There were zero participation, onboarding, clearance and fee-obligation
+rows. The schema had no payment, receivable or expense tables. Inside one transaction, the
+operator cleared the two nullable approved-revision pointers on schedules 1 and 2, then followed
+the child-first foreign-key order. Both schedules were deleted in that transaction. Foreign-key
+enforcement remained enabled and the row and schema comparisons passed before commit.
+
+| Table | Deleted IDs | Before | After |
+| --- | --- | ---: | ---: |
+| `finance_semester_fee_revisions` | 1, 2, 3 | 3 | 0 |
+| `finance_semester_fee_schedules` | 1, 2 | 2 | 0 |
+| `academic_enrollment_evidence_subjects` | 1 | 1 | 0 |
+| `academic_enrollment_evidence` | 1 | 1 | 0 |
+| `academic_teaching_assignments` | 1 | 1 | 0 |
+| `academic_subject_offerings` | 1 | 1 | 0 |
+| `academic_curriculum_subjects` | 2 | 1 | 0 |
+| `academic_curriculum_versions` | 1 | 1 | 0 |
+| `academic_sections` | 1 | 1 | 0 |
+| `academic_subjects` | 1 | 1 | 0 |
+| `academic_courses` | 1 | 1 | 0 |
+| `semesters` | 1, 2 | 2 | 0 |
+| `school_years` | 1 | 1 | 0 |
+
+The final snapshot at 08:51:24 matched all 33 out-of-scope table hashes, including accounts,
+profiles, roles, permissions, sessions and the 129 audit records with their original payloads.
+Schema, constraints, indexes and auto-increment values matched across all 46 tables. Integrity
+checks passed for 103 foreign keys, 95 unique indexes and 78 enforced CHECK constraints. All 40
+migration entries matched, and there were no pending migrations or model drift.
+
+The loopback application restarted with all 19 launcher feature entries preserved. Session and
+CSRF initialization returned HTTP 200. Anonymous protected requests returned 401. In the actual
+database, authorized School Admin and Technical Super Admin reads returned empty school-year,
+course, subject, section, curriculum and fee lists. Both Instructor accounts remained eligible
+for future assignments and had empty class lists. Both Student contexts reported
+`no_active_semester`.
+
+Two isolated browser render checks passed with synthetic empty API responses. They covered
+School years and all six Academic Configuration tabs, including the period prerequisite in
+Subject offerings and Instructor assignments.

@@ -2,6 +2,105 @@
 
 **As of 1 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
 
+## 1 December 2026 — Academic Configuration AC-V03, AC-V04 and AC-V05
+
+The starting point was clean `ronald` at `7af7d28893769b2b59b2e53443da7cf38bbee7fd` (latest applied academic
+migration `0007`). Owner decisions taken during implementation:
+
+- AC-V04 introduces a reversible **Deactivated** semester status: Active → Deactivated → Active. Closed and
+  Archived stay permanent.
+- AC-V05 requires a valid Subject MIS code before a Subject can be assigned.
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Full Django regression, first run | 2,510 of 2,511 passed on disposable `test_ctug_registration_fc5d173641b728ce` in 1,384.3 s. `config.test_dev_features` failed: the frontend had dropped `VITE_WORKSPACE_ACADEMIC_OFFERING_WRITES_ENABLED`, which the owner-approved launcher registry still lists. The constant was restored as inert, and a unit test now proves no component reads it. That module then passed 8 of 8. | 1 |
+| Full Django regression, clean rerun after the fix | 2,511 of 2,511 passed across every `apps/*/test_*.py`, `apps/*/tests.py` and `config/test_*.py` module on disposable `test_ctug_registration_871292f5ff5bb164` in 2,196.979 s | 0 |
+| Focused academic modules within that clean run | 182 passed. Academic configuration 46, including `SubjectAssignmentTests` 9 and three MySQL concurrency races. HTTP 9. Lifecycle 32, including `DeactivationTests` 4, the route test and a reactivation-versus-activation race. Migrations 0005 4, 0007 1, 0008 1. Schema 2. Onboarding 43, HTTP 6, concurrency 8. Readiness 7. Instructor access 3. WF-11 HTTP 13. Catalogue 7. | 0 |
+| Django migration autodetector and Full Schema | Zero model drift. Full Schema section 8 was regenerated from disposable MySQL. The only change is the `semesters.status` ENUM value `Deactivated`. | 0 |
+| Full frontend unit tests (`npm test`) | 299 of 299 | 0 |
+| Full mocked browser regression (`--test-concurrency=2`, headless Edge) | 203 of 203 passed on the first run. No retries were needed. | 0 |
+| TypeScript (`tsc -b --pretty false`) | Completed without errors | 0 |
+| ESLint (`npm run lint`) | 0 errors and 0 warnings | 0 |
+| Production build (`npm run build`) | Built. The main chunk is 543.49 kB before gzip, with the existing chunk-size warning. | 0 |
+| Real-stack browser and database acceptance | 1 passed of 1 on disposable `test_ctug_registration_98b92da5c915a237` in 148.751 s. All six phases exited 0: admin, activation, students, instructor, reassign and next semester. | 0 |
+| AC-V04 commit `fb03c12` verified alone (separate worktree) | Zero drift. 234 focused backend tests passed on disposable `test_ctug_registration_ed37b807d8957e01` in 386.504 s: lifecycle, periods, HTTP, migrations 0005/0007/0008, schema, configuration, onboarding, readiness, catalogue, fees and dev features. TypeScript 0, ESLint 0, frontend unit 299 of 299. | 0 |
+
+**Real-stack coverage** (actual Django, Vite, headless Edge and disposable MySQL):
+
+1. School year and semester.
+2. Course, and six Subjects with MIS codes (leading zeros kept).
+3. Class Sections 1A–1C with Advisers.
+4. Curriculum.
+5. Direct subject assignment through the UI, with subject search by MIS code, subject code and title.
+   - Instructor A was assigned all five 1A subjects, and Instructor B all five 1B subjects and four 1C subjects.
+   - Offering IDs were refused (400).
+   - A non-curriculum subject was refused with `not_in_curriculum`, and an already assigned subject with
+     `already_assigned`. Neither left a record behind.
+   - The removed offering routes answer 404 or 405.
+6. The assignment table showed its column order, a separate Title / Description column, and MIS search across
+   three class sections.
+7. Academic Readiness showed 2 ready, 1 incomplete (`NSTP 1` not yet assigned) and 48 not configured across
+   two pages.
+8. Fee approval and activation.
+9. Persistent Reactivate and Deactivate actions.
+   - Active: Deactivate enabled.
+   - Draft: both disabled.
+   - The UI deactivated and then reactivated the semester. The database shows the activate, deactivate and
+     reactivate audit rows, and the semester is Active again.
+10. Regular and Irregular onboarding. The Irregular Student chose the same MIS code in different class sections
+    by section and instructor, and the run included an injected finalization failure with rollback.
+11. Participation, clearance and fee-obligation records were verified, as was a Regular Student blocked by
+    the incomplete 1C class section.
+12. Instructor class lists, the reassignment guard and reassignment after signing, and the next semester's
+    previous-clearance check.
+
+The runner asserts that every class record has `mis_code = NULL`: the code shown is the Subject's.
+
+**Actual application screenshots** (synthetic accounts and records):
+
+| Revision | Screenshots |
+| --- | --- |
+| AC-V03 | [Academic Configuration tabs without Subject offerings](evidence/2026-12-01-ac-v03-v05/real-stack/live-ac-v03-academic-configuration-tabs.jpg) |
+| AC-V04 | [Active semester: Reactivate disabled, Deactivate enabled; Draft: both disabled with reasons](evidence/2026-12-01-ac-v03-v05/real-stack/live-ac-v04-active-semester-actions.jpg) · [Deactivated semester: Reactivate enabled, Deactivate disabled](evidence/2026-12-01-ac-v03-v05/real-stack/live-ac-v04-deactivated-semester-actions.jpg) |
+| AC-V05 form | [Instructor, School Year, Semester, Class Section and Subjects](evidence/2026-12-01-ac-v03-v05/real-stack/live-ac-v05-assignment-form.jpg) · [Selected subjects with Remove](evidence/2026-12-01-ac-v03-v05/real-stack/live-ac-v05-assignment-form-selected-subjects.jpg) |
+| AC-V05 table | [Instructor, MIS Code, Subject Code, Title / Description, Class Section, Actions](evidence/2026-12-01-ac-v03-v05/real-stack/live-ac-v05-assignment-table.jpg) · [MIS code search across three class sections](evidence/2026-12-01-ac-v03-v05/real-stack/live-ac-v05-assignment-table-mis-search.jpg) |
+| Integrations | [Irregular onboarding distinguishes class sections and instructors](evidence/2026-12-01-ac-v03-v05/real-stack/live-08a-irregular-step-3.jpg) · [Instructor class list](evidence/2026-12-01-ac-v03-v05/real-stack/live-10-instructor-class-list.jpg) |
+
+**Changed expectations** (each marked `CHANGED EXPECTATION` where it lives in a test):
+
+- The tabs are now five: Subject offerings was removed and Instructor assignments renamed.
+- A class's MIS code follows its Subject. A missing class code now comes from a Subject without one.
+- Readiness and onboarding wording refers to subjects not yet assigned to an instructor.
+- The obsolete offering write switch is inert.
+- Tests of the removed offering generation, individual creation, MIS-code editing and cancellation were
+  replaced by Instructor Subject Assignment tests.
+- Fixtures that need classes now create them through `teaching.assign_subjects`, or through the documented
+  `add_class` record helper for prerequisite-only suites.
+
+### Commands
+
+From the repository root, the Django runs used `.local/final-maintenance/isolated_check.py`, which runs the
+guarded `IsolatedMySQLRunner` preflight:
+
+```powershell
+& $python $launcher --drift
+& $python $launcher manage.py test @modules --settings=config.test_settings --noinput -v 2
+& $python $launcher scripts/verify_academic_onboarding_live.py (Join-Path (Get-Location) '.local/ac-v03-v05/real-stack')
+```
+
+From `frontend`:
+
+```powershell
+npm.cmd test
+node --test --test-concurrency=2 tests/browser/*-errors.test.mjs
+.\node_modules\.bin\tsc.cmd -b --pretty false
+npm.cmd run lint
+npm.cmd run build
+```
+
+Commits on `ronald` (local, not pushed): `fb03c12` AC-V04 and `5fd4117` AC-V03/AC-V05. The final tree of `5fd4117` is the
+tree verified by the full regression above. `academic.0008` was not applied to `ctug_workspace`.
+
 ## 1 December 2026 — Academic Configuration AC-V01 and AC-V02
 
 The starting point was clean `ronald` at `5ef87e2acd44e05908eff6d9891217a20e6c7607`.

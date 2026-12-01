@@ -2961,6 +2961,13 @@ Evidence level: **Source-inspected documentation baseline** (2026-11-25 uploaded
 
 **Loopback development smoke, 30 Nov 2026.** The onboarding and finalization switches are active on the migrated local schema. Both eligible Student contexts returned `no_active_semester`. The first semester is Archived and the second is Draft. The owner will configure and activate the appropriate semester through School Admin to satisfy the normal academic prerequisite. The live check was read-only, and interactive acceptance remains pending. [Local activation evidence](../database/MIGRATION_LOG.md#owner-authorized-instructor-class-list-activation)
 
+**AC-V03/AC-V04/AC-V05 integration (1 Dec 2026, local implementation; not applied to `ctug_workspace`).** The four-step wizard is unchanged.
+- Regular Students receive their section's complete prescribed subjects with the instructors assigned through Instructor Subject Assignments.
+- Irregular Students search eligible classes by MIS code, subject code, title or class section. Each option shows its class section and instructor, because one Subject MIS code can belong to several class sections.
+- Subject displays show the MIS Code, Subject Code and Title / Description, with the MIS code taken from the Subject (or a preserved historical class code).
+- A prescribed subject that is not yet assigned to an instructor is shown as an academic configuration error, and Regular submission stays unavailable.
+- A Deactivated semester accepts no onboarding or finalization. Drafts are kept, and reactivation creates no participation, clearance or fee record and never duplicates one.
+
 Human Approval: ☐ Approved by: ______  Date: ______
 
 Next flow: WF-05.04 / WF-06.01. Do not start until Approved is ticked.
@@ -4460,6 +4467,59 @@ Migration `academic.0007_subject_mis_code_section_adviser` was verified with fre
 disposable MySQL 8.4 databases. The owner-authorized local application to `ctug_workspace` completed
 on 1 December 2026 after a verified backup restoration and rehearsal. Manual acceptance is pending.
 [Migration Log](../database/MIGRATION_LOG.md#owner-authorized-local-application-of-academic0007) · [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v01-and-ac-v02)
+
+**AC-V03, AC-V04 and AC-V05 (1 Dec 2026, implemented locally; not applied to `ctug_workspace`).**
+Academic Configuration now contains School years & semesters, Courses, Subjects, Class sections,
+Curriculum and **Instructor subject assignments**. Semester fees remain their own page.
+
+- **AC-V03.** Subject Offerings are no longer a mini-feature. The tab, curriculum generation,
+  individual offering creation, offering MIS-code editing and cancellation were removed from the
+  interface, and their write routes were removed from the API. Read-only offering list and detail
+  routes remain. The internal `academic_subject_offerings` class records, their foreign keys and all
+  historical rows are kept. They are now created only by Instructor subject assignments. Academic
+  Readiness, with its pagination, moved into the Instructor subject assignments tab.
+- **AC-V05.** The School Admin chooses an Instructor (searchable), the School Year and Semester
+  (existing selectors), a Class Section (searchable) and several Subjects. The Subjects come from
+  the section's curriculum for that semester's term and are searchable by MIS Code, Subject Code or
+  Title / Description. The administrator reviews and removes subjects in a Selected subjects table,
+  then submits **Assign subjects**. `POST config/assignments/` accepts `instructor_account_id`,
+  `school_year_id`, `semester_id`, `section_id` and `subject_ids`; Offering IDs are refused.
+  - Under the Class Section lock, the service validates instructor eligibility, the semester and
+    school year relationship, the open period, an active section and course, and exactly one
+    applicable Published curriculum (versions never mix). It also validates curriculum membership,
+    Active subjects, a valid Subject MIS code and duplicate assignments.
+  - It then reuses or creates each class record and creates the teaching assignments. Any refusal
+    leaves no class record or assignment behind.
+  - The table columns are Instructor, MIS Code, Subject Code, Title / Description, Class Section
+    and Actions. Search covers MIS code, subject code, title and instructor, with Class Section and
+    assignment-status filters. Reassign, Revoke and History and the pending-clearance safeguard are
+    unchanged.
+- **MIS identity.** A class is identified by `(semester, section, subject)` and never by an MIS
+  code.
+  - New class records store `mis_code = NULL`. The MIS code shown and used is the Subject's.
+    A historical offering's own code is preserved and still takes precedence for that offering.
+  - Because NULLs never collide, `UNIQUE(semester_id, mis_code)` (academic.0006) no longer
+    conflicts. The same Subject can be taught in several sections. The constraint now guards only
+    historical codes, and the natural key and `academic_teaching_one_active` prevent duplicate
+    classes and conflicting assignments. No artificial suffix or global Subject MIS uniqueness was
+    introduced.
+- **AC-V04 (owner-approved lifecycle, 1 Dec 2026).** Semesters gain a reversible **Deactivated**
+  status: Draft → Active, Active → Deactivated and Deactivated → Active. Closed and Archived stay
+  permanent.
+  - Every semester card keeps **Reactivate** and **Deactivate** visible. Active: Deactivate is
+    enabled and Reactivate disabled. Deactivated: Reactivate is enabled and Deactivate disabled.
+    Draft, Closed and Archived: both are disabled, with the reason shown.
+  - Deactivation frees the single Active slot and stops new onboarding. Participation, clearance,
+    fee and audit records are unchanged.
+  - Reactivation re-checks the activation prerequisites and is refused (`active_exists`) while
+    another semester is Active. It keeps the original `activated_at` and creates no Student record.
+  - Both transitions use the existing preview, confirmation, transitions switch, HDAC and audit
+    (`academic.semester.deactivate` / `.reactivate`).
+  - While a semester is Deactivated, instructor assignments can still be repaired, while fee
+    editing, evidence recording and date corrections stay refused.
+- Migration `academic.0008_semester_deactivated_status` adds the ENUM value and the lifecycle CHECK
+  branch. It awaits separate owner authorization for `ctug_workspace`.
+  [Migration Log](../database/MIGRATION_LOG.md#academic-configuration-ac-v03-ac-v04-and-ac-v05--1-december-2026) · [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v03-ac-v04-and-ac-v05)
 
 Human Approval: ☐ Approved by: ______  Date: ______
 

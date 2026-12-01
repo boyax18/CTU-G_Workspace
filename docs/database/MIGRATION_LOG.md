@@ -502,3 +502,53 @@ Subject MIS code creation, editing, listing and search, with case and leading ze
 verified the Class sections wording and Adviser lookup by name and CTU-G ID, assignment,
 replacement and clearing. The source database contains the owner's records for manual acceptance.
 WF-11.01 Human Approval remains pending.
+
+## Academic Configuration AC-V03, AC-V04 and AC-V05 — 1 December 2026
+
+`academic.0008_semester_deactivated_status` follows `academic.0007_subject_mis_code_section_adviser`.
+It implements the owner-approved AC-V04 lifecycle (1 December 2026).
+
+- It appends `Deactivated` to the `semesters.status` ENUM, widening the Django field from 8 to 11
+  characters. Existing stored values keep their meaning, and the default stays `Draft`.
+- It replaces the CHECK `semesters_lifecycle_consistent` with one that adds a Deactivated branch:
+  activated, not closed or archived, and complete dates.
+- `semesters_active_slot_matches_status` is unchanged, so a Deactivated row can never hold the
+  single Active slot.
+- No row is rewritten, and no table, column, index or foreign key is dropped.
+- Reversing it requires that no semester is Deactivated, because MySQL refuses the narrower ENUM and
+  the older CHECK for such a row.
+
+**AC-V03/AC-V05 need no schema change.** Instructor Subject Assignments create the internal
+`academic_subject_offerings` class records with `mis_code = NULL`. Each record still points to its
+curriculum entry, and the natural key `(semester_id, section_id, subject_id)` identifies it. The
+effective MIS code is the Subject's (`academic_subjects.mis_code`), unless a historical offering
+recorded its own code, which is preserved and takes precedence.
+
+`UNIQUE(semester_id, mis_code)` from `academic.0006` therefore no longer conflicts with assigning
+one Subject to several class sections, because MySQL NULLs never collide. It now constrains only
+historical offering codes. The existing natural key and `academic_teaching_one_active` prevent
+duplicate classes and conflicting assignments. No MIS code is fabricated or suffixed, and no global
+Subject MIS uniqueness is introduced.
+
+**Verification.** MySQL 8.4.13 verified the following:
+- A fresh installation, through the schema reconciliation and the full suite.
+- A populated `0007` → `0008` upgrade (`apps.academic.test_academic_migration_0008`) with
+  participation, clearance, fee and audit rows. It compared every pre-existing row and then
+  performed a deactivation and reactivation on the upgraded database.
+- The earlier `0005` and `0007` upgrade tests, now ending at `0008`.
+
+Full Schema section 8 was regenerated from the disposable schema, and the Django autodetector
+reported zero drift.
+[Full Schema](full_schema.dbml) · [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v03-ac-v04-and-ac-v05)
+
+`academic.0008` has **not** been applied to `ctug_workspace`. Applying it requires separate owner
+authorization, a verified backup and the usual rehearsal. Until then the local development database
+remains at `academic.0007`, and code from this change must not run against it: the new status
+cannot be stored there.
+
+**Open owner decisions.**
+- Whether a class's MIS code should be frozen at onboarding finalization, or keep following later
+  Subject MIS edits (current behavior). Historical offering codes are already frozen.
+- Whether the proposed `UNIQUE(semester_id, mis_code)` policy for historical offering codes should
+  be kept, confirmed or retired.
+

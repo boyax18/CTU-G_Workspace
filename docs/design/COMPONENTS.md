@@ -154,7 +154,7 @@ Add new dashboard views only through the registry in `features/dashboard/navigat
 
 ## 8a. Academic Configuration record views — Current (30 Nov 2026)
 
-Shared by the six Academic Configuration interfaces (`features/academic/config/configUi.tsx`; hooks in
+Shared by the Academic Configuration interfaces (`features/academic/config/configUi.tsx`; hooks in
 `configHooks.ts`, helpers in `configHelpers.ts`). Reuse them for any new dashboard list of records.
 
 | Component | Use | Rules |
@@ -166,8 +166,10 @@ Shared by the six Academic Configuration interfaces (`features/academic/config/c
 | `DetailsDialog` / `FormDialog` / `ConfirmDialog` | View, edit and confirm on the shared `Modal` | Refusals stay inside the dialog; field errors inline |
 | `SubjectPicker` (`CurriculaTab.tsx`) | Independent searchable multiple selection | Selected items stay listed with individual Remove buttons when the search is cleared |
 | `RecordManager` / `FormDialog` `validate` prop | Client checks shared by the create form and the edit dialog | A non-empty `{field: message}` result blocks the request, shows the messages inline and focuses the first invalid field; the server still decides |
-| `Generator`, `IndividualOffering`, `ReadinessPanel`, `MisCodeDialog` (`OfferingTools.tsx`) | Curriculum generation of every missing prescribed offering; one separate prescribed offering; per-section readiness; MIS code entry for a legacy offering | Generation lists every prescribed subject (Already generated / To be generated) with no deselection; readiness shows counts per section and keeps activation separate |
-| `PendingRequirementsBlock` (`periodAndAssignments.tsx`) | Reassign and Revoke dialogs | Pending clearance requirements disable the action and show offering, MIS code, current instructor and a count only |
+| `ReadinessPanel` (`ReadinessPanel.tsx`, revised 1 Dec 2026) | Per-class-section academic readiness inside Instructor subject assignments | Paginated 50 rows; counts cover the complete assessed population; never claims campus-wide readiness. The former `Generator`, `IndividualOffering` and `MisCodeDialog` were removed with Subject offerings (AC-V03) |
+| `InstructorPicker`, `SectionPicker`, `SubjectPicker` (`InstructorAssignmentsTab.tsx`, 1 Dec 2026) | Instructor subject assignments form (AC-V05) | Searchable radio list of eligible Instructors; debounced Class section search above a native `<select>`; curriculum subjects searchable by MIS code, subject code or title with a **Selected subjects** table (MIS Code, Subject Code, Title / Description, Remove). Assigned, inactive or MIS-less subjects are listed but cannot be selected. One atomic **Assign subjects** request |
+| Instructor subject assignments table (`InstructorAssignmentsTab.tsx`) | `DataTable` with columns Instructor, MIS Code, Subject Code, Title / Description, Class Section, Actions | Title / Description is its own column right after Subject Code, never combined with the code; Reassign / Revoke / History per row |
+| `PendingRequirementsBlock` (`periodAndAssignments.tsx`) | Reassign and Revoke dialogs | Pending clearance requirements disable the action and show the subject, class section, MIS code, current instructor and a count only |
 
 Mutually exclusive inputs (subject lecture vs laboratory units, revised 30 Nov 2026 AC-R01): both are editable
 `<input type="number" inputMode="decimal" min="0" max="30" step="0.1">` fields, never dropdowns. An empty field stays

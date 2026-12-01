@@ -290,6 +290,9 @@ Related decision register: D-79, D-80, D-81, D-82, D-85, D-88, D-89, D-90, and p
 - **AC-V01** adds optional Subject MIS code text to create, edit, list and search. The Workspace format preserves leading zeros and case. Offering MIS codes retain their separate semester-scoped identity.
 - **AC-V02** names the interface **Class sections**. The existing Class Section authority can assign, replace or clear an eligible Instructor as Adviser. This relationship carries zero additional privileges or student-record access.
 - Existing Subject and Class Section records retain their identities and history. The fields are nullable, and version checking and auditing apply to changes through Academic Configuration.
+- **AC-V03** removes Subject Offerings as a separate mini-feature and its standalone write operations. Internal class records (`academic_subject_offerings`) are kept with their history and are created only through Instructor Subject Assignments.
+- **AC-V05** renames Instructor Assignments to **Instructor Subject Assignments**. The School Admin assigns several curriculum Subjects of one Class Section and Semester to one eligible Instructor in a single atomic request. MIS Code, Subject Code and Title / Description come from the Subject record, and a class is identified by semester, Class Section and Subject, never by MIS code. A Subject needs a valid MIS code to be assigned (owner decision, 1 Dec 2026).
+- **AC-V04** (FR-ACA-06, owner-approved 1 Dec 2026) adds a reversible **Deactivated** semester status (Active ⇄ Deactivated) that keeps every record, frees the single Active slot and stops new onboarding. Closed and Archived semesters are still never reopened.
 
 Implementation evidence is recorded in [WF-11.01](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-1101--manage-authorized-academic-period-settings) and [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v01-and-ac-v02).
 

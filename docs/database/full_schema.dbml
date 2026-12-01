@@ -703,7 +703,7 @@ Ref: registration_bulk_job_items.target_account_id > accounts.account_id
 Ref: registration_bulk_job_items.decision_audit_log_id > access_audit_logs.access_audit_log_id
 
 // ===== 8. IMPLEMENTED ACADEMIC, CLEARANCE AND FINANCE SCHEMA =====
-// IMPLEMENTED. Generated from the migrated disposable MySQL 8.4 schema (academic 0001-0007,
+// IMPLEMENTED. Generated from the migrated disposable MySQL 8.4 schema (academic 0001-0008,
 // clearance 0001, finance 0001-0002) by apps.academic.test_schema_reconciliation
 // (CTUG_SCHEMA_DBML_OUT), which also asserts parity with the Django models. Do not edit by hand:
 // regenerate. CHECK names ending in _chk_N are MySQL's automatic non-negative checks of unsigned columns.
@@ -712,6 +712,11 @@ Ref: registration_bulk_job_items.decision_audit_log_id > access_audit_logs.acces
 // legacy values. academic_sections.name holds the original legacy name (NULL for newer sections).
 // academic.0007 adds optional subject MIS codes and class section advisers. Django clears the
 // adviser on ORM account deletion. The database foreign key has no cascading delete.
+// academic.0008 (AC-V04) adds the reversible semester status Deactivated to the ENUM and to
+// semesters_lifecycle_consistent. AC-V03/AC-V05 need no schema change: Instructor Subject Assignments
+// create academic_subject_offerings class records with mis_code NULL; the effective MIS code is
+// academic_subjects.mis_code unless a historical offering code exists, and a class is identified by
+// academic_offerings_natural_key (semester_id, section_id, subject_id).
 
 Table school_years {
   school_year_id int [pk, increment, not null]
@@ -729,7 +734,7 @@ Table school_years {
 Table semesters {
   semester_id int [pk, increment, not null]
   term "smallint unsigned" [not null]
-  status enum('Draft','Active','Closed','Archived') [not null, default: 'Draft']
+  status enum('Draft','Active','Closed','Archived','Deactivated') [not null, default: 'Draft']
   active_slot "smallint unsigned"
   start_date date
   end_date date

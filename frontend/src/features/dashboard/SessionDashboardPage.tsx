@@ -15,20 +15,13 @@ import PendingApplicationsPanel from '../admin/PendingApplicationsPanel';
 import { PENDING_APPLICATIONS_LIST_ENABLED } from '../admin/pendingApplicationsConfig';
 import AccountDirectoryPanel from '../admin/AccountDirectoryPanel';
 import { ACCOUNT_DIRECTORY_ENABLED } from '../admin/accountStatusConfig';
-import RoleAssignmentsPanel from '../access-control/RoleAssignmentsPanel';
-import RolePermissionsPanel from '../access-control/RolePermissionsPanel';
-import { ROLE_PERMISSION_MANAGEMENT_ENABLED } from '../access-control/rolePermissionConfig';
-import AccountGrantsPanel from '../access-control/AccountGrantsPanel';
-import { ACCOUNT_GRANTS_ENABLED } from '../access-control/accountGrantConfig';
-import AccountRestrictionsPanel from '../access-control/AccountRestrictionsPanel';
-import { ACCOUNT_RESTRICTIONS_ENABLED } from '../access-control/accountRestrictionConfig';
+import AccessControlPanel from '../access-control/AccessControlPanel';
 import EffectiveAccessPanel from '../access-control/EffectiveAccessPanel';
 import { EFFECTIVE_ACCESS_INSPECT_ENABLED } from '../access-control/effectiveAccessConfig';
 import AccessAuditPanel from '../access-control/AccessAuditPanel';
 import { ACCESS_AUDIT_ENABLED } from '../access-control/accessAuditConfig';
 import AppointmentManagementPanel from '../access-control/AppointmentManagementPanel';
 import { APPOINTMENT_MANAGEMENT_ENABLED } from '../access-control/appointmentManagementConfig';
-import { ROLE_ASSIGNMENT_ENABLED } from '../access-control/roleAssignmentConfig';
 import RegistrationReviewPreview from '../admin/RegistrationReviewPreview';
 import SchoolPeriodsPanel from '../academic/SchoolPeriodsPanel';
 import { ACADEMIC_PERIODS_ENABLED } from '../academic/academicPeriodsConfig';
@@ -235,14 +228,10 @@ export default function SessionDashboardPage() {
   // WF-03.01 D-112: School operations ONLY, permission-gated and default-off.
   // This never exposes Role Assignments controls to School Admin.
   if (view === 'appointment-evidence' && APPOINTMENT_MANAGEMENT_ENABLED) return <AppointmentManagementPanel permissions={permissions} />;
-  // WF-03.01 (D-86): Technical Super Admin role assignments; Django rechecks every request.
-  if (view === 'role-assignments' && ROLE_ASSIGNMENT_ENABLED) return <RoleAssignmentsPanel permissions={permissions} />;
-  // WF-03.02: role-permission matrix; each request is re-authorized by Django.
-  if (view === 'role-permissions' && ROLE_PERMISSION_MANAGEMENT_ENABLED) return <RolePermissionsPanel permissions={permissions} />;
-  // WF-03.03: exact account-specific Grants; no role-wide permission changes.
-  if (view === 'account-overrides' && ACCOUNT_GRANTS_ENABLED) return <AccountGrantsPanel permissions={permissions} />;
-  // WF-03.04: account-wide Deny and direct Grant/Deny removal; backend rechecks access.
-  if (view === 'account-restrictions' && ACCOUNT_RESTRICTIONS_ENABLED) return <AccountRestrictionsPanel permissions={permissions} />;
+  // MT-03 Access Control Management: Roles, Role assignments (WF-03.01), Role permissions (WF-03.02), Account
+  // overrides (WF-03.03/04) and the Permission catalogue. Each tab needs its exact code and build flag; Django
+  // re-checks every request. The item is 'shell' only when at least one tab flag is on (navigation.ts).
+  if (view === 'access-control' && getDashboardItem('access-control').integration === 'shell') return <AccessControlPanel />;
   // WF-03.05: read-only effective access and service state inspection.
   if (view === 'access-reviews' && EFFECTIVE_ACCESS_INSPECT_ENABLED) return <EffectiveAccessPanel permissions={permissions} />;
   // WF-03.06: read-only, default-off audit history for Technical Super Admin.

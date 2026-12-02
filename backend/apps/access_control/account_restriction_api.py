@@ -20,10 +20,12 @@ from .delegation import (
     is_governance_permission, require_delegation,
 )
 from .executor.client import enabled as executor_enabled
-from .models import AccountPermission, AccountPermissionRoleScope, AccountRole, Permission
+from .models import AccountPermission, AccountPermissionRoleScope, AccountRole, Permission, Role
 from .mutations import AccountRestrictionStateConflict, change_account_restriction
 from .technical_admin import has_technical_authority
 from .writer_boundary import WriterBoundaryUnavailable
+from .audit import AUDIT_REASON_CODES
+from .custom_roles import custom_delegation_enabled, is_custom_role
 
 MAX_ID = 2_147_483_647
 MAX_PERMISSIONS = 1024
@@ -49,7 +51,9 @@ def eligible_permission(actor, target, permission):
         # Respect all role assignments, including inactive and reserved roles,
         # just as the locked mutation writer does.
         names = set(AccountRole.objects.filter(account=target).values_list("role__role_name", flat=True))
-        return bool(names) and names <= scope.role_names
+        # MT-03: custom roles keep an account an ordinary target while the reviewed switch is on.
+        custom = ({n for n in names if is_custom_role(Role(role_name=n))} if custom_delegation_enabled() else set())
+        return bool(names - custom) and names <= (scope.role_names | custom)
     except (PermissionManagementDenied, PermissionManagementValidationError):
         return False
 
@@ -163,7 +167,9 @@ class RestrictionChangeView(RestrictionAPI):
                 or getattr(settings, "WORKSPACE_WF0303_SCOPED_GRANT_EVALUATION_ENABLED", False) is not True):
             raise ReviewAPIUnavailable()
         body = request.data
-        if (type(body) is not dict or set(body) != {"action", "expected_effect", "expected_scope_role_id"}
+        keys = {"action", "expected_effect", "expected_scope_role_id"}
+        if (type(body) is not dict or set(body) not in (keys, keys | {"reason"})
+                or ("reason" in body and (type(body["reason"]) is not str or body["reason"] not in AUDIT_REASON_CODES))
                 or type(body["action"]) is not str
                 or body["action"] not in {"deny", "revoke_grant", "remove_deny"}
                 or (body["expected_effect"] is not None and
@@ -184,6 +190,7 @@ class RestrictionChangeView(RestrictionAPI):
             actor=actor, target=target, permission=permission,
             action=body["action"], expected_effect=body["expected_effect"],
             expected_scope_role_id=body["expected_scope_role_id"],
+            reason=body.get("reason", "permission_change"),
         )
         return Response({"account_id": target.pk, "permission_id": permission.pk,
                          "action": body["action"], "changed": bool(changed)})

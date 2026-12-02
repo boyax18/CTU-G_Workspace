@@ -48,10 +48,13 @@ async function until(check, label) {
 test('the Technical Super Admin sees Access control → Role assignments with roles and restrictions in words', async () => {
   const fake = server();
   await scene(fake.handle, async (page) => {
+    // MT-03: Access control management → Role assignments (the only visible tab here) → School Admin assignments.
     await page.getByRole('heading', { name: 'Role assignments', level: 2 }).waitFor();
+    await page.getByRole('heading', { name: 'School Admin assignments', level: 3 }).waitFor();
     // Group labels are CSS-uppercased, so compare case-insensitively.
     const nav = (await page.locator('#workspace-sidebar').innerText()).toLowerCase();
-    assert.ok(nav.includes('access control') && nav.includes('role assignments') && nav.includes('applicant reviews'), nav);
+    assert.ok(nav.includes('access control') && nav.includes('access control management') && nav.includes('applicant reviews'), nav);
+    assert.equal(await page.getByRole('tab', { name: 'Role assignments' }).getAttribute('aria-selected'), 'true');
     const list = await page.getByRole('list', { name: 'Accounts and roles' }).innerText();
     for (const text of ['Teacher 9101 Reyes', 'Roles: Instructor', 'Roles: Admin, Instructor',
       'Only the Django Superuser manages this account’s administrator roles', 'Protected School Admin account']) assert.ok(list.includes(text), text);

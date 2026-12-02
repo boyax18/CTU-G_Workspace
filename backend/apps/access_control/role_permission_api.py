@@ -23,6 +23,8 @@ from .models import AccountRole, Permission, Role, RolePermission
 from .mutations import RolePermissionStateConflict, grant_role_permission, revoke_role_permission
 from .technical_admin import has_technical_authority
 from .writer_boundary import WriterBoundaryUnavailable
+from .audit import AUDIT_REASON_CODES
+from .custom_roles import custom_role_may_hold, is_custom_role
 
 MAX_ROLES = 128
 MAX_PERMISSIONS = 1024
@@ -55,9 +57,19 @@ def _change_allowed(actor, role, permission, actor_role_ids, allow_mutation):
         return False
     try:
         scope = require_delegation(actor, permission)
-        return role.role_name in scope.role_names
+        # MT-03: a custom role is eligible only for base-role ordinary codes under the reviewed switch.
+        return role.role_name in scope.role_names or custom_role_may_hold(role, permission)
     except (PermissionManagementDenied, PermissionManagementValidationError):
         return False
+
+
+def _protection(role, permission, change_allowed):
+    """Why a permission cannot be changed for this role (display only; the service decides)."""
+    if is_governance_permission(permission):
+        return 'governance'
+    if is_custom_role(role) and not custom_role_may_hold(role, permission):
+        return 'custom_boundary'
+    return None if change_allowed else 'restricted'
 
 
 class RolePermissionAPI(RegistrationReviewAPI):
@@ -107,7 +119,8 @@ class RolePermissionRolesView(RolePermissionAPI):
             raise ReviewAPIUnavailable()
         return Response({'roles': [
             {'role_id': role.pk, 'role_name': role.role_name, 'is_active': role.is_active,
-             'protected': is_reserved_role(role.role_name)} for role in roles
+             'protected': is_reserved_role(role.role_name),
+             'kind': 'custom' if is_custom_role(role) else 'system'} for role in roles
         ]})
 
 
@@ -128,13 +141,15 @@ class RolePermissionListView(RolePermissionAPI):
                         .values_list('permission_id', flat=True))
         actor_role_ids = set(AccountRole.objects.filter(account=actor).values_list('role_id', flat=True))
         allow_mutation = getattr(settings, 'WORKSPACE_WF0302_ROLE_PERMISSION_MUTATIONS_ENABLED', False) is True
-        results = [
-            {'permission_id': permission.pk, 'permission_code': permission.permission_code,
-             'permission_name': permission.permission_name, 'service_code': permission.service.service_code,
-             'assigned': permission.pk in bound_ids,
-             'change_allowed': _change_allowed(actor, role, permission, actor_role_ids, allow_mutation)}
-            for permission in all_permissions
-        ]
+        results = []
+        for permission in all_permissions:
+            allowed = _change_allowed(actor, role, permission, actor_role_ids, allow_mutation)
+            results.append({
+                'permission_id': permission.pk, 'permission_code': permission.permission_code,
+                'permission_name': permission.permission_name, 'service_code': permission.service.service_code,
+                'service_name': permission.service.service_name, 'description': permission.description or None,
+                'assigned': permission.pk in bound_ids, 'change_allowed': allowed,
+                'protection': _protection(role, permission, allowed)})
         return Response({'role_id': role.pk, 'role_name': role.role_name, 'permissions': results})
 
 
@@ -149,9 +164,12 @@ class RolePermissionChangeView(RolePermissionAPI):
         if action not in ('grant', 'revoke'):
             raise exceptions.NotFound()
         body = request.data
-        if (type(body) is not dict or set(body) != {'expected_active'}
-                or type(body['expected_active']) is not bool):
-            raise exceptions.ValidationError('Provide exactly expected_active as a boolean.')
+        # MT-03: an optional fixed audit reason code (never free text); the default keeps the WF-03.02 contract.
+        if (type(body) is not dict or set(body) not in ({'expected_active'}, {'expected_active', 'reason'})
+                or type(body['expected_active']) is not bool
+                or ('reason' in body and (type(body['reason']) is not str or body['reason'] not in AUDIT_REASON_CODES))):
+            raise exceptions.ValidationError('Provide expected_active as a boolean and an optional reason code.')
+        reason = body.get('reason', 'permission_change')
         role = _get_role(role_id)
         permission = _get_permission(permission_id)
         # These fast checks are only an early refusal. The existing mutation
@@ -164,8 +182,10 @@ class RolePermissionChangeView(RolePermissionAPI):
             return Response({'error': {'code': 'state_changed',
                                        'message': 'Reload permission assignments before changing them.'}}, status=409)
         if action == 'grant':
-            changed = grant_role_permission(actor=actor, role=role, permission=permission, expected_active=body['expected_active'])
+            changed = grant_role_permission(actor=actor, role=role, permission=permission, reason=reason,
+                                            expected_active=body['expected_active'])
         else:
-            changed = revoke_role_permission(actor=actor, role=role, permission=permission, expected_active=body['expected_active'])
+            changed = revoke_role_permission(actor=actor, role=role, permission=permission, reason=reason,
+                                             expected_active=body['expected_active'])
         return Response({'role_id': role.pk, 'permission_id': permission.pk,
                          'active': action == 'grant', 'changed': bool(changed)})

@@ -64,7 +64,11 @@ function changeFailure(code: string): Problem {
   }
 }
 
-export default function RoleAssignmentsPanel({ permissions }: { permissions: readonly string[] }) {
+/** `embedded` (MT-03): inside Access Control Management → Role assignments, whose page already has the h2 "Role
+ * assignments". The heading becomes the h3 "School Admin assignments" and ordinary-role assignments move to their
+ * own sub-tab. */
+export default function RoleAssignmentsPanel({ permissions, embedded = false }: { permissions: readonly string[]; embedded?: boolean }) {
+  const Heading = embedded ? 'h3' : 'h2';
   const ids = useId();
   const searchRef = useRef<HTMLInputElement>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
@@ -141,11 +145,11 @@ export default function RoleAssignmentsPanel({ permissions }: { permissions: rea
 
   return (
     <div className="space-y-5">
-      {ORDINARY_ROLE_ENABLED && permissions.includes('access_control.role_assignments.ordinary.manage') && <OrdinaryRoleAssignmentsPanel />}
+      {!embedded && ORDINARY_ROLE_ENABLED && permissions.includes('access_control.role_assignments.ordinary.manage') && <OrdinaryRoleAssignmentsPanel />}
       <section className="dashboard-panel rounded-2xl border p-4 sm:p-6" aria-labelledby={`${ids}-title`} aria-busy={loading}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 id={`${ids}-title`} className="dashboard-heading text-lg font-semibold">Role assignments</h2>
+            <Heading id={`${ids}-title`} className="dashboard-heading text-lg font-semibold">{embedded ? 'School Admin assignments' : 'Role assignments'}</Heading>
             <p className="dashboard-muted mt-1 text-xs leading-relaxed">Make an approved Instructor a School Admin, or remove School Admin. The Instructor role always stays. Only the Django Superuser can grant or remove Technical Super Admin. Up to 20 accounts are shown per page.</p>
           </div>
           <button type="button" className={secondaryButton} disabled={loading} onClick={() => { setProblem(null); setNotice(''); reload(); }}>Refresh list</button>

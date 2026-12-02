@@ -1,11 +1,13 @@
-/** WF-03.03: selected role-scoped individual Grants, no role-wide changes. */
-import { useMemo, useState } from 'react';
+/** WF-03.03: selected role-scoped individual Grants (Allow), no role-wide changes. MT-03: a fixed audit reason. */
+import { useId, useMemo, useState } from 'react';
 import Modal from '../../components/common/Modal.tsx';
 import { ApiError } from '../../api/client.ts';
 import {
   searchGrantAccounts, getAccountGrantDirectory, grantIndividualPermission,
 } from './accountGrantApi.ts';
 import type { AccountMatch, AccountGrantDirectory, AccountPermissionRow } from './accountGrantApi.ts';
+import type { AuditReason } from './accessControlManagementConfig.ts';
+import { ReasonSelect } from './accessControlUi.tsx';
 
 const btn = 'dashboard-outline-button min-h-11 rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-50';
 const action = 'dashboard-primary-link min-h-11 rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50';
@@ -23,6 +25,9 @@ function errorText(err: unknown) {
 type Pending = { permission: AccountPermissionRow; roleId: number };
 
 export default function AccountGrantsPanel({ permissions }: { permissions: readonly string[] }) {
+  const ids = useId();
+  const [reason, setReason] = useState<AuditReason | ''>('');
+  const [reasonError, setReasonError] = useState('');
   const [q, setQ] = useState('');
   const [matches, setMatches] = useState<AccountMatch[]>([]);
   const [directory, setDirectory] = useState<AccountGrantDirectory | null>(null);
@@ -63,11 +68,12 @@ export default function AccountGrantsPanel({ permissions }: { permissions: reado
 
   async function confirm() {
     if (!pending || !directory || busy || locked) return;
+    if (!reason) { setReasonError('Choose a reason.'); document.getElementById(`${ids}-reason`)?.focus(); return; }
     const accountId = directory.account.account_id;
     const {permission, roleId} = pending;
     setPending(null); setBusy(true); setError(''); setSuccess('');
     try {
-      await grantIndividualPermission(accountId, permission.permission_id, roleId);
+      await grantIndividualPermission(accountId, permission.permission_id, roleId, reason);
       setLocked(true);
       const data = await getAccountGrantDirectory(accountId);
       setDirectory(data); setLocked(false);
@@ -121,7 +127,7 @@ export default function AccountGrantsPanel({ permissions }: { permissions: reado
               onChange={e => setChosen(v => ({...v, [p.permission_id]: Number(e.target.value)}))}>
               {p.grant_role_ids.map(id => <option key={id} value={id}>{directory.account.roles.find(r => r.role_id === id)?.role_name}</option>)}
             </select>
-            <button type="button" className={btn} disabled={busy} onClick={() => setPending({permission:p, roleId:chosen[p.permission_id] ?? p.grant_role_ids[0]})}>Grant</button>
+            <button type="button" className={btn} disabled={busy} onClick={() => { setReason(''); setReasonError(''); setPending({permission:p, roleId:chosen[p.permission_id] ?? p.grant_role_ids[0]}); }}>Grant</button>
           </div> : <span className="dashboard-muted text-xs">Read only</span>}
         </li>)}
       </ul>
@@ -132,6 +138,9 @@ export default function AccountGrantsPanel({ permissions }: { permissions: reado
         <button type="button" className={action} onClick={() => void confirm()} disabled={busy}>Confirm Grant</button></>}>
       <p>This affects only {directory?.account.ctug_id} under the selected active role. It does not change the role's default permissions.</p>
       <p className="break-all font-semibold">{pending?.permission.permission_code}</p>
+      <p>An account-level Deny for this permission still takes precedence over this Grant.</p>
+      <ReasonSelect id={`${ids}-reason`} value={reason} disabled={busy} error={reasonError}
+        onChange={value => { setReason(value); setReasonError(''); }} />
     </Modal>
   </div>;
 }

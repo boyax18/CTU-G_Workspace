@@ -1,11 +1,13 @@
-/** WF-03.04. Account-level Deny takes precedence in every active role. */
-import { useMemo, useState } from 'react';
+/** WF-03.04. Account-level Deny takes precedence in every active role. MT-03: a fixed audit reason. */
+import { useId, useMemo, useState } from 'react';
 import Modal from '../../components/common/Modal';
 import { ApiError } from '../../api/client.ts';
 import {
   findRestrictionAccounts, getRestrictionDirectory, changeRestriction,
 } from './accountRestrictionApi.ts';
 import type { AccountMatch, RestrictionAction, RestrictionDirectory, RestrictionPermission } from './accountRestrictionApi.ts';
+import type { AuditReason } from './accessControlManagementConfig.ts';
+import { ReasonSelect } from './accessControlUi.tsx';
 
 const btn = 'dashboard-panel min-h-11 rounded-lg border px-3 py-2 text-sm font-medium';
 const actionButton = 'dashboard-primary-link min-h-11 rounded-lg px-4 py-2 text-sm font-semibold';
@@ -23,6 +25,9 @@ const names: Record<RestrictionAction,string> = {
 };
 
 export default function AccountRestrictionsPanel({permissions}: {permissions: readonly string[]}) {
+  const ids = useId();
+  const [reason,setReason] = useState<AuditReason | ''>('');
+  const [reasonError,setReasonError] = useState('');
   const [q,setQ] = useState('');
   const [matches,setMatches] = useState<AccountMatch[]>([]);
   const [directory,setDirectory] = useState<RestrictionDirectory | null>(null);
@@ -32,7 +37,11 @@ export default function AccountRestrictionsPanel({permissions}: {permissions: re
   const [locked,setLocked] = useState(false);
   const [error,setError] = useState('');
   const [success,setSuccess] = useState('');
-  const [pending,setPending] = useState<{permission:RestrictionPermission;action:RestrictionAction}|null>(null);
+  const [pending,setPendingState] = useState<{permission:RestrictionPermission;action:RestrictionAction}|null>(null);
+  const setPending = (next: {permission:RestrictionPermission;action:RestrictionAction}|null) => {
+    if (next) { setReason(''); setReasonError(''); }
+    setPendingState(next);
+  };
   const rows = useMemo(() => directory?.permissions.filter(p =>
     `${p.permission_code} ${p.permission_name} ${p.service_code}`.toLowerCase().includes(filter.toLowerCase()),
   ) ?? [], [directory,filter]);
@@ -59,6 +68,7 @@ export default function AccountRestrictionsPanel({permissions}: {permissions: re
   }
   async function confirm() {
     if (!pending || !directory || busy || locked) return;
+    if (!reason) { setReasonError('Choose a reason.'); document.getElementById(`${ids}-reason`)?.focus(); return; }
     const {permission,action} = pending;
     const accountId = directory.account.account_id;
     setPending(null); setBusy(true); setError(''); setSuccess('');
@@ -66,7 +76,7 @@ export default function AccountRestrictionsPanel({permissions}: {permissions: re
     // block further mutations to avoid issuing commands on stale state.
     setLocked(true);
     try {
-      await changeRestriction(accountId,permission,action);
+      await changeRestriction(accountId,permission,action,reason);
       const latest = await getRestrictionDirectory(accountId);
       setDirectory(latest); setLocked(false);
       setSuccess(`${names[action]} completed for ${permission.permission_code}.`);
@@ -132,6 +142,8 @@ export default function AccountRestrictionsPanel({permissions}: {permissions: re
       {pending?.action === 'deny' && <p>This will block this permission in every active role context, even if a role normally grants it.</p>}
       {pending?.action === 'revoke_grant' && <p>This removes only this account's individual Grant. Any independent role permissions remain unchanged.</p>}
       {pending?.action === 'remove_deny' && <p><strong>Warning:</strong> removing this Deny can restore access from a role Grant. Make sure the restriction should end.</p>}
+      <ReasonSelect id={`${ids}-reason`} value={reason} disabled={busy} error={reasonError}
+        onChange={value => { setReason(value); setReasonError(''); }} />
     </Modal>
   </div>;
 }

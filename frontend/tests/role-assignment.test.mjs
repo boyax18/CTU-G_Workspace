@@ -106,16 +106,22 @@ test('one CSRF-protected POST; refusals keep codes; uncertain outcomes are never
 });
 
 test('navigation: Role assignments needs the exact governance code and is never a School Admin link', () => {
-  const entry = navigation.DASHBOARD_NAV_ITEMS.find((i) => i.id === 'role-assignments');
-  assert.deepEqual([entry.group, [...entry.requiredAny], entry.integration], ['access-control', [TSA], 'planned']); // switch off
+  // MT-03: Role assignments is a tab of the single Access Control Management item; the old id is a link to it.
+  const entry = navigation.DASHBOARD_NAV_ITEMS.find((i) => i.id === 'access-control');
+  assert.deepEqual([entry.group, entry.integration], ['access-control', 'planned']); // every switch off
+  assert.ok(entry.requiredAny.includes(TSA));
+  assert.ok(entry.requiredAny.every((code) => code.startsWith('access_control.')));
+  assert.equal(navigation.DASHBOARD_NAV_ITEMS.some((i) => i.id === 'role-assignments'), false);
+  assert.equal(navigation.getDashboardView('?view=role-assignments'), 'access-control');
+  assert.equal(navigation.accessControlTabFromSearch('?view=role-assignments'), 'assignments');
   const SCHOOL_ADMIN = ['accounts.registration_requests.read', 'accounts.registration_requests.approve',
     'accounts.registration_requests.reject', 'accounts.school_accounts.read', 'accounts.school_accounts.suspend',
     'accounts.school_accounts.activate'];
   const visible = (perms) => navigation.getVisibleDashboardItems(perms).map((i) => i.id);
   const accessControl = navigation.DASHBOARD_NAV_ITEMS.filter((i) => i.group === 'access-control').map((i) => i.id);
-  assert.ok(accessControl.includes('role-assignments'));
+  assert.ok(accessControl.includes('access-control'));
   assert.deepEqual(visible(SCHOOL_ADMIN).filter((id) => accessControl.includes(id)), []); // School Admin sees none
-  assert.ok(visible([...SCHOOL_ADMIN, TSA]).includes('role-assignments'));
+  assert.ok(visible([...SCHOOL_ADMIN, TSA]).includes('access-control'));
   assert.ok(visible([...SCHOOL_ADMIN, TSA]).includes('account-directory')); // inherited School Admin items stay
   assert.ok(!visible([TSA, 'accounts.school_accounts.read']).includes('registration-review'));
   const panel = readFileSync(new URL('../src/features/access-control/RoleAssignmentsPanel.tsx', import.meta.url), 'utf8');

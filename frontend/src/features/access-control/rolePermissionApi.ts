@@ -1,15 +1,22 @@
 /** WF-03.02 isolated role-permission directory & confirmed single-change requests. */
 import { ApiError, getJSON, postJSON } from '../../api/client.ts';
 import { ROLE_PERMISSION_API_ROOT, ROLE_PERMISSION_MANAGEMENT_ENABLED } from './rolePermissionConfig.ts';
+import { isAuditReason } from './accessControlManagementConfig.ts';
+import type { AuditReason } from './accessControlManagementConfig.ts';
 
-export interface RoleChoice { role_id: number; role_name: string; is_active: boolean; protected: boolean }
+/** MT-03 adds kind (system/custom), service_name, description and protection; older servers omit them. */
+export interface RoleChoice { role_id: number; role_name: string; is_active: boolean; protected: boolean; kind?: 'system' | 'custom' }
+export type PermissionProtection = 'governance' | 'custom_boundary' | 'restricted';
 export interface PermissionChoice {
   permission_id: number;
   permission_code: string;
   permission_name: string;
   service_code: string;
+  service_name?: string;
+  description?: string | null;
   assigned: boolean;
   change_allowed: boolean;
+  protection?: PermissionProtection | null;
 }
 export interface PermissionDirectory { role_id: number; role_name: string; permissions: PermissionChoice[] }
 
@@ -29,6 +36,7 @@ export async function getRoleChoices(): Promise<RoleChoice[]> {
   for (const value of payload.roles) {
     if (!record(value) || !id(value.role_id) || !str(value.role_name, 50)
       || typeof value.is_active !== 'boolean' || typeof value.protected !== 'boolean'
+      || (value.kind !== undefined && value.kind !== 'system' && value.kind !== 'custom')
       || seen.has(value.role_id)) throw fail();
     seen.add(value.role_id);
     result.push(value as unknown as RoleChoice);
@@ -48,6 +56,10 @@ export async function getRolePermissions(roleId: number): Promise<PermissionDire
     if (!record(value) || !id(value.permission_id) || !str(value.permission_code, 150)
       || !str(value.permission_name, 100) || !str(value.service_code, 100)
       || typeof value.assigned !== 'boolean' || typeof value.change_allowed !== 'boolean'
+      || (value.service_name !== undefined && !str(value.service_name, 100))
+      || (value.description !== undefined && value.description !== null && !str(value.description, 1000))
+      || (value.protection !== undefined && value.protection !== null
+        && !['governance', 'custom_boundary', 'restricted'].includes(value.protection as string))
       || seen.has(value.permission_id)) throw fail();
     seen.add(value.permission_id);
     permissions.push(value as unknown as PermissionChoice);
@@ -56,14 +68,15 @@ export async function getRolePermissions(roleId: number): Promise<PermissionDire
 }
 
 export async function setRolePermission(
-  roleId: number, permissionId: number, action: 'grant' | 'revoke', expectedActive: boolean,
+  roleId: number, permissionId: number, action: 'grant' | 'revoke', expectedActive: boolean, reason?: AuditReason,
 ): Promise<void> {
   if (!ROLE_PERMISSION_MANAGEMENT_ENABLED) off();
   if (!id(roleId) || !id(permissionId) || typeof expectedActive !== 'boolean'
-    || !['grant', 'revoke'].includes(action) || expectedActive !== (action === 'revoke')) throw fail();
-  // postJSON enforces CSRF and does not retry uncertain writes.
+    || !['grant', 'revoke'].includes(action) || expectedActive !== (action === 'revoke')
+    || (reason !== undefined && !isAuditReason(reason))) throw fail();
+  // postJSON enforces CSRF and does not retry uncertain writes. MT-03: the fixed audit reason travels with the change.
   const data = await postJSON(`${ROLE_PERMISSION_API_ROOT}roles/${roleId}/permissions/${permissionId}/${action}/`,
-    { expected_active: expectedActive });
+    reason === undefined ? { expected_active: expectedActive } : { expected_active: expectedActive, reason });
   if (!record(data) || data.role_id !== roleId || data.permission_id !== permissionId
     || data.active !== (action === 'grant') || typeof data.changed !== 'boolean') {
     throw new ApiError('Change outcome unknown; reload before trying again.', 0, 'outcome_unknown');

@@ -1,6 +1,8 @@
 /** WF-03.03 strictly parsed lookup and role-scoped individual grant API. */
 import { ApiError, getJSON, postJSON } from '../../api/client.ts';
 import { ACCOUNT_GRANTS_ENABLED, ACCOUNT_GRANTS_ROOT } from './accountGrantConfig.ts';
+import { isAuditReason } from './accessControlManagementConfig.ts';
+import type { AuditReason } from './accessControlManagementConfig.ts';
 
 export type AccountMatch = { account_id: number; ctug_id: string; full_name: string };
 export type AccountRoleOption = { role_id: number; role_name: string };
@@ -58,11 +60,11 @@ export async function getAccountGrantDirectory(accountId: number): Promise<Accou
   return {account: {...(data.account as unknown as AccountMatch), roles}, permissions};
 }
 
-export async function grantIndividualPermission(accountId: number, permissionId: number, roleId: number): Promise<void> {
-  check(); if (![accountId, permissionId, roleId].every(id)) throw fail();
-  const data = await postJSON(`${ACCOUNT_GRANTS_ROOT}accounts/${accountId}/grants/${permissionId}/`, {
-    role_id: roleId, expected_active: false,
-  });
+export async function grantIndividualPermission(accountId: number, permissionId: number, roleId: number, reason?: AuditReason): Promise<void> {
+  check(); if (![accountId, permissionId, roleId].every(id) || (reason !== undefined && !isAuditReason(reason))) throw fail();
+  // MT-03: an optional fixed audit reason code (never free text).
+  const data = await postJSON(`${ACCOUNT_GRANTS_ROOT}accounts/${accountId}/grants/${permissionId}/`,
+    reason === undefined ? { role_id: roleId, expected_active: false } : { role_id: roleId, expected_active: false, reason });
   if (!rec(data) || data.account_id !== accountId || data.permission_id !== permissionId
     || data.role_id !== roleId || data.effect !== 'Grant' || data.changed !== true) {
     throw new ApiError('Grant outcome uncertain. Reload before continuing.', 0, 'outcome_unknown');

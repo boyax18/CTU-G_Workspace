@@ -90,8 +90,11 @@ FEATURES = (
             frontend_flags=("VITE_WORKSPACE_ROLE_ASSIGNMENT_ENABLED", "VITE_WORKSPACE_ORDINARY_ROLE_ASSIGNMENT_ENABLED",
                             "VITE_WORKSPACE_APPOINTMENT_MANAGEMENT_ENABLED", "VITE_WORKSPACE_WF0302_ROLE_PERMISSIONS_ENABLED",
                             "VITE_WORKSPACE_WF0303_ACCOUNT_GRANTS_ENABLED", "VITE_WORKSPACE_WF0304_ACCOUNT_RESTRICTIONS_ENABLED",
-                            "VITE_WORKSPACE_WF0305_EFFECTIVE_ACCESS_INSPECT_ENABLED", "VITE_WORKSPACE_WF0306_AUDIT_HISTORY_ENABLED"),
-            note="Protected Access Control Management keeps its own acknowledgments and executor boundary."),
+                            "VITE_WORKSPACE_WF0305_EFFECTIVE_ACCESS_INSPECT_ENABLED", "VITE_WORKSPACE_WF0306_AUDIT_HISTORY_ENABLED",
+                            # MT-03 (2 Dec 2026): Roles / custom-role assignment and the read-only Permission Catalogue.
+                            "VITE_WORKSPACE_CUSTOM_ROLES_ENABLED", "VITE_WORKSPACE_PERMISSION_CATALOGUE_ENABLED"),
+            note="Protected Access Control Management keeps its own acknowledgments and executor boundary. MT-03 custom "
+                 "roles need catalogue v2.4 provisioning (owner approval for ctug_workspace pending)."),
     # WF-11.01 Academic Settings PHASE 1 (owner-approved 26 Nov 2026): School Admin Draft periods,
     # courses/subjects/sections and the read-only current period, approved for the loopback LOCAL mode
     # only (LAN stays unapproved). The seven Academic Settings migrations are applied to ctug_workspace

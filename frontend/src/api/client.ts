@@ -70,6 +70,7 @@ interface ErrorOptions {
   retryAfter?: number;
   outcomeUnknown?: boolean;
   context?: Record<string, number | boolean>;
+  reason?: string;
 }
 
 export class ApiError extends Error {
@@ -80,6 +81,8 @@ export class ApiError extends Error {
   retryAfter?: number;
   outcomeUnknown: boolean;
   context: Record<string, number | boolean>;
+  /** A fixed server reason code (for example a 409 conflict reason); never free text. */
+  reasonCode: string;
 
   constructor(message: string, status = 0, code = 'network_error', fields: Record<string, string[]> = {}, options: ErrorOptions = {}) {
     super(message);
@@ -91,6 +94,7 @@ export class ApiError extends Error {
     this.retryAfter = bounded(options.retryAfter);
     this.outcomeUnknown = options.outcomeUnknown ?? false;
     this.context = options.context ?? {};
+    this.reasonCode = typeof options.reason === 'string' && /^[a-z_]{1,40}$/.test(options.reason) ? options.reason : '';
   }
 }
 
@@ -135,6 +139,7 @@ async function readResponse(response: Response, mutation = false): Promise<unkno
       response.status, code, fields, {
         requestId: identifier(responseHeader(response, 'X-Request-ID')) || identifier(error.request_id), retryAfter,
         outcomeUnknown: mutation && response.status >= 500 && code !== 'delivery_failed', context,
+        reason: typeof error.reason === 'string' ? error.reason : undefined,
       },
     );
   }

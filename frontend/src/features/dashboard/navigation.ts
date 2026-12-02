@@ -18,6 +18,7 @@ import { ACCOUNT_GRANTS_ENABLED } from '../access-control/accountGrantConfig.ts'
 import { ACCOUNT_RESTRICTIONS_ENABLED } from '../access-control/accountRestrictionConfig.ts';
 import { EFFECTIVE_ACCESS_INSPECT_ENABLED } from '../access-control/effectiveAccessConfig.ts';
 import { ACCESS_AUDIT_ENABLED } from '../access-control/accessAuditConfig.ts';
+import { CUSTOM_ROLES_ENABLED, PERMISSION_CATALOGUE_ENABLED } from '../access-control/accessControlManagementConfig.ts';
 import { ACADEMIC_PERIODS_ENABLED } from '../academic/academicPeriodsConfig.ts';
 import { ACADEMIC_CONFIGURATION_ENABLED } from '../academic/academicConfigurationConfig.ts';
 import { SEMESTER_FEE_CONFIGURATION_ENABLED } from '../finance/semesterFeesConfig.ts';
@@ -59,11 +60,7 @@ export type DashboardView =
   | 'announcements'
   | 'notifications'
   // Access control and Security (governance)
-  | 'role-assignments'
-  | 'role-permissions'
-  | 'account-overrides'
-  | 'account-restrictions'
-  | 'permission-catalogue'
+  | 'access-control'
   | 'service-management'
   | 'access-audit'
   | 'access-reviews'
@@ -131,6 +128,29 @@ export const DASHBOARD_NAV_GROUPS: readonly DashboardNavGroup[] = [
 ];
 
 const planned = 'planned' as const;
+
+/** MT-03: the five Access Control Management mini-features behind the single 'access-control' item. */
+export type AccessControlTab = 'roles' | 'assignments' | 'permissions' | 'overrides' | 'catalogue';
+export const ACCESS_CONTROL_TAB_PARAM = 'tab';
+const ACCESS_CONTROL_TABS: readonly AccessControlTab[] = ['roles', 'assignments', 'permissions', 'overrides', 'catalogue'];
+/** Former separate sidebar items keep working as links: each opens its tab of Access Control Management. */
+export const LEGACY_ACCESS_CONTROL_VIEWS: Readonly<Record<string, AccessControlTab>> = {
+  'role-assignments': 'assignments',
+  'role-permissions': 'permissions',
+  'account-overrides': 'overrides',
+  'account-restrictions': 'overrides',
+  'permission-catalogue': 'catalogue',
+};
+/** The tab a ?view=…&tab=… address asks for (presentation only; tabs still need their exact codes). */
+export function accessControlTabFromSearch(search: string): AccessControlTab | null {
+  const params = new URLSearchParams(search);
+  const legacy = LEGACY_ACCESS_CONTROL_VIEWS[params.get('view') ?? ''];
+  if (legacy) return legacy;
+  const tab = params.get(ACCESS_CONTROL_TAB_PARAM);
+  return ACCESS_CONTROL_TABS.find((candidate) => candidate === tab) ?? null;
+}
+const ACCESS_CONTROL_MANAGEMENT_ENABLED = ROLE_ASSIGNMENT_ENABLED || ROLE_PERMISSION_MANAGEMENT_ENABLED || ACCOUNT_GRANTS_ENABLED
+  || ACCOUNT_RESTRICTIONS_ENABLED || CUSTOM_ROLES_ENABLED || PERMISSION_CATALOGUE_ENABLED;
 
 export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
   { id: 'overview', label: 'Dashboard', icon: 'home', group: 'overview', integration: 'shell',
@@ -240,22 +260,15 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
     requiredAny: ['notifications.read_state.self.read'], integration: planned,
     description: 'Your announcement notifications.' },
 
-  { id: 'role-assignments', label: 'Role assignments', icon: 'users', group: 'access-control',
-    // WF-03.01 (D-86, D-87): live only when its switch is on; Django still decides access.
-    requiredAny: ['access_control.admin_assignments.manage'], integration: ROLE_ASSIGNMENT_ENABLED ? 'shell' : planned,
-    description: 'School Admin assignments and separately gated ordinary role responsibilities.' },
-  { id: 'role-permissions', label: 'Role permissions', icon: 'key', group: 'access-control',
-    requiredAny: ['access_control.role_permissions.manage'], integration: ROLE_PERMISSION_MANAGEMENT_ENABLED ? 'shell' : planned,
-    description: 'Permissions granted to ordinary roles.' },
-  { id: 'account-overrides', label: 'Account overrides', icon: 'key', group: 'access-control',
-    requiredAny: ['access_control.account_permissions.manage'], integration: ACCOUNT_GRANTS_ENABLED ? 'shell' : planned,
-    description: 'Individual role-bound Grants (Deny and removal follow in WF-03.04).' },
-  { id: 'account-restrictions', label: 'Account restrictions', icon: 'lock', group: 'access-control',
-    requiredAny: ['access_control.account_permissions.manage'], integration: ACCOUNT_RESTRICTIONS_ENABLED ? 'shell' : planned,
-    description: 'Deny an individual permission, revoke a direct Grant, or remove a Deny.' },
-  { id: 'permission-catalogue', label: 'Permission catalogue', icon: 'list', group: 'access-control',
-    requiredAny: ['access_control.catalogue.read'], integration: planned,
-    description: 'The reviewed permission and service catalogue.' },
+  // MT-03 (2 Dec 2026): ONE item for Access Control Management with five mini-features: Roles, Role assignments
+  // (WF-03.01 School Admin, D-100 ordinary roles, custom roles), Role permissions (WF-03.02), Account overrides
+  // (WF-03.03 Allow, WF-03.04 Deny) and the Permission catalogue. Each tab needs its exact code and build flag;
+  // Django still decides every request. Former item ids are links to their tab (LEGACY_ACCESS_CONTROL_VIEWS).
+  { id: 'access-control', label: 'Access control management', icon: 'key', group: 'access-control',
+    requiredAny: ['access_control.admin_assignments.manage', 'access_control.role_permissions.manage',
+      'access_control.account_permissions.manage', 'access_control.roles.custom.manage', 'access_control.catalogue.read'],
+    integration: ACCESS_CONTROL_MANAGEMENT_ENABLED ? 'shell' : planned,
+    description: 'Roles, role assignments, role permissions, account overrides and the permission catalogue.' },
   { id: 'service-management', label: 'Service management', icon: 'settings', group: 'access-control',
     requiredAny: ['access_control.services.activation.manage'], integration: planned,
     description: 'Service activation under protected governance.' },
@@ -317,6 +330,7 @@ export function canOpenDashboardView(view: DashboardView, permissions: readonly 
 export function getDashboardView(search: string): DashboardView {
   const candidate = new URLSearchParams(search).get('view');
   if (!candidate) return 'overview';
+  if (LEGACY_ACCESS_CONTROL_VIEWS[candidate]) return 'access-control';
   const item = DASHBOARD_NAV_ITEMS.find((entry) => entry.id === candidate);
   return item?.id ?? 'overview';
 }

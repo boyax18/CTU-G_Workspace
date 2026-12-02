@@ -27,6 +27,9 @@ const catalogueCodes = new Set(catalogue.permissions.map((permission) => permiss
 // Catalogue v2.3 adds three exact codes (owner-authorized local development; independent review OPEN).
 const v23 = JSON.parse(readFileSync(new URL('../../review_only/academic_settings_v2_3/v2_3_delta.json', import.meta.url), 'utf8'));
 for (const op of v23.operations) if (op.op === 'add_permission') catalogueCodes.add(op.permission.permission_code);
+// Catalogue v2.4 (MT-03) adds access_control.roles.custom.manage (owner local-development authorization; review OPEN).
+const v24 = JSON.parse(readFileSync(new URL('../../review_only/access_control_v2_4/v2_4_delta.json', import.meta.url), 'utf8'));
+for (const op of v24.operations) if (op.op === 'add_permission') catalogueCodes.add(op.permission.permission_code);
 const bindings = (role) => catalogue.default_bindings.filter((binding) => binding.role_name === role).map((binding) => binding.permission_code);
 
 const ids = (permissions) => getVisibleDashboardItems(permissions).map((item) => item.id);

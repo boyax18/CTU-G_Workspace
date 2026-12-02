@@ -28,9 +28,18 @@ from .ordinary_role_runtime import (
 )
 from .technical_admin import has_technical_authority
 from .writer_boundary import WriterBoundaryUnavailable
+from .audit import AUDIT_REASON_CODES
+from .custom_roles import custom_delegation_enabled, custom_role_may_hold, is_custom_role
 
 MAX_ID = 2_147_483_647
 MAX_PERMISSIONS = 1024
+
+
+def _custom_names(names):
+    """MT-03: custom role names a target may hold while remaining an ordinary target (reviewed switch only)."""
+    if not custom_delegation_enabled():
+        return set()
+    return {name for name in names if is_custom_role(Role(role_name=name))}
 
 
 def _eligible_target(actor, account_id):
@@ -57,9 +66,10 @@ def _grant_allowed(actor, target, role, permission, target_all_role_names):
         return False
     try:
         scope = require_delegation(actor, permission)
-        if not target_all_role_names or not target_all_role_names <= scope.role_names:
+        custom = _custom_names(target_all_role_names)
+        if (not target_all_role_names - custom or not target_all_role_names <= (scope.role_names | custom)):
             return False
-        if role.role_name not in scope.role_names:
+        if role.role_name not in scope.role_names and not custom_role_may_hold(role, permission):
             return False
         if role.role_name in ORDINARY_ROLE_NAMES and (
             not runtime_enforcement_enabled()
@@ -181,9 +191,10 @@ class AccountGrantChangeView(AccountGrantAPI):
                 or getattr(settings, "WORKSPACE_WF0303_SCOPED_GRANT_EVALUATION_ENABLED", False) is not True):
             raise ReviewAPIUnavailable()
         body = request.data
-        if (type(body) is not dict or set(body) != {"role_id", "expected_active"}
+        if (type(body) is not dict or set(body) not in ({"role_id", "expected_active"}, {"role_id", "expected_active", "reason"})
                 or type(body["role_id"]) is not int or not 1 <= body["role_id"] <= MAX_ID
-                or body["expected_active"] is not False):
+                or body["expected_active"] is not False
+                or ("reason" in body and (type(body["reason"]) is not str or body["reason"] not in AUDIT_REASON_CODES))):
             raise exceptions.ValidationError("Provide the selected role and an inactive expected state.")
         target = _eligible_target(actor, account_id)
         permission = Permission.objects.select_related("service").filter(pk=permission_id).first()
@@ -197,6 +208,7 @@ class AccountGrantChangeView(AccountGrantAPI):
         changed = grant_account_permission_for_role(
             actor=actor, target=target, role=role,
             permission=permission, expected_active=body["expected_active"],
+            reason=body.get("reason", "permission_change"),
         )
         return Response({"account_id": target.pk, "permission_id": permission.pk,
                          "role_id": role.pk, "effect": "Grant", "changed": bool(changed)})

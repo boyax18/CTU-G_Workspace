@@ -124,16 +124,25 @@ def _management_context(actor, permission, management_code, *, role=None, target
             locked_role = roles.get(role_id)
             if locked_role is None:
                 raise PermissionManagementValidationError("The role reference no longer exists.")
-            if (not locked_role.is_active or is_reserved_role(locked_role.role_name)
-                    or locked_role.role_name not in scope.role_names
+            # MT-03 (owner decision 3): a custom role is a delegation target ONLY for base-role ordinary codes
+            # while the reviewed custom-role switch is on; every other check here still applies.
+            from .custom_roles import custom_role_may_hold
+            in_scope = (locked_role.role_name in scope.role_names
+                        or custom_role_may_hold(locked_role, current_permission))
+            if (not locked_role.is_active or is_reserved_role(locked_role.role_name) or not in_scope
                     or (management_code == ROLE_PERMISSION_MANAGE and role_id in actor_role_ids)):
                 raise PermissionManagementDenied("The role is not an eligible independent delegation target.")
         if target_id is not None:
             locked_target = accounts[target_id]
             target_roles = [roles[row.role_id] for row in assignments if row.account_id == target_id]
             active_names = {row.role_name for row in target_roles if row.is_active}
+            # MT-03: an account holding custom roles stays an ordinary target (its base role must be in scope).
+            from .custom_roles import custom_delegation_enabled, is_custom_role
+            custom_names = ({row.role_name for row in target_roles if row.is_active and is_custom_role(row)}
+                            if custom_delegation_enabled() else set())
             if (not locked_target.is_active or locked_target.request_status != "Approved" or not active_names
-                    or not active_names <= scope.role_names or any(is_reserved_role(row.role_name) for row in target_roles)):
+                    or not active_names - custom_names or not active_names <= (scope.role_names | custom_names)
+                    or any(is_reserved_role(row.role_name) for row in target_roles)):
                 raise PermissionManagementDenied("The account is not an eligible ordinary delegation target.")
         yield _Context(locked_actor, current_permission, locked_role, locked_target)
 

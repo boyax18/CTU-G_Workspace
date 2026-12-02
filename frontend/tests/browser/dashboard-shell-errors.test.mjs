@@ -65,7 +65,8 @@ test('Super Admin inherits School Admin operations and adds governance groups th
     const links = await sidebarLinks(page);
     assert.equal(new Set(links).size, links.length, 'deduplicated');
     // Unfinished governance modules are labelled and open a not-available page, never a working one.
-    const roleLink = page.getByRole('link', { name: /Role permissions/ });
+    // MT-03: one Access control management item (its tabs replace the former separate links).
+    const roleLink = page.getByRole('link', { name: /Access control management/ });
     assert.ok((await roleLink.innerText()).includes('Soon'));
     await roleLink.click();
     await page.getByRole('heading', { name: 'This module is not available yet' }).waitFor();

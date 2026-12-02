@@ -11,6 +11,7 @@ const backend = (path) => readFileSync(new URL(`../../backend/${path}`, import.m
 const nav = src('features/dashboard/navigation.ts');
 const page = src('features/dashboard/SessionDashboardPage.tsx');
 const layout = src('layouts/DashboardLayout.tsx');
+const accessPanel = src('features/access-control/AccessControlPanel.tsx');
 const reviewUrls = backend('config/review_local_urls.py');
 const normalUrls = backend('config/urls.py');
 
@@ -32,14 +33,33 @@ const flows = [
 const escapeRx = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const rx = (literal) => new RegExp(escapeRx(literal));
 
-test('all six sidebar items have exact permission hints and only gated screen components', () => {
+// MT-03 (2 Dec 2026): WF-03.01-03.04 are tabs of ONE Access Control Management item; their former view ids are
+// links to the matching tab. WF-03.05 and WF-03.06 stay separate Security & audit items.
+const TABBED = new Set(['WF-03.01', 'WF-03.02', 'WF-03.03', 'WF-03.04']);
+
+test('all six subflows have exact permission hints and only gated screen components', () => {
+  assert.match(nav, rx(`id: 'access-control'`));
+  assert.match(nav, rx(`integration: ACCESS_CONTROL_MANAGEMENT_ENABLED ? 'shell' : planned`));
+  assert.match(page, rx(`view === 'access-control' && getDashboardItem('access-control').integration === 'shell'`));
+  assert.match(page, rx(`return <AccessControlPanel />`));
   for (const [id, view, panel, gate, configFile, , , , code] of flows) {
-    assert.match(nav, rx(`id: '${view}'`), `${id} sidebar route missing`);
-    assert.match(nav, rx(`requiredAny: ['${code}']`), `${id} exact hint missing`);
-    assert.match(nav, rx(`integration: ${gate} ? 'shell' : planned`), `${id} view gate missing`);
-    assert.match(page, rx(`view === '${view}' && ${gate}`), `${id} page gate missing`);
-    assert.match(page, rx(`<${panel} permissions={permissions} />`), `${id} panel not mounted`);
-    assert.match(page, rx(`from '../access-control/${panel}'`), `${id} component import absent`);
+    if (TABBED.has(id)) {
+      assert.doesNotMatch(nav, rx(`id: '${view}'`), `${id} must not be a separate sidebar item`);
+      assert.match(nav, rx(`'${view}': '`), `${id} legacy link missing`);
+      assert.match(nav, rx(`'${code}'`), `${id} exact hint missing`);
+      assert.match(nav, new RegExp(`ACCESS_CONTROL_MANAGEMENT_ENABLED = [^;]*\\b${gate}\\b`), `${id} gate missing from the item`);
+      assert.match(accessPanel, rx(`<${panel} permissions={permissions}`), `${id} panel not mounted`);
+      assert.match(accessPanel, rx(`import ${panel} from './${panel}.tsx'`), `${id} component import absent`);
+      assert.match(accessPanel, new RegExp(`\\b${gate} (\\?|&&)`), `${id} tab flag gate missing`);
+      assert.match(accessPanel, rx(`has('${code}')`), `${id} tab exact-code gate missing`);
+    } else {
+      assert.match(nav, rx(`id: '${view}'`), `${id} sidebar route missing`);
+      assert.match(nav, rx(`requiredAny: ['${code}']`), `${id} exact hint missing`);
+      assert.match(nav, rx(`integration: ${gate} ? 'shell' : planned`), `${id} view gate missing`);
+      assert.match(page, rx(`view === '${view}' && ${gate}`), `${id} page gate missing`);
+      assert.match(page, rx(`<${panel} permissions={permissions} />`), `${id} panel not mounted`);
+      assert.match(page, rx(`from '../access-control/${panel}'`), `${id} component import absent`);
+    }
     assert.match(src(`features/access-control/${configFile}`), /import\.meta\.env\?\./,
       `${id} feature switch must be an explicit Vite value`);
   }

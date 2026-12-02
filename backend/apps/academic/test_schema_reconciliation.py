@@ -1,4 +1,4 @@
-"""Schema reconciliation: Django models vs the ACTUAL migrated isolated MySQL schema (academic, clearance, finance).
+"""Schema reconciliation: Django models vs the ACTUAL migrated isolated MySQL schema (academic, clearance, finance, signatures).
 
 Run: python manage.py test apps.academic.test_schema_reconciliation --settings=config.test_settings --noinput
 
@@ -15,7 +15,7 @@ from django.apps import apps
 from django.db import connection
 from django.test import TransactionTestCase
 
-APP_LABELS = ("academic", "clearance", "finance")
+APP_LABELS = ("academic", "clearance", "finance", "signatures")  # MT-04 adds the signatures app
 
 
 def _rows(sql, params=()):

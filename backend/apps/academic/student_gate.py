@@ -44,6 +44,8 @@ ROUTE_POLICY = {
     "workspace-reset-password": ACCOUNT, "workspace-email-verification": ACCOUNT,
     "workspace-email-verification-request": ACCOUNT, "workspace-email-verification-confirm": ACCOUNT,
     "workspace-assisted-recovery-verify": ACCOUNT, "workspace-role-context-switch-normal": ACCOUNT,
+    # MT-04 the account's own signature (account function; permission-gated, never semester-gated).
+    "signatures-me": ACCOUNT, "signatures-me-image": ACCOUNT, "signatures-me-deactivate": ACCOUNT,
     # Read-only period context (needed to show "no active semester" and the onboarding header).
     "academic-catalogue-current-period": PERIOD,
     # The onboarding flow.

@@ -22,6 +22,8 @@ import AccessAuditPanel from '../access-control/AccessAuditPanel';
 import { ACCESS_AUDIT_ENABLED } from '../access-control/accessAuditConfig';
 import AppointmentManagementPanel from '../access-control/AppointmentManagementPanel';
 import { APPOINTMENT_MANAGEMENT_ENABLED } from '../access-control/appointmentManagementConfig';
+import MySignaturePanel from '../signatures/MySignaturePanel';
+import { SIGNATURES_ENABLED } from '../signatures/signatureConfig';
 import RegistrationReviewPreview from '../admin/RegistrationReviewPreview';
 import SchoolPeriodsPanel from '../academic/SchoolPeriodsPanel';
 import { ACADEMIC_PERIODS_ENABLED } from '../academic/academicPeriodsConfig';
@@ -232,6 +234,8 @@ export default function SessionDashboardPage() {
   // overrides (WF-03.03/04) and the Permission catalogue. Each tab needs its exact code and build flag; Django
   // re-checks every request. The item is 'shell' only when at least one tab flag is on (navigation.ts).
   if (view === 'access-control' && getDashboardItem('access-control').integration === 'shell') return <AccessControlPanel />;
+  // MT-04: the account's own signature (clearance.signatures.self.manage); Django re-checks every request.
+  if (view === 'my-signature' && SIGNATURES_ENABLED) return <MySignaturePanel />;
   // WF-03.05: read-only effective access and service state inspection.
   if (view === 'access-reviews' && EFFECTIVE_ACCESS_INSPECT_ENABLED) return <EffectiveAccessPanel permissions={permissions} />;
   // WF-03.06: read-only, default-off audit history for Technical Super Admin.

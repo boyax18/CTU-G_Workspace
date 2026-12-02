@@ -195,6 +195,13 @@ FEATURES = (
             frontend_flags=("VITE_WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED",),
             requires=("wf05.student_onboarding",),
             note="Requires the two stored Instructor clearance read bindings."),
+    # MT-04 (2 Dec 2026): registered, NOT approved for any mode. Needs migrations signatures.0001 and
+    # clearance.0002 and the clearance.signatures.self.manage bindings on ctug_workspace (owner approval pending).
+    # Clearance signing itself has no route until WF-06.03 (WORKSPACE_CLEARANCE_SIGNING_ENABLED stays off).
+    Feature("mt04.signatures", "MT-04 / WF-06 dependency", "My signature (draw or upload, versions, deactivate)",
+            backend_env={"WORKSPACE_SIGNATURES_ENABLED": "1"},
+            frontend_flags=("VITE_WORKSPACE_SIGNATURES_ENABLED",),
+            note="Permission-based (clearance.signatures.self.manage); images are private to their owner."),
 )
 
 # One-time, explicit opt-in for real email in -Local mode (all three, in backend/.env).

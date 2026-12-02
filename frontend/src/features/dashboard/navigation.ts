@@ -19,6 +19,7 @@ import { ACCOUNT_RESTRICTIONS_ENABLED } from '../access-control/accountRestricti
 import { EFFECTIVE_ACCESS_INSPECT_ENABLED } from '../access-control/effectiveAccessConfig.ts';
 import { ACCESS_AUDIT_ENABLED } from '../access-control/accessAuditConfig.ts';
 import { CUSTOM_ROLES_ENABLED, PERMISSION_CATALOGUE_ENABLED } from '../access-control/accessControlManagementConfig.ts';
+import { SIGNATURES_ENABLED } from '../signatures/signatureConfig.ts';
 import { ACADEMIC_PERIODS_ENABLED } from '../academic/academicPeriodsConfig.ts';
 import { ACADEMIC_CONFIGURATION_ENABLED } from '../academic/academicConfigurationConfig.ts';
 import { SEMESTER_FEE_CONFIGURATION_ENABLED } from '../finance/semesterFeesConfig.ts';
@@ -28,6 +29,7 @@ export type DashboardView =
   | 'overview'
   | 'account'
   | 'account-settings'
+  | 'my-signature'
   // Account operations
   | 'registration-review'
   | 'account-directory'
@@ -286,6 +288,10 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
 
   { id: 'account', label: 'My profile', icon: 'user', group: 'account', integration: 'shell',
     description: 'Read-only details from your verified session.' },
+  // MT-04: permission-based, never role-based. The signature belongs to the account; Django re-checks the exact code.
+  { id: 'my-signature', label: 'My signature', icon: 'clipboard', group: 'account',
+    requiredAny: ['clearance.signatures.self.manage'], integration: SIGNATURES_ENABLED ? 'shell' : planned,
+    description: 'Draw or upload the signature used when you sign clearance requirements assigned to you.' },
   { id: 'account-settings', label: 'Account settings', icon: 'settings', group: 'account',
     requiredAny: ['accounts.profile.self.update'], integration: planned,
     description: 'Update your personal details.' },

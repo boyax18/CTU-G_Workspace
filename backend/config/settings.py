@@ -73,6 +73,7 @@ INSTALLED_APPS = [
     'apps.academic.apps.AcademicConfig',
     'apps.finance.apps.FinanceConfig',
     'apps.clearance.apps.ClearanceConfig',
+    'apps.signatures.apps.SignaturesConfig',
     'apps.group_rating.apps.GroupRatingConfig',
     'apps.announcements.apps.AnnouncementsConfig',
     'apps.notifications.apps.NotificationsConfig',

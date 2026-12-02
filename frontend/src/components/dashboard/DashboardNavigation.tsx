@@ -11,7 +11,7 @@ interface Props {
   collapsed?: boolean;
 }
 
-const linkBase = 'dashboard-nav-link flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)]';
+const linkBase = 'dashboard-nav-link type-nav flex min-h-11 items-center gap-3 rounded-xl px-3 py-2.5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)]';
 
 function followLink(event: MouseEvent<HTMLAnchorElement>, view: DashboardView, navigate: Props['navigate']) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -32,7 +32,7 @@ export function DashboardNavLink({ item, active, navigate, collapsed = false }: 
       className={`${linkBase} ${collapsed ? 'justify-center' : ''} ${active === item.id ? 'dashboard-nav-active' : ''}`}
     >
       <DashboardIcon name={item.icon} />
-      <span className={collapsed ? 'sr-only' : 'min-w-0 flex-1 truncate'}>{item.label}</span>
+      <span className={collapsed ? 'sr-only' : 'min-w-0 flex-1 wrap-anywhere'}>{item.label}</span>
       {soon && <span className={collapsed ? 'sr-only' : 'dashboard-nav-soon rounded-full px-2 py-0.5 text-xs'}>Soon</span>}
     </a>
   );
@@ -47,7 +47,7 @@ export default function DashboardNavigation({ permissions, active, navigate, col
       {groups.map((group) => (
         <div className="mb-5" key={group.id} role="group" aria-labelledby={`nav-group-${group.id}`}>
           <p id={`nav-group-${group.id}`}
-            className={collapsed ? 'sr-only' : 'dashboard-nav-group px-3 pb-2 text-xs font-semibold uppercase tracking-[0.16em]'}>
+            className={collapsed ? 'sr-only' : 'dashboard-nav-group px-3 pb-2 text-xs font-medium'}>
             {group.label}
           </p>
           <div className="space-y-1">

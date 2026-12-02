@@ -8,7 +8,7 @@
 <section className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14" aria-labelledby="x-title">
   <div className="surface-glass rounded-2xl p-6 sm:p-8">
     <p className="fg-accent text-xs font-semibold uppercase tracking-widest">CTU-G Workspace</p>
-    <h1 id="x-title" className="fg-strong mt-2 text-2xl font-bold">…</h1>
+    <h1 id="x-title" className="fg-strong type-auth-heading mt-2">…</h1>
     <p className="fg-muted mt-2 text-sm leading-relaxed">One-sentence purpose.</p>
     <form noValidate className="mt-6 space-y-6">…</form>
   </div>
@@ -25,12 +25,12 @@ Each section is `screen-section scroll-mt-16` (fills the viewport under the 64px
 // The shell renders <Breadcrumbs/> and <PageHeader title={item.label} description={item.description}/>.
 <div className="space-y-5">
   <section className="dashboard-panel rounded-2xl border p-4 sm:p-6" aria-labelledby="…">
-    <h2 id="…" className="dashboard-heading text-lg font-semibold">Pending applications</h2>
+    <h2 id="…" className="dashboard-heading type-section">Pending applications</h2>
     …
   </section>
 </div>
 ```
-**Surfaces:** the dashboard sits on the public mint / forest-green / black gradient. Use `.dashboard-panel` (nearly solid) for every data surface: tables, forms, filters, financial and administrative screens, menus and states. Use `.dashboard-glass` only on the overview (welcome widgets and module cards). Text never sits directly on raw transparency without a verified composited contrast check, and blur falls back to solid colours where it is unsupported.
+**Current surfaces.** The dashboard uses the shared Ivory, Emerald or Midnight palette. Use opaque `.dashboard-panel` on tables, forms, filters, financial and administrative screens, menus and states. The `.dashboard-glass` compatibility class is for raised overview cards. Keep the campus photo in the dashboard welcome banner and on the public pages. Verify composited contrast where text sits over photography or translucent public glass.
 
 The shell (Dashboard Shell v0.1) supplies the global header, the breadcrumb/context row and the page `h1` from the navigation registry (label and description), plus the `<main>`. Views never render their own page title: they start at `h2` for their sections. Use `.dashboard-eyebrow` only for small group labels inside a view (for example the module groups on the dashboard).
 
@@ -46,11 +46,13 @@ The shell (Dashboard Shell v0.1) supplies the global header, the breadcrumb/cont
 | Button rows | `flex-col` full width (hero) or `flex-wrap gap-3` | `sm:flex-row` |
 | Tables | `overflow-x-auto` wrapper; the table keeps `min-w-[580px]` | Full width |
 | Theme toggle | In the mobile menu (public) or hidden from the topbar (`<640px`) | In the header or topbar |
-| Typography | Hero H1 30px → 36px (`sm`) → 48px (`lg`); dashboard H2 24px → 30px (`sm`) | Fluid +2px from 1280 to 1920 (public) |
+| Typography | Below 768px, public hero 40px and dashboard module title 28px | From 768px, 52px and 30px. From 1024px, 64px and 32px. See TOKENS.md §2 for other roles |
 
-Touch targets: new controls are **at least 44×44px** on touch layouts (`min-h-11`, as the sidebar links already are). Today's `Button` is 40px tall and the theme-toggle options are 32×28 (AUDIT A-11). Don't go smaller than these existing sizes.
+Touch targets: new controls are **at least 44×44px** on touch layouts (`min-h-11`, as the sidebar links already are). Public `Button` uses a 44px minimum on touch layouts. The theme toggle and several compact controls retain their current geometry (AUDIT A-11).
 
 Test at 360, 768, 1024 and 1440px. No horizontal page scroll at 360px. Only tables may scroll horizontally, inside their wrapper.
+
+**Standard for later shell work.** Sidebar widths are 252px expanded and 64px collapsed. Level 1 is the primary module sidebar. Level 2 is horizontal mini-feature navigation. Level 3 is for optional categories and sub-features. Keep functional actions separate and reuse the existing registry and `MiniFeatureTabs.tsx` where applicable. The master module groupings in the dashboard shell design are **Proposed**.
 
 ## 3. Forms and validation (Standard, matching the current registration and login forms)
 

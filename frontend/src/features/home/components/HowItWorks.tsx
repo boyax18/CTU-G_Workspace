@@ -12,7 +12,7 @@ export default function HowItWorks() {
     <section id="how-it-works" className="screen-section scroll-mt-16 py-14 md:py-16">
       <div className="mx-auto w-full max-w-[1920px] px-4 sm:px-6 lg:px-8">
         <Reveal>
-          <h2 className="fg-strong text-2xl font-bold">How It Works</h2>
+          <h2 className="fg-strong type-public-heading">How It Works</h2>
         </Reveal>
         <ol className="mt-8 grid gap-4 md:grid-cols-3">
           {STEPS.map((s, i) => (
@@ -21,7 +21,7 @@ export default function HowItWorks() {
                 {i + 1}
               </span>
               <h3 className="fg-strong mt-4 text-base font-semibold">{s.title}</h3>
-              <p className="fg-body mt-1.5 text-sm leading-relaxed">{s.description}</p>
+              <p className="fg-body type-copy mt-1.5">{s.description}</p>
             </Reveal>
           ))}
         </ol>

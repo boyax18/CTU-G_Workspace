@@ -63,7 +63,7 @@ export default function Navbar() {
         <button type="button" onClick={() => go('home')} className="flex min-w-0 items-center gap-2.5 justify-self-start text-left">
           <img src={logo} alt="" className="h-9 w-9 shrink-0 rounded-lg object-cover" />
           <span className="min-w-0">
-            <span className="fg-strong block truncate text-lg font-bold leading-tight">{BRAND_NAME}</span>
+            <span className="fg-strong type-brand block">{BRAND_NAME}</span>
             <span className="fg-muted hidden truncate text-xs leading-tight sm:block">{CAMPUS_NAME}</span>
           </span>
         </button>
@@ -75,7 +75,7 @@ export default function Navbar() {
               type="button"
               onClick={() => go(item.id)}
               aria-current={active === item.id ? 'page' : undefined}
-              className="nav-link rounded-md px-2 py-2 text-sm font-medium xl:px-3"
+              className="nav-link rounded-md px-2 py-2 xl:px-3"
             >
               {item.label}
             </button>
@@ -112,7 +112,7 @@ export default function Navbar() {
                 type="button"
                 onClick={() => go(item.id)}
                 aria-current={active === item.id ? 'page' : undefined}
-                className="nav-link rounded-lg px-3 py-2.5 text-left text-sm font-medium"
+                className="nav-link rounded-lg px-3 py-2.5 text-left"
               >
                 {item.label}
               </button>

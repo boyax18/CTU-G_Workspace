@@ -68,8 +68,8 @@ export default function AccessAuditPanel({permissions}:{permissions:readonly str
       <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="dashboard-muted border-b">
         <th className="p-2">Recorded (local time)</th><th className="p-2">Action</th><th className="p-2">Actor</th><th className="p-2">Target</th><th className="p-2">Details</th>
       </tr></thead><tbody>{page.events.map(entry=><tr className="border-b" key={entry.audit_id}>
-        <td className="p-2 whitespace-nowrap">{formatTime(entry.occurred_at)}</td><td className="p-2 break-all">{entry.action}</td>
-        <td className="p-2">{entry.actor_ctug_id}</td><td className="p-2">{entry.target_ctug_id??'—'}</td>
+        <td className="p-2 whitespace-nowrap type-id">{formatTime(entry.occurred_at)}</td><td className="type-code p-2 break-all">{entry.action}</td>
+        <td className="type-id p-2">{entry.actor_ctug_id}</td><td className="type-id p-2">{entry.target_ctug_id??'—'}</td>
         <td className="p-2"><button type="button" className={button} disabled={loading} onClick={()=>void inspect(entry.audit_id)}>View</button></td>
       </tr>)}</tbody></table></div>
       {page.events.length===0 && <p className="dashboard-muted mt-4 text-sm">No matching audit entries.</p>}

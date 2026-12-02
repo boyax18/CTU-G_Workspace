@@ -189,45 +189,33 @@ test('responsive 360–1440px in Light, System-dark and Dark: no overflow, compo
   }, '/dashboard');
 });
 
-test('three distinct appearances: light, forest-green System-dark and black Dark', async () => {
+test('three distinct dashboard palettes keep separate canvas, header, sidebar and panels', async () => {
+  const themes = {
+    light: { classes: '', canvas: '#f5f3ed', sidebar: 'rgb(23, 75, 56)', panel: '#ffffff' },
+    system: { classes: 'dark', canvas: '#0d1c19', sidebar: 'rgb(25, 56, 47)', panel: '#19382f' },
+    dark: { classes: 'dark theme-black', canvas: '#0b1120', sidebar: 'rgb(23, 35, 55)', panel: '#172337' },
+  };
   await scene(server(schoolAdmin), async (page) => {
     await page.setViewportSize({ width: 1280, height: 900 });
-    const sample = () => page.evaluate(() => {
-      const app = getComputedStyle(document.querySelector('.dashboard-app'));
-      const css = (name) => app.getPropertyValue(name).trim();
-      const rgb = (value) => value.match(/[\d.]+/g).slice(0, 3).map(Number);
-      return {
-        html: document.documentElement.className,
-        background: getComputedStyle(document.querySelector('.dashboard-app')).backgroundImage,
-        // The frosted sidebar is a vertical gradient: sample its top stop.
-        sidebar: rgb(getComputedStyle(document.querySelector('#workspace-sidebar')).backgroundImage.match(/rgba?\([^)]+\)/)[0]),
-        panel: css('--db-panel'),
-        blur: getComputedStyle(document.querySelector('#workspace-sidebar')).backdropFilter,
-      };
-    });
-    const seen = {};
     for (const [preference, scheme] of THEMES) {
       await useTheme(page, preference, scheme);
       await page.reload();
       await page.getByRole('heading', { name: 'Dashboard', level: 1 }).waitFor();
-      seen[preference] = await sample();
+      const actual = await page.evaluate(() => {
+        const app = getComputedStyle(document.querySelector('.dashboard-app'));
+        return {
+          classes: document.documentElement.className,
+          canvas: app.getPropertyValue('--bg-from').trim().toLowerCase(),
+          sidebar: getComputedStyle(document.querySelector('#workspace-sidebar')).backgroundColor,
+          panel: app.getPropertyValue('--db-panel').trim().toLowerCase(),
+        };
+      });
+      assert.deepEqual(actual, themes[preference]);
+      assert.notEqual(
+        await page.locator('.dashboard-topbar').evaluate((element) => getComputedStyle(element).backgroundColor),
+        actual.sidebar,
+      );
     }
-    const greenness = ([r, g, b]) => g - Math.max(r, b);
-    // Light: light frosted sidebar on the public mint gradient.
-    assert.ok(seen.light.sidebar.every((v) => v > 200), `light sidebar ${seen.light.sidebar}`);
-    assert.ok(seen.light.background.includes('gradient'));
-    // System-dark: forest-green sidebar and gradient, not near-black.
-    assert.ok(seen.system.html.includes('dark') && !seen.system.html.includes('theme-black'));
-    // Deep forest green: a green hue (not near-black, not grey), deeper than the public header.
-    assert.ok(greenness(seen.system.sidebar) >= 10 && seen.system.sidebar[1] >= 35, `green sidebar ${seen.system.sidebar}`);
-    assert.ok(seen.system.background.includes('rgb(20, 56, 35)'), seen.system.background);
-    // Dark: black, distinct from System-dark.
-    assert.ok(seen.dark.html.includes('theme-black'));
-    assert.ok(seen.dark.sidebar.every((v) => v <= 15), `black sidebar ${seen.dark.sidebar}`);
-    assert.ok(seen.dark.background.includes('rgb(0, 0, 0)'), seen.dark.background);
-    assert.notEqual(seen.system.panel, seen.dark.panel);
-    // Desktop sidebar is frosted in every theme.
-    for (const theme of Object.values(seen)) assert.match(theme.blur, /blur/);
   }, '/dashboard');
 });
 
@@ -275,21 +263,20 @@ test('keyboard focus rings are visible (3:1) on the sidebar, header and content 
         await page.waitForTimeout(250); // outline-color is part of transition-colors (150ms)
         const ring = await target.evaluate((element) => {
           const style = getComputedStyle(element);
-          return { width: style.outlineWidth, color: style.outlineColor, style: style.outlineStyle };
+          const surface = element.closest('.dashboard-sidebar, .dashboard-topbar, .dashboard-glass');
+          return {
+            width: style.outlineWidth, color: style.outlineColor, style: style.outlineStyle,
+            surface: getComputedStyle(surface).backgroundColor,
+          };
         });
         assert.equal(ring.style, 'solid', `${preference} ${ring.style}`);
         assert.equal(ring.width, '2px');
-        const report = await page.evaluate((color) => {
-          const rgb = color.match(/[\d.]+/g).slice(0, 3).map(Number);
-          return rgb;
-        }, ring.color);
+        const rgb = (color) => color.match(/[\d.]+/g).slice(0, 3).map(Number);
         const lum = ([r, g, b]) => {
           const c = [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
           return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
         };
-        // Against the lightest (light theme) or darkest (dark themes) surface the ring can sit on.
-        const surface = preference === 'light' ? [255, 255, 255] : preference === 'system' ? [20, 56, 35] : [0, 0, 0];
-        const a = lum(report); const b = lum(surface);
+        const a = lum(rgb(ring.color)); const b = lum(rgb(ring.surface));
         const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
         assert.ok(ratio >= 3, `${preference} focus ring ${ring.color} ${ratio.toFixed(2)}`);
       }

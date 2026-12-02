@@ -21,8 +21,8 @@ export default function ServiceCards() {
     <section id="services" className="screen-section scroll-mt-16 py-14 md:py-16">
       <div className="mx-auto w-full max-w-[1920px] px-4 sm:px-6 lg:px-8">
         <Reveal>
-          <h2 className="fg-strong text-2xl font-bold">Services</h2>
-          <p className="fg-body mt-2 max-w-2xl text-sm">
+          <h2 className="fg-strong type-public-heading">Services</h2>
+          <p className="fg-body type-copy mt-2 max-w-2xl">
             An overview of the services in CTU-G Workspace. Sign in to use the modules available to your account.
           </p>
         </Reveal>
@@ -33,7 +33,7 @@ export default function ServiceCards() {
                 <Icon />
               </span>
               <h3 className="fg-strong mt-4 text-base font-semibold">{title}</h3>
-              <p className="fg-body mt-1.5 text-sm leading-relaxed">{description}</p>
+              <p className="fg-body type-copy mt-1.5">{description}</p>
             </Reveal>
           ))}
         </div>

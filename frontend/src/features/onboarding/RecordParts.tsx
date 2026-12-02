@@ -41,12 +41,12 @@ export function ResultSummary({ result, level = 4 }: { result: Result; level?: 3
       <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
         <div><dt className="dashboard-muted text-xs">Classification</dt><dd className="dashboard-heading font-semibold">{result.student_type} student</dd></div>
         <div><dt className="dashboard-muted text-xs">Course and year level</dt>
-          <dd className="dashboard-heading font-semibold">{result.course.code} · Year {result.year_level}{result.section ? ` · ${result.section.name}` : ''}</dd></div>
+          <dd className="dashboard-heading font-semibold"><span className="type-code">{result.course.code}</span> · Year {result.year_level}{result.section ? ` · ${result.section.name}` : ''}</dd></div>
         <div><dt className="dashboard-muted text-xs">Enrolled subjects</dt><dd className="dashboard-heading font-semibold">{result.subject_count}
           <span className="dashboard-muted block text-xs font-normal">{result.units.total} recorded units{result.units.unknown_count
             ? ` · ${result.units.unknown_count} without recorded units` : ''}</span></dd></div>
         <div><dt className="dashboard-muted text-xs">Organizational fee</dt>
-          <dd className="dashboard-heading font-semibold tabular-nums">{result.fee ? `${peso(result.fee.amount)} · ${result.fee.status}` : 'Not assessed'}</dd></div>
+          <dd className="dashboard-heading font-semibold tabular-nums">{result.fee ? <><span className="type-money">{peso(result.fee.amount)}</span> · {result.fee.status}</> : 'Not assessed'}</dd></div>
         <div><dt className="dashboard-muted text-xs">Clearance</dt><dd className="dashboard-heading font-semibold">{result.clearance?.status ?? 'None'}</dd></div>
         <div><dt className="dashboard-muted text-xs">Record basis</dt><dd className="dashboard-heading font-semibold">{result.verification_basis === 'verified_evidence'
           ? 'Matched a verified CTU record' : 'Confirmed by you'}</dd></div>
@@ -60,8 +60,8 @@ export function ResultSummary({ result, level = 4 }: { result: Result; level?: 3
             <th scope="col" className="px-2 py-3">Instructor</th></tr></thead>
           <tbody>{result.subjects.map((s) => (
             <tr key={s.subject_id} className="border-b last:border-0">
-              <td className="dashboard-heading px-2 py-3 font-semibold tabular-nums">{s.mis_code ?? '—'}</td>
-              <td className="dashboard-heading px-2 py-3">{s.code} · {s.title}</td>
+              <td className="dashboard-heading px-2 py-3 type-code">{s.mis_code ?? '—'}</td>
+              <td className="dashboard-heading px-2 py-3"><span className="type-code">{s.code}</span> · {s.title}</td>
               <td className="dashboard-muted px-2 py-3">{units(s)}</td>
               <td className="dashboard-muted px-2 py-3">{s.section}</td>
               <td className="dashboard-muted px-2 py-3">{s.instructor ?? 'Not recorded'}</td></tr>))}</tbody>

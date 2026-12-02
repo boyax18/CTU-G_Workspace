@@ -177,7 +177,7 @@ export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
   if (signedIn) {
     return (
       <Reveal id="login" direction="right" delay={200} className={`w-full max-w-xl rounded-2xl p-6 sm:p-8 lg:max-w-md ${GLASS}`}>
-        <h2 className="fg-strong text-lg font-semibold">Welcome Back</h2>
+        <h2 className="fg-strong type-auth-heading">Welcome Back</h2>
         <p role="status" className="fg-body mt-2 text-sm">
           You’re signed in as <span className="fg-strong font-semibold">{signedIn.account.school_id}</span>.
         </p>
@@ -194,8 +194,8 @@ export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
 
   return (
     <Reveal id="login" direction="right" delay={200} className={`w-full max-w-xl rounded-2xl p-6 sm:p-8 lg:max-w-md ${GLASS}`}>
-      <h2 className="fg-strong text-lg font-semibold">Welcome Back</h2>
-      <p className="fg-muted mt-1 text-xs">Sign in to access your campus services.</p>
+      <h2 className="fg-strong type-auth-heading">Welcome Back</h2>
+      <p className="fg-muted type-copy mt-1">Sign in to access your campus services.</p>
 
       <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4" aria-busy={loading}>
         {failure && (

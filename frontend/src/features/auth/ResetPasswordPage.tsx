@@ -9,7 +9,7 @@ export default function ResetPasswordPage() {
   return (
     <section className="mx-auto w-full max-w-md px-4 py-12" aria-labelledby="reset-title">
       <div className="surface-glass rounded-2xl p-6 sm:p-8">
-        <h1 id="reset-title" className="fg-strong text-2xl font-bold">Reset Password</h1>
+        <h1 id="reset-title" className="fg-strong type-auth-heading">Reset Password</h1>
         <p className="fg-body mt-4 text-sm">Password reset links are no longer used. Request a 6-digit code instead.</p>
         <a className="link-accent mt-4 inline-block text-sm" href="/forgot-password">Go to Forgot Password</a>
         <br />

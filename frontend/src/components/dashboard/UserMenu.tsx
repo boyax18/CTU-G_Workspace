@@ -78,7 +78,7 @@ export default function UserMenu({ schoolId, roles, items, navigate, signOut, si
       >
         <span aria-hidden="true" className="dashboard-placeholder-icon flex h-8 w-8 items-center justify-center rounded-full"><DashboardIcon name="user" width={16} height={16} /></span>
         <span className="hidden min-w-0 md:block">
-          <span className="block text-xs font-semibold">{schoolId}</span>
+          <span className="type-id block">{schoolId}</span>
           <span className="dashboard-muted block max-w-40 truncate text-xs">{roles}</span>
         </span>
         <DashboardIcon name="chevronDown" width={15} height={15} />
@@ -93,7 +93,7 @@ export default function UserMenu({ schoolId, roles, items, navigate, signOut, si
           className="dashboard-panel absolute right-0 z-[60] mt-2 w-64 rounded-xl border p-2 shadow-lg"
         >
           <div className="border-b px-3 pb-2 pt-1 md:hidden" role="none">
-            <p className="dashboard-heading text-xs font-semibold">{schoolId}</p>
+            <p className="dashboard-heading type-id">{schoolId}</p>
             <p className="dashboard-muted truncate text-xs">{roles}</p>
           </div>
           {items.map((item) => (

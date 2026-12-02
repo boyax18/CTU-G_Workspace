@@ -48,8 +48,8 @@ function SemesterRecord({ label, schoolYear, record }: { label: string; schoolYe
             {HEADERS.map((h) => <th key={h} scope="col" className={`px-2 py-3${h === 'Units' ? ' text-right' : ''}`}>{h}</th>)}</tr></thead>
           <tbody>{record.subjects.map((s) => (
             <tr key={s.subject_id} className="border-b last:border-0">
-              <td className="dashboard-heading px-2 py-3 font-semibold tabular-nums">{s.mis_code ?? '—'}</td>
-              <td className="dashboard-heading px-2 py-3">{s.code}</td>
+              <td className="dashboard-heading px-2 py-3 type-code">{s.mis_code ?? '—'}</td>
+              <td className="dashboard-heading px-2 py-3 type-code">{s.code}</td>
               <td className="dashboard-muted px-2 py-3">{s.title}</td>
               <td className="dashboard-muted px-2 py-3 text-right tabular-nums">{s.units ?? '—'}</td>
               <td className="dashboard-muted px-2 py-3">{s.section}</td>

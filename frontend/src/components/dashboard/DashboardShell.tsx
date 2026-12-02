@@ -60,7 +60,7 @@ function AcademicPeriod({ className, state }: { className: string; state: Period
   return (
     <p className={`dashboard-muted items-center gap-2 text-xs ${className}`} title={state.status === 'ready' ? undefined : PERIOD_HINT}>
       <DashboardIcon name="calendar" width={15} height={15} />
-      <span>Academic period: <span className="dashboard-heading font-medium">{value}</span></span>
+      <span>Academic period: <span className="dashboard-heading type-period">{value}</span></span>
     </p>
   );
 }
@@ -174,7 +174,7 @@ export default function DashboardShell({
           <div className="flex min-w-0 items-center gap-3">
             <img src={logo} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain p-0.5 shadow-sm" />
             <div className="min-w-0">
-              <p className="dashboard-heading truncate text-sm font-bold sm:text-base">CTU-G Workspace</p>
+              <p className="dashboard-heading type-brand">CTU-G Workspace</p>
               <p className="dashboard-muted hidden text-xs sm:block">Ginatilan Campus</p>
             </div>
           </div>
@@ -214,7 +214,7 @@ export default function DashboardShell({
         <div className="mb-6 flex items-center gap-3 px-2 lg:hidden">
           <img src={logo} alt="" className="h-10 w-10 shrink-0 rounded-xl bg-white object-contain p-1" />
           <div className="min-w-0 flex-1">
-            <p className="dashboard-sidebar-strong truncate text-base font-bold">CTU-G Workspace</p>
+            <p className="dashboard-sidebar-strong type-brand">CTU-G Workspace</p>
             <p className="dashboard-nav-group text-xs">Ginatilan Campus</p>
           </div>
           <button
@@ -245,12 +245,12 @@ export default function DashboardShell({
             ))}
           </div>
           <div className={`dashboard-sidebar-card mb-3 rounded-xl px-3 py-3 ${rail ? 'lg:hidden' : ''}`}>
-            <p className="dashboard-sidebar-strong truncate text-sm font-semibold">{session.account.school_id}</p>
+            <p className="dashboard-sidebar-strong type-id">{session.account.school_id}</p>
             <p className="dashboard-nav-group mt-1 text-xs">{roles}</p>
           </div>
           <button
             type="button"
-            className={`dashboard-nav-link flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--db-focus)] disabled:opacity-50 ${rail ? 'lg:justify-center' : ''}`}
+            className={`dashboard-nav-link type-nav flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--db-focus)] disabled:opacity-50 ${rail ? 'lg:justify-center' : ''}`}
             onClick={() => { void signOut(); }}
             disabled={signingOut}
             title={rail ? 'Sign out' : undefined}

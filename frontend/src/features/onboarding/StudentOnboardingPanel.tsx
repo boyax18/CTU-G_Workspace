@@ -39,8 +39,8 @@ const th = (h: string) => <th key={h} scope="col" className={`px-2 py-3${h === '
 
 function SubjectCells({ o }: { o: Option }) {
   return (<>
-    <td className="dashboard-heading px-2 py-3 font-semibold tabular-nums">{o.mis_code ?? '—'}</td>
-    <td className="dashboard-heading px-2 py-3">{o.subject.code}</td>
+    <td className="dashboard-heading px-2 py-3 type-code">{o.mis_code ?? '—'}</td>
+    <td className="dashboard-heading px-2 py-3 type-code">{o.subject.code}</td>
     <td className="dashboard-muted px-2 py-3">{o.subject.title}</td>
     <td className="dashboard-muted px-2 py-3 text-right tabular-nums">{o.subject.units ?? '—'}</td>
     <td className="dashboard-muted px-2 py-3">{o.section.name}</td>
@@ -94,7 +94,7 @@ function Blocked({ status }: { status: Status }) {
           after your clearance for {previous ? periodLabel(previous.semester) : 'your previous semester'} is cleared: every required
           signature and the School Admin final approval.</p>
         {previous && <ClearanceList clearance={previous.clearance} title={`Clearance · ${periodLabel(previous.semester)}`} />}
-        {previous?.fee && <p className="dashboard-heading text-sm">Organizational fee: <span className="tabular-nums">{peso(previous.fee.amount)}</span> · {previous.fee.status}</p>}
+        {previous?.fee && <p className="dashboard-heading text-sm">Organizational fee: <span className="type-money">{peso(previous.fee.amount)}</span> · {previous.fee.status}</p>}
         <Warn text="If you were not enrolled in a semester in between, ask the School Admin in person to verify it against your official CTU records." />
       </section>);
   }
@@ -234,7 +234,7 @@ function StepAcademicInfo({ status, draft, courses, onSaved }: { status: Status;
 
 function OfferingRow({ o }: { o: Option }) {
   return (<span className="min-w-0">
-    <span className="dashboard-heading font-semibold">{o.subject.code} · {o.subject.title}</span>
+    <span className="dashboard-heading"><span className="type-code">{o.subject.code}</span> · {o.subject.title}</span>
     <span className="dashboard-muted block text-xs">MIS {o.mis_code ?? 'not recorded'} · {unitText(o.subject)} · {o.section.name} ·
       {' '}{instructorText(o)}</span>
   </span>);
@@ -283,8 +283,8 @@ function StepSubjects({ status, draft, onSaved }: { status: Status; draft: Draft
               {SUBJECT_HEADERS.map(th)}</tr></thead>
             <tbody>{data.plan.map((p) => (
               <tr key={p.code} className="border-b last:border-0">
-                <td className="dashboard-heading px-2 py-3 font-semibold tabular-nums">{p.option?.mis_code ?? '—'}</td>
-                <td className="dashboard-heading px-2 py-3">{p.code}</td><td className="dashboard-muted px-2 py-3">{p.title}</td>
+                <td className="dashboard-heading px-2 py-3 type-code">{p.option?.mis_code ?? '—'}</td>
+                <td className="dashboard-heading px-2 py-3 type-code">{p.code}</td><td className="dashboard-muted px-2 py-3">{p.title}</td>
                 <td className="dashboard-muted px-2 py-3 text-right tabular-nums">{p.option?.subject.units ?? '—'}</td>
                 <td className="dashboard-muted px-2 py-3">{p.option?.section.name ?? 'Not offered'}</td>
                 <td className="dashboard-muted px-2 py-3">{p.option?.instructor ?? 'Not assigned'}</td>
@@ -391,9 +391,9 @@ function StepReview({ onSubmitted, onStatus }: { onSubmitted: (s: Status) => voi
           <span className="dashboard-muted block text-xs font-normal">CTU-G ID {review.student.ctug_id}</span></dd></div>
         <div><dt className="dashboard-muted text-xs">School year and semester</dt><dd className="dashboard-heading font-semibold">{periodLabel(review.semester)}</dd></div>
         <div><dt className="dashboard-muted text-xs">Classification</dt><dd className="dashboard-heading font-semibold">{draft.student_type} student</dd></div>
-        <div><dt className="dashboard-muted text-xs">Course and year level</dt><dd className="dashboard-heading font-semibold">{draft.course?.code} · Year {draft.year_level}</dd></div>
+        <div><dt className="dashboard-muted text-xs">Course and year level</dt><dd className="dashboard-heading font-semibold"><span className="type-code">{draft.course?.code}</span> · Year {draft.year_level}</dd></div>
         <div><dt className="dashboard-muted text-xs">Section</dt><dd className="dashboard-heading font-semibold">{draft.section?.name ?? 'None (irregular)'}</dd></div>
-        <div><dt className="dashboard-muted text-xs">Organizational fee</dt><dd className="dashboard-heading font-semibold tabular-nums">{review.fee ? peso(review.fee.amount) : 'Not approved yet'}
+        <div><dt className="dashboard-muted text-xs">Organizational fee</dt><dd className="dashboard-heading type-money">{review.fee ? peso(review.fee.amount) : 'Not approved yet'}
           <span className="dashboard-muted block text-xs font-normal">Set by the semester fee schedule</span></dd></div>
       </dl>
       <div className="relative overflow-x-auto">
@@ -433,7 +433,7 @@ function Completed({ status, onProceed }: { status: Status; onProceed: () => voi
         <div><dt className="dashboard-muted text-xs">Academic period</dt><dd className="dashboard-heading font-semibold">{status.semester ? periodLabel(status.semester) : '—'}</dd></div>
         <div><dt className="dashboard-muted text-xs">Enrolled subjects</dt><dd className="dashboard-heading font-semibold">{result.subject_count}</dd></div>
         <div><dt className="dashboard-muted text-xs">Semester clearance</dt><dd className="dashboard-heading font-semibold">{result.clearance ? 'Created' : 'Not created'}</dd></div>
-        <div><dt className="dashboard-muted text-xs">Organizational fee</dt><dd className="dashboard-heading font-semibold tabular-nums">{result.fee ? peso(result.fee.amount) : '—'}</dd></div>
+        <div><dt className="dashboard-muted text-xs">Organizational fee</dt><dd className="dashboard-heading type-money">{result.fee ? peso(result.fee.amount) : '—'}</dd></div>
         <div><dt className="dashboard-muted text-xs">Payment status</dt><dd className="dashboard-heading font-semibold">{result.fee?.status ?? '—'}</dd></div>
         <div><dt className="dashboard-muted text-xs">Dashboard access</dt><dd className="dashboard-heading font-semibold">{status.dashboard_unlocked ? 'Available' : 'Restricted'}</dd></div>
       </dl>

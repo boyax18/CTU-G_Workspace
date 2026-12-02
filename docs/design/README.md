@@ -1,6 +1,6 @@
 # CTU-G Workspace — Design Reference (for AI agents and frontend developers)
 
-_Baseline: inspected from `frontend/src` on 16 November 2026 (React 19, Tailwind CSS 4 via `@tailwindcss/vite`, plain-CSS tokens). Re-inspect the source if this date is old._
+_Updated 2 December 2026 for UI-02 through UI-06. React 19 and Tailwind CSS 4 use plain-CSS palette and typography tokens._
 
 This folder is the single design source for UI work. It records **what the current UI actually uses** (exact values, class names, file paths) and the **rules for new work**, so every screen looks and behaves the same no matter who or what builds it.
 
@@ -10,9 +10,10 @@ Agents: follow the exact values and class names here. Do not interpret adjective
 
 | File | Use it for |
 | --- | --- |
-| [TOKENS.md](TOKENS.md) | Colors (light, green-dark, black-dark; public and dashboard surfaces), type scale, spacing, radius, elevation, z-index, icons, motion, breakpoints |
+| [TOKENS.md](TOKENS.md) | Ivory, Emerald and Midnight palettes for public and dashboard surfaces, type scale, spacing, radius, elevation, z-index, icons, motion, breakpoints |
 | [COMPONENTS.md](COMPONENTS.md) | Existing components and canonical class strings, with every state (default, hover, active, focus-visible, disabled, loading, error) |
 | [PATTERNS.md](PATTERNS.md) | Layouts, responsive behavior, forms and validation, feedback, loading, empty and error states, tables, permission-gated UI, accessibility, microcopy |
+| [Dashboard shell and navigation](CTU-G_Workspace_Dashboard_Shell_and_Role-Based_Navigation_Design_v0.1.md) | Approved visual foundation, subsequent shell standards and proposed role navigation |
 | [AUDIT.md](AUDIT.md) | Inconsistencies and defects found in the current UI, with proposed fixes. Read it before touching an affected area |
 
 ## Status labels used in these docs
@@ -25,14 +26,14 @@ These docs are a reference. They do **not** authorize changing approved screens,
 
 ## Step 1: pick the surface
 
-The app has two visual surfaces with **separate token sets**. Pick one per screen and never mix them.
+The app has two visual surfaces with **surface-specific classes and a shared palette**. Pick one per screen and never mix them.
 
 | | Public surface | Dashboard surface |
 | --- | --- | --- |
 | Routes | `/`, `/register`, `/register/verify`, `/forgot-password`, `/reset-password`, 404 | `/dashboard` (all `?view=` pages) |
 | Layout | `layouts/PublicLayout.tsx` | `layouts/DashboardLayout.tsx` → `components/dashboard/DashboardShell.tsx` |
 | Tokens and classes | `css/theme.css`: `--fg-*`, `--accent*`, `.surface-glass`, `.fg-*`, `.btn-*`, `.field` | `css/dashboard.css`: `--db-*`, `.dashboard-panel`, `.dashboard-heading`, `.dashboard-muted`, `.dashboard-eyebrow` |
-| Look | Full-page campus photo, frosted-glass cards (`backdrop-filter: blur(16px)`), scroll reveal | Flat solid panels on a pale (or dark) green-gray background, dark-green sidebar, no glass, no reveal |
+| Look | Full-page campus photo, frosted-glass cards (`backdrop-filter: blur(16px)`), scroll reveal | Opaque panels and raised overview cards on an Ivory, Deep Forest or Midnight canvas, with a distinct sidebar |
 | Motion | Scroll reveal and hover lift allowed | Color transitions and a 2px hover lift on module cards only |
 
 New authenticated module pages (clearance, SSG finance, announcements and the rest) belong on the **dashboard surface**.
@@ -40,11 +41,11 @@ New authenticated module pages (clearance, SSG finance, announcements and the re
 ## The 15 rules that matter most
 
 1. Use the existing tokens and classes (TOKENS.md). Never write a raw hex value or a Tailwind palette color (`text-emerald-700`, `bg-amber-50`) in new code unless TOKENS.md lists it as the current value for that exact role.
-2. Every color must work in all **three themes**: Light, System-dark (green, `html.dark`) and Dark (pure black, `html.dark.theme-black`). Check every screen in all three.
+2. Every color must work in all **three themes**: Light (Ivory), System on a dark OS (Emerald, `html.dark`) and explicit Dark (Midnight, `html.dark.theme-black`). Check every screen in all three.
 3. Text contrast must meet WCAG AA: 4.5:1 for text under 18.66px bold or 24px regular, 3:1 for large text and UI boundaries. AUDIT.md lists the current failures. Don't copy them.
 4. Never use color as the only signal. Pair it with text or an icon (for example, "Integration pending" text, not just a gray card).
-5. Use the type scale in TOKENS.md §2. In new code use only Tailwind steps (`text-xs` to `text-5xl`), not arbitrary `text-[13px]` sizes.
-6. Spacing is the Tailwind 4px grid. Use the listed steps only.
+5. Use the type roles and Tailwind scale in TOKENS.md §2. Apply Clash Grotesk to interface text and Geist Mono to technical values.
+6. Use the 4px spacing grid. Keep approved existing component spacing where necessary.
 7. Every interactive element needs all of these states: default, hover, active, focus-visible, disabled, and loading where it triggers a request (COMPONENTS.md).
 8. Focus is always visible: a 2px outline with a 2px offset. Never `outline: none` without a replacement ring.
 9. Forms: the label is always visible above the field; a placeholder is never the label. Validate on submit, clear a field's error when it changes, and focus the first invalid field (PATTERNS.md §3).
@@ -58,8 +59,8 @@ New authenticated module pages (clearance, SSG finance, announcements and the re
 ## Explicit don'ts
 
 - Don't mix the public glass surface into the dashboard, or dashboard panels into public pages.
-- Don't add a new font family. The app uses the Tailwind default system sans stack only.
-- Don't use `#000` text on white. Use `--fg-strong` (`#111827`). The pure-black **background** in the Dark theme is intentional.
+- Use the approved, locally served Clash Grotesk and Geist Mono pairing with its fallback stacks. Follow the font preparation instructions in TOKENS.md §2.
+- Use semantic foreground and background tokens for each palette.
 - Don't center-align paragraphs longer than two lines. Centered text is limited to the hero column, short form footers and empty states.
 - Don't let content shift while it loads. Reserve the space (PATTERNS.md §5).
 - Don't rely on hover alone for an affordance. Touch devices have no hover.

@@ -90,9 +90,9 @@ function ApprovalDialog({ semesterId, onClose, onApproved }: { semesterId: numbe
           </p>)}
         <dl className="grid grid-cols-2 gap-3">
           <div><dt className="dashboard-muted text-xs">Proposed full fee</dt>
-            <dd className="dashboard-heading text-lg font-semibold">{preview.proposed ? peso(preview.proposed.amount) : 'None'}</dd></div>
+            <dd className="dashboard-heading type-money">{preview.proposed ? peso(preview.proposed.amount) : 'None'}</dd></div>
           <div><dt className="dashboard-muted text-xs">Current approved fee</dt>
-            <dd className="dashboard-heading text-lg font-semibold">{preview.current_approved ? peso(preview.current_approved.amount) : 'None'}</dd></div>
+            <dd className="dashboard-heading type-money">{preview.current_approved ? peso(preview.current_approved.amount) : 'None'}</dd></div>
           <div><dt className="dashboard-muted text-xs">Revision</dt><dd className="dashboard-heading">{preview.proposed ? `#${preview.proposed.revision_number}` : '—'}</dd></div>
           <div><dt className="dashboard-muted text-xs">Semester status</dt><dd className="dashboard-heading">{preview.semester.status}</dd></div>
         </dl>
@@ -133,7 +133,7 @@ function RevisionList({ revisions }: { revisions: Revision[] }) {
       {revisions.map((r) => (
         <li key={r.revision_id} className="rounded-xl border p-3 text-sm">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="dashboard-heading font-semibold">Revision #{r.revision_number} · {peso(r.amount)}</p>
+            <p className="dashboard-heading font-semibold">Revision #{r.revision_number} · <span className="type-money">{peso(r.amount)}</span></p>
             <span className={`${badgeClass} ${r.status === 'Approved' ? 'dashboard-accent' : 'dashboard-muted'}`}>{r.status}</span>
           </div>
           <p className="dashboard-muted text-xs">
@@ -217,7 +217,7 @@ function FeeDetail({ semesterId, onChanged }: { semesterId: number; onChanged: (
         </div>
         <dl className="mt-4 grid gap-3 sm:grid-cols-3">
           <div><dt className="dashboard-muted text-xs">Approved full fee</dt>
-            <dd className="dashboard-heading text-xl font-bold">{data.current_approved ? peso(data.current_approved.amount) : 'None'}</dd></div>
+            <dd className="dashboard-heading type-money">{data.current_approved ? peso(data.current_approved.amount) : 'None'}</dd></div>
           <div><dt className="dashboard-muted text-xs">Approved</dt>
             <dd className="dashboard-heading text-sm">{data.current_approved?.approved_at ? formatDateTime(data.current_approved.approved_at) : '—'}</dd></div>
           <div><dt className="dashboard-muted text-xs">Current revision</dt>

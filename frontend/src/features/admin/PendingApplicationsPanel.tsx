@@ -713,7 +713,7 @@ export default function PendingApplicationsPanel() {
                               onChange={(event) => toggleSelected(item, event.target.checked)} />
                           </td>
                         )}
-                        <td className="dashboard-heading px-2 py-3 font-semibold">{item.school_id}</td>
+                        <td className="dashboard-heading px-2 py-3 type-id">{item.school_id}</td>
                         <td className="px-2 py-3"><ApplicantName name={item.full_name} /></td>
                         <td className="px-2 py-3">{item.requested_role}</td>
                         <td className="dashboard-muted px-2 py-3"><Submitted value={item.created_at} /></td>
@@ -738,7 +738,7 @@ export default function PendingApplicationsPanel() {
                           {item.school_id}
                         </label>
                       ) : (
-                        <p className="dashboard-heading min-w-0 font-semibold break-words">{item.school_id}</p>
+                        <p className="dashboard-heading min-w-0 break-words type-id">{item.school_id}</p>
                       )}
                     </div>
                     <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">

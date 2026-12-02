@@ -7,7 +7,7 @@
  * renders with id `${idBase}-panel` and `aria-labelledby` the selected tab's id.
  *
  * `size="sm"` (MT-03, 2 Dec 2026) is the third navigation level inside a mini-feature (for example School Admin /
- * Ordinary roles / Custom roles under Role assignments): the same states with `text-xs` and no bottom rule.
+ * Ordinary roles / Custom roles under Role assignments): the same type and states without the bottom rule.
  */
 import { useRef } from 'react';
 import type { KeyboardEvent } from 'react';
@@ -36,7 +36,7 @@ export default function MiniFeatureTabs<T extends string>({ label, tabs, selecte
         <button key={tab.id} ref={(node) => { refs.current[tab.id] = node; }} type="button" role="tab" id={`${idBase}-tab-${tab.id}`}
           aria-selected={selected === tab.id} aria-controls={`${idBase}-panel`} tabIndex={selected === tab.id ? 0 : -1}
           onClick={() => onSelect(tab.id)}
-          className={`min-h-11 rounded-lg px-3 py-2 ${size === 'md' ? 'text-sm' : 'text-xs'} font-medium transition-colors ${ring} ${selected === tab.id
+          className={`min-h-11 rounded-lg px-3 py-2 transition-colors ${ring} ${selected === tab.id
             ? 'dashboard-primary-link' : 'dashboard-outline-button border'}`}>
           {tab.label}
         </button>

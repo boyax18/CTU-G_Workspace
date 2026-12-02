@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
-import '../css/theme.css';
 import ThemeProvider from '../contexts/ThemeProvider';
 import { useSectionPaging } from '../hooks/useSectionPaging';
 import { PAGE_SECTION_IDS } from '../utils/constants';

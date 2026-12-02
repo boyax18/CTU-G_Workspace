@@ -16,7 +16,7 @@ export default function HeroSection() {
           </Reveal>
 
           <Reveal delay={90}>
-            <h1 className="fg-strong mt-6 text-3xl font-bold leading-tight sm:text-4xl lg:text-5xl">
+            <h1 className="fg-strong type-hero mt-6">
               One Campus.
               <br />
               Connected Services.
@@ -24,7 +24,7 @@ export default function HeroSection() {
           </Reveal>
 
           <Reveal delay={180}>
-            <p className="fg-body mt-5 max-w-lg text-sm leading-relaxed">
+            <p className="fg-body type-intro mt-5 max-w-lg">
               Access campus services through one centralized system: organizational fees, clearance, academic
               information, and announcements, with access based on your authorized account.
             </p>

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import '../css/theme.css';
-import '../css/dashboard.css';
 import ThemeProvider from '../contexts/ThemeProvider';
 import { DashboardContext } from '../contexts/DashboardContext';
 import type { DashboardSubpage } from '../contexts/DashboardContext';

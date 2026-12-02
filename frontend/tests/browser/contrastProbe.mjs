@@ -9,7 +9,8 @@
 function probe({ selector, extraLayers }) {
   const parse = (value) => {
     const n = value.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 0];
-    return [n[0], n[1], n[2], n.length > 3 ? n[3] : 1];
+    const scale = value.startsWith('color(srgb ') ? 255 : 1;
+    return [n[0] * scale, n[1] * scale, n[2] * scale, n.length > 3 ? n[3] : 1];
   };
   const over = (top, under) => [0, 1, 2].map((i) => top[3] * top[i] + (1 - top[3]) * under[i]);
   const lum = ([r, g, b]) => {
@@ -39,7 +40,7 @@ function probe({ selector, extraLayers }) {
       for (const part of parts.reverse()) {
         if (part.includes('url(')) result.push({ kind: 'image' });
         else if (part.includes('gradient')) {
-          const stops = (part.match(/rgba?\([^)]+\)/g) ?? []).map(parse);
+          const stops = (part.match(/(?:rgba?\(|color\(srgb )[^)]+\)/g) ?? []).map(parse);
           if (stops.length) result.push({ kind: 'color', colors: stops });
         }
       }
@@ -90,4 +91,4 @@ export const DASHBOARD_TEXT = [
 ].join(', ');
 
 /** The banner's decorative ring is a sibling layer over the photo, not an ancestor. */
-export const HERO_RING = [{ within: '.dashboard-hero', color: 'rgba(255, 255, 255, .05)' }];
+export const HERO_RING = [{ within: '.dashboard-hero', color: 'rgba(255, 255, 255, .07)' }];

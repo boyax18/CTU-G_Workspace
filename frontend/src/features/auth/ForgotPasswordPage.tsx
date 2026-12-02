@@ -161,7 +161,7 @@ export default function ForgotPasswordPage() {
   return (
     <section className="mx-auto w-full max-w-md px-4 py-12" aria-labelledby="forgot-title">
       <div className="surface-glass rounded-2xl p-6 sm:p-8">
-        <h1 id="forgot-title" className="fg-strong text-2xl font-bold">Forgot Password</h1>
+        <h1 id="forgot-title" className="fg-strong type-auth-heading">Forgot Password</h1>
         {stage === 'email' && <p className="fg-muted mt-2 text-sm">Enter the email registered to your account. If it matches an eligible account, we'll send a 6-digit code.</p>}
         {failure && (
           <ApiErrorNotice error={failure}>

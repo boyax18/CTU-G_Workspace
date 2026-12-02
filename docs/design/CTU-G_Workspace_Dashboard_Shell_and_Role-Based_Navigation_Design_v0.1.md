@@ -1,9 +1,9 @@
 # CTU-G Workspace
 ## Dashboard Shell and Role-Based Navigation Design
-**Document type:** UI/UX and Frontend Design Specification  
-**Version:** 0.1 (Proposed; labels revised 17 November 2026)  
-**Status:** Draft for design review; not workflow or access-policy approval  
-**Date:** November 17, 2026  
+**Document type:** UI/UX and Frontend Design Specification\
+**Version:** 0.1 (visual foundation revised 2 December 2026)\
+**Status:** The visual foundation is current. The layout and navigation groupings remain a proposal.\
+**Date:** December 2, 2026\
 **Recommended repository path:** `docs/design/CTU-G_Workspace_Dashboard_Shell_and_Role-Based_Navigation_Design_v0.1.md`
 
 > **Core architectural decision:** CTU-G Workspace uses **one reusable dashboard shell**, not five separate dashboard applications. Role labels guide the proposed navigation; the final visible pages and available actions are calculated from effective permissions and enabled services.
@@ -52,6 +52,22 @@ This design defines a consistent authenticated dashboard shell, suggested naviga
 - `AccessDenied`, `ServiceUnavailable`, `NotFound`, `Loading`, and `EmptyState`: shared states.
 
 All users share these components. The shell changes its menu and content by capabilities; it does **not** switch between five unrelated dashboard applications.
+
+### 2.2 Navigation hierarchy and dimensions
+
+The current shell uses the shared capability-filtered registry, a 272px sidebar, an 80px collapsed rail and an off-canvas drawer below 1024px. `MiniFeatureTabs.tsx` already serves tabbed views within implemented modules.
+
+**Standard for UI-07 and UI-08.** The expanded sidebar is 252px, the collapsed rail is 64px and the header is 64px. Use the 4px spacing grid, 12–16px card corners, 6–8px action corners, 36–40px desktop actions, touch targets of at least 44px where practical and a 2px focus outline with a 2px offset.
+
+1. Level 1 is the primary sidebar for modules.
+2. Level 2 is horizontal mini-feature navigation.
+3. Level 3 is optional category and sub-feature tabs.
+
+Place functional action buttons beside the relevant content or page controls, separate from the three navigation levels.
+
+**Proposed master modules.** Dashboard, Account Management, Academic Configuration, Enrollment Verification, Academic Services, Clearance, Financial Management, Announcements, Reports and Access Control Management.
+
+Reconcile the proposed groupings against the existing navigation registry and reuse `MiniFeatureTabs.tsx` where applicable. Preserve every route and capability, effective permission checks, active role context and explicit deny precedence. Support existing and dynamically created roles. Hide unauthorized modules and actions, respect availability gates and retain independent backend authorization.
 
 ## 3. Role Navigation Proposals
 The groups below indicate default organization, subject to workflow and permission reconciliation. Navigation labels use sentence case, as required by `docs/design/PATTERNS.md` §9 (for example "Account operations", "Applicant reviews"); proper names and established institutional terms (CTU-G Workspace, School Admin, Super Admin, Student, Instructor, Treasurer) keep their capitals. Global items (My profile, Account settings, Logout) appear for every authenticated user, with their actions still validated by the backend.
@@ -165,9 +181,13 @@ User opens a module -> frontend route guard -> backend permission check
 | Tablet (medium) | Collapsible sidebar or rail; preserve active page and readable content widths. |
 | Mobile (small) | Accessible menu drawer with focus trap and close behavior; clear page heading and essential shortcuts. |
 
-Use a clean institutional appearance: forest-green accents, white/light-gray surfaces, legible typography, strong focus indicators, predictable hover/selected states, and no color-only status messages.
+**Current visual foundation.** Light and System on a light OS use Ivory & Forest Green (`#F5F3ED`, `#FFFFFF`, `#174B38`, `#B58A42`, `#263D48`). System on a dark OS uses Emerald & Champagne Gold (`#0D1C19`, `#19382F`, `#267A60`, `#D8B878`, `#E8EDE9`). Explicit Dark uses Midnight Navy & Teal (`#0B1120`, `#172337`, `#25364A`, `#2DD4BF`, `#E2E8F0`). The selector keeps Light, System and Dark and follows OS changes in System.
 
-**Visual direction (implemented 17 November 2026, owner-approved):** the dashboard shares the public website's palette through dashboard-scoped `--db-*` tokens that alias the public tokens (`docs/design/TOKENS.md` §1.4). Three distinct appearances follow the existing theme preference: **Light** (public mint gradient, frosted light header and sidebar, forest-green accents), **System default on a dark OS** (the public forest-green gradient, green-glass header and sidebar) and **Dark** (black, black-glass header and sidebar). Data surfaces (tables, forms, financial and administrative screens) stay nearly solid; frosted glass is limited to the header, the desktop sidebar and overview cards. The welcome banner reuses the campus photo under a forest-green overlay that keeps text at AA over any crop. The mobile drawer is opaque and unblurred, and every blur falls back to a solid colour where unsupported. A colour-depth refinement (same day, owner-approved, colour only) layers each theme with understated gradients: a mint highlight and soft green corner in Light, deep-green to emerald tones in System-dark (header, deeper sidebar, emerald cards and deep panels as distinct layers), and a quiet black-to-charcoal lift in Dark, plus a soft shadow and 1px sheen on panels and cards. Layout, sizes, spacing, typography and text are unchanged. Ensure keyboard navigation, descriptive labels, contrast, screen-reader announcements, visible loading/empty/error states, and responsive tables/forms.
+The dashboard uses opaque data panels and raised overview cards, a distinct header and sidebar, restrained shadows and independent success, warning, error and information colors. The existing welcome banner retains its campus photo with a palette-specific tint. Public pages retain campus photography and glass surfaces. Use opaque panels over the dashboard canvas for tables, forms and financial or administrative data.
+
+Clash Grotesk is the primary family at weights 400, 500 and 600. Geist Mono is used for statistics, IDs, codes, amounts, periods and timestamps. Dashboard module titles are 32px on desktop, 30px on tablet and 28px on mobile. Section headings are 22px on desktop and tablet and 20px on mobile. Card titles are 18px throughout. See `TOKENS.md` for the complete scale, exact token values and font preparation.
+
+Keep keyboard navigation, descriptive labels, visible focus, screen-reader announcements and responsive tables and forms. Provide clear loading, empty and error states with text or icons. Shared control transitions are generally 150–200ms. Respect reduced motion.
 
 ## 7. Navigation States and Error Handling
 | Situation | Expected behavior |
@@ -205,13 +225,14 @@ Use a clean institutional appearance: forest-green accents, white/light-gray sur
 | Field | Value |
 |---|---|
 | Owner | CTU-G Workspace design/development team |
-| Status | Proposal — requires human design/architecture approval |
+| Status | The visual foundation is current. The layout and navigation groupings remain a proposal. |
 | Version | v0.1 |
 | Scope of approval | UI shell and navigation information architecture only, not new workflow privileges |
 | Change policy | Revise after reconciliation; preserve the workflow catalogue and ERD as separate sources of truth |
 | Revision | 17 November 2026: navigation and widget labels converted to sentence case to remove the conflict with PATTERNS.md §9 (owner instruction). No structural, permission or workflow change. |
 | Revision | 17 November 2026: §6 visual direction added after the approved dashboard visual refinement (three themes aligned with the public site). No structural, permission or workflow change. |
 | Revision | 17 November 2026: §6 colour-depth refinement (gradients, layered surfaces, shadow and sheen tokens). Colour only; no layout, structure, permission or workflow change. |
+| Revision | 2 December 2026: Batch 1 applied the approved palettes and typography. Approved dimensions and proposed module groupings are recorded for later shell and navigation work. |
 
 ---
 *End of design proposal.*

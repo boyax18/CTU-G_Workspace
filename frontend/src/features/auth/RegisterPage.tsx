@@ -122,15 +122,15 @@ export default function RegisterPage() {
     );
   };
 
-  const sectionHeading = 'fg-strong mb-4 w-full border-b border-emerald-500/20 pb-3 text-sm font-semibold';
+  const sectionHeading = 'fg-strong mb-4 w-full border-b border-[var(--surface-edge)] pb-3 text-sm font-semibold';
 
   return (
     <section className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14" aria-labelledby="registration-title">
       <div className="surface-glass rounded-2xl p-6 sm:p-8">
         <p className="fg-accent text-xs font-semibold uppercase tracking-widest">CTU-G Workspace</p>
-        <h1 id="registration-title" className="fg-strong mt-2 text-2xl font-bold">Create Account</h1>
+        <h1 id="registration-title" className="fg-strong mt-2 type-auth-heading">Create Account</h1>
         <>
-            <p className="fg-muted mt-2 text-sm leading-relaxed">Create your CTU-G Workspace account. Student and Instructor registrations require administrative approval.</p>
+            <p className="fg-muted type-copy mt-2">Create your CTU-G Workspace account. Student and Instructor registrations require administrative approval.</p>
             <p className="fg-muted mt-2 text-xs">Fields marked * are required.</p>
             <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-6" aria-busy={loading}>
               {failure && <ApiErrorNotice error={failure}>

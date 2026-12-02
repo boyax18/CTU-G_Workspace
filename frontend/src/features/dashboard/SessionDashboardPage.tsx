@@ -81,7 +81,7 @@ function ModuleCard({ item, onOpen }: { item: DashboardNavItem; onOpen: () => vo
           {soon ? 'Soon' : 'Available'}
         </span>
       </span>
-      <span className="dashboard-heading mt-4 font-semibold">{item.label}</span>
+      <span className="dashboard-heading type-card mt-4">{item.label}</span>
       <span className="dashboard-muted mt-1 text-sm leading-relaxed">{item.description}</span>
     </button>
   );
@@ -102,9 +102,9 @@ function Overview() {
       <section aria-labelledby="dashboard-welcome" className="dashboard-hero relative overflow-hidden rounded-3xl p-6 sm:p-8 lg:p-10"
         style={{ '--db-hero-photo': `url(${campusPhoto})` } as CSSProperties}>
         <div className="relative z-10 max-w-2xl">
-          <p className="dashboard-hero-eyebrow text-xs font-semibold uppercase tracking-[0.18em]">Cebu Technological University · Ginatilan</p>
-          <h2 id="dashboard-welcome" className="mt-4 text-2xl font-bold tracking-tight text-white sm:text-3xl">{displayRole ? `${displayRole} workspace` : 'Welcome to your workspace'}</h2>
-          <p className="dashboard-hero-text mt-3 text-sm leading-relaxed">
+          <p className="dashboard-hero-eyebrow text-xs font-medium">Cebu Technological University · Ginatilan</p>
+          <h2 id="dashboard-welcome" className="type-section mt-4">{displayRole ? `${displayRole} workspace` : 'Welcome to your workspace'}</h2>
+          <p className="dashboard-hero-text type-copy mt-3">
             One shared campus dashboard. The modules below follow your current access, and every request is verified by the server.
           </p>
           <button className="dashboard-hero-button mt-6 inline-flex min-h-11 items-center rounded-xl border px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
@@ -119,11 +119,11 @@ function Overview() {
 
       {widgets.length > 0 && (
         <section aria-labelledby="dashboard-glance">
-          <h2 id="dashboard-glance" className="dashboard-heading mb-4 text-xl font-bold">At a glance</h2>
+          <h2 id="dashboard-glance" className="dashboard-heading type-section mb-4">At a glance</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {widgets.map((widget) => (
               <article key={widget.id} className="dashboard-glass flex flex-col rounded-2xl p-5">
-                <h3 className="dashboard-heading font-semibold">{widget.title}</h3>
+                <h3 className="dashboard-heading type-card">{widget.title}</h3>
                 <p className="dashboard-muted mt-1 flex-1 text-sm leading-relaxed">{widget.body}</p>
                 <button type="button" className={`${primaryLink} mt-4 self-start`} onClick={() => navigate(widget.view)}>
                   {widget.action}
@@ -137,7 +137,7 @@ function Overview() {
 
       <section aria-labelledby="dashboard-modules">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-          <h2 id="dashboard-modules" className="dashboard-heading text-xl font-bold">Your modules</h2>
+          <h2 id="dashboard-modules" className="dashboard-heading type-section">Your modules</h2>
           <p className="dashboard-muted text-xs">Shown from your effective permissions, never from role names.</p>
         </div>
         {groups.length === 0 ? <NoModules /> : (
@@ -175,9 +175,9 @@ function Profile() {
   const { account, permissions } = session;
   return (
     <section className="dashboard-panel rounded-2xl border p-6 sm:p-8" aria-labelledby="profile-details">
-      <h2 id="profile-details" className="dashboard-heading mb-6 text-lg font-semibold">Account details</h2>
+      <h2 id="profile-details" className="dashboard-heading type-section mb-6">Account details</h2>
       <dl className="grid gap-6 text-sm sm:grid-cols-2">
-        <div><dt className="dashboard-muted text-xs font-medium uppercase tracking-wider">CTU-G ID</dt><dd className="dashboard-heading mt-2 font-semibold">{account.school_id}</dd></div>
+        <div><dt className="dashboard-muted text-xs font-medium uppercase tracking-wider">CTU-G ID</dt><dd className="dashboard-heading type-id mt-2">{account.school_id}</dd></div>
         <div><dt className="dashboard-muted text-xs font-medium uppercase tracking-wider">Assigned roles</dt><dd className="dashboard-heading mt-2 font-semibold">{account.roles.join(', ') || 'None'}</dd></div>
         {session.role_context?.enabled && (
           <div><dt className="dashboard-muted text-xs font-medium uppercase tracking-wider">Active role context</dt>
@@ -185,7 +185,7 @@ function Profile() {
               session.role_context.choices.find((r) => r.role_id === session.role_context?.active_role_id)?.role_name ?? 'Select a role'
             }</dd></div>)}
         <div><dt className="dashboard-muted text-xs font-medium uppercase tracking-wider">Session status</dt><dd className="dashboard-heading mt-2 font-semibold">Authenticated</dd></div>
-        <div><dt className="dashboard-muted text-xs font-medium uppercase tracking-wider">Effective permission hints</dt><dd className="dashboard-heading mt-2 font-semibold">{permissions.length}</dd></div>
+        <div><dt className="dashboard-muted text-xs font-medium uppercase tracking-wider">Effective permission hints</dt><dd className="dashboard-heading type-statistic mt-2">{permissions.length}</dd></div>
       </dl>
       <EmailVerificationCard />
       <p className="dashboard-muted mt-7 border-t pt-4 text-xs leading-relaxed">

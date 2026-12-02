@@ -29,14 +29,14 @@ export default function RoleContextSwitcher({ context, switching, error, onSwitc
           }
         }}
         aria-describedby="workspace-role-context-status"
-        className="dashboard-glass dashboard-heading mt-2 w-full min-w-0 rounded-lg border px-2 py-2 text-sm">
+        className="dashboard-panel dashboard-heading mt-2 w-full min-w-0 rounded-lg border px-2 py-2 text-sm">
         {context.active_role_id === null && <option value={0}>Choose role</option>}
         {context.choices.map((item) => <option key={item.role_id} value={item.role_id}>{roleLabel(item.role_name)}</option>)}
       </select>
-      <p id="workspace-role-context-status" aria-live="polite" className="dashboard-muted mt-2 text-xs">
+      <p id="workspace-role-context-status" aria-live="polite" className="dashboard-nav-group mt-2 text-xs">
         {switching ? 'Confirming selected role…' : active ? `Currently using: ${roleLabel(active.role_name)}` : 'Choose an assigned role'}
       </p>
-      {error && <p role="alert" className="dashboard-muted mt-2 text-xs">{error}</p>}
+      {error && <p role="alert" className="dashboard-error mt-2 text-xs">{error}</p>}
     </div>
   );
 }

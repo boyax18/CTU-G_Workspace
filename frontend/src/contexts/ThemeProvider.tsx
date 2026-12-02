@@ -36,16 +36,19 @@ export default function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', resolved === 'dark');
-    // Explicit "Dark" is pure black; "System" on a dark device keeps the softer green dark theme.
+    // Keep the historical class name for the explicit Midnight Navy appearance.
     root.classList.toggle('theme-black', preference === 'dark');
     root.style.colorScheme = resolved;
+    const background = getComputedStyle(root).getPropertyValue('--bg-from').trim();
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', background);
   }, [resolved, preference]);
 
   const setPreference = useCallback((next: ThemePreference) => {
-    // Fade colors only while switching, so normal hover states stay snappy.
+    // Ease elevation while the foreground and background switch together.
     const root = document.documentElement;
     root.classList.add('theme-transition');
-    window.setTimeout(() => root.classList.remove('theme-transition'), 450);
+    const duration = Number.parseInt(getComputedStyle(root).getPropertyValue('--motion-theme'), 10);
+    window.setTimeout(() => root.classList.remove('theme-transition'), duration);
     setPreferenceState(next);
     try {
       localStorage.setItem(STORAGE_KEY, next); // theme choice only, never credentials

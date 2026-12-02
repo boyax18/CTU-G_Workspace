@@ -79,10 +79,10 @@ export default function PageHeader({ title, description, actions, status }: Page
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0 max-w-3xl">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="dashboard-heading text-2xl font-bold sm:text-3xl">{title}</h1>
+          <h1 className="dashboard-heading type-module">{title}</h1>
           {status}
         </div>
-        {description && <p className="dashboard-muted mt-2 text-sm leading-relaxed">{description}</p>}
+        {description && <p className="dashboard-muted type-copy mt-2">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-3">{actions}</div>}
     </div>

@@ -231,7 +231,7 @@ export default function AccountDirectoryPanel() {
                   {COLUMNS[category].map((h) => <th key={h} scope="col" className="px-2 py-3">{h}</th>)}</tr></thead>
                 <tbody>{rows.map((item) => (
                   <tr key={item.account_id} className="border-b last:border-0">
-                    <td className="dashboard-heading px-2 py-3 font-semibold">{item.school_id}</td>
+                    <td className="dashboard-heading px-2 py-3 type-id">{item.school_id}</td>
                     <td className="dashboard-heading break-words px-2 py-3">{item.full_name ?? 'Name not recorded'}</td>
                     {category === 'student' && <td className="dashboard-muted px-2 py-3">{sectionText(item.class_section)}</td>}
                     <td className="dashboard-muted px-2 py-3">{item.roles.length ? item.roles.join(', ') : 'No active role'}</td>

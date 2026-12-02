@@ -188,6 +188,7 @@ test('Regular: four steps, automatic prescribed subjects, bound submission and t
     await evidence(page, '03-step-3-enrolled-subjects-regular');
     await page.getByRole('button', { name: 'Save and continue' }).click();
     await page.getByRole('heading', { name: 'Step 4: Review and submit' }).waitFor();
+    await page.getByRole('table', { name: /Enrolled subject offerings/ }).waitFor(); // test stabilization: the review loads after the heading
     const text = await page.locator('main').innerText();
     for (const expected of ['CTU-G ID STU-0001', 'Regular student', 'BSIT · Year 1', 'BSIT - 1A', '₱1,500.00', 'Enrolled subject offerings (4)',
       '1 subject has no recorded units', '7.0 units', 'Maria Santos']) assert.ok(text.includes(expected), expected);
@@ -247,6 +248,7 @@ test('Irregular: offerings from several sections, search, duplicate subject guar
     await evidence(page, '03-step-3-enrolled-subjects-irregular');
     await page.getByRole('button', { name: 'Save and continue' }).click();
     await page.getByRole('heading', { name: 'Step 4: Review and submit' }).waitFor();
+    await page.getByRole('table', { name: /Enrolled subject offerings/ }).waitFor(); // test stabilization: the review loads after the heading
     assert.deepEqual(fake.s.posts.at(-1).body, { offering_ids: [5, 16, 17], expected_version: 2 });
     const text = await page.locator('main').innerText();
     for (const expected of ['Irregular student', 'None (irregular)', 'BSIT - 1A', 'BSIT - 1B', 'Jose Reyes']) assert.ok(text.includes(expected), expected);

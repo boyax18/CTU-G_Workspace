@@ -162,10 +162,11 @@ class AcademicOnboardingLiveAcceptance(LiveServerTestCase):
         self.assertEqual({c: (str(s.units) if s.units is not None else None) for c, s in subjects.items()},
                          {"CC 101": "3.0", "CC 102": "3.0", "CC 102L": "1.0", "GE 01": "1.5", "NSTP 1": None,
                           "CC 103": "3.0", "GE 00": "0.0"})
-        # AC-V05: MIS codes live on the Subject, kept as entered (leading zeros, case); CC 103 edited to 00aB-12.
+        # AC-V05: MIS codes live on the Subject, kept as entered (leading zeros, case). MIS Code policy: CC 103's
+        # recorded code stays read only; the missing GE 00 code was entered once (00aB-12) and then refused a rewrite.
         self.assertEqual({c: s.mis_code for c, s in subjects.items()},
                          {"CC 101": "010021", "CC 102": "010022", "CC 102L": "010023", "GE 01": "010024", "NSTP 1": "010025",
-                          "CC 103": "00aB-12", "GE 00": None})
+                          "CC 103": "010026", "GE 00": "00aB-12"})
         self.assertEqual(dict(Section.objects.filter(course__code="BSIT").values_list("section_letter", "adviser_id")),
                          {"A": w.instructor2.pk, "B": None, "C": None})
         # AC-V03: no offering was created by hand; Instructor Subject Assignments created every class record.

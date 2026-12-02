@@ -311,17 +311,29 @@ async function activationPhase() {
   await page.goto(`${origin}/dashboard?view=academic-references`);
 
   // Edit metadata on referenced definitions while the existing historical fields stay protected.
+  // MIS Code policy (2 Dec 2026): a recorded code is read only; a missing code may be entered once.
   await tab(page, 'Subjects');
   const subjectTable = page.getByRole('table', { name: 'Subjects' });
   await subjectTable.getByRole('button', { name: 'Edit CC 103', exact: true }).click();
-  const subjectEdit = page.getByRole('dialog');
-  const editMis = subjectEdit.getByLabel('MIS code', { exact: true });
+  let subjectEdit = page.getByRole('dialog');
+  let editMis = subjectEdit.getByLabel('MIS code', { exact: true });
   assert.equal(await editMis.inputValue(), '010026');
+  assert.equal(await editMis.isDisabled(), true); // recorded: never changed or removed
   assert.equal(await subjectEdit.getByLabel('Subject code', { exact: true }).isDisabled(), true);
+  await subjectEdit.getByRole('button', { name: 'Cancel' }).click();
+  await subjectEdit.waitFor({ state: 'hidden' });
+  await subjectTable.getByRole('button', { name: 'Edit GE 00', exact: true }).click();
+  subjectEdit = page.getByRole('dialog');
+  editMis = subjectEdit.getByLabel('MIS code', { exact: true });
+  assert.equal(await editMis.inputValue(), '');
+  assert.equal(await editMis.isDisabled(), false); // missing: may be entered once
   await editMis.fill(' 00aB-12 ');
   await evidence(page, 'live-ac-v01-subject-edit', { fullPage: false });
   await subjectEdit.getByRole('button', { name: 'Save changes' }).click();
   await subjectTable.getByRole('cell', { name: '00aB-12', exact: true }).waitFor();
+  const entered = (await api(page, 'GET', `${CONFIG}subjects/?q=00aB-12`)).body.results[0];
+  const rewrite = await api(page, 'POST', `${CONFIG}subjects/${entered.subject_id}/`, { mis_code: '00aB-13', expected_version: entered.version });
+  assert.deepEqual([rewrite.status, rewrite.body.error.reason], [409, 'mis_code_immutable']); // the server refuses too
 
   await tab(page, 'Class sections');
   const sectionTable = page.getByRole('table', { name: 'Class sections' });

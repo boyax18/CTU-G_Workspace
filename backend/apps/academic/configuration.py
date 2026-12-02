@@ -36,6 +36,8 @@ removed so nothing bypasses the assignment workflow). The internal SubjectOfferi
 created automatically by Instructor Subject Assignments (apps.academic.teaching.assign_subjects) and
 keep their natural key (semester, section, subject). The MIS code of a class is the Subject's MIS code
 (``offering_mis_code``); a historical offering's own recorded code is preserved and takes precedence.
+A Subject MIS code is optional at creation and may be entered once when missing; a recorded code is never
+changed or removed (``mis_code_immutable``, update_subject).
 """
 
 import re
@@ -95,7 +97,7 @@ class ConfigurationConflict(Exception):
         "no_change", "instructor_ineligible", "constraint_conflict", "mis_code_exists", "version_mixing",
         "not_applicable", "already_assigned", "cross_semester", "legacy_curriculum", "incomplete_batch",
         "unresolved_requirements", "no_curriculum", "ambiguous_curriculum", "not_in_curriculum",
-        "mis_code_missing", "period_mismatch",
+        "mis_code_missing", "period_mismatch", "mis_code_immutable",
     })
 
     def __init__(self, reason, details=()):
@@ -540,7 +542,16 @@ def create_subject(*, actor, code, title, units=None, mis_code=None):
 
 
 def update_subject(*, actor, subject_id, expected_version, code=UNSET, title=UNSET, units=UNSET, mis_code=UNSET):
-    """Partial update: an omitted field keeps its stored value; ``units=None`` clears the units."""
+    """Partial update: an omitted field keeps its stored value; ``units=None`` clears the units.
+
+    MIS Code policy (owner-approved; enforced 2 Dec 2026): optional at creation, and a MISSING code may be
+    entered later (once). A recorded code is immutable: changing or removing it is refused with
+    ``mis_code_immutable`` whether or not the Subject is referenced, so the codes shown by classes and
+    finalized enrollment history (``offering_mis_code``) never change after the fact. Resending the same
+    code is not a change. Other permitted fields stay editable. The decision is taken under the row lock
+    after the version check, and the UPDATE itself is conditional on the stored code still being the one
+    that was read, so no concurrent writer can overwrite or clear a recorded code.
+    """
     subject_id, expected_version = parse_id(subject_id, "subject_id"), parse_version(expected_version)
     given = {"code": UNSET if code is UNSET else normalize_code(code, "code"),
              "title": UNSET if title is UNSET else clean_text(title, "title", 200),
@@ -553,6 +564,8 @@ def update_subject(*, actor, subject_id, expected_version, code=UNSET, title=UNS
         current = {"code": subject.code, "title": subject.title, "units": subject.units}
         final = {field: current[field] if value is UNSET else value for field, value in given.items()}
         next_mis_code = subject.mis_code if mis_code is UNSET else mis_code
+        if subject.mis_code is not None and next_mis_code != subject.mis_code:
+            raise ConfigurationConflict("mis_code_immutable")  # never changed or removed once recorded
         if final == current and next_mis_code == subject.mis_code:
             raise ConfigurationConflict("no_change")
         # Versions protect the referenced subject definition. A subject MIS code does not identify an offering.
@@ -562,7 +575,12 @@ def update_subject(*, actor, subject_id, expected_version, code=UNSET, title=UNS
                 pk=subject.pk).exists():
             raise ConfigurationConflict("code_exists")
         before = {**current, "mis_code": subject.mis_code, "units": _units(current["units"]), "version": subject.version}
-        _bump(Subject, subject, **final, mis_code=next_mis_code)
+        stored = {"mis_code__isnull": True} if subject.mis_code is None else {"mis_code": subject.mis_code}
+        changed = Subject.objects.using(DB).filter(pk=subject.pk, version=subject.version, **stored).update(
+            version=subject.version + 1, updated_at=CurrentTimestamp(), **final, mis_code=next_mis_code)
+        if changed != 1:
+            raise ConfigurationConflict("stale_version")
+        subject.refresh_from_db()
         audit(auth, "academic.subject.update", "subject", subject.pk, before,
               {**final, "mis_code": next_mis_code, "units": _units(final["units"]), "version": subject.version})
         return subject.pk

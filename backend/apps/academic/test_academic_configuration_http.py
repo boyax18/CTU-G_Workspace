@@ -181,12 +181,23 @@ class ConfigurationHTTPTests(TestCase):
                 response = post(self.client, url, {"mis_code": invalid, "expected_version": 1})
                 self.assertEqual(response.status_code, 400)
                 self.assertEqual(set(response.json()["error"]["fields"]), {"mis_code"})
-        mixed = self.ok(post(self.client, url, {"mis_code": "\t 00aB-12 \n", "expected_version": 1}))
-        self.assertEqual((mixed["mis_code"], mixed["title"], mixed["units"]), ("00aB-12", first["title"], "3.0"))
-        self.assertEqual(Subject.objects.get(pk=first["subject_id"]).mis_code, "00aB-12")
+        # CHANGED EXPECTATION (MIS Code policy, 2 Dec 2026): a recorded code is never changed or removed (409); a
+        # missing one may be entered once, trimmed and case-preserved, and other fields stay editable.
+        for body in ({"mis_code": "\t 00aB-12 \n"}, {"mis_code": "\u2003"}, {"mis_code": None},
+                     {"mis_code": "00aB-12", "title": "Renamed"}):
+            with self.subTest(body=body):
+                refused = post(self.client, url, {**body, "expected_version": 1})
+                self.assertEqual((refused.status_code, refused.json()["error"]["reason"]), (409, "mis_code_immutable"))
+        self.assertEqual(Subject.objects.get(pk=first["subject_id"]).mis_code, "010021")
+        later = f"{ROOT}subjects/{old['subject_id']}/"
+        mixed = self.ok(post(self.client, later, {"mis_code": "\t 00aB-12 \n", "expected_version": 1}))
+        self.assertEqual((mixed["mis_code"], mixed["title"], mixed["units"]), ("00aB-12", old["title"], None))
+        self.assertEqual(Subject.objects.get(pk=old["subject_id"]).mis_code, "00aB-12")
         self.assertEqual(self.ok(self.client.get(ROOT + "subjects/", {"q": "aB-12"}))["results"], [mixed])
-        cleared = self.ok(post(self.client, url, {"mis_code": "\u2003", "expected_version": 2}))
-        self.assertIsNone(cleared["mis_code"])
+        refused = post(self.client, later, {"mis_code": "\u2003", "expected_version": 2})
+        self.assertEqual((refused.status_code, refused.json()["error"]["reason"]), (409, "mis_code_immutable"))
+        retitled = self.ok(post(self.client, later, {"title": "Subject with a code", "expected_version": 2}))
+        self.assertEqual((retitled["title"], retitled["mis_code"]), ("Subject with a code", "00aB-12"))
 
     def test_adviser_directory_and_writes_require_section_authority_and_add_no_access(self):
         # Section authority allows adviser lookup independently of the teaching directory.

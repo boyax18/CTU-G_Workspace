@@ -20,9 +20,10 @@ from apps.accounts.active_role_context import SESSION_ROLE_KEY
 from apps.clearance.models import ClearanceRequirement, SemesterClearance
 from apps.finance.models import FeeObligation
 
+from . import configuration as cfg
 from . import dependencies, onboarding, student_gate, teaching
 from . import student_api as st
-from .models import ParticipationSubject, Semester, SemesterParticipation, SubjectOffering
+from .models import ParticipationSubject, Semester, SemesterParticipation, Subject, SubjectOffering
 from .test_student_onboarding import (
     ONBOARD, OnboardingBase, finalize, irregular_steps, open_semester, record_counts, regular_steps, submission,
 )
@@ -153,6 +154,25 @@ class EnrollmentHistoryTests(OnboardingBase):
         self.assertEqual(again["result"]["participation_id"], completed["school_years"][0]["semesters"][0]["enrollment"]["participation_id"])
         self.assertEqual(record_counts(), counts)  # no duplicate participation, clearance or fee obligation
         self.assertEqual(FeeObligation.objects.filter(participation__student=self.w.student).count(), 1)
+
+    def test_recorded_mis_codes_shown_in_history_can_never_be_rewritten(self):
+        """MIS Code policy: the codes a finalized record shows come from Subjects whose recorded codes are immutable."""
+        open_semester(self.w, self.cat)
+        regular_steps(self.w.student, self.cat)
+        finalize(self.w.student)
+        client = signed_in(self.w.student)
+        before = self.history(client)
+        subject = Subject.objects.get(pk=self.cat["subjects"]["IT 101"])
+        for value in ("099999", None):
+            with self.subTest(value=value), self.assertRaises(cfg.ConfigurationConflict) as caught:
+                cfg.update_subject(actor=self.w.admin, subject_id=subject.pk, mis_code=value, expected_version=subject.version)
+            self.assertEqual(caught.exception.reason, "mis_code_immutable")
+        self.assertEqual(Subject.objects.get(pk=subject.pk).mis_code, "010002")
+        after = self.history(client)
+        self.assertEqual(after, before)
+        codes = [s["mis_code"] for s in after["school_years"][0]["semesters"][0]["enrollment"]["subjects"]]
+        self.assertEqual(codes, ["010002", "010001"])
+        self.assertFalse(SubjectOffering.objects.filter(semester__status="Active", mis_code__isnull=False).exists())  # none frozen
 
     def test_no_active_semester_without_any_enrollment_is_an_empty_history(self):
         client = signed_in(self.w.student)

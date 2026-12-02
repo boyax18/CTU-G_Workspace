@@ -360,3 +360,13 @@ test('subject assignment sends Subject IDs once, as one atomic request', async (
     });
   await assert.rejects(api.assignSubjects(body), (e) => e.code === 'academic_configuration_unavailable'); // off in this build
 });
+
+test('MIS Code policy: the immutable refusal has fixed copy and the Subject form never resends a recorded code', () => {
+  const refused = api.parseConfigError(409, { error: { code: 'configuration_conflict', reason: 'mis_code_immutable', message: '<b>x</b>' } });
+  assert.equal(refused.reason, 'mis_code_immutable');
+  assert.equal(api.configErrorText(new api.ConfigApiError('x', refused)), 'A recorded MIS code cannot be changed or removed.');
+  const form = readFileSync(new URL('../src/features/academic/config/DefinitionTabs.tsx', import.meta.url), 'utf8');
+  assert.match(form, /const recorded = Boolean\(item\?\.mis_code\);/);
+  assert.match(form, /disabled=\{p\.disabled \|\| recorded\} readOnly=\{recorded\}/);
+  assert.match(form, /s\.mis_code === null && misCode !== null \? \{ mis_code: misCode \} : \{\}/);
+});

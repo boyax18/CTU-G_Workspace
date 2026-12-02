@@ -124,12 +124,15 @@ export function SubjectsTab({ canWrite }: { canWrite: boolean }) {
       validate={subjectFieldErrors}
       renderForm={(p, item) => {
         const id = `${p.idPrefix}-mis_code`;
-        const hint = 'Optional. Use 1 to 20 letters, digits or internal hyphens.';
+        // MIS Code policy: optional at creation, may be entered once when missing, never changed or removed.
+        const recorded = Boolean(item?.mis_code);
+        const hint = recorded ? 'Recorded. A MIS code cannot be changed or removed.'
+          : 'Optional. Use 1 to 20 letters, digits or internal hyphens. Once saved it cannot be changed or removed.';
         return (
           <div className="grid gap-3 sm:grid-cols-2">
             <Field id={id} label="MIS code" error={p.errors.mis_code} hint={hint}>
               <input id={id} type="text" value={p.values.mis_code ?? ''} autoComplete="off" autoCapitalize="none" spellCheck={false}
-                disabled={p.disabled} aria-invalid={p.errors.mis_code ? true : undefined}
+                disabled={p.disabled || recorded} readOnly={recorded} aria-invalid={p.errors.mis_code ? true : undefined}
                 aria-describedby={describedBy(id, p.errors.mis_code, hint)} onChange={(e) => p.set('mis_code', e.target.value)}
                 className={fieldClass} />
             </Field>
@@ -145,8 +148,10 @@ export function SubjectsTab({ canWrite }: { canWrite: boolean }) {
       editInitial={(s) => ({ mis_code: s.mis_code ?? '', code: s.code, title: s.title, units: s.units ?? '' })}
       editNote={(s) => inUseNote(s.in_use, 'code, title and units')}
       update={(s, v) => {
-        const fields = body(v);
-        return updateSubject(s.subject_id, { ...(s.in_use ? { mis_code: fields.mis_code } : fields), expected_version: s.version });
+        const { mis_code: misCode, ...fields } = body(v);
+        // A recorded MIS code is never sent again; a missing one is sent only when entered (the server re-checks).
+        const mis = s.mis_code === null && misCode !== null ? { mis_code: misCode } : {};
+        return updateSubject(s.subject_id, { ...(s.in_use ? {} : fields), ...mis, expected_version: s.version });
       }}
       canDelete={(s) => s.can_delete} remove={(s) => deleteSubject(s.subject_id, s.version)}
       setStatus={(s, status) => setSubjectStatus(s.subject_id, status, s.version)} />

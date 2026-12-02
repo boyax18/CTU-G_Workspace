@@ -110,6 +110,7 @@ export const REASON_TEXT: Record<string, string> = {
   ambiguous_curriculum: 'More than one published curriculum applies to this class section. Retire the older version first.',
   not_in_curriculum: "A selected subject is not in this class section's curriculum for the semester.",
   mis_code_missing: 'A selected subject has no valid MIS code. Add it in Subjects first.',
+  mis_code_immutable: 'A recorded MIS code cannot be changed or removed.',
   period_mismatch: 'The semester does not belong to the selected school year.',
 };
 const REASONS = Object.keys(REASON_TEXT);

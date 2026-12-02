@@ -140,7 +140,12 @@ function server({ permissions = ALL, seed = () => undefined } = {}) {
       const editSubject = path.match(/subjects\/(\d+)\/$/);
       if (editSubject) {
         const x = s.subjects.find((row) => row.subject_id === Number(editSubject[1]));
-        x.mis_code = body.mis_code;
+        // Like Django (MIS Code policy): a recorded code is never changed or removed; omitted fields are kept.
+        if (x.mis_code && 'mis_code' in body && body.mis_code !== x.mis_code) {
+          return respond({ error: { code: 'configuration_conflict', reason: 'mis_code_immutable', message: 'x' } }, 409);
+        }
+        for (const field of ['code', 'title', 'mis_code']) if (field in body) x[field] = body[field];
+        if ('units' in body) x.units = body.units == null ? null : Number(body.units).toFixed(1);
         x.version += 1;
         return respond(x);
       }
@@ -351,7 +356,8 @@ test('subjects: one decimal Units input and one Units column replace lecture and
   }, VIEW);
 });
 
-test('Subject MIS code is editable, validated, searchable and preserved as text', async () => {
+// CHANGED EXPECTATION (MIS Code policy, 2 Dec 2026): optional at creation, entered once when missing, then read only.
+test('Subject MIS code is optional, validated, searchable, entered once and then read only', async () => {
   const fake = server();
   await scene(fake.handle, async (page) => {
     await tab(page, 'Subjects');
@@ -383,17 +389,40 @@ test('Subject MIS code is editable, validated, searchable and preserved as text'
     const dialog = page.getByRole('dialog');
     const editMis = dialog.getByLabel('MIS code', { exact: true });
     assert.equal(await editMis.inputValue(), '010021');
-    await editMis.fill(' 00aB-12 ');
+    assert.equal(await editMis.isDisabled(), true); // recorded: never changed or removed
+    await dialog.getByText('Recorded. A MIS code cannot be changed or removed.').waitFor();
+    await dialog.getByLabel('Title / Description', { exact: true }).fill('Computer Programming 1');
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(fake.s.posts.at(-1).body.title, 'Computer Programming 1'); // other fields stay editable
+    assert.ok(!('mis_code' in fake.s.posts.at(-1).body), JSON.stringify(fake.s.posts.at(-1).body)); // never sent again
+    await row.getByRole('cell', { name: '010021' }).waitFor();
+    // A Subject created without a MIS code may receive one later, once.
+    await search.fill('');
+    await page.getByLabel('Subject code', { exact: true }).fill('CC-213');
+    await page.getByLabel('Title / Description', { exact: true }).fill('Data Structures');
+    await mis.fill('');
+    await add.click();
+    await page.getByText('CC-213 was added. This change is audited.').waitFor();
+    assert.equal(fake.s.posts.at(-1).body.mis_code, null);
+    await search.fill('CC-213');
+    const later = table.getByRole('row', { name: /CC-213/ });
+    const editLater = later.getByRole('button', { name: 'Edit CC-213' });
+    await editLater.click();
+    const laterMis = dialog.getByLabel('MIS code', { exact: true });
+    assert.equal(await laterMis.isDisabled(), false);
+    await laterMis.fill(' 00aB-12 ');
     await dialog.getByRole('button', { name: 'Save changes' }).click();
     await dialog.waitFor({ state: 'hidden' });
     assert.equal(fake.s.posts.at(-1).body.mis_code, '00aB-12');
     await search.fill('aB-12');
-    await row.getByRole('cell', { name: '00aB-12' }).waitFor();
-    await edit.click();
+    await later.getByRole('cell', { name: '00aB-12' }).waitFor();
+    await editLater.click();
     await dialog.waitFor();
+    assert.equal(await dialog.getByLabel('MIS code', { exact: true }).isDisabled(), true); // now recorded
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
-    await page.waitForFunction((name) => document.activeElement?.textContent?.trim() === name, 'Edit CC-212');
+    await page.waitForFunction((name) => document.activeElement?.textContent?.trim() === name, 'Edit CC-213');
   }, VIEW);
 });
 

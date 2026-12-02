@@ -276,22 +276,57 @@ class SubjectTests(Base):
         self.assertEqual([s["code"] for s in cfg.list_subjects(actor=self.w.admin, q="laboratory")["results"]], ["IT 102L"])
         self.assertEqual([s["code"] for s in cfg.list_subjects(actor=self.w.admin, q="102")["results"]], ["IT 102", "IT 102L"])
 
-    def test_referenced_subject_mis_edit_is_audited_and_followed_by_its_classes(self):
+    def test_referenced_subject_mis_code_is_immutable_and_its_classes_keep_it(self):
+        """CHANGED EXPECTATION (MIS Code policy, 2 Dec 2026): a recorded MIS code is never changed or removed, so a
+        class (AC-V05: no MIS code of its own) keeps showing the code its Subject had when it was assigned."""
         plan = build_plan(self.w)
         subject_id = plan["math"]["subject_id"]
         offering = assign_class(self.w, plan["first"], plan["section"]["section_id"], subject_id, mis_code="010021")
-        edited = cfg.update_subject(actor=self.w.admin, subject_id=subject_id, mis_code="00aB-01", expected_version=1)
-        self.assertEqual((edited["mis_code"], edited["version"], edited["units"]), ("00aB-01", 2, "3.0"))
-        self.conflict("in_use", cfg.update_subject, actor=self.w.admin, subject_id=subject_id, expected_version=2,
+        for value in ("00aB-01", None, "", " \u2003 "):
+            with self.subTest(value=value):
+                self.conflict("mis_code_immutable", cfg.update_subject, actor=self.w.admin, subject_id=subject_id,
+                              mis_code=value, expected_version=1)
+        self.conflict("mis_code_immutable", cfg.update_subject, actor=self.w.admin, subject_id=subject_id, expected_version=1,
                       title="Would alter the definition", mis_code="Could-Not-Save")
-        self.conflict("stale_version", cfg.update_subject, actor=self.w.admin, subject_id=subject_id, expected_version=1,
-                      mis_code="Stale")
-        self.assertEqual(Subject.objects.get(pk=subject_id).mis_code, "00aB-01")
-        # CHANGED EXPECTATION (AC-V05): a class has no MIS code of its own; it shows the Subject's current code.
-        self.assertEqual(cfg.get_offering(actor=self.w.admin, offering_id=offering["offering_id"]),
-                         {**offering, "mis_code": "00aB-01"})
-        audit = AcademicConfigurationAuditLog.objects.get(action="academic.subject.update", entity_id=subject_id)
-        self.assertEqual((audit.old_value["mis_code"], audit.new_value["mis_code"]), ("010021", "00aB-01"))
+        self.conflict("no_change", cfg.update_subject, actor=self.w.admin, subject_id=subject_id, mis_code=" 010021 ",
+                      expected_version=1)  # resending the recorded code is not a change
+        self.conflict("in_use", cfg.update_subject, actor=self.w.admin, subject_id=subject_id, expected_version=1,
+                      title="Would alter the definition", mis_code="010021")
+        self.conflict("in_use", cfg.delete_subject, actor=self.w.admin, subject_id=subject_id, expected_version=1)
+        row = Subject.objects.get(pk=subject_id)
+        self.assertEqual((row.mis_code, row.version), ("010021", 1))
+        self.assertEqual(cfg.get_offering(actor=self.w.admin, offering_id=offering["offering_id"]), offering)
+        self.assertEqual(offering["mis_code"], "010021")
+        self.assertFalse(AcademicConfigurationAuditLog.objects.filter(action="academic.subject.update",
+                                                                      entity_id=subject_id).exists())
+
+    def test_mis_code_is_optional_entered_once_then_immutable_while_other_fields_stay_editable(self):
+        made = cfg.create_subject(actor=self.w.admin, code="GE 20", title="Ethics", units=3)
+        sid = made["subject_id"]
+        self.assertIsNone(made["mis_code"])  # optional at creation
+        renamed = cfg.update_subject(actor=self.w.admin, subject_id=sid, title="Ethics and Values", expected_version=1)
+        self.assertIsNone(renamed["mis_code"])
+        self.conflict("no_change", cfg.update_subject, actor=self.w.admin, subject_id=sid, mis_code="  ", expected_version=2)
+        entered = cfg.update_subject(actor=self.w.admin, subject_id=sid, mis_code=" 0aB-020 ", expected_version=2)
+        self.assertEqual((entered["mis_code"], entered["version"], entered["title"]), ("0aB-020", 3, "Ethics and Values"))
+        audit = AcademicConfigurationAuditLog.objects.filter(action="academic.subject.update", entity_id=sid).order_by("pk").last()
+        self.assertEqual((audit.old_value["mis_code"], audit.new_value["mis_code"]), (None, "0aB-020"))
+        for value in ("0AB-020", "0aB-021", None, ""):
+            with self.subTest(value=value):
+                self.conflict("mis_code_immutable", cfg.update_subject, actor=self.w.admin, subject_id=sid, mis_code=value,
+                              expected_version=3)
+        self.conflict("mis_code_immutable", cfg.update_subject, actor=self.w.admin, subject_id=sid, units="2.5",
+                      mis_code="0aB-099", expected_version=3)  # the whole request is refused; nothing is saved
+        kept = cfg.update_subject(actor=self.w.admin, subject_id=sid, units="2.5", code="GE 21", mis_code="0aB-020",
+                                  expected_version=3)  # other permitted fields stay editable
+        self.assertEqual((kept["code"], kept["units"], kept["mis_code"], kept["version"]), ("GE 21", "2.5", "0aB-020", 4))
+        recorded = cfg.create_subject(actor=self.w.admin, code="GE 22", title="Logic", mis_code="010022")
+        self.conflict("mis_code_immutable", cfg.update_subject, actor=self.w.admin, subject_id=recorded["subject_id"],
+                      mis_code=None, expected_version=1)  # recorded at creation: immutable from the start
+        self.conflict("stale_version", cfg.update_subject, actor=self.w.admin, subject_id=sid, mis_code="0aB-020",
+                      title="Stale", expected_version=3)
+        self.assertEqual(Subject.objects.get(pk=sid).mis_code, "0aB-020")
+        cfg.delete_subject(actor=self.w.admin, subject_id=recorded["subject_id"], expected_version=1)  # unreferenced only
 
 
 # ---- Sections -------------------------------------------------------------------------------------
@@ -711,10 +746,13 @@ class SubjectAssignmentTests(Base):
         self.assertEqual(cfg.get_offering(actor=self.w.admin, offering_id=first["offering_id"])["mis_code"], "H-0001")
         with self.assertRaises(IntegrityError), transaction.atomic():
             SubjectOffering.objects.filter(pk=second["offering_id"]).update(mis_code="h-0001")
-        # Editing the Subject's MIS code changes the code of classes without one of their own (audited).
-        cfg.update_subject(actor=self.w.admin, subject_id=prog, expected_version=Subject.objects.get(pk=prog).version,
-                           mis_code="0010-AC")
-        self.assertEqual(cfg.get_offering(actor=self.w.admin, offering_id=second["offering_id"])["mis_code"], "0010-AC")
+        # CHANGED EXPECTATION (MIS Code policy, 2 Dec 2026): the Subject's recorded MIS code can no longer be edited,
+        # so classes without a code of their own keep the Subject's code and the historical code stays preserved.
+        with self.assertRaises(cfg.ConfigurationConflict) as caught:
+            cfg.update_subject(actor=self.w.admin, subject_id=prog, expected_version=Subject.objects.get(pk=prog).version,
+                               mis_code="0010-AC")
+        self.assertEqual(caught.exception.reason, "mis_code_immutable")
+        self.assertEqual(cfg.get_offering(actor=self.w.admin, offering_id=second["offering_id"])["mis_code"], "0010-ab")
         self.assertEqual(cfg.get_offering(actor=self.w.admin, offering_id=first["offering_id"])["mis_code"], "H-0001")
         with connections["default"].cursor() as cursor:
             cursor.execute("SELECT DATABASE()")
@@ -1088,6 +1126,31 @@ class ConfigurationConcurrencyTests(TransactionTestCase):
         self.assertEqual([r[0] for r in results], ["ok", "ok"], results)
         self.assertEqual(sorted(r[1]["results"][0]["mis_code"] for r in results), ["010021", "010021"])
         self.assertEqual(SubjectOffering.objects.values("section_id").distinct().count(), 2)
+
+    @override_settings(**CONFIG)
+    def test_concurrent_mis_code_entries_record_exactly_one_code(self):
+        """MIS Code policy: administrators entering a missing code at once never overwrite each other."""
+        w = ConfigWorld()
+        sid = cfg.create_subject(actor=w.admin, code="GE 30", title="Readings")["subject_id"]
+        results = self.race(*[(lambda code=code: cfg.update_subject(actor=w.admin, subject_id=sid, mis_code=code,
+                                                                    expected_version=1)) for code in ("030-A", "030-B", "030-C")])
+        self.assertEqual(sum(r[0] == "ok" for r in results), 1, results)
+        self.assertTrue(all(isinstance(r[1], cfg.ConfigurationConflict) and r[1].reason == "stale_version"
+                            for r in results if r[0] == "error"), results)
+        winner = next(r[1]["mis_code"] for r in results if r[0] == "ok")
+        row = Subject.objects.get(pk=sid)
+        self.assertEqual((row.mis_code, row.version), (winner, 2))
+        self.assertEqual(AcademicConfigurationAuditLog.objects.filter(action="academic.subject.update").count(), 1)
+        # Once recorded, concurrent change and removal attempts are refused and the code never moves.
+        results = self.race(lambda: cfg.update_subject(actor=w.admin, subject_id=sid, mis_code="030-X", expected_version=2),
+                            lambda: cfg.update_subject(actor=w.admin, subject_id=sid, mis_code=None, expected_version=2),
+                            lambda: cfg.update_subject(actor=w.admin, subject_id=sid, title="Renamed", expected_version=2))
+        refused = [r[1] for r in results if r[0] == "error"]
+        self.assertEqual(len(refused), 2, results)
+        self.assertTrue(all(isinstance(e, cfg.ConfigurationConflict) and e.reason in ("mis_code_immutable", "stale_version")
+                            for e in refused), results)
+        self.assertEqual(Subject.objects.get(pk=sid).mis_code, winner)
+        self.assertEqual(Subject.objects.get(pk=sid).title, "Renamed")
 
     @override_settings(**CONFIG)
     def test_mis_index_arbitrates_concurrent_individual_inserts(self):

@@ -162,7 +162,8 @@ const STATES = ['not_configured', 'draft', 'approved', 'approved_with_draft'] as
 function parseSemester(value: unknown): SemesterRef {
   const v = rec(value);
   return { semester_id: id(v.semester_id), term: oneOf(v.term, ['first', 'second'] as const), label: optText(v.label, 40) ?? '',
-    status: oneOf(v.status, ['Draft', 'Active', 'Closed', 'Archived'] as const), school_year_id: id(v.school_year_id),
+    // Compatibility (2 Dec 2026): AC-V04 added the reversible Deactivated status. Display only; the server decides edits.
+    status: oneOf(v.status, ['Draft', 'Active', 'Deactivated', 'Closed', 'Archived'] as const), school_year_id: id(v.school_year_id),
     school_year_label: optText(v.school_year_label, 20) ?? '' };
 }
 

@@ -109,6 +109,7 @@ test('AC-V04: Reactivate and Deactivate stay visible after activation and follow
     const reactivate = card.getByRole('button', { name: `Reactivate for ${where}` });
     const deactivate = card.getByRole('button', { name: `Deactivate for ${where}` });
     // Draft: both visible, both unavailable, with the reason.
+    await reactivate.waitFor(); // test stabilization (2 Dec 2026): isVisible() never waits for the period data
     assert.deepEqual([await reactivate.isVisible(), await reactivate.isDisabled(), await deactivate.isVisible(), await deactivate.isDisabled()],
       [true, true, true, true]);
     await card.getByText(/A Draft semester has never been activated: use Review activation\./).waitFor();
@@ -156,6 +157,8 @@ test('AC-V04: Closed and Archived semesters keep both actions visible but unavai
     for (const [label, status] of [['First semester', 'Closed'], ['Second semester', 'Archived']]) {
       const where = `${label}, S.Y. 2026–2027`;
       const card = page.getByRole('article', { name: where });
+      // Test stabilization (2 Dec 2026): the cards render after the period data arrives; isVisible() never waits.
+      await card.getByRole('button', { name: `Reactivate for ${where}` }).waitFor();
       for (const action of ['Reactivate', 'Deactivate']) {
         const button = card.getByRole('button', { name: `${action} for ${where}` });
         assert.deepEqual([await button.isVisible(), await button.isDisabled()], [true, true], `${status} ${action}`);

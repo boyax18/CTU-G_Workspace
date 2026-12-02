@@ -62,6 +62,8 @@ onboarding_urls = [
     path("finalize/", st.OnboardingFinalizeView.as_view(), name="academic-onboarding-finalize"),
     path("my-semester/", st.MySemesterView.as_view(), name="academic-onboarding-my-semester"),
     path("my-history/", st.MyHistoryView.as_view(), name="academic-onboarding-my-history"),
+    # MT-01 Enrollment Verification: own finalized records by School Year (read only).
+    path("my-enrollments/", st.MyEnrollmentsView.as_view(), name="academic-onboarding-my-enrollments"),
 ]
 
 teaching_urls = [

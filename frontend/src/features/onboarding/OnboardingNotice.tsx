@@ -1,7 +1,7 @@
 /** Overview notice from the shared Student boundary (no separate request).
  *
  * A Student-only session never sees the overview before completion: the boundary routes it to
- * Semester onboarding. A multi-role session without role context keeps its other modules and sees
+ * Enrollment verification. A multi-role session without role context keeps its other modules and sees
  * this notice instead. After a successful finalization it confirms the completion once.
  */
 import { useEffect, useRef } from 'react';
@@ -10,12 +10,12 @@ import { useStudentGate } from './studentGateRules.ts';
 import type { DashboardRoute } from './onboardingApi.ts';
 
 const TEXT: Partial<Record<DashboardRoute, { title: string; body: string; action: string }>> = {
-  onboarding: { title: 'Complete your semester academic setup', action: 'Open semester academic setup',
+  onboarding: { title: 'Complete your enrollment verification', action: 'Open enrollment verification',
     body: 'Confirm your classification, course, year level, section and enrolled subjects for the active semester. Your semester records open when it is completed.' },
   clearance_required: { title: 'Clearance required', action: 'View clearance requirement',
-    body: 'Your previous semester clearance must be cleared before you can set up the active semester.' },
+    body: 'Your previous semester clearance must be cleared before you can verify your enrollment for the active semester.' },
   verification_required: { title: 'Official verification needed', action: 'View what is needed',
-    body: 'The School Admin must verify your official CTU records in person before the setup opens.' },
+    body: 'The School Admin must verify your official CTU records in person before your enrollment verification opens.' },
 };
 
 export default function OnboardingNotice({ onOpen, onOpenSemester }: { onOpen: () => void; onOpenSemester?: () => void }) {
@@ -32,7 +32,7 @@ export default function OnboardingNotice({ onOpen, onOpenSemester }: { onOpen: (
   if (gate.route === 'dashboard' && justCompleted) {
     return (
       <div role="status" tabIndex={-1} className="dashboard-success rounded-xl border p-4 text-sm">
-        <p><span aria-hidden="true" className="mr-2 font-bold">✓</span>Your academic setup is complete. Your enrolled subjects, instructors,
+        <p><span aria-hidden="true" className="mr-2 font-bold">✓</span>Your enrollment verification is complete. Your enrolled subjects, instructors,
           clearance requirements and organizational fee are in My semester.</p>
         {onOpenSemester && <button type="button" className={`${secondaryButton} mt-3`} onClick={onOpenSemester}>Open my semester</button>}
       </div>);

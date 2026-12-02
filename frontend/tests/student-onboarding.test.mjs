@@ -211,8 +211,10 @@ test('the review and completed result are parsed strictly and never claim verifi
   assert.deepEqual([result.verification_basis, result.subjects[0].mis_code, result.section], ['student_confirmed', '010024', null]);
   const panel = readFileSync(new URL('../src/features/onboarding/StudentOnboardingPanel.tsx', import.meta.url), 'utf8');
   assert.match(panel, /'Student classification', 'Academic information', 'Enrolled subjects', 'Review and submit'/);
-  assert.match(panel, /Semester academic information setup/);
-  assert.match(panel, /Academic setup completed/);
+  // CHANGED EXPECTATION (MT-01): Semester Onboarding is presented as Enrollment Verification.
+  assert.match(panel, /Enrollment verification for the active semester/);
+  assert.match(panel, /Enrollment verification completed/);
+  assert.doesNotMatch(panel, /Semester academic information setup|Academic setup completed/);
   assert.match(panel, /Confirm and submit/);
   assert.match(panel, /Proceed to dashboard/);
   assert.doesNotMatch(panel, /[Pp]ending verification|pending_verification/); // the waiting stage is gone
@@ -235,4 +237,76 @@ test('My classes is an Instructor read-only view gated by the exact pinned code'
   assert.deepEqual([item.integration, item.group, item.requiredAny], ['planned', 'teaching', ['clearance.assignments.self.read']]);
   assert.equal(config.INSTRUCTOR_CLASS_LISTS_ENABLED, false);
   assert.equal(navigation.canOpenDashboardView('my-classes', ['academic.profile.self.read']), false);
+});
+
+// ---- MT-01 Enrollment Verification ---------------------------------------------------------------------
+const period = (id, label, year, status = 'Closed') => ({ semester_id: id, label, status, school_year_label: year,
+  start_date: null, end_date: null });
+const enrollment = (overrides = {}) => ({ participation_id: 11, status: 'Verified', verification_basis: 'student_confirmed', source: 'onboarding',
+  semester: period(9, 'First semester', '2026–2027', 'Active'), student_type: 'Regular', course: { course_id: 1, code: 'BSIT', name: 'IT' },
+  year_level: 3, section: { section_id: 2, name: 'BSIT - 3A', short_name: '3A', year_level: 3 },
+  subjects: [{ subject_id: 3, mis_code: '010021', code: 'PC-311', title: 'Application Development', units: '3.0', section: 'BSIT - 3A',
+    instructor: 'Instructor A' }], subject_count: 1, units: { total: '3.0', unknown_count: 0 }, ...overrides });
+const history = (years) => ({ current_school_year_id: 7, school_years: years });
+const year = (id, label, first, second = null) => ({ school_year_id: id, label, start_year: Number(label.slice(0, 4)),
+  semesters: [{ term: 1, label: 'First semester', enrollment: first }, { term: 2, label: 'Second semester', enrollment: second }] });
+
+test('MT-01: the sidebar item is Enrollment verification and stays a Student item in every state', () => {
+  const item = navigation.getDashboardItem('semester-onboarding');
+  assert.equal(item.label, 'Enrollment verification'); // CHANGED EXPECTATION: was "Semester onboarding"
+  assert.deepEqual([item.group, item.requiredAny], ['academic', ['academic.profile.self.read']]); // same view id and code
+  assert.equal(rules.GATE_TARGET, 'semester-onboarding');
+  assert.equal(rules.isProtectedStudentView('semester-onboarding', true), false); // reachable before and after completion
+  for (const file of ['features/dashboard/navigation.ts', 'features/onboarding/OnboardingNotice.tsx', 'features/onboarding/MySemesterPanel.tsx',
+    'features/dashboard/SessionDashboardPage.tsx', 'features/onboarding/StudentOnboardingPanel.tsx']) {
+    const source = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /label: 'Semester onboarding'|semester academic setup|Semester academic information setup|your semester onboarding/i, file);
+  }
+});
+
+test('MT-01: the School Year history is parsed strictly from finalized records only', () => {
+  const parsed = api.parseEnrollmentHistory(history([year(6, '2025–2026', enrollment({ participation_id: 10,
+    semester: period(7, 'First semester', '2025–2026'), student_type: 'Irregular', section: null, year_level: 2 })),
+  year(7, '2026–2027', enrollment())]));
+  assert.deepEqual(parsed.school_years.map((y) => y.label), ['2025–2026', '2026–2027']);
+  assert.equal(parsed.current_school_year_id, 7);
+  const [older, current] = parsed.school_years;
+  assert.deepEqual([older.semesters[0].enrollment.student_type, older.semesters[0].enrollment.section, older.semesters[1].enrollment],
+    ['Irregular', null, null]); // each semester keeps its own values; a missing semester is never padded
+  assert.deepEqual([current.semesters[0].enrollment.status, current.semesters[0].enrollment.subjects[0].mis_code,
+    current.semesters[0].enrollment.subjects[0].units], ['Verified', '010021', '3.0']);
+  assert.deepEqual(api.parseEnrollmentHistory({ current_school_year_id: null, school_years: [] }), { current_school_year_id: null, school_years: [] });
+  for (const bad of [
+    history([year(7, '2026–2027', null)]), // a School Year without any record is never listed
+    history([year(7, '2026–2027', enrollment({ status: 'Pending' }))]),
+    history([year(7, '2026–2027', enrollment({ subject_count: 2 }))]),
+    history([year(7, '2026–2027', enrollment({ units: { total: '3', unknown_count: 0 } }))]), // AC-V06: one decimal place
+    history([year(7, '2026–2027', enrollment({ verification_basis: 'verified' }))]),
+    history([year(7, '2026–2027', enrollment()), year(7, '2026–2027', enrollment())]),
+    { ...history([]), school_years: [{ ...year(7, '2026–2027', enrollment()), semesters: [{ term: 1, label: 'First semester', enrollment: enrollment() }] }] },
+  ]) assert.throws(() => api.parseEnrollmentHistory(bad), (e) => e.code === 'invalid_response', JSON.stringify(bad).slice(0, 80));
+});
+
+test('MT-01: the history is requested only after completion (or with no active semester) and never while switched off', async () => {
+  await withFetch(() => { throw new Error('must not fetch'); }, async (calls) => {
+    await assert.rejects(api.getMyEnrollments(), (e) => e.code === 'student_onboarding_unavailable');
+    assert.equal(calls.length, 0);
+  });
+  const panel = readFileSync(new URL('../src/features/onboarding/StudentOnboardingPanel.tsx', import.meta.url), 'utf8');
+  assert.match(panel, /\{completed && <EnrollmentHistory \/>\}/);
+  assert.equal((panel.match(/<EnrollmentHistory \/>/g) ?? []).length, 2); // completed, and no active semester only
+  const view = readFileSync(new URL('../src/features/onboarding/EnrollmentHistory.tsx', import.meta.url), 'utf8');
+  for (const header of ['MIS Code', 'Subject Code', 'Title / Description', 'Units', 'Class Section', 'Instructor']) assert.ok(view.includes(`'${header}'`), header);
+  for (const field of ['School Year', 'Semester', 'Course', 'Year Level', 'Class Section', 'Student Classification', 'Enrollment Status']) {
+    assert.ok(view.includes(field), field);
+  }
+  assert.match(view, /<MiniFeatureTabs label="School years"/);
+});
+
+test('MT-01: records of a Deactivated semester (AC-V04) stay readable while no semester is Active', () => {
+  const deactivated = period(9, 'First semester', '2026–2027', 'Deactivated');
+  const parsed = api.parseEnrollmentHistory({ current_school_year_id: null, school_years: [year(7, '2026–2027', enrollment({ semester: deactivated }))] });
+  assert.equal(parsed.school_years[0].semesters[0].enrollment.semester.status, 'Deactivated');
+  assert.equal(api.parsePeriod(deactivated).status, 'Deactivated');
+  assert.throws(() => api.parsePeriod({ ...deactivated, status: 'Paused' }), (e) => e.code === 'invalid_response');
 });

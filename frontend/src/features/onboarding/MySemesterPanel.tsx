@@ -45,9 +45,9 @@ export default function MySemesterPanel() {
           <button type="button" className={`${secondaryButton} mt-3`} onClick={() => { setCurrent({ status: 'loading' }); setReload((n) => n + 1); }}>Try again</button>
         </div>)}
       {current.status === 'required' && (
-        <DashboardState title="Complete Student Semester Onboarding first" icon="clipboard"
-          action={{ label: 'Open semester onboarding', onClick: () => navigate('semester-onboarding') }}>
-          Your subjects, clearance and organizational fee for the active semester appear here after your onboarding is completed.
+        <DashboardState title="Complete your enrollment verification first" icon="clipboard"
+          action={{ label: 'Open enrollment verification', onClick: () => navigate('semester-onboarding') }}>
+          Your subjects, clearance and organizational fee for the active semester appear here after your enrollment verification is completed.
         </DashboardState>)}
       {current.status === 'ready' && (
         <section aria-labelledby="my-semester" className="dashboard-panel space-y-4 rounded-2xl border p-4 sm:p-6">

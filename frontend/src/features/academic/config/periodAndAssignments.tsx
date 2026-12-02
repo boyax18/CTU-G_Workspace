@@ -127,7 +127,7 @@ export function RevokeDialog({ offering, onClose, onDone }: { offering: Offering
       onDone={() => undefined}
       body={blocked ? <PendingRequirementsBlock offering={offering} action="revoke" /> : <>
         <p>{instructorName(assignment.instructor)} will no longer teach {offering.subject.code} ({offering.section.name}). The assignment stays
-          in history, and students cannot complete their academic setup with this subject until a new instructor is assigned. This action is audited.</p>
+          in history, and students cannot complete their enrollment verification with this subject until a new instructor is assigned. This action is audited.</p>
         <label htmlFor={`${ids}-reason`} className="dashboard-muted mb-1 block text-xs font-medium">Reason</label>
         <select id={`${ids}-reason`} value={reason} onChange={(e) => setReason(e.target.value)} className={fieldClass}>
           <option value="">Choose a reason</option>

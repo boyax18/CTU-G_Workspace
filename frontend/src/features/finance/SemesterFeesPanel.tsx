@@ -332,7 +332,7 @@ export default function SemesterFeesPanel() {
   return (
     <div className="space-y-2">
       <p className="dashboard-muted text-sm">The School Admin sets and approves the full organizational fee for each semester. The Treasurer
-        collects payments separately. Student fee obligations are created only after Student Semester Onboarding.</p>
+        collects payments separately. Student fee obligations are created only after a completed enrollment verification.</p>
       <div className="sm:w-96">
         <label htmlFor={selectId} className="dashboard-muted mb-1 block text-xs font-medium">Semester</label>
         <select id={selectId} value={selected} onChange={(e) => setSelected(e.target.value)} className={fieldClass}>

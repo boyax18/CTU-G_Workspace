@@ -1,4 +1,8 @@
-/** WF-05.05 Semester academic information setup (dashboard surface).
+/** WF-05.05 Enrollment Verification (MT-01; internally the Student Semester Onboarding) on the dashboard surface.
+ *
+ * Before completion for the Active semester: the four steps below (or the eligibility state), never the
+ * School Year history. After the server reports completion (and while no semester is Active): the
+ * completed records by School Year (EnrollmentHistory). The sidebar item stays available in every state.
  *
  * Exactly four steps: 1 Student classification, 2 Academic information, 3 Enrolled subjects, 4 Review and
  * submit. After a successful submission the server validates and finalizes in one transaction
@@ -17,6 +21,7 @@ import type { Notice } from '../academic/config/configUi.tsx';
 import { compactButton, fieldClass, formatDate, primaryButton, secondaryButton } from '../academic/academicStyles.ts';
 import { normalizeMis } from '../academic/misCode.ts';
 import { ClearanceList } from './RecordParts.tsx';
+import EnrollmentHistory from './EnrollmentHistory.tsx';
 import OwnHistory from './OwnHistory.tsx';
 import { useStudentGate } from './studentGateRules.ts';
 import {
@@ -28,6 +33,20 @@ import type { ContextCourse, Draft, Option, PeriodRef, Review, Status, StudentTy
 const STEPS = ['Student classification', 'Academic information', 'Enrolled subjects', 'Review and submit'] as const;
 const periodLabel = (p: PeriodRef) => `${p.label}, S.Y. ${p.school_year_label}`;
 const unitText = (o: Pick<Option['subject'], 'units'>) => (o.units !== null ? `${o.units} units` : 'Units not recorded');
+/** MT-01: the subject columns shown during enrollment review (AC-V06 Units: one decimal place, "—" when none). */
+const SUBJECT_HEADERS = ['MIS Code', 'Subject Code', 'Title / Description', 'Units', 'Class Section', 'Instructor'] as const;
+const th = (h: string) => <th key={h} scope="col" className={`px-2 py-3${h === 'Units' ? ' text-right' : ''}`}>{h}</th>;
+
+function SubjectCells({ o }: { o: Option }) {
+  return (<>
+    <td className="dashboard-heading px-2 py-3 font-semibold tabular-nums">{o.mis_code ?? '—'}</td>
+    <td className="dashboard-heading px-2 py-3">{o.subject.code}</td>
+    <td className="dashboard-muted px-2 py-3">{o.subject.title}</td>
+    <td className="dashboard-muted px-2 py-3 text-right tabular-nums">{o.subject.units ?? '—'}</td>
+    <td className="dashboard-muted px-2 py-3">{o.section.name}</td>
+    <td className="dashboard-muted px-2 py-3">{o.instructor ?? (o.instructor_assigned ? 'Assigned (name not recorded)' : 'Not assigned')}</td>
+  </>);
+}
 const PROBLEM_TEXT: Record<string, string> = {
   no_offerings: 'No subjects are assigned to instructors for this class section yet.',
   missing_offerings: 'A prescribed subject is not yet assigned to an instructor for this class section:',
@@ -71,7 +90,7 @@ function Blocked({ status }: { status: Status }) {
     return (
       <section aria-labelledby="clearance-required" className="dashboard-panel space-y-4 rounded-2xl border p-4 sm:p-6">
         <h3 id="clearance-required" className="dashboard-heading text-lg font-semibold">Clearance required</h3>
-        <p className="dashboard-muted text-sm">The setup for {status.semester ? periodLabel(status.semester) : 'the active semester'} opens
+        <p className="dashboard-muted text-sm">Enrollment verification for {status.semester ? periodLabel(status.semester) : 'the active semester'} opens
           after your clearance for {previous ? periodLabel(previous.semester) : 'your previous semester'} is cleared: every required
           signature and the School Admin final approval.</p>
         {previous && <ClearanceList clearance={previous.clearance} title={`Clearance · ${periodLabel(previous.semester)}`} />}
@@ -82,11 +101,11 @@ function Blocked({ status }: { status: Status }) {
   const missing = e?.missing_gaps ?? [];
   const title = status.state === 'evidence_conflict' ? 'Your records need review' : 'Official verification needed';
   const body = status.state === 'gap_verification_required'
-    ? 'You did not take part in the semesters below in the Workspace. A missing record does not prove you were not enrolled, so the School Admin must verify each one against your official CTU records before the setup opens. Your earlier clearance and any unpaid fees stay as they are.'
+    ? 'You did not take part in the semesters below in the Workspace. A missing record does not prove you were not enrolled, so the School Admin must verify each one against your official CTU records before your enrollment verification opens. Your earlier clearance and any unpaid fees stay as they are.'
     : status.state === 'history_unverified'
       ? 'Your official record says you are continuing, but the Workspace has no participation for the earlier semesters below. The School Admin must verify them in person.'
       : status.state === 'verification_required'
-        ? 'The Workspace has no earlier record of you. Freshmen and transferees are confirmed by the School Admin from your official CTU records before your first setup; a missing record alone is never treated as proof.'
+        ? 'The Workspace has no earlier record of you. Freshmen and transferees are confirmed by the School Admin from your official CTU records before your first enrollment verification; a missing record alone is never treated as proof.'
         : 'Your official CTU record conflicts with your Workspace history. Visit the School Admin in person.';
   return (
     <section aria-labelledby="verification-needed" className="dashboard-panel space-y-4 rounded-2xl border p-4 sm:p-6">
@@ -261,12 +280,12 @@ function StepSubjects({ status, draft, onSaved }: { status: Status; draft: Draft
           <table className="w-full min-w-[580px] text-left text-sm">
             <caption className="sr-only">Prescribed subject offerings</caption>
             <thead><tr className="dashboard-muted border-b text-xs uppercase tracking-wide">
-              {['MIS code', 'Subject code', 'Title / Description', 'Units', 'Section', 'Instructor'].map((h) => <th key={h} scope="col" className="px-2 py-3">{h}</th>)}</tr></thead>
+              {SUBJECT_HEADERS.map(th)}</tr></thead>
             <tbody>{data.plan.map((p) => (
               <tr key={p.code} className="border-b last:border-0">
                 <td className="dashboard-heading px-2 py-3 font-semibold tabular-nums">{p.option?.mis_code ?? '—'}</td>
                 <td className="dashboard-heading px-2 py-3">{p.code}</td><td className="dashboard-muted px-2 py-3">{p.title}</td>
-                <td className="dashboard-muted px-2 py-3">{p.option ? unitText(p.option.subject) : '—'}</td>
+                <td className="dashboard-muted px-2 py-3 text-right tabular-nums">{p.option?.subject.units ?? '—'}</td>
                 <td className="dashboard-muted px-2 py-3">{p.option?.section.name ?? 'Not offered'}</td>
                 <td className="dashboard-muted px-2 py-3">{p.option?.instructor ?? 'Not assigned'}</td>
               </tr>))}</tbody>
@@ -275,7 +294,7 @@ function StepSubjects({ status, draft, onSaved }: { status: Status; draft: Draft
         {!data.complete && (
           <div role="alert" className="dashboard-error-block rounded-xl border p-4 text-sm">
             <p className="font-semibold"><span aria-hidden="true" className="mr-2">!</span>Academic configuration error</p>
-            <p className="mt-1">Your section's subject offerings are incomplete, so the setup cannot be completed yet. The School Admin must fix it;
+            <p className="mt-1">Your section's subject offerings are incomplete, so your enrollment verification cannot be completed yet. The School Admin must fix it;
               your progress is saved.</p>
             <ul className="mt-2 list-disc pl-5">{data.problems.map((p, i) => (
               <li key={`${p.reason}-${i}`}>{PROBLEM_TEXT[p.reason] ?? 'A configuration problem was found:'} {p.subject_code}</li>))}</ul>
@@ -305,12 +324,19 @@ function StepSubjects({ status, draft, onSaved }: { status: Status; draft: Draft
         <section aria-labelledby="selected-offerings" className="space-y-2">
           <h4 id="selected-offerings" className="dashboard-heading text-sm font-semibold">Selected offerings ({selected.length})</h4>
           {selected.length === 0 ? <p className="dashboard-muted text-sm">None yet.</p> : (
-            <ul className="space-y-2">{selected.map((o) => (
-              <li key={o.offering_id} className="flex flex-wrap items-start justify-between gap-2 rounded-xl border p-3 text-sm">
-                <OfferingRow o={o} />
-                <button type="button" className={compactButton} disabled={busy}
-                  onClick={() => setSelected((prev) => prev.filter((x) => x.offering_id !== o.offering_id))}>Remove<span className="sr-only"> {o.subject.code}</span></button>
-              </li>))}</ul>)}
+            <div className="relative overflow-x-auto">
+              <table className="w-full min-w-[580px] text-left text-sm">
+                <caption className="sr-only">Selected subjects</caption>
+                <thead><tr className="dashboard-muted border-b text-xs uppercase tracking-wide">
+                  {SUBJECT_HEADERS.map(th)}<th scope="col" className="px-2 py-3">Actions</th></tr></thead>
+                <tbody>{selected.map((o) => (
+                  <tr key={o.offering_id} className="border-b last:border-0">
+                    <SubjectCells o={o} />
+                    <td className="px-2 py-2"><button type="button" className={compactButton} disabled={busy}
+                      onClick={() => setSelected((prev) => prev.filter((x) => x.offering_id !== o.offering_id))}>Remove<span className="sr-only"> {o.subject.code}</span></button></td>
+                  </tr>))}</tbody>
+              </table>
+            </div>)}
         </section>
       </>)}
       {error && <p role="alert" className="dashboard-error text-sm">{error}</p>}
@@ -354,7 +380,7 @@ function StepReview({ onSubmitted, onStatus }: { onSubmitted: (s: Status) => voi
     } finally { setBusy(false); submitting.current = false; }
   }
   const blockerText = review.blockers.includes('feature_disabled') ? 'Submission is not enabled on the server yet. Your progress is saved.'
-    : review.blockers.includes('fee_unavailable') ? 'The semester fee is not approved yet, so the setup cannot be completed. Your progress is saved.'
+    : review.blockers.includes('fee_unavailable') ? 'The semester fee is not approved yet, so your enrollment verification cannot be completed. Your progress is saved.'
       : review.blockers.includes('evidence_mismatch') ? `Your verified CTU enrollment record differs in: ${review.mismatched.join(', ').replace('year_level', 'year level')}. Correct your details or visit the School Admin in person.`
         : review.blockers.includes('eligibility_blocked') ? 'A previous requirement must be resolved first.'
           : review.blockers.length ? `Academic configuration error: ${onboardingErrorText(new OnboardingApiError('', { status: 409, code: 'onboarding_conflict', reason: review.blockers[0], state: '', fields: {}, details: review.problem_details }))}` : '';
@@ -373,16 +399,9 @@ function StepReview({ onSubmitted, onStatus }: { onSubmitted: (s: Status) => voi
       <div className="relative overflow-x-auto">
         <table className="w-full min-w-[580px] text-left text-sm">
           <caption className="dashboard-heading mb-2 text-left font-semibold">Enrolled subject offerings ({review.subject_count})</caption>
-          <thead><tr className="dashboard-muted border-b text-xs uppercase tracking-wide">
-            {['MIS code', 'Subject', 'Units', 'Section', 'Instructor'].map((h) => <th key={h} scope="col" className="px-2 py-3">{h}</th>)}</tr></thead>
+          <thead><tr className="dashboard-muted border-b text-xs uppercase tracking-wide">{SUBJECT_HEADERS.map(th)}</tr></thead>
           <tbody>{draft.subjects.map((s) => (
-            <tr key={s.offering_id} className="border-b last:border-0">
-              <td className="dashboard-heading px-2 py-3 font-semibold tabular-nums">{s.mis_code ?? '—'}</td>
-              <td className="dashboard-heading px-2 py-3">{s.subject.code} <span className="dashboard-muted block text-xs">{s.subject.title}</span></td>
-              <td className="dashboard-muted px-2 py-3">{unitText(s.subject)}</td>
-              <td className="dashboard-muted px-2 py-3">{s.section.name}</td>
-              <td className="dashboard-muted px-2 py-3">{s.instructor ?? 'Not assigned'}</td>
-            </tr>))}</tbody>
+            <tr key={s.offering_id} className="border-b last:border-0"><SubjectCells o={s} /></tr>))}</tbody>
         </table>
       </div>
       <p className="dashboard-heading text-sm">Recorded units: <UnitTotal units={review.units} /></p>
@@ -395,7 +414,7 @@ function StepReview({ onSubmitted, onStatus }: { onSubmitted: (s: Status) => voi
           onChange={(e) => setConfirmed(e.target.checked)} />
         <span>{review.confirmation_text}</span></label>
       {failure !== null && <ErrorBlock error={failure} />}
-      <div aria-live="polite">{busy && <p role="status" className="dashboard-muted text-sm">Submitting and completing your academic setup…</p>}</div>
+      <div aria-live="polite">{busy && <p role="status" className="dashboard-muted text-sm">Submitting and completing your enrollment verification…</p>}</div>
       <button type="button" className={primaryButton} disabled={busy || !confirmed || !review.can_confirm} onClick={() => void submit()}>
         {busy ? 'Submitting…' : 'Confirm and submit'}</button>
     </div>
@@ -409,7 +428,7 @@ function Completed({ status, onProceed }: { status: Status; onProceed: () => voi
   if (!result) return null;
   return (
     <section aria-labelledby="setup-done" className="dashboard-panel space-y-4 rounded-2xl border p-4 sm:p-6">
-      <h3 id="setup-done" ref={heading} tabIndex={-1} className="dashboard-heading text-lg font-semibold">Academic setup completed</h3>
+      <h3 id="setup-done" ref={heading} tabIndex={-1} className="dashboard-heading text-lg font-semibold">Enrollment verification completed</h3>
       <dl className="grid gap-4 text-sm sm:grid-cols-3">
         <div><dt className="dashboard-muted text-xs">Academic period</dt><dd className="dashboard-heading font-semibold">{status.semester ? periodLabel(status.semester) : '—'}</dd></div>
         <div><dt className="dashboard-muted text-xs">Enrolled subjects</dt><dd className="dashboard-heading font-semibold">{result.subject_count}</dd></div>
@@ -477,28 +496,36 @@ export default function StudentOnboardingPanel() {
   const received = useCallback((next: Status) => { setStatus(next); apply(next); }, [apply]);
 
   if (failure !== null && !status) return <ErrorBlock error={failure} onRetry={() => setReload((n) => n + 1)} />;
-  if (!status) return <p role="status" className="dashboard-muted text-sm">Checking your semester academic setup…</p>;
+  if (!status) return <p role="status" className="dashboard-muted text-sm">Checking your enrollment verification…</p>;
   if (status.state === 'no_active_semester') {
+    // Existing restrictions stay; completed records remain readable (read only).
     return (
       <div className="space-y-5">
         <DashboardState title="No active semester" icon="clipboard">There is no active semester right now, so there is nothing to
-          set up and no semester records are created. Your profile and your historical clearance and fee records stay available.</DashboardState>
+          verify and no semester records are created. Your profile, your completed enrollment records and your historical clearance and
+          fee records stay available.</DashboardState>
+        <EnrollmentHistory />
         <OwnHistory />
       </div>);
   }
+  const completed = status.state === 'completed';
   return (
     <div className="space-y-5">
       <section aria-labelledby="onboarding-period" className="dashboard-panel space-y-4 rounded-2xl border p-4 sm:p-6">
-        <h2 id="onboarding-period" className="dashboard-heading text-lg font-semibold">Semester academic information setup</h2>
+        <h2 id="onboarding-period" className="dashboard-heading text-lg font-semibold">Enrollment verification for the active semester</h2>
         <PeriodHeader status={status} />
-        <p className="dashboard-muted text-xs">The school year and semester come from the active semester; they cannot be edited here.</p>
+        <p className="dashboard-muted text-xs">{completed
+          ? `Your enrollment verification for ${status.semester ? periodLabel(status.semester) : 'the active semester'} is complete.`
+          : 'The school year and semester come from the active semester; they cannot be edited here.'}</p>
       </section>
-      {status.state === 'completed' && <Completed status={status} onProceed={() => navigate('overview')} />}
+      {/* The completion summary appears once, right after the server confirmed this finalization. */}
+      {completed && status.outcome === 'completed' && <Completed status={status} onProceed={() => navigate('overview')} />}
+      {completed && <EnrollmentHistory />}
       {['clearance_required', 'gap_verification_required', 'history_unverified', 'evidence_conflict', 'verification_required'].includes(status.state)
         && <Blocked status={status} />}
       {status.state === 'onboarding' && status.onboarding && (
         <Wizard key={status.semester?.semester_id ?? 0} status={status} onStatus={received} onSubmitted={received} />)}
-      <OwnHistory />
+      {!completed && <OwnHistory />}
     </div>
   );
 }

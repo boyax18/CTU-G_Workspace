@@ -1,4 +1,4 @@
-/** Student Semester Onboarding and CTU-verification client: strict parsing, fixed error copy and
+/** Enrollment Verification (MT-01; internally Student Semester Onboarding) and CTU-verification client: strict parsing, fixed error copy and
  * single-send POSTs (never retried). The server decides everything; nothing here infers enrollment.
  * A finalized participation is "student_confirmed" unless a verified CTU record backs it; the client never
  * presents a student-confirmed record as independently verified.
@@ -74,8 +74,8 @@ export class OnboardingApiError extends ApiError {
 
 export const REASON_TEXT: Record<string, string> = {
   no_active_semester: 'There is no active semester right now.',
-  semester_changed: 'The active semester changed. Start the setup for the current semester.',
-  already_completed: 'You already completed the academic setup for this semester.',
+  semester_changed: 'The active semester changed. Start the enrollment verification for the current semester.',
+  already_completed: 'You already completed the enrollment verification for this semester.',
   stale_version: 'Your setup changed in another window. Reload and try again.',
   type_required: 'Choose Regular or Irregular first.',
   academic_info_required: 'Confirm your course, year level and section first.',
@@ -175,11 +175,11 @@ export function onboardingErrorText(error: unknown): string {
         : 'Your current access does not include this action.';
     case 'csrf_failed': return 'Security check failed. Refresh the page and try again.';
     case 'feature_disabled': return 'This action is not enabled on the server.';
-    case 'student_onboarding_unavailable': return 'Student Semester Onboarding is not available right now.';
+    case 'student_onboarding_unavailable': return 'Enrollment verification is not available right now.';
     case 'verification_unavailable': return 'Official verification recording is not available right now.';
     case 'historical_correction_unavailable': return 'Historical participation correction is not available right now.';
     case 'class_lists_unavailable': return 'Class lists are not available right now.';
-    case 'onboarding_required': return 'Complete Student Semester Onboarding first.';
+    case 'onboarding_required': return 'Complete enrollment verification first.';
     case 'rate_limited': return 'Too many requests. Wait a minute, then try again.';
     case 'not_found': return 'The requested record is unavailable. Reload and try again.';
     case 'invalid_request': return 'Check the highlighted details.';
@@ -286,9 +286,11 @@ export function parseSectionChoice(value: unknown): SectionChoice | null {
   return { section_id: id(v.section_id), name: text(v.name, 40), short_name: text(v.short_name, 2), year_level: int(v.year_level, 1, 6) };
 }
 
+/** AC-V04 added the reversible Deactivated status; records of that period must stay readable (MT-01). */
+const PERIOD_STATUSES = ['Draft', 'Active', 'Deactivated', 'Closed', 'Archived'] as const;
 export function parsePeriod(value: unknown): PeriodRef {
   const v = rec(value);
-  return { semester_id: id(v.semester_id), label: text(v.label, 40), status: oneOf(v.status, ['Draft', 'Active', 'Closed', 'Archived'] as const),
+  return { semester_id: id(v.semester_id), label: text(v.label, 40), status: oneOf(v.status, PERIOD_STATUSES),
     school_year_label: text(v.school_year_label, 20), start_date: optText(v.start_date, 10), end_date: optText(v.end_date, 10) };
 }
 const parseCourse = (value: unknown): CourseRef => {
@@ -441,6 +443,50 @@ export async function getMySemester() {
   const v = rec(await get(STUDENT(), 'my-semester/'));
   return { semester: parsePeriod(v.semester), result: parseResult(v.result) };
 }
+/** MT-01: one finalized semester, read only from that participation and its own enrolled-subject rows. */
+export interface EnrollmentRecord { participation_id: number; status: 'Verified'; verification_basis: VerificationBasis;
+  semester: PeriodRef; student_type: StudentType; course: CourseRef; year_level: number; section: SectionChoice | null;
+  subjects: { subject_id: number; mis_code: string | null; code: string; title: string; units: string | null; section: string;
+    instructor: string | null }[];
+  subject_count: number; units: Units }
+export interface EnrollmentYear { school_year_id: number; label: string; start_year: number;
+  semesters: { term: 1 | 2; label: string; enrollment: EnrollmentRecord | null }[] }
+export interface EnrollmentHistory { current_school_year_id: number | null; school_years: EnrollmentYear[] }
+
+export function parseEnrollmentHistory(value: unknown): EnrollmentHistory {
+  const v = rec(value);
+  const current = v.current_school_year_id === null ? null : id(v.current_school_year_id);
+  const years = list(v.school_years, (item): EnrollmentYear => {
+    const y = rec(item);
+    const semesters = list(y.semesters, (row) => {
+      const s = rec(row);
+      const term = int(s.term, 1, 2) as 1 | 2;
+      const e = s.enrollment === null ? null : rec(s.enrollment);
+      const enrollment: EnrollmentRecord | null = e && {
+        participation_id: id(e.participation_id), status: oneOf(e.status, ['Verified'] as const),
+        verification_basis: oneOf(e.verification_basis, BASES), semester: parsePeriod(e.semester),
+        student_type: oneOf(e.student_type, ['Regular', 'Irregular'] as const), course: parseCourse(e.course),
+        year_level: int(e.year_level, 1, 6), section: parseSectionChoice(e.section),
+        subjects: list(e.subjects, (x) => {
+          const r = rec(x);
+          return { subject_id: id(r.subject_id), mis_code: mis(r.mis_code), code: text(r.code, 20), title: text(r.title),
+            units: optUnits(r.units), section: text(r.section, 40), instructor: optText(r.instructor) };
+        }, 20),
+        subject_count: int(e.subject_count, 0, 20), units: parseUnits(e.units) };
+      if (enrollment && enrollment.subject_count !== enrollment.subjects.length) throw invalid();
+      return { term, label: text(s.label, 40), enrollment };
+    }, 2);
+    if (semesters.length !== 2 || semesters[0].term !== 1 || semesters[1].term !== 2
+      || semesters.every((s) => s.enrollment === null)) throw invalid(); // only School Years with real records
+    return { school_year_id: id(y.school_year_id), label: text(y.label, 20), start_year: int(y.start_year, 1900, 2999), semesters };
+  }, 20);
+  if (new Set(years.map((y) => y.school_year_id)).size !== years.length) throw invalid();
+  return { current_school_year_id: current, school_years: years };
+}
+/** Own finalized records by School Year; the server refuses (onboarding_required) until the Active
+ * semester's Enrollment Verification is finalized, and allows it while no semester is Active. */
+export const getMyEnrollments = async () => parseEnrollmentHistory(await get(STUDENT(), 'my-enrollments/'));
+
 export async function getMyHistory() {
   const v = rec(await get(STUDENT(), 'my-history/'));
   return list(v.results, (item) => {

@@ -168,8 +168,8 @@ function Overview() {
 function DashboardStateNotice({ onRetry }: { onRetry: () => void }) {
   return (
     <div role="alert" className="dashboard-error-block rounded-xl border p-4 text-sm">
-      <p><span aria-hidden="true" className="mr-2 font-bold">!</span>We could not confirm your semester onboarding, so this page stays
-        closed. Your profile and semester onboarding are still available.</p>
+      <p><span aria-hidden="true" className="mr-2 font-bold">!</span>We could not confirm your enrollment verification, so this page stays
+        closed. Your profile and enrollment verification are still available.</p>
       <button type="button" className="dashboard-outline-button mt-3 inline-flex min-h-11 items-center rounded-lg border px-4 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)]" onClick={onRetry}>Try again</button>
     </div>
   );
@@ -211,7 +211,7 @@ export default function SessionDashboardPage() {
 
   if (!canOpenDashboardView(view, permissions)) return <AccessDenied onBack={back} />;
   if (guard === 'wait' || guard === 'redirect') {
-    return <p role="status" className="dashboard-muted text-sm">Checking your semester onboarding…</p>;
+    return <p role="status" className="dashboard-muted text-sm">Checking your enrollment verification…</p>;
   }
   if (guard === 'error') {
     return (

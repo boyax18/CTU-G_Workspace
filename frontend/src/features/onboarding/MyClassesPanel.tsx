@@ -24,7 +24,7 @@ function Roster({ offering, onBack }: { offering: TeachingOffering; onBack: () =
       <p className="dashboard-muted text-sm">MIS {offering.mis_code ?? '—'} · {offering.subject.title}</p>
       {students === null && failure === null && <p role="status" className="dashboard-muted text-sm">Loading students…</p>}
       {failure !== null && <p role="alert" className="dashboard-error-block rounded-xl border p-3 text-sm">{onboardingErrorText(failure)}</p>}
-      {students && students.length === 0 && <p className="dashboard-muted rounded-xl border border-dashed p-4 text-center text-sm">No student has completed their academic setup with this offering yet.</p>}
+      {students && students.length === 0 && <p className="dashboard-muted rounded-xl border border-dashed p-4 text-center text-sm">No student has completed their enrollment verification with this offering yet.</p>}
       {students && students.length > 0 && (
         <div className="relative overflow-x-auto">
           <table className="w-full min-w-[580px] text-left text-sm">

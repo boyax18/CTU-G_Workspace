@@ -154,11 +154,12 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
     integration: APPOINTMENT_MANAGEMENT_ENABLED ? 'shell' : planned,
     description: 'Record and independently review official appointments; never assign roles here.' },
 
-  // WF-05.05 Student Semester Onboarding: live only when its switch is on. Django still decides access
+  // WF-05.05 Student Semester Onboarding, shown as Enrollment Verification (MT-01): live only when its switch is on.
+  // It stays in the Student sidebar before and after completion. Django still decides access
   // (selected Student role context, exact code, Deny precedence) and gates the semester data itself.
-  { id: 'semester-onboarding', label: 'Semester onboarding', icon: 'clipboard', group: 'academic',
+  { id: 'semester-onboarding', label: 'Enrollment verification', icon: 'clipboard', group: 'academic',
     requiredAny: ['academic.profile.self.read'], integration: STUDENT_ONBOARDING_ENABLED ? 'shell' : planned,
-    description: 'Set up your classification, academic information and enrolled subjects for the active semester.' },
+    description: 'Verify your classification, academic information and enrolled subjects for the active semester, and view your completed enrollment records by school year.' },
   { id: 'my-subjects', label: 'My semester', icon: 'book', group: 'academic',
     requiredAny: ['academic.profile.self.read'], integration: STUDENT_ONBOARDING_ENABLED ? 'shell' : planned,
     description: 'Your confirmed subjects, clearance requirements and organizational fee for the active semester.' },

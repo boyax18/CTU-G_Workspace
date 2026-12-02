@@ -64,7 +64,7 @@ export default function AcademicSettingsPanel() {
   return (
     <div className="space-y-4">
       <p className="dashboard-muted text-sm">
-        These are CTU-G Workspace configuration records used for semester activation and student academic setup. They do not change or
+        These are CTU-G Workspace configuration records used for semester activation and student enrollment verification. They do not change or
         prove official CTU enrollment.
       </p>
       <div role="tablist" aria-label="Academic configuration" onKeyDown={onKey} className="flex flex-wrap gap-2 border-b pb-2">

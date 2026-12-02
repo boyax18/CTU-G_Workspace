@@ -71,6 +71,17 @@ function server({ state = 'onboarding', step = 1, session = studentSession(), st
     }
     if (path === `${ON}my-history/`) return respond({ results: s.state === 'clearance_required' || s.state === 'completed'
       ? [{ semester: previous, source: 'onboarding', year_level: 1, course_code: 'BSIT', clearance, fee }] : [] });
+    if (path === `${ON}my-enrollments/`) { // MT-01: refused until the Active semester is finalized
+      s.counts.enrollments = (s.counts.enrollments ?? 0) + 1;
+      if (s.state !== 'completed' && s.state !== 'no_active_semester') {
+        return respond({ error: { code: 'onboarding_required', state: s.state, route: ROUTE[s.state] } }, 409);
+      }
+      const record = { ...result(), status: 'Verified', semester };
+      delete record.clearance; delete record.fee;
+      return respond(s.state === 'completed' ? { current_school_year_id: 7, school_years: [{ school_year_id: 7, label: '2026–2027',
+        start_year: 2026, semesters: [{ term: 1, label: 'First semester', enrollment: record },
+          { term: 2, label: 'Second semester', enrollment: null }] }] } : { current_school_year_id: null, school_years: [] });
+    }
     if (path === `${ON}my-semester/`) {
       s.counts.mySemester++;
       if (s.state !== 'completed') return respond({ error: { code: 'onboarding_required', state: s.state, route: ROUTE[s.state] } }, 409);
@@ -167,9 +178,10 @@ test('completion opens the normal dashboard once, then never redirects back', as
     await page.getByRole('heading', { name: 'Step 4: Review and submit' }).waitFor();
     await page.getByLabel(CONFIRMATION).check();
     await page.getByRole('button', { name: 'Confirm and submit' }).click();
-    await page.getByRole('heading', { name: 'Academic setup completed' }).waitFor(); // shown only after the server confirmed
+    // CHANGED EXPECTATION (MT-01): Semester Onboarding is presented as Enrollment Verification.
+    await page.getByRole('heading', { name: 'Enrollment verification completed' }).waitFor(); // shown only after the server confirmed
     await page.getByRole('button', { name: 'Proceed to dashboard' }).click();
-    await page.getByRole('status').filter({ hasText: 'Your academic setup is complete.' }).waitFor();
+    await page.getByRole('status').filter({ hasText: 'Your enrollment verification is complete.' }).waitFor();
     assert.equal(await search(page), '');
     await page.getByRole('heading', { name: 'Student workspace' }).waitFor();
     await pushView(page, 'my-subjects');
@@ -209,7 +221,7 @@ test('a newly activated semester and another tab are picked up from the server, 
     await page.getByLabel(CONFIRMATION).check();
     const reads = otherReads;
     await page.getByRole('button', { name: 'Confirm and submit' }).click();
-    await page.getByRole('heading', { name: 'Academic setup completed' }).waitFor();
+    await page.getByRole('heading', { name: 'Enrollment verification completed' }).waitFor();
     const deadline = Date.now() + 5000;
     while (otherReads === reads && Date.now() < deadline) await other.waitForTimeout(50);
     assert.ok(otherReads > reads, 'the other tab re-read the server after the ping');
@@ -256,7 +268,7 @@ test('other role contexts and multi-role sessions keep their own modules', async
   const multi = server({ session: { authenticated: true, account: { school_id: 'ADM-STU', roles: ['Student', 'Admin'] },
     permissions: [...STUDENT_CODES, 'academic.periods.manage'] } });
   await scene(multi.handle, async (page) => {
-    await page.getByRole('heading', { name: 'Complete your semester academic setup' }).waitFor(); // a notice, not a redirect
+    await page.getByRole('heading', { name: 'Complete your enrollment verification' }).waitFor(); // a notice, not a redirect
     assert.equal(await search(page), '');
     await pushView(page, 'my-subjects');
     await page.getByRole('heading', { name: 'Step 1: Student classification' }).waitFor();
@@ -275,7 +287,7 @@ test('a selected Student stays gated with additional assignments and a refused o
     const denied = server({ session: { ...studentSession(), permissions },
       statusError: { status: 403, code: 'access_denied', reason: 'access_denied' } });
     await scene(denied.handle, async (page) => {
-      await page.getByRole('alert').filter({ hasText: 'We could not confirm your semester onboarding' }).waitFor();
+      await page.getByRole('alert').filter({ hasText: 'We could not confirm your enrollment verification' }).waitFor();
       assert.equal(await page.getByRole('heading', { name: 'Student workspace' }).count(), 0);
       assert.equal(denied.s.counts.mySemester, 0);
       await pushView(page, 'account');
@@ -292,7 +304,7 @@ test('Student context refusals and unavailable sources never count as completed 
   ]) {
     const fake = server({ statusError });
     await scene(fake.handle, async (page) => {
-      await page.getByRole('alert').filter({ hasText: 'We could not confirm your semester onboarding' }).waitFor();
+      await page.getByRole('alert').filter({ hasText: 'We could not confirm your enrollment verification' }).waitFor();
       assert.equal(await page.getByRole('heading', { name: 'Student workspace' }).count(), 0);
       assert.equal(fake.s.counts.mySemester, 0);
     }, '/dashboard');
@@ -322,7 +334,7 @@ test('a role context roundtrip never reuses an earlier completion while the fres
       assert.equal(waiting, true, 'the newly selected Student context must re-read status');
       assert.equal(await page.getByRole('heading', { name: 'Student workspace' }).count(), 0,
         'the earlier context completion must not expose the Student home while the new read is pending');
-      await page.getByRole('status').filter({ hasText: 'Checking your semester onboarding' }).waitFor();
+      await page.getByRole('status').filter({ hasText: 'Checking your enrollment verification' }).waitFor();
       release();
       await page.getByRole('heading', { name: 'Step 1: Student classification' }).waitFor();
     } finally { release(); }
@@ -332,7 +344,7 @@ test('a role context roundtrip never reuses an earlier completion while the fres
 test('an unconfirmable onboarding state fails closed for semester views only', async () => {
   const fake = server({ statusError: { status: 500, code: 'server_error' } });
   await scene(fake.handle, async (page) => {
-    await page.getByRole('alert').filter({ hasText: 'We could not confirm your semester onboarding' }).waitFor();
+    await page.getByRole('alert').filter({ hasText: 'We could not confirm your enrollment verification' }).waitFor();
     assert.equal(fake.s.counts.mySemester, 0);
     await pushView(page, 'account');
     await page.getByRole('heading', { name: 'Account details' }).waitFor();

@@ -1,4 +1,4 @@
-/** Read-only record summaries shared by Semester onboarding, My semester and the history list. */
+/** Read-only record summaries shared by Enrollment verification, My semester and the history list. */
 import { useId } from 'react';
 import { badgeClass } from '../academic/academicStyles.ts';
 import { peso } from './onboardingApi.ts';

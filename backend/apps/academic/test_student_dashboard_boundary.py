@@ -55,6 +55,8 @@ class RouteClassificationTests(SimpleTestCase):
         dependent = sorted(n for n, c in student_gate.ROUTE_POLICY.items() if c == student_gate.SEMESTER_DEPENDENT)
         self.assertEqual(dependent, ["academic-onboarding-my-semester"])
         self.assertEqual(student_gate.route_class("academic-onboarding-my-history"), student_gate.HISTORICAL)
+        # MT-01: the School Year enrollment history has its own class (see apps.academic.test_enrollment_history).
+        self.assertEqual(student_gate.route_class("academic-onboarding-my-enrollments"), student_gate.ENROLLMENT_HISTORY)
         for name in ("workspace-session", "workspace-logout", "workspace-role-context-switch-normal",
                      "academic-catalogue-current-period", "academic-onboarding-status", "academic-onboarding-finalize"):
             self.assertNotEqual(student_gate.route_class(name), student_gate.SEMESTER_DEPENDENT, name)

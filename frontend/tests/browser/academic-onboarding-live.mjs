@@ -458,7 +458,7 @@ async function studentsPhase() {
   // Regular: automatic prescribed offerings, bound confirmation, completion, dashboard.
   const regular = await session(DATA.accounts.student);
   let page = regular.page;
-  await page.getByRole('heading', { name: 'Semester academic information setup' }).waitFor();
+  await page.getByRole('heading', { name: 'Enrollment verification for the active semester' }).waitFor();
   assert.equal(new URL(page.url()).search, '?view=semester-onboarding');
   const denied = await api(page, 'GET', `${CONFIG}courses/`);
   assert.equal(denied.status, 403); // a Student cannot read academic configuration
@@ -481,13 +481,13 @@ async function studentsPhase() {
   await page.getByLabel(CONFIRMATION).check();
   await evidence(page, 'live-07b-regular-review');
   await submit.click();
-  await page.getByRole('heading', { name: 'Academic setup completed' }).waitFor();
+  await page.getByRole('heading', { name: 'Enrollment verification completed' }).waitFor();
   assert.ok(/Recorded from your own confirmation/.test(await main(page)));
   await evidence(page, 'live-07c-regular-completed');
   const repeat = await api(page, 'POST', `${ONBOARDING}finalize/`, body);
   assert.equal(repeat.status, 200); // a duplicate submission returns the existing records
   await page.getByRole('button', { name: 'Proceed to dashboard' }).click();
-  await page.getByRole('status').filter({ hasText: 'Your academic setup is complete.' }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Your enrollment verification is complete.' }).waitFor();
   await page.getByRole('button', { name: 'Open my semester' }).click();
   await page.getByRole('table', { name: 'Enrolled subject offerings' }).waitFor();
   await evidence(page, 'live-07d-regular-dashboard');
@@ -524,17 +524,17 @@ async function studentsPhase() {
   await page.getByLabel(CONFIRMATION).check();
   await page.getByRole('button', { name: 'Confirm and submit' }).click();
   await page.getByRole('alert').first().waitFor(); // the failure is reported; nothing was completed
-  assert.equal(await page.getByRole('heading', { name: 'Academic setup completed' }).count(), 0);
+  assert.equal(await page.getByRole('heading', { name: 'Enrollment verification completed' }).count(), 0);
   await evidence(page, 'live-08b-irregular-transaction-failure');
   await page.goto(`${origin}/dashboard`);
   await page.waitForURL(/view=semester-onboarding/); // the dashboard stays restricted after a failure
   await page.getByRole('heading', { name: 'Step 4: Review and submit' }).waitFor();
   await page.getByLabel(CONFIRMATION).check();
   await page.getByRole('button', { name: 'Confirm and submit' }).click();
-  await page.getByRole('heading', { name: 'Academic setup completed' }).waitFor();
+  await page.getByRole('heading', { name: 'Enrollment verification completed' }).waitFor();
   await evidence(page, 'live-08c-irregular-completed');
   await page.getByRole('button', { name: 'Proceed to dashboard' }).click();
-  await page.getByRole('status').filter({ hasText: 'Your academic setup is complete.' }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Your enrollment verification is complete.' }).waitFor();
   await irregular.context.close();
 
   // Regular Student of an incompletely configured section: refused with a configuration error.

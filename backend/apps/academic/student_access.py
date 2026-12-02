@@ -27,7 +27,7 @@ LOCKED_SERVICES = ("academic", "clearance", "finance")
 
 def authorize_student(actor, permission_code, gate):
     if not gate():
-        raise services.AcademicPeriodUnavailable("Student Semester Onboarding is not activated.")
+        raise services.AcademicPeriodUnavailable("Enrollment Verification is not activated.")
     if services._executor_enabled():
         raise services.AcademicPeriodUnavailable("The protected writer has no onboarding operation.")
     if (not isinstance(actor, Account) or actor._state.adding or actor._state.db != DB

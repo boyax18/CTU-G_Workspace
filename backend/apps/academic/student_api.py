@@ -114,7 +114,7 @@ class StudentWriteThrottle(_AccountThrottle):
 
 class _BaseAPI(ConfigurationAPI):
     gate = staticmethod(lambda: False)
-    unavailable = ("student_onboarding_unavailable", "Student Semester Onboarding is unavailable.")
+    unavailable = ("student_onboarding_unavailable", "Enrollment Verification is unavailable.")
 
     def initial(self, request, *args, **kwargs):
         if not self.gate():
@@ -129,7 +129,7 @@ class _BaseAPI(ConfigurationAPI):
             return _error("onboarding_conflict", ONBOARDING_MESSAGES[exc.reason], 409, reason=exc.reason,
                           details=[d for d in exc.details if isinstance(d, str) and len(d) <= 40][:20])
         if isinstance(exc, onboarding.OnboardingRequired):
-            return _error("onboarding_required", "Complete Student Semester Onboarding first.", 409, state=exc.state,
+            return _error("onboarding_required", "Complete Enrollment Verification first.", 409, state=exc.state,
                           route=exc.route)
         if isinstance(exc, verification.VerificationConflict):
             return _error("verification_conflict", VERIFICATION_MESSAGES[exc.reason], 409, reason=exc.reason)
@@ -215,6 +215,8 @@ OnboardingFinalizeView = _view(
     post=lambda a, d: onboarding.finalize(actor=a, **{k: d[k] for k in FINALIZE_FIELDS}))
 MySemesterView = _view(OnboardingAPI, "MySemesterView", READ, get=lambda a: onboarding.my_semester(actor=a))
 MyHistoryView = _view(OnboardingAPI, "MyHistoryView", READ, get=lambda a: onboarding.my_history(actor=a))
+# MT-01: own finalized enrollment records by School Year (read only; gated on the Active semester's completion).
+MyEnrollmentsView = _view(OnboardingAPI, "MyEnrollmentsView", READ, get=lambda a: onboarding.my_enrollments(actor=a))
 
 # ---- Instructor: own current offerings and enrolled students (read only) ----------------------------
 MyTeachingOfferingsView = _view(TeachingAPI, "MyTeachingOfferingsView", READ,

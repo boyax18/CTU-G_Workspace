@@ -1,4 +1,4 @@
-// Semester academic information setup (WF-05.05) and School Admin verification UI. Every API call is mocked by
+// Enrollment Verification (MT-01; WF-05.05 Student Semester Onboarding) and School Admin verification UI. Every API call is mocked by
 // a small stateful fake of the server contract; the switches are on for this Vite only. No real database,
 // session, clearance, fee or student record changes. Set CTUG_UI_EVIDENCE_DIR to save step screenshots.
 import assert from 'node:assert/strict';
@@ -50,8 +50,8 @@ function units(list) {
   return { total: total.toFixed(1), unknown_count: unknown }; // AC-V06: one unclassified total
 }
 
-function studentServer({ state = 'onboarding', previousClearance = null, completed = false, incomplete = false } = {}) {
-  const s = { draft: null, completed, posts: [], mySemesterReads: 0 };
+function studentServer({ state = 'onboarding', previousClearance = null, completed = false, incomplete = false, past = [] } = {}) {
+  const s = { draft: null, completed, posts: [], mySemesterReads: 0, enrollmentReads: 0 };
   const draftPayload = () => {
     const d = s.draft;
     if (!d) return { status: null, student_type: null, course: null, year_level: null, section: null, subjects: [], subjects_confirmed: false,
@@ -135,6 +135,16 @@ function studentServer({ state = 'onboarding', previousClearance = null, complet
       if (!s.completed) return respond({ error: { code: 'onboarding_required', message: 'x', state: 'onboarding' } }, 409);
       return respond({ semester, student, result: result() });
     }
+    if (path === `${ON}my-enrollments/`) { // MT-01: refused until the Active semester is finalized, like Django
+      s.enrollmentReads += 1;
+      if (!s.completed) return respond({ error: { code: 'onboarding_required', message: 'x', state, route: 'onboarding' } }, 409);
+      const r = result();
+      const current = { participation_id: r.participation_id, status: 'Verified', verification_basis: r.verification_basis, source: 'onboarding',
+        semester, student_type: r.student_type, course, year_level: r.year_level, section: r.section, subjects: r.subjects,
+        subject_count: r.subject_count, units: r.units };
+      return respond({ current_school_year_id: 7, school_years: [...past, { school_year_id: 7, label: '2026–2027', start_year: 2026,
+        semesters: [{ term: 1, label: 'First semester', enrollment: current }, { term: 2, label: 'Second semester', enrollment: null }] }] });
+    }
     if (path === `${ON}my-history/`) return respond({ results: s.completed ? [{ semester, source: 'onboarding', year_level: 1, course_code: 'BSIT',
       verification_basis: 'student_confirmed', clearance: result().clearance, fee: result().fee }] : [] });
     return respond({ error: { code: 'not_found' } }, 404);
@@ -155,7 +165,8 @@ async function stepOne(page, choice, shoot = false) {
 test('Regular: four steps, automatic prescribed subjects, bound submission and the completion screen', async () => {
   const fake = studentServer();
   await scene(fake.handle, async (page) => {
-    await page.getByRole('heading', { name: 'Semester academic information setup' }).waitFor(); // routed automatically
+    // CHANGED EXPECTATION (MT-01): Semester Onboarding is presented as Enrollment Verification.
+    await page.getByRole('heading', { name: 'Enrollment verification for the active semester' }).waitFor(); // routed automatically
     assert.equal(new URL(page.url()).search, '?view=semester-onboarding');
     assert.ok((await page.locator('main').innerText()).includes('2026–2027'));
     await stepOne(page, 'Regular', true);
@@ -185,7 +196,7 @@ test('Regular: four steps, automatic prescribed subjects, bound submission and t
     await page.getByLabel(CONFIRMATION).check();
     await evidence(page, '04-step-4-review-and-submit-regular');
     await submit.click();
-    await page.getByRole('heading', { name: 'Academic setup completed' }).waitFor();
+    await page.getByRole('heading', { name: 'Enrollment verification completed' }).waitFor();
     const done = await page.locator('main').innerText();
     for (const expected of ['First semester, S.Y. 2026–2027', 'Created', '₱1,500.00', 'Unpaid', 'Available', 'Recorded from your own confirmation'])
       assert.ok(done.includes(expected), expected);
@@ -201,7 +212,7 @@ test('Regular: four steps, automatic prescribed subjects, bound submission and t
       assert.ok(!('student_account_id' in post.body) && !('amount' in post.body), JSON.stringify(post.body)); // own record; fee from the server
     }
     await page.getByRole('button', { name: 'Proceed to dashboard' }).click();
-    await page.getByRole('status').filter({ hasText: 'Your academic setup is complete.' }).waitFor(); // the real dashboard
+    await page.getByRole('status').filter({ hasText: 'Your enrollment verification is complete.' }).waitFor(); // the real dashboard
     assert.equal(new URL(page.url()).search, '');
     await page.getByRole('button', { name: 'Open my semester' }).click();
     await page.getByRole('table', { name: 'Enrolled subject offerings' }).waitFor();
@@ -242,7 +253,7 @@ test('Irregular: offerings from several sections, search, duplicate subject guar
     await evidence(page, '04-step-4-review-and-submit-irregular');
     await page.getByLabel(CONFIRMATION).check();
     await page.getByRole('button', { name: 'Confirm and submit' }).click();
-    await page.getByRole('heading', { name: 'Academic setup completed' }).waitFor();
+    await page.getByRole('heading', { name: 'Enrollment verification completed' }).waitFor();
     assert.equal(fake.s.posts.filter((p) => p.path.endsWith('finalize/')).length, 1);
     assert.equal(selected !== null, true);
   }, '/dashboard?view=semester-onboarding');
@@ -337,9 +348,101 @@ test('a School Admin records an in-person verification with validated, minimized
   }, '/dashboard?view=student-verification');
 });
 
+// MT-01: an earlier School Year with its own historical values (Regular 1A, then Irregular without a section).
+const pastRecord = (id, label, type, section, list) => ({ participation_id: id, status: 'Verified', verification_basis: 'student_confirmed',
+  source: 'onboarding', semester: { semester_id: id, label, status: 'Closed', school_year_label: '2025–2026', start_date: null, end_date: null },
+  student_type: type, course, year_level: 1, section, subjects: list.map((o) => ({ subject_id: o.subject.subject_id, mis_code: o.mis_code,
+    code: o.subject.code, title: o.subject.title, units: o.subject.units, section: o.section.name, instructor: o.instructor })),
+  subject_count: list.length, units: units(list) });
+const PAST_YEAR = { school_year_id: 6, label: '2025–2026', start_year: 2025, semesters: [
+  { term: 1, label: 'First semester', enrollment: pastRecord(21, 'First semester', 'Regular', SECTIONS[2], OFFERINGS.slice(0, 2)) },
+  { term: 2, label: 'Second semester', enrollment: pastRecord(22, 'Second semester', 'Irregular', null, [OFFERINGS[5]]) }] };
+
+test('MT-01: School Year buttons stay hidden until finalization, then come from the real records only', async () => {
+  const fake = studentServer({ past: [PAST_YEAR] });
+  await scene(fake.handle, async (page) => {
+    await page.getByRole('heading', { name: 'Step 1: Student classification' }).waitFor();
+    assert.equal(await page.getByRole('tablist', { name: 'School years' }).count(), 0); // four steps only, no history
+    assert.equal(fake.s.enrollmentReads, 0);
+    await evidence(page, 'mt01-01-before-completion');
+    await page.getByRole('radio', { name: /^Regular student/ }).check();
+    await page.getByRole('button', { name: 'Save and continue' }).click();
+    await page.getByLabel('Course *', { exact: true }).selectOption('1');
+    await page.getByLabel('Year level *', { exact: true }).selectOption('1');
+    await page.getByLabel('Section *', { exact: true }).selectOption('2');
+    await page.getByRole('button', { name: 'Save and continue' }).click();
+    await page.getByRole('heading', { name: 'Step 3: Enrolled subjects' }).waitFor();
+    const prescribed = page.getByRole('table', { name: 'Prescribed subject offerings' });
+    await prescribed.getByRole('columnheader').first().waitFor(); // rendered after the subjects load
+    const headers = await prescribed.getByRole('columnheader').allInnerTexts();
+    assert.deepEqual(headers.map((h) => h.toLowerCase()), ['mis code', 'subject code', 'title / description', 'units', 'class section', 'instructor']);
+    await page.getByRole('button', { name: 'Save and continue' }).click();
+    await page.getByRole('heading', { name: 'Step 4: Review and submit' }).waitFor();
+    const reviewed = page.getByRole('table', { name: /Enrolled subject offerings/ });
+    await reviewed.getByRole('columnheader').first().waitFor();
+    const review = await reviewed.getByRole('columnheader').allInnerTexts();
+    assert.deepEqual(review.map((h) => h.toLowerCase()), ['mis code', 'subject code', 'title / description', 'units', 'class section', 'instructor']);
+    assert.equal(await page.getByRole('tablist', { name: 'School years' }).count(), 0);
+    await page.getByLabel(CONFIRMATION).check();
+    await page.getByRole('button', { name: 'Confirm and submit' }).click();
+    await page.getByRole('heading', { name: 'Enrollment verification completed' }).waitFor();
+    const tabs = page.getByRole('tablist', { name: 'School years' });
+    await tabs.waitFor();
+    assert.deepEqual(await tabs.getByRole('tab').allInnerTexts(), ['S.Y. 2025–2026', 'S.Y. 2026–2027']); // real years only, ascending
+    assert.equal(await tabs.getByRole('tab', { selected: true }).innerText(), 'S.Y. 2026–2027'); // the current School Year
+    const panel = page.getByRole('tabpanel', { name: 'S.Y. 2026–2027' });
+    const current = await panel.innerText();
+    for (const expected of ['First semester', 'BSIT', 'BSIT - 1A', 'Regular', 'Verified', 'Confirmed by you', '010024', 'Maria Santos',
+      'Enrolled subjects: 4', 'Total units: 7.0 units · 1 subject without recorded units', 'Second semester', 'Not enrolled']) {
+      assert.ok(current.includes(expected), expected);
+    }
+    await evidence(page, 'mt01-02-after-completion');
+    await tabs.getByRole('tab', { name: 'S.Y. 2025–2026' }).click();
+    const older = await page.getByRole('tabpanel', { name: 'S.Y. 2025–2026' }).innerText();
+    for (const expected of ['Regular', 'Irregular', 'No class section (Irregular)', 'BSIT - 1B', 'Jose Reyes', 'Enrolled subjects: 2', '6.0 units',
+      'Enrolled subjects: 1', '3.0 units']) assert.ok(older.includes(expected), expected);
+    assert.ok(!older.includes('Not enrolled'));
+    await evidence(page, 'mt01-03-school-year-switched');
+    await tabs.getByRole('tab', { selected: true }).press('ArrowRight'); // keyboard: the selection follows focus
+    assert.equal(await tabs.getByRole('tab', { selected: true }).innerText(), 'S.Y. 2026–2027');
+    assert.ok(await tabs.getByRole('tab', { name: 'S.Y. 2026–2027' }).evaluate((el) => el === document.activeElement));
+    assert.equal(fake.s.posts.filter((post) => post.path.endsWith('my-enrollments/')).length, 0); // read only
+  }, '/dashboard?view=semester-onboarding');
+});
+
+test('MT-01: a returning Student sees the records on every later visit; Irregular choices use the six-column table', async () => {
+  const done = studentServer({ completed: true, past: [PAST_YEAR] });
+  await scene(done.handle, async (page) => {
+    await page.getByRole('tablist', { name: 'School years' }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Enrollment verification completed' }).count(), 0); // shown once, after finalizing
+    assert.equal(await page.getByRole('heading', { name: /^Step / }).count(), 0);
+    assert.ok((await page.locator('main').innerText()).includes('Your enrollment verification for First semester, S.Y. 2026–2027 is complete.'));
+    const nav = await page.getByRole('navigation').first().innerText();
+    assert.ok(nav.includes('Enrollment verification') && !nav.includes('Semester onboarding')); // still in the sidebar after completion
+  }, '/dashboard?view=semester-onboarding');
+  const fake = studentServer();
+  await scene(fake.handle, async (page) => {
+    await stepOne(page, 'Irregular');
+    await page.getByLabel('Course *', { exact: true }).selectOption('1');
+    await page.getByLabel('Year level *', { exact: true }).selectOption('1');
+    await page.getByRole('button', { name: 'Save and continue' }).click();
+    await page.getByLabel('Search offerings').fill('Computer Programming');
+    await page.getByRole('checkbox', { name: /MIS 10021 / }).check();
+    await page.getByRole('checkbox', { name: /MIS 10033 / }).check();
+    const table = page.getByRole('table', { name: 'Selected subjects' });
+    await table.getByRole('columnheader').first().waitFor();
+    const headers = await table.getByRole('columnheader').allInnerTexts();
+    assert.deepEqual(headers.map((h) => h.toLowerCase()), ['mis code', 'subject code', 'title / description', 'units', 'class section', 'instructor', 'actions']);
+    const rows = await table.getByRole('row').allInnerTexts();
+    assert.ok(rows[1].includes('BSIT - 1A') && rows[1].includes('Maria Santos') && rows[2].includes('BSIT - 1B') && rows[2].includes('Jose Reyes'));
+    await page.getByRole('button', { name: 'Remove CC 102', exact: true }).click();
+    assert.equal(await table.getByRole('row').count(), 2);
+  }, '/dashboard?view=semester-onboarding');
+});
+
 const SCENES = [
   ['Step 1', () => studentServer(), 'semester-onboarding', 'Step 1: Student classification'],
-  ['completed', () => studentServer({ completed: true }), 'semester-onboarding', 'Academic setup completed'],
+  ['completed', () => studentServer({ completed: true, past: [PAST_YEAR] }), 'semester-onboarding', 'Enrollment records'],
   ['clearance required', () => studentServer({ state: 'clearance_required', previousClearance: null }), 'semester-onboarding', 'Clearance required'],
   ['my semester', () => studentServer({ completed: true }), 'my-subjects', 'Clearance and fee history'],
 ];

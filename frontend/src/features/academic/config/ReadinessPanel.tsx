@@ -60,7 +60,7 @@ export function ReadinessPanel({ semesterId, reloadKey }: { semesterId: number; 
           {' '}<strong className="dashboard-heading">{data.counts.not_configured}</strong> not configured, of {plural(data.counts.total, 'active class section')} assessed.</p>
         {data.warnings.includes('incomplete_sections') && (
           <p role="status" className="dashboard-warning mt-3 rounded-xl border p-3 text-sm"><span aria-hidden="true" className="mr-2 font-bold">!</span>
-            Activation does not wait for every section, but students of incomplete sections cannot complete their academic setup until the
+            Activation does not wait for every section, but students of incomplete sections cannot complete their enrollment verification until the
             listed gaps are fixed.</p>)}
         {!data.participation_recorded && data.counts.total > 0 && (
           <p className="dashboard-muted mt-2 text-xs">The Workspace does not record which sections run this semester. The assessment covers active

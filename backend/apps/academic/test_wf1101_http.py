@@ -108,6 +108,8 @@ class RouteSurfaceTests(SimpleTestCase):
             on + "subjects/": st.OnboardingSubjectsView, on + "academic-info/": st.OnboardingAcademicInfoView,
             on + "review/": st.OnboardingReviewView, on + "finalize/": st.OnboardingFinalizeView,
             on + "my-semester/": st.MySemesterView, on + "my-history/": st.MyHistoryView,
+            # CHANGED EXPECTATION (MT-01): own finalized enrollment records by School Year (read only).
+            on + "my-enrollments/": st.MyEnrollmentsView,
             ver + "students/": st.StudentSearchView, ver + "students/<int:student_account_id>/": st.StudentRecordView,
             ver + "evidence/": st.EvidenceRecordView, ver + "evidence/<int:evidence_id>/revoke/": st.EvidenceRevokeView,
             ver + "gaps/": st.GapRecordView, ver + "gaps/<int:gap_id>/revoke/": st.GapRevokeView,

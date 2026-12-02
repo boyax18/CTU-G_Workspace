@@ -3,7 +3,7 @@
  * While the session operates as a Student (the switch is on and the selected Student context or
  * Student read hint requires a status check), semester-dependent views open
  * only after the server reports a finalized onboarding for the CURRENT Active semester. Otherwise the
- * Student is routed (history *replaced*, so Back never loops) to Semester onboarding, which shows the
+ * Student is routed (history *replaced*, so Back never loops) to Enrollment verification, which shows the
  * no-active-semester, onboarding, Pending Verification, Clearance Required or verification-needed state.
  *
  * Nothing is stored in the browser: the status is re-read on every mount, role switch, window focus,

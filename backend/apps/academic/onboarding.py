@@ -1,5 +1,10 @@
 """WF-05.05 Student Semester Onboarding: four steps and one automatic atomic finalization.
 
+MT-01 (2 Dec 2026): the user-facing name is **Enrollment Verification**. Internal identifiers, routes,
+database names and permission codes keep the onboarding names. After finalization the Student's own
+finalized records are shown by School Year (``my_enrollments``); there is still no separate post-submission
+administrative verification.
+
 Owner-authorized restricted local development (26 Nov 2026; revised 30 Nov 2026). Default off:
 WORKSPACE_STUDENT_ONBOARDING_ENABLED (status, steps, review, own records) and
 WORKSPACE_STUDENT_ONBOARDING_FINALIZATION_ENABLED (the finalization), both on top of the base
@@ -59,7 +64,7 @@ from . import eligibility, services
 from .models import (
     MAX_YEAR_LEVEL, MIN_YEAR_LEVEL, Course, CurriculumSubject, DefinitionStatus, OnboardingStatus, ParticipationSource,
     ParticipationSubject, Section, Semester, SemesterOnboarding, SemesterOnboardingSubject, SemesterParticipation,
-    SemesterStatus, StudentType, SubjectOffering, VerificationBasis,
+    SemesterStatus, SemesterTerm, StudentType, SubjectOffering, VerificationBasis,
 )
 from .student_access import authorize_student, lock_and_authorize_student
 
@@ -102,7 +107,7 @@ class OnboardingRequired(Exception):
     def __init__(self, state):
         self.state = state
         self.route = dashboard_route(state)
-        super().__init__("Complete Student Semester Onboarding first.")
+        super().__init__("Complete Enrollment Verification first.")
 
 
 def dashboard_route(state):
@@ -545,7 +550,7 @@ def subject_options(*, actor, q=None):
 
 def _draft_write(actor, fn):
     if not onboarding_enabled():
-        raise services.AcademicPeriodUnavailable("Student Semester Onboarding is not activated.")
+        raise services.AcademicPeriodUnavailable("Enrollment Verification is not activated.")
     authorize_student(actor, WRITE_CODE, onboarding_enabled)
     try:
         with transaction.atomic(using=DB, durable=True):
@@ -816,7 +821,7 @@ def finalize(*, actor, expected_version, expected_fee_revision_id, expected_seme
     """Step 4 submission: automatic validation and atomic finalization (no post-submission approval)."""
     if not finalization_enabled():
         if not onboarding_enabled():
-            raise services.AcademicPeriodUnavailable("Student Semester Onboarding is not activated.")
+            raise services.AcademicPeriodUnavailable("Enrollment Verification is not activated.")
         raise services.AcademicPeriodFeatureDisabled("Onboarding finalization is not enabled.")
     if confirmed is not True:
         raise OnboardingConflict("confirmation_required")
@@ -858,6 +863,70 @@ def my_semester(*, actor):
     participation = _participation(auth.account, semester)
     return {"semester": semester_ref(semester), "student": _student_ref(auth.account),
             "result": _participation_result(participation)}
+
+
+ENROLLMENT_STATUS = "Verified"  # MT-01: a finalized participation is a completed Enrollment Verification
+MAX_HISTORY_PARTICIPATIONS = 40  # 20 school years of two semesters
+
+
+def _history_subject(row):
+    from .configuration import offering_mis_code
+    from .teaching import _full_name
+    return {"subject_id": row.subject_id, "mis_code": offering_mis_code(row.offering), "code": row.subject.code,
+            "title": row.subject.title, "units": _units(row.subject.units),
+            "section": row.offering.section.display_name, "instructor": _full_name(row.instructor)}
+
+
+def _history_enrollment(participation, rows):
+    """One finalized semester, read only from that participation and its own enrolled-subject rows."""
+    return {"participation_id": participation.pk, "status": ENROLLMENT_STATUS,
+            "verification_basis": participation.verification_basis, "source": participation.source,
+            "semester": semester_ref(participation.semester),
+            "student_type": participation.student_type,
+            "course": {"course_id": participation.course_id, "code": participation.course.code,
+                       "name": participation.course.name},
+            "year_level": participation.year_level,
+            "section": _section_payload(participation.section) if participation.section_id else None,
+            "subjects": [_history_subject(r) for r in rows], "subject_count": len(rows),
+            "units": unit_totals([r.subject for r in rows])}
+
+
+def my_enrollments(*, actor):
+    """MT-01: the Student's own finalized enrollment records grouped by School Year (read only).
+
+    Available once the CURRENT Active semester's Enrollment Verification is finalized, or while no semester
+    is Active (completed history stays readable); otherwise ``OnboardingRequired``. Every value comes from
+    the finalized participation and its enrolled-subject rows (historical classification, year level, Class
+    Section and the instructor recorded at finalization), never from the current curriculum, instructor
+    assignments or Class Section configuration. Only School Years with a finalized participation appear,
+    and a semester without one is reported as not enrolled (null), never fabricated.
+    """
+    auth = _read(actor)
+    student = auth.account
+    semester = active_semester()
+    if semester is not None and _participation(student, semester) is None:
+        raise OnboardingRequired(state_for(student, semester)["state"])
+    participations = list(SemesterParticipation.objects.using(DB)
+                          .select_related("semester__school_year", "course", "section__course")
+                          .filter(student=student)
+                          .order_by("-semester__school_year__start_year", "-semester__term")[:MAX_HISTORY_PARTICIPATIONS])
+    rows = {}
+    for row in (ParticipationSubject.objects.using(DB)
+                .select_related("subject", "offering__subject", "offering__section__course", "instructor__profile")
+                .filter(participation_id__in=[p.pk for p in participations])
+                .order_by("participation_id", "subject__code")):
+        rows.setdefault(row.participation_id, []).append(row)
+    years = {}
+    for p in sorted(participations, key=lambda p: (p.semester.school_year.start_year, p.semester.term)):
+        year = p.semester.school_year
+        entry = years.setdefault(year.pk, {"school_year_id": year.pk, "label": year.label,
+                                           "start_year": year.start_year, "terms": {}})
+        entry["terms"][p.semester.term] = _history_enrollment(p, rows.get(p.pk, []))
+    return {"current_school_year_id": semester.school_year_id if semester is not None else None,
+            "school_years": [{"school_year_id": y["school_year_id"], "label": y["label"], "start_year": y["start_year"],
+                              "semesters": [{"term": term, "label": SemesterTerm(term).label,
+                                             "enrollment": y["terms"].get(term)} for term in (1, 2)]}
+                             for y in years.values()]}
 
 
 def my_history(*, actor):

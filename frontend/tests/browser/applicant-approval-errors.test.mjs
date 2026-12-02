@@ -518,3 +518,35 @@ test('responsive 360–1440px in Light, System-dark and Dark with composited AA 
     assert.equal(fake.state.approvals.length, 0);
   }, VIEW);
 });
+
+test('confirmation surfaces and their scrims follow both styles in every palette', async () => {
+  const fake = server();
+  await scene(fake.handle, async (page) => {
+    for (const [preference, scheme] of [['light', 'light'], ['system', 'dark'], ['dark', 'dark']]) {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+      for (const visualStyle of ['solid', 'glass']) {
+        await page.evaluate(([theme, style]) => {
+          localStorage.setItem('ctug-theme', theme);
+          localStorage.setItem('ctug-style', style);
+        }, [preference, visualStyle]);
+        await page.setViewportSize({ width: visualStyle === 'glass' ? 768 : 360, height: 840 });
+        await page.goto(new URL(at(6501), page.url()).href);
+        await fillAttestation(page);
+        await page.getByRole('button', { name: 'Approve application' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Confirm approval?' });
+        await dialog.waitFor();
+        assert.deepEqual(await dialog.evaluate((element) => [
+          getComputedStyle(element).backdropFilter,
+          getComputedStyle(element, '::backdrop').backdropFilter,
+          getComputedStyle(element).animationName,
+        ]), visualStyle === 'glass' ? ['blur(18px)', 'blur(8px)', 'none'] : ['none', 'none', 'none']);
+        for (const { text, ratio } of await contrastReport(page, 'dialog h3, dialog p, dialog button')) {
+          assert.ok(ratio >= 4.5, `${preference} ${visualStyle} "${text}" ${ratio.toFixed(2)}`);
+        }
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'hidden' });
+      }
+    }
+    assert.equal(fake.state.approvals.length, 0);
+  }, VIEW);
+});

@@ -90,7 +90,7 @@ export default function UserMenu({ schoolId, roles, items, navigate, signOut, si
           role="menu"
           aria-label="Account"
           onKeyDown={onMenuKey}
-          className="dashboard-panel absolute right-0 z-[60] mt-2 w-64 rounded-xl border p-2 shadow-lg"
+          className="dashboard-account-menu absolute right-0 z-[60] mt-2 w-64 rounded-xl border p-2"
         >
           <div className="border-b px-3 pb-2 pt-1 md:hidden" role="none">
             <p className="dashboard-heading type-id">{schoolId}</p>

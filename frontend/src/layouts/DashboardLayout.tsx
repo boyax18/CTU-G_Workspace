@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import '../css/theme.css';
-import ThemeProvider from '../contexts/ThemeProvider';
 import { DashboardContext } from '../contexts/DashboardContext';
 import type { DashboardSubpage } from '../contexts/DashboardContext';
 import DashboardShell from '../components/dashboard/DashboardShell';
@@ -154,59 +152,55 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
   if (state.status !== 'ready' || !session || !value) {
     return (
-      <ThemeProvider>
-        <div className="dashboard-app flex min-h-screen items-center justify-center px-6">
-          <section className="dashboard-panel w-full max-w-md rounded-2xl border p-7 shadow-lg" aria-live="polite">
-            <p className="dashboard-accent mb-2 text-sm font-bold">CTU-G Workspace</p>
-            {state.status === 'loading' && (
-              <><h1 className="dashboard-heading text-xl font-semibold">Checking your session…</h1>
-                <p className="dashboard-muted mt-2 text-sm">Your workspace will appear after verification.</p></>
-            )}
-            {(state.status === 'anonymous' || state.status === 'ended') && (
-              <><h1 className="dashboard-heading text-xl font-semibold">Sign in required</h1>
-                <p role="status" className="dashboard-muted mt-2 text-sm">
-                  {state.status === 'ended'
-                    ? 'Your session has ended. Sign in again to continue.'
-                    : 'Sign in using an approved, active Workspace account.'}
-                </p>
-                <a className="dashboard-primary-link mt-5 inline-flex min-h-11 items-center rounded-lg px-4 py-2 text-sm font-medium" href="/#login">Return to sign-in</a></>
-            )}
-            {state.status === 'error' && (
-              <><h1 className="dashboard-heading text-xl font-semibold">Session unavailable</h1>
-                <p role="alert" className="dashboard-muted mt-2 text-sm">We could not verify your session.</p>
-                <button type="button" className="dashboard-primary-link mt-5 rounded-lg px-4 py-2 text-sm font-medium"
-                  onClick={() => { setState({ status: 'loading' }); setRefresh((v) => v + 1); }}>
-                  Try again
-                </button></>
-            )}
-          </section>
-        </div>
-      </ThemeProvider>
+      <div className="dashboard-app flex min-h-screen items-center justify-center px-6">
+        <section className="dashboard-panel w-full max-w-md rounded-2xl border p-7 shadow-lg" aria-live="polite">
+          <p className="dashboard-accent mb-2 text-sm font-bold">CTU-G Workspace</p>
+          {state.status === 'loading' && (
+            <><h1 className="dashboard-heading text-xl font-semibold">Checking your session…</h1>
+              <p className="dashboard-muted mt-2 text-sm">Your workspace will appear after verification.</p></>
+          )}
+          {(state.status === 'anonymous' || state.status === 'ended') && (
+            <><h1 className="dashboard-heading text-xl font-semibold">Sign in required</h1>
+              <p role="status" className="dashboard-muted mt-2 text-sm">
+                {state.status === 'ended'
+                  ? 'Your session has ended. Sign in again to continue.'
+                  : 'Sign in using an approved, active Workspace account.'}
+              </p>
+              <a className="dashboard-primary-link mt-5 inline-flex min-h-11 items-center rounded-lg px-4 py-2 text-sm font-medium" href="/#login">Return to sign-in</a></>
+          )}
+          {state.status === 'error' && (
+            <><h1 className="dashboard-heading text-xl font-semibold">Session unavailable</h1>
+              <p role="alert" className="dashboard-muted mt-2 text-sm">We could not verify your session.</p>
+              <button type="button" className="dashboard-primary-link mt-5 rounded-lg px-4 py-2 text-sm font-medium"
+                onClick={() => { setState({ status: 'loading' }); setRefresh((v) => v + 1); }}>
+                Try again
+              </button></>
+          )}
+        </section>
+      </div>
     );
   }
 
   return (
-    <ThemeProvider>
-      <DashboardContext.Provider value={value}>
-        <StudentDashboardGateProvider session={session}>
-        <DashboardShell
-          session={session}
-          view={view}
-          viewPermitted={canOpenDashboardView(view, session.permissions)}
-          subpage={subpage}
-          openSubpage={openSubpage}
-          navigate={navigate}
-          signOut={signOut}
-          signingOut={signingOut}
-          signOutError={signOutError}
-          switchingRole={switchingRole}
-          roleSwitchError={roleSwitchError}
-          switchRole={(roleId) => { void switchRole(roleId); }}
-        >
-          {children}
-        </DashboardShell>
-        </StudentDashboardGateProvider>
-      </DashboardContext.Provider>
-    </ThemeProvider>
+    <DashboardContext.Provider value={value}>
+      <StudentDashboardGateProvider session={session}>
+      <DashboardShell
+        session={session}
+        view={view}
+        viewPermitted={canOpenDashboardView(view, session.permissions)}
+        subpage={subpage}
+        openSubpage={openSubpage}
+        navigate={navigate}
+        signOut={signOut}
+        signingOut={signingOut}
+        signOutError={signOutError}
+        switchingRole={switchingRole}
+        roleSwitchError={roleSwitchError}
+        switchRole={(roleId) => { void switchRole(roleId); }}
+      >
+        {children}
+      </DashboardShell>
+      </StudentDashboardGateProvider>
+    </DashboardContext.Provider>
   );
 }

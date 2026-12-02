@@ -159,8 +159,8 @@ export default function ForgotPasswordPage() {
   const waitNote = retryWait > 0 && <p id="recover-retry-wait" className="fg-muted text-xs">Try again in {retryWait} seconds.</p>;
 
   return (
-    <section className="mx-auto w-full max-w-md px-4 py-12" aria-labelledby="forgot-title">
-      <div className="surface-glass rounded-2xl p-6 sm:p-8">
+    <section className="public-auth-frame max-w-md" aria-labelledby="forgot-title">
+      <div className="surface-glass public-auth-panel">
         <h1 id="forgot-title" className="fg-strong type-auth-heading">Forgot Password</h1>
         {stage === 'email' && <p className="fg-muted mt-2 text-sm">Enter the email registered to your account. If it matches an eligible account, we'll send a 6-digit code.</p>}
         {failure && (

@@ -125,8 +125,8 @@ export default function RegisterPage() {
   const sectionHeading = 'fg-strong mb-4 w-full border-b border-[var(--surface-edge)] pb-3 text-sm font-semibold';
 
   return (
-    <section className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14" aria-labelledby="registration-title">
-      <div className="surface-glass rounded-2xl p-6 sm:p-8">
+    <section className="public-auth-frame max-w-3xl" aria-labelledby="registration-title">
+      <div className="surface-glass public-auth-panel">
         <p className="fg-accent text-xs font-semibold uppercase tracking-widest">CTU-G Workspace</p>
         <h1 id="registration-title" className="fg-strong mt-2 type-auth-heading">Create Account</h1>
         <>

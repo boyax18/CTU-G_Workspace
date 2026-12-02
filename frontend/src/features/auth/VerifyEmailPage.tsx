@@ -141,8 +141,8 @@ export default function VerifyEmailPage() {
   const codeError = failure?.fields.code?.join(' ') || (failure?.code === 'otp_invalid' ? failure.message : undefined);
 
   return (
-    <section className="mx-auto w-full max-w-xl px-4 py-10 sm:px-6 sm:py-14" aria-labelledby="verification-title">
-      <div className="surface-glass rounded-2xl p-6 sm:p-8">
+    <section className="public-auth-frame max-w-xl" aria-labelledby="verification-title">
+      <div className="surface-glass public-auth-panel">
         <p className="fg-accent text-xs font-semibold uppercase tracking-widest">CTU-G Workspace</p>
         <h1 id="verification-title" className="fg-strong mt-2 type-auth-heading">Verify your email</h1>
         {complete ? (

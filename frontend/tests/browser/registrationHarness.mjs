@@ -36,8 +36,8 @@ before(async () => {
 
 after(async () => { await browser?.close(); server?.kill(); });
 
-async function scene(handler, check, pathname = '/register/verify') {
-  const context = await browser.newContext();
+async function scene(handler, check, pathname = '/register/verify', { preparePage, ...contextOptions } = {}) {
+  const context = await browser.newContext(contextOptions);
   const page = await context.newPage();
   const seen = { mutations: [], statusReads: 0, csrfReads: 0 };
   await page.route('**/*', async route => {
@@ -55,7 +55,7 @@ async function scene(handler, check, pathname = '/register/verify') {
     if (url.pathname.endsWith('/verification/')) seen.statusReads++;
     return handler({ path: url.pathname, request, route, respond, seen });
   });
-  try { await page.goto(origin + pathname); await check(page, seen); }
+  try { await preparePage?.(page); await page.goto(origin + pathname); await check(page, seen); }
   finally { await context.close(); }
 }
 

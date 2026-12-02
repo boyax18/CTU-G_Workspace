@@ -22,8 +22,7 @@ export function focusLoginForm(): void {
     window.location.assign('/#login');
     return;
   }
-  scrollToSection('home');
-  window.setTimeout(() => {
-    document.getElementById('school-id')?.focus({ preventScroll: true });
-  }, 600);
+  const login = document.getElementById('login');
+  login?.scrollIntoView({ block: 'start', behavior: behavior() });
+  (document.getElementById('school-id') ?? login)?.focus({ preventScroll: true });
 }

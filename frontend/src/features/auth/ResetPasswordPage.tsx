@@ -7,8 +7,8 @@ export default function ResetPasswordPage() {
     if (window.location.hash) window.history.replaceState(null, '', '/reset-password');
   }, []);
   return (
-    <section className="mx-auto w-full max-w-md px-4 py-12" aria-labelledby="reset-title">
-      <div className="surface-glass rounded-2xl p-6 sm:p-8">
+    <section className="public-auth-frame max-w-md" aria-labelledby="reset-title">
+      <div className="surface-glass public-auth-panel">
         <h1 id="reset-title" className="fg-strong type-auth-heading">Reset Password</h1>
         <p className="fg-body mt-4 text-sm">Password reset links are no longer used. Request a 6-digit code instead.</p>
         <a className="link-accent mt-4 inline-block text-sm" href="/forgot-password">Go to Forgot Password</a>

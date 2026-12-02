@@ -2,11 +2,11 @@
 
 ## 1. Page layouts
 
-### 1.1 Public form page (Current: `/register`, `/register/verify`, `/forgot-password`)
+### 1.1 Public form page (Current)
 
 ```tsx
-<section className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14" aria-labelledby="x-title">
-  <div className="surface-glass rounded-2xl p-6 sm:p-8">
+<section className="public-auth-frame max-w-3xl" aria-labelledby="x-title">
+  <div className="surface-glass public-auth-panel">
     <p className="fg-accent text-xs font-semibold uppercase tracking-widest">CTU-G Workspace</p>
     <h1 id="x-title" className="fg-strong type-auth-heading mt-2">…</h1>
     <p className="fg-muted mt-2 text-sm leading-relaxed">One-sentence purpose.</p>
@@ -14,10 +14,10 @@
   </div>
 </section>
 ```
-Use `max-w-xl` for single-purpose steps (verification, reset). Put the back link last: `link-accent block text-center text-sm`.
+Use `max-w-xl` for verification and `max-w-md` for recovery and the reset pointer. Put the back link last: `link-accent block text-center text-sm`.
 
 ### 1.2 Public home sections (Current)
-Each section is `screen-section scroll-mt-16` (fills the viewport under the 64px header and snaps). Content sits in `mx-auto w-full max-w-[1920px] px-4 sm:px-6 lg:px-8`. Add a section id to `PAGE_SECTION_IDS` in `utils/constants.ts`, and to `NAV_ITEMS` if it belongs in the nav. Snap scrolling is enabled on `/` only.
+The hero uses `.public-hero-layout` and the styled `#login` panel. Sign In scrolls to the panel and focuses the first field. `screen-section` gives public home sections room below the sticky 64px header. Desktop with a fine pointer uses proximity snapping and preserves natural scrolling through tall sections. Touch, tablet and reduced-motion layouts scroll natively. Add new section IDs through the existing constants and navigation registry.
 
 ### 1.3 Dashboard view (Current: `features/dashboard/SessionDashboardPage.tsx`)
 
@@ -30,7 +30,7 @@ Each section is `screen-section scroll-mt-16` (fills the viewport under the 64px
   </section>
 </div>
 ```
-**Current surfaces.** The dashboard uses the shared Ivory, Emerald or Midnight palette. Use opaque `.dashboard-panel` on tables, forms, filters, financial and administrative screens, menus and states. The `.dashboard-glass` compatibility class is for raised overview cards. Keep the campus photo in the dashboard welcome banner and on the public pages. Verify composited contrast where text sits over photography or translucent public glass.
+**Current surfaces.** The dashboard uses the shared Ivory, Emerald or Midnight palette. Use `.dashboard-panel` for forms, filters and administrative screens. Tables use the opaque data fill in both styles. Use `.dashboard-glass` for raised overview cards, and the appearance menu and dialog tokens for overlays. Keep the campus photo in the dashboard welcome banner and on the public pages. Verify composited contrast where text sits over photography or translucent public glass.
 
 The shell (Dashboard Shell v0.1) supplies the global header, the breadcrumb/context row and the page `h1` from the navigation registry (label and description), plus the `<main>`. Views never render their own page title: they start at `h2` for their sections. Use `.dashboard-eyebrow` only for small group labels inside a view (for example the module groups on the dashboard).
 
@@ -39,20 +39,20 @@ The shell (Dashboard Shell v0.1) supplies the global header, the breadcrumb/cont
 | Pattern | Below the breakpoint | At or above it |
 | --- | --- | --- |
 | Public nav | Hamburger → dropdown menu (`<1152px`) | Inline nav + Sign In / Get Started |
-| Dashboard nav | Off-canvas drawer + scrim (`<1024px`) | Pinned 272px sidebar |
+| Dashboard nav | Off-canvas drawer + scrim (`<1024px`) | Pinned 252px sidebar with a 64px rail |
 | Hero | Stacked, centered (`<1024px`) | Two columns: text left, login card right |
 | Card grids | 1 column | `sm:grid-cols-2` → `lg:grid-cols-4` (public services), `sm:grid-cols-2 xl:grid-cols-3` (dashboard modules), `sm:grid-cols-2 lg:grid-cols-3` (stats) |
 | Form fields | 1 column | `sm:grid-cols-2` |
 | Button rows | `flex-col` full width (hero) or `flex-wrap gap-3` | `sm:flex-row` |
 | Tables | `overflow-x-auto` wrapper; the table keeps `min-w-[580px]` | Full width |
-| Theme toggle | In the mobile menu (public) or hidden from the topbar (`<640px`) | In the header or topbar |
+| Appearance | Header control with a viewport-clamped dropdown | Header control with its dropdown aligned to the trigger |
 | Typography | Below 768px, public hero 40px and dashboard module title 28px | From 768px, 52px and 30px. From 1024px, 64px and 32px. See TOKENS.md §2 for other roles |
 
-Touch targets: new controls are **at least 44×44px** on touch layouts (`min-h-11`, as the sidebar links already are). Public `Button` uses a 44px minimum on touch layouts. The theme toggle and several compact controls retain their current geometry (AUDIT A-11).
+Touch targets: new controls are **at least 44×44px** on touch layouts (`min-h-11`, as the sidebar links already are). Public `Button` uses a 44px minimum on touch layouts. Appearance rows and triggers use a 44px minimum. Several compact legacy controls retain their previous geometry (AUDIT A-11).
 
 Test at 360, 768, 1024 and 1440px. No horizontal page scroll at 360px. Only tables may scroll horizontally, inside their wrapper.
 
-**Standard for later shell work.** Sidebar widths are 252px expanded and 64px collapsed. Level 1 is the primary module sidebar. Level 2 is horizontal mini-feature navigation. Level 3 is for optional categories and sub-features. Keep functional actions separate and reuse the existing registry and `MiniFeatureTabs.tsx` where applicable. The master module groupings in the dashboard shell design are **Proposed**.
+**Standard for UI-09 navigation.** The current sidebar widths are 252px expanded and 64px collapsed. Level 1 is the primary module sidebar. Level 2 is horizontal mini-feature navigation. Level 3 is for optional categories and sub-features. Keep functional actions separate and reuse the existing registry and `MiniFeatureTabs.tsx` where applicable. The master module groupings in the dashboard shell design are **Proposed**.
 
 ## 3. Forms and validation (Standard, matching the current registration and login forms)
 
@@ -118,7 +118,7 @@ Say in plain language what failed and offer a recovery action ("We could not ver
 - Counts: show exact numbers (no "1.2k" abbreviations). Volumes are small and records are official.
 
 ### 5.6 Optimistic UI
-**Not allowed** for account, permission, review, clearance or financial actions. Update the UI only after the server confirms. Optimistic updates are allowed only for local view state (filters, the theme, a collapsed panel).
+**Not allowed** for account, permission, review, clearance or financial actions. Update the UI only after the server confirms. Optimistic updates are allowed only for local view state (filters, appearance preferences, a collapsed panel).
 
 ## 6. Tables (Current: the registration review queue)
 

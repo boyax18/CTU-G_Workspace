@@ -28,7 +28,7 @@ export function DashboardNavLink({ item, active, navigate, collapsed = false }: 
       href={getDashboardHref(item.id)}
       onClick={(event) => followLink(event, item.id, navigate)}
       aria-current={active === item.id ? 'page' : undefined}
-      title={collapsed ? `${item.label}${soon ? ' (Soon)' : ''}` : undefined}
+      data-rail-tooltip={collapsed ? `${item.label}${soon ? ' (Soon)' : ''}` : undefined}
       className={`${linkBase} ${collapsed ? 'justify-center' : ''} ${active === item.id ? 'dashboard-nav-active' : ''}`}
     >
       <DashboardIcon name={item.icon} />

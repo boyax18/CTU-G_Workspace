@@ -1,6 +1,6 @@
 # Design tokens
 
-**Current** tokens live in `frontend/src/css/theme.css`, `frontend/src/css/dashboard.css` and `frontend/src/index.css`. Approved dimensions that await shell work are labelled **Standard**.
+**Current** tokens live in `frontend/src/css/theme.css`, `frontend/src/css/appearance.css`, `frontend/src/css/dashboard.css` and `frontend/src/index.css`.
 
 ## 0. Themes
 
@@ -11,7 +11,15 @@
 | `system` (default) | Dark | `dark` | Emerald & Champagne Gold |
 | `dark` | Either | `dark theme-black` | Midnight Navy & Teal |
 
-`ThemeProvider` keeps the existing selector, observes OS changes, sets `color-scheme` to the resolved light/dark value and stores the preference in `localStorage['ctug-theme']`. The browser theme color follows `--bg-from`.
+### 0.1 Independent visual style (Current)
+
+The head script in `frontend/index.html` applies stored preferences before React mounts. Valid values are `light`, `system`, and `dark` under `localStorage['ctug-theme']`, and `solid` and `glass` under `localStorage['ctug-style']`. Invalid or unavailable storage uses System and Glass. `ThemeProvider` applies changes immediately, sets `color-scheme`, keeps the theme compatibility classes, and sets `data-style` on the root. The browser theme color follows `--bg-from`. An OS appearance change affects the palette only while System is selected.
+
+| Effective palette | Solid | Glass |
+| --- | --- | --- |
+| Ivory & Forest Green | Ivory Solid | Frosted Ivory |
+| Emerald & Champagne Gold | Emerald Solid | Emerald Glass |
+| Midnight Navy & Teal | Midnight Solid | Midnight Glass |
 
 ## 1. Color
 
@@ -87,32 +95,52 @@ Use the canvas for most of the page, distinct tones for navigation and content, 
 
 | Role | Aliases and values |
 | --- | --- |
-| Public glass and pills | `--glass-bg` and `--pill-bg` use a 90% panel tint. `--glass-border`, `--pill-border` and `--header-border` use `--surface-edge`. `--glass-ring` is `rgb(255 255 255 / 7%)`. `--pill-fg` uses `--fg-accent`. |
-| Header and menu | `--header-bg` uses a 96% header tint, `--menu-bg` and `--thumb-bg` use `--surface-panel`, and `--nav-hover` uses `--surface-raised`. `--header-shadow` uses `--shadow-contact-quiet`, while `--header-shadow-scrolled` and `--glass-shadow` use `--shadow-raised`. |
-| Accent and outline | `--accent-soft` is a 10% accent tint. `--accent-pressed-surface` mixes 18% accent into the panel for pressed secondary and outline actions. `--outline-fg` uses `--fg-accent`, `--outline-border` uses `--control-edge` and `--outline-hover` and `--toggle-bg` use `--accent-soft`. |
+| Public glass and pills | `--glass-bg` and `--pill-bg` use `--appearance-public-card`. `--glass-border` and `--header-border` use `--appearance-border`. `--pill-border` uses `--surface-edge`. `--glass-ring` is `rgb(255 255 255 / 7%)`. `--pill-fg` uses `--fg-accent`. |
+| Header and menu | `--header-bg` uses `--appearance-header`, `--menu-bg` uses `--appearance-menu`, and `--nav-hover` uses `--surface-raised`. `--header-shadow` uses `--shadow-contact-quiet`, while `--header-shadow-scrolled` and `--glass-shadow` use `--shadow-raised`. |
+| Accent and outline | `--accent-soft` is a 10% accent tint. `--accent-pressed-surface` mixes 18% accent into the panel for pressed secondary and outline actions. `--outline-fg` uses `--fg-accent`, `--outline-border` uses `--control-edge` and `--outline-hover` uses `--accent-soft`. |
 | Secondary action | `--secondary-bg` uses `--surface-panel`, `--secondary-hover` uses `--surface-raised`, `--secondary-border` uses `--control-edge` and `--secondary-fg` uses `--fg-strong`. |
-| Field | `--field-bg` uses `--surface-panel`, `--field-border` uses `--control-edge`, `--field-focus` uses `--fg-focus`, `--field-ring` is a 24% focus tint, `--placeholder` uses `--fg-muted` and `--autofill-bg` uses `--surface-raised`. |
-| Feedback | `--fg-error` aliases `--error-fg`. The warning `.notice` uses `--notice-bg` and `--notice-fg`, which alias the warning pair. `.notice-error`, `.notice-success` and `.notice-info` use the corresponding semantic pairs. |
+| Field | `--field-bg` uses `--appearance-input`, `--field-border` uses `--control-edge`, `--field-focus` uses `--fg-focus`, `--field-ring` is a 24% focus tint, `--placeholder` uses `--fg-muted` and `--autofill-bg` uses `--surface-raised`. |
+| Feedback | `--fg-error` aliases `--error-fg`. Notice backgrounds use the corresponding appearance fills and keep the independent semantic foregrounds. `--notice-bg` and `--notice-fg` are the warning aliases. |
 | Background stops | `--bg-via` and `--bg-to` alias `--surface-header` and `--surface-raised`. |
 
-Campus photography remains on the public surface. The tinted photo sits behind public content and `.surface-glass` retains its blur. Pair `.fg-*`, `.btn-*`, `.field` and `.notice*` with the public surface.
+Campus photography remains on the public surface. The tinted photo sits behind public content and `.surface-glass` follows the chosen style. Pair `.fg-*`, `.btn-*`, `.field` and `.notice*` with the public surface.
 
 ### 1.4 Dashboard aliases (Current)
 
 | Role | Token and source |
 | --- | --- |
-| Canvas | `--db-background` → `linear-gradient(160deg, var(--bg-from) 66%, color-mix(in srgb, var(--bg-from) 78%, var(--surface-raised)))`, `--db-panel` → `var(--surface-panel)`, `--db-glass` → `var(--surface-raised)`, `--db-edge` → `var(--surface-edge)` |
-| Elevation | `--db-shadow` → `var(--shadow-raised)`, `--db-sheen` → `inset 0 1px 0 var(--glass-ring)`, `--db-glass-border` → `var(--surface-edge)`, `--db-glass-shadow` → `var(--shadow-raised)` |
-| Header and text | `--db-text` → `var(--fg-strong)`, `--db-muted` → `var(--fg-muted)`, `--db-topbar` → `var(--surface-header)`, `--db-topbar-border` → `var(--surface-edge)`, `--db-accent` → `var(--fg-accent)`, `--db-accent-soft` → `var(--accent-soft)` |
+| Canvas | `--db-background` → `--appearance-atmosphere` over `linear-gradient(160deg, var(--bg-from) 66%, color-mix(in srgb, var(--bg-from) 78%, var(--surface-raised)))`, `--db-panel` → `var(--appearance-panel)`, `--db-glass` → `var(--appearance-card)`, `--db-edge` → `var(--surface-edge)` |
+| Elevation | `--db-shadow` → `var(--shadow-raised)`, `--db-sheen` → `var(--appearance-sheen)`, `--db-glass-border` → `var(--appearance-border)`, `--db-glass-shadow` → `var(--shadow-raised)` |
+| Header and text | `--db-text` → `var(--fg-strong)`, `--db-muted` → `var(--fg-muted)`, `--db-topbar` → `var(--appearance-header)`, `--db-topbar-border` → `var(--appearance-border)`, `--db-accent` → `var(--fg-accent)`, `--db-accent-soft` → `var(--accent-soft)` |
 | Actions and controls | `--db-button` → `var(--accent)`, `--db-button-fg` → `var(--on-accent)`, `--db-button-hover` → `var(--accent-hover)`, `--db-button-active` → `var(--accent-active)`, `--db-outline-border` → `var(--control-edge)`, `--db-focus` → `var(--fg-focus)`, `--db-chip` → `var(--accent-soft)`, `--db-chip-fg` → `var(--fg-accent)` |
-| Navigation | `--db-sidebar` → `var(--sidebar-bg)`, `--db-sidebar-solid` → `var(--sidebar-bg)`, `--db-sidebar-edge` → `var(--sidebar-edge)`, `--db-sidebar-text` → `var(--sidebar-fg)`, `--db-sidebar-strong` → `var(--sidebar-fg)`, `--db-sidebar-muted` → `var(--sidebar-muted)`, `--db-sidebar-hover` → `var(--sidebar-hover)`, `--db-sidebar-active` → `var(--sidebar-active)`, `--db-sidebar-active-fg` → `var(--sidebar-active-fg)`, `--db-sidebar-bar` → `var(--sidebar-marker)`, `--db-scrim` → `var(--scrim)` |
-| Feedback | `--db-error` → `var(--error-fg)`, `--db-success-bg` → `var(--success-bg)`, `--db-success-edge` → `var(--success-edge)`, `--db-error-bg` → `var(--error-bg)`, `--db-error-edge` → `var(--error-edge)`, `--db-warning-bg` → `var(--warning-bg)`, `--db-warning-edge` → `var(--warning-edge)`, `--db-warning-fg` → `var(--warning-fg)`, `--db-info-bg` → `var(--info-bg)`, `--db-info-edge` → `var(--info-edge)` |
+| Navigation | `--db-sidebar` → `var(--appearance-sidebar)`, `--db-sidebar-solid` → `var(--sidebar-bg)`, `--db-sidebar-edge` → `var(--appearance-sidebar-border)`, `--db-sidebar-text` → `var(--sidebar-fg)`, `--db-sidebar-strong` → `var(--sidebar-fg)`, `--db-sidebar-muted` → `var(--sidebar-muted)`, `--db-sidebar-hover` → `var(--sidebar-hover)`, `--db-sidebar-active` → `var(--sidebar-active)`, `--db-sidebar-active-fg` → `var(--sidebar-active-fg)`, `--db-sidebar-bar` → `var(--sidebar-marker)`, `--db-scrim` → `var(--scrim)` |
+| Feedback | `--db-error` and `--db-warning-fg` alias the semantic foregrounds. `--db-success-bg`, `--db-error-bg`, `--db-warning-bg` and `--db-info-bg` alias their matching appearance fills. The matching `--db-*-edge` tokens alias the semantic edges. |
 
-The `.dashboard-glass` compatibility class uses an opaque raised surface for overview cards. Use `.dashboard-panel` for tables, forms, financial and administrative screens. Keep photo imagery in the existing welcome banner. The sidebar locally maps `--db-focus` to `--sidebar-focus` and `--db-error` to `--sidebar-error`. The welcome banner uses `--hero-*`, a 95% tint over the photo at the lighter stop, and the shared decorative ring. Support feedback with a label or icon.
+The `.dashboard-glass` compatibility class uses the selected card surface for overview cards. Use `.dashboard-panel` for tables, forms, financial and administrative screens. Keep photo imagery in the existing welcome banner. The sidebar locally maps `--db-focus` to `--sidebar-focus` and `--db-error` to `--sidebar-error`. The welcome banner uses `--hero-*`, a 95% tint over the photo at the lighter stop, and the shared decorative ring. Support feedback with a label or icon.
 
 ### 1.5 Contrast (Standard)
 
 Target WCAG AA at 4.5:1 for ordinary text, 3:1 for large text and essential non-text boundaries. Check the real backing surface, including image overlays, focus outlines, pressed and hovered controls. Use the accent foreground token on primary fills. The minimum flat primary-label contrast across rest, hover and pressed is 10.00:1 in Ivory, 7.85:1 in Emerald and 7.61:1 in Midnight. The selected sidebar label is 7.00:1, 5.20:1 and 8.61:1 respectively. The selected edge marker meets 3:1 against the selected fill in all three palettes.
+
+### 1.6 Presentation tokens (Current)
+
+`css/appearance.css` applies these roles on both surfaces. Each Solid value is also the fallback when the browser lacks `backdrop-filter`.
+
+| Role | Solid and opaque fallback | Glass with filter support |
+| --- | --- | --- |
+| `--appearance-header`, `--appearance-header-filter` | Header base, no blur | 88% header base, 16px |
+| `--appearance-sidebar`, `--appearance-sidebar-filter` | Sidebar base, no blur | 94% sidebar base, 16px |
+| `--appearance-public-card`, `--appearance-card`, `--appearance-card-filter` | Panel base on public cards, raised base on overview cards, no blur | 73% white in Ivory. In Emerald and Midnight, 87% opacity of the raised surface mixed with 10% foreground. Card blur is 14px |
+| `--appearance-panel` | Panel base | 94% panel fill without an additional blur layer |
+| `--appearance-menu`, `--appearance-dialog`, `--appearance-overlay-filter` | Panel base, no blur | 94% menu fill, 96% dialog fill, 18px blur |
+| `--appearance-input`, `--appearance-table` | Panel base for inputs and tables | Opaque input fill mixed with 15% canvas. Dense table surfaces remain opaque |
+| `--appearance-success`, `--appearance-warning`, `--appearance-error`, `--appearance-info` | Opaque semantic fills | 96% semantic fills, without another blur layer |
+| `--appearance-border`, `--appearance-sidebar-border` | Surface and sidebar edge colors | 72% surface edge and 80% sidebar edge. Borders remain 1px |
+| `--appearance-highlight`, `--appearance-sheen` | Subtle white edge at 7% and an inset 1px sheen | Foreground tint at 15% and the same static sheen |
+| `--appearance-scrim-filter` | Theme scrim without blur | 8px backdrop blur on native dialogs |
+| `--appearance-atmosphere` | No additional layer | Two static linear veils at 122° and 156°, using the raised surface at 24% and a stop mixed with 9% accent |
+
+Use one backdrop-filter layer per local surface. A header uses its opaque fill while a header menu is open so the menu can frost its own background. Keep text and semantic action colors independent of surface opacity. Dashboards keep photography in the welcome banner. Decorative orbs, moving atmospheric lighting and blur animation are prohibited.
 
 ## 2. Typography
 
@@ -169,13 +197,13 @@ Mobile is below 768px, tablet is 768–1023px and desktop starts at 1024px. Head
 | Card padding | Public `p-5` (small cards), `p-6 sm:p-8` (form cards). Dashboard `p-5` (stat or module), `p-4 sm:p-6` (data panels), `p-6 sm:p-8` (content panels) |
 | Card grid gap | `gap-4` |
 | Dashboard page stack | `space-y-5` (sub-pages), `space-y-7` (overview) |
-| Page gutter | Public `px-4 sm:px-6 lg:px-8`. Dashboard main `p-4 sm:p-6 lg:p-10` |
+| Page gutter | Public `px-4 sm:px-6 lg:px-8`. Dashboard workspace 16/24/32px by breakpoint |
 | Button groups | `gap-2` (table rows, compact), `gap-3` (dialog or recovery actions) |
-| Section vertical rhythm (public) | `py-14 md:py-16`; form pages `py-10 sm:py-14` |
+| Section vertical rhythm (public) | `py-14 md:py-16` on section content. Form pages have 24–56px block padding |
 
-**Fixed sizes:** public header `h-16` (64px). Dashboard global header `h-16` (64px; the sidebar starts below it at ≥1024px). Sidebar `w-[272px]`, collapsed rail `w-20` (80px). Icon chips `h-10 w-10` (public) and `h-11 w-11`/`h-12 w-12` (dashboard). Logo `h-9 w-9` (header, footer) and `h-10 w-10` (sidebar).
+**Fixed sizes:** public header `h-16` (64px). Dashboard global header `h-16` (64px; the sidebar starts below it at ≥1024px). Sidebar 252px, collapsed rail 64px. The drawer uses up to 252px below 1024px. Icon chips `h-10 w-10` (public) and `h-11 w-11`/`h-12 w-12` (dashboard). Logo `h-9 w-9` (header, footer) and `h-10 w-10` (sidebar).
 
-**Standard.** `--db-sidebar-expanded` is 252px and `--db-sidebar-collapsed` is 64px. These tokens are defined for subsequent shell work. `--db-header-height` is 64px. Desktop public button minimums use `--button-height-sm` (36px) and `--button-height` (40px). The `--touch-target` standard is 44px and applies to public action buttons below 768px or with a coarse pointer. Existing dashboard action sizes and sidebar widths are recorded above.
+**Standard.** `--db-sidebar-expanded` is 252px and `--db-sidebar-collapsed` is 64px. The shell applies these tokens to the sidebar and content offset. `--db-header-height` is 64px. Desktop public button minimums use `--button-height-sm` (36px) and `--button-height` (40px). The `--touch-target` standard is 44px and applies to public action buttons below 768px or with a coarse pointer. Existing dashboard action sizes and sidebar widths are recorded above.
 
 ## 4. Border radius
 
@@ -185,7 +213,7 @@ Mobile is below 768px, tablet is 768–1023px and desktop starts at 1024px. Head
 | `--radius-button` / `rounded-lg` | 8 | **Buttons, inputs, selects, notices, icon buttons, table action buttons, public icon chips, the skip link** |
 | `--radius-card` / `rounded-xl` | 12 | Card standard, icon chips, sidebar nav items and identity card |
 | `--radius-card-lg` / `rounded-2xl` | 16 | Form cards, panels, overview cards, banner, dialogs and mobile menu |
-| `rounded-full` | 9999 | Pills, the theme toggle and its thumb, the back-to-top button |
+| `rounded-full` | 9999 | Pills and the back-to-top button |
 
 Standard button radius is 6–8px. Standard card radius is 12–16px. Current focus uses `--focus-width` (2px) and `--focus-offset` (2px).
 
@@ -194,7 +222,7 @@ Standard button radius is 6–8px. Standard card radius is 12–16px. Current fo
 | Level | Value | Use |
 | --- | --- | --- |
 | 0 | none | Inline elements, table rows |
-| 1 | `--shadow-contact-quiet` = `0 1px 2px var(--shadow-contact)` | Contact shadow, theme thumb and public header at rest |
+| 1 | `--shadow-contact-quiet` = `0 1px 2px var(--shadow-contact)` | Contact shadow and public header at rest |
 | 2–3 | `--shadow-raised` = contact shadow plus `0 12px 32px -16px var(--shadow-ink)` | Cards, dashboard panels, scrolled header and public primary hover |
 | 4 | `--shadow-overlay` = `0 24px 48px -16px var(--shadow-ink)` | Public menu and dashboard dialog |
 | Header | `--header-shadow` → `--header-shadow-scrolled` when `.is-scrolled` | Sticky header |
@@ -206,11 +234,11 @@ The dashboard state panels (loading, signed-out) use Tailwind `shadow-lg`. The `
 | Value | Layer | Current owner |
 | --- | --- | --- |
 | `-10` | Fixed page background | `.site-bg` |
-| `10` | Local stacking inside a component | `.theme-opt`, hero content |
+| `10` | Local stacking inside a component | Hero content |
 | `30` | Sticky dashboard topbar | `.dashboard-topbar` |
 | `40` | Floating buttons, mobile scrim | `.to-top`, dashboard mobile overlay |
 | `50` | Sticky public header, dashboard sidebar | `.surface-header`, `.dashboard-sidebar` |
-| `60` | Dropdowns and menus anchored to the header | `.mobile-menu`, dashboard user menu (`z-[60]`) |
+| `60` | Dropdowns and menus anchored to the header | Appearance, mobile and account menus, rail tooltips |
 | `70` | Modal scrim + dialog. The **Current** `Modal` is a native `<dialog>` in the browser top layer, so it needs no z-index; keep `70` for any non-native overlay | `components/common/Modal.tsx` (top layer) |
 | `80` | **Proposed:** toasts | (new Toast) |
 | `100` | Skip link (always on top) | `.dashboard-skip-link` |
@@ -222,28 +250,27 @@ Use only these values. Dropdowns inside page content need no z-index above `10`,
 - Dashboard icon names (Current): home, user, users, wallet, clipboard, book, bell, settings, calendar, chart, receipt, lock, key, list, activity, star, menu, close, chevron, chevronDown, signout, shield, sidebar.
 - These are inline SVG components, with no icon library. Public icons are in `components/common/Icons.tsx` and dashboard icons in `components/dashboard/DashboardIcon.tsx`. Add new icons to the matching file in the same style.
 - Style: 24×24 `viewBox`, `fill="none"`, `stroke="currentColor"`, `strokeWidth 1.8`, round caps and joins, `aria-hidden`.
-- Sizes: **20px** default (public); **19px** in the dashboard; **18px** inside fields; **14–15px** inline with `text-xs` text and in the theme toggle.
+- Sizes: **20px** default (public); **19px** in the dashboard; **18px** inside fields; **14–15px** inline with `text-xs` text and in Appearance.
 - Icons take their color from text (`currentColor`). Never hard-code an icon color.
 - An icon-only button must have an `aria-label`. A decorative icon next to text needs nothing extra (`aria-hidden` is already in the base).
 
 ## 8. Motion
 
-| Token | Value |
-| --- | --- |
-| `--ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` for anything that moves (enter, slide, lift) |
-| Color easing | `ease` |
-| `--motion-fast`, `--motion-control` | 150ms and 200ms for presses and control transitions |
-| Standard (panels, menus) | 200ms (sidebar slide), 300ms (header shadow, menu transform) |
-| `--motion-theme` | 200ms elevation change. Theme foregrounds and backgrounds switch together. |
-| Existing emphasis | 350ms lift, 400ms back-to-top movement |
-| Reveal (public landing only) | 900ms `reveal-in`, staggered 90ms. This exceeds the standard limit and is accepted only for the public home sections |
+| Token | Duration | Current use |
+| --- | --- | --- |
+| `--motion-hero` | 450ms | Public hero, one fade and 8px upward entrance |
+| `--motion-login` | 350ms | Login panel, one soft entrance |
+| `--motion-sidebar` | 220ms | Synchronized rail resizing and content margin. Mobile drawer slides and fades with the scrim |
+| `--motion-nav` | 180ms | Sidebar, public navigation and Appearance option hover or selection |
+| `--motion-action` | 150ms | Button hover and press |
+| `--motion-card` | 200ms | Interactive card elevation and border, back-to-top affordance |
+| `--motion-dialog` | 220ms | Native dialog entrance with a small lift and scale |
+| `--motion-dropdown` | 150ms | Header menus fade and move 4px |
+| `--motion-content` | 200ms | First-view reveal in public sections |
+| `--motion-notification` | 250ms | Existing status and success feedback |
+| `--motion-fast`, `--motion-control` | 150ms, 200ms | Existing generic control timings |
 
-Rules:
-- New motion lasts 500ms or less (except the existing reveal) and animates only `transform` and `opacity`. Color, border and shadow transitions are fine.
-- Press feedback is `scale(0.98)`. Hover lift is `translateY(-4px)` (`.lift`, public cards) or `-translate-y-0.5` (2px, dashboard module cards).
-- Overlays enter with opacity + `translate3d(0,-8px,0) scale(.97)` → none, and leave with the reverse. Hide them with `visibility` after the transition (copy `.mobile-menu`).
-- `prefers-reduced-motion: reduce`: the public reveal becomes a 500ms fade; lift, menu, button and field transitions turn off; inside `.dashboard-app` transitions use 0s. Any new animation must add itself to these blocks.
-- Never use `linear` easing for UI movement (the `visibility` delay trick is the only exception).
+Use `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`) for movement and `ease` for color or shadows. Entrance animations run on first entry and leave static content readable. Actions, navigation and authorization run immediately. Reduced motion disables nonessential entrances, transitions and lifts while keeping loading labels and status feedback. Secondary and tertiary navigation motion follows UI-09.
 
 ## 9. Breakpoints (mobile-first)
 
@@ -252,11 +279,11 @@ Tailwind breakpoint tokens are declared in `index.css`. At the default 16px root
 | Name | Min width | What changes |
 | --- | --- | --- |
 | base | 0 | One column; 16px gutters (`px-4`) |
-| `sm` | 640px | Two-column form grids; theme toggle moves into the header; gutters `px-6` |
+| `sm` | 640px | Two-column form grids. Workspace gutters reach 24px |
 | `md` | 768px | Footer becomes a row; topbar identity block appears |
-| `lg` | 1024px | Dashboard sidebar is pinned (otherwise an off-canvas drawer); hero becomes two columns; gutters `px-8` / `p-10` |
+| `lg` | 1024px | Dashboard sidebar is pinned (otherwise an off-canvas drawer); hero becomes two columns; workspace gutters reach 32px |
 | `min-[1152px]` | 1152px | Public header shows the full nav and auth buttons (below this, the hamburger menu) |
 | `xl` | 1280px | Module grid becomes 3 columns and public nav link padding widens |
 | `2xl` | 1536px | Tailwind's extra-wide breakpoint |
 
-**Containers:** public `max-w-[1920px]`. Dashboard main `max-w-[1500px]`. Registration card `max-w-3xl`. Verification card `max-w-xl`. Login card `max-w-xl lg:max-w-md`. Dashboard state panel `max-w-md`.
+**Containers:** the public hero is capped at 82rem. Other public sections use their existing widths. Dashboard main `max-w-[1500px]`. Registration card `max-w-3xl`. Verification card `max-w-xl`. Login card `max-w-xl lg:max-w-md`. Dashboard state panel `max-w-md`.

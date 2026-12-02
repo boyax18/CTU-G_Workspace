@@ -25,7 +25,7 @@ async function appearance(page, expected) {
   assert.equal(accent, expected.accent);
   const sidebar = page.locator('.dashboard-sidebar');
   if (await sidebar.count()) {
-    assert.equal(await sidebar.evaluate((element) => getComputedStyle(element).getPropertyValue('--db-sidebar').trim()), expected.sidebar);
+    assert.equal(await sidebar.evaluate((element) => getComputedStyle(element).getPropertyValue('--db-sidebar-solid').trim()), expected.sidebar);
   }
 }
 
@@ -33,10 +33,11 @@ test('approved appearances follow the stored theme and live OS preference on bot
   await scene(fixture, async (page) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-    const selector = page.getByRole('radiogroup', { name: 'Color theme' }).filter({ visible: true });
-    const system = selector.getByRole('radio', { name: 'System default' });
-    const dark = selector.getByRole('radio', { name: 'Dark', exact: true });
-    const light = selector.getByRole('radio', { name: 'Light', exact: true });
+    await page.getByRole('button', { name: 'Appearance' }).click();
+    const selector = page.getByRole('menu', { name: 'Appearance' }).getByRole('group', { name: 'Color theme' });
+    const system = selector.getByRole('menuitemradio', { name: 'System' });
+    const dark = selector.getByRole('menuitemradio', { name: 'Dark', exact: true });
+    const light = selector.getByRole('menuitemradio', { name: 'Light', exact: true });
     await system.click();
     await appearance(page, appearances.light);
     await page.emulateMedia({ colorScheme: 'dark' });
@@ -47,6 +48,7 @@ test('approved appearances follow the stored theme and live OS preference on bot
     await appearance(page, appearances.dark);
     await page.reload();
     await appearance(page, appearances.dark);
+    await page.getByRole('button', { name: 'Appearance' }).click();
     assert.equal(await dark.getAttribute('aria-checked'), 'true');
     await light.click();
     await page.emulateMedia({ colorScheme: 'dark' });
@@ -64,26 +66,23 @@ test('approved appearances follow the stored theme and live OS preference on bot
     await appearance(page, appearances.light);
     await page.emulateMedia({ colorScheme: 'dark' });
     await appearance(page, appearances.green);
-    await page.getByRole('radio', { name: 'Dark', exact: true }).click();
+    await page.getByRole('button', { name: 'Appearance' }).click();
+    await page.getByRole('menuitemradio', { name: 'Dark', exact: true }).click();
     await appearance(page, appearances.dark);
   }, '/dashboard');
 });
 
 test('local variable fonts, responsive scale and focus stay readable', async () => {
+  const fontResponses = [];
   await scene(fixture, async (page) => {
-    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-    const fontResponses = [];
-    page.on('response', (response) => {
-      if (response.request().resourceType() === 'font') fontResponses.push(response);
-    });
-    await page.reload();
+    await page.getByRole('heading', { name: 'Create Account', exact: true }).waitFor();
     const fonts = await page.evaluate(async () => {
       const clash = await document.fonts.load('600 32px "Clash Grotesk"', 'CTU-G Workspace');
       const geist = await document.fonts.load('500 14px "Geist Mono"', '₱1,250.00');
       return [clash[0]?.status, geist[0]?.status];
     });
     assert.deepEqual(fonts, ['loaded', 'loaded']);
-    assert.equal(fontResponses.length, 2);
+    assert.equal(fontResponses.length, 2, fontResponses.map((response) => response.url()).join(', '));
     assert.ok(fontResponses.every((response) => response.ok() && new URL(response.url()).origin === new URL(page.url()).origin));
 
     await page.evaluate(() => {
@@ -116,14 +115,23 @@ test('local variable fonts, responsive scale and focus stay readable', async () 
       const style = getComputedStyle(element);
       return [style.outlineWidth, style.outlineOffset, style.transitionDuration];
     }), ['2px', '2px', '0s']);
-  }, '/register');
+  }, '/register', {
+    colorScheme: 'light', reducedMotion: 'reduce',
+    preparePage(page) {
+      page.on('response', (response) => {
+        if (response.request().resourceType() === 'font') fontResponses.push(response);
+      });
+    },
+  });
 
   await scene(fixture, async (page) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
     const getStarted = page.locator('#home').getByRole('button', { name: 'Get Started', exact: true });
-    for (const theme of ['Light', 'System default', 'Dark']) {
-      await page.getByRole('radio', { name: theme, exact: true }).filter({ visible: true }).click();
+    for (const theme of ['Light', 'System', 'Dark']) {
+      await page.getByRole('button', { name: 'Appearance' }).click();
+      await page.getByRole('menuitemradio', { name: theme, exact: true }).click();
+      await page.keyboard.press('Escape');
       await getStarted.hover();
       const [result] = await contrastReport(page, '#home .btn-primary:hover');
       assert.ok(result.ratio >= 4.5, `${theme} primary action hover: ${result.ratio}`);

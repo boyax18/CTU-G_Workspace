@@ -26,6 +26,7 @@ export function useInView<T extends HTMLElement>(
       ([entry]) => {
         if (entry.isIntersecting) {
           setInView(true);
+          if (!replay) observer.disconnect();
         } else if (replay) {
           setInView(false);
         }

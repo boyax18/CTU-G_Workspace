@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./css/theme.css";
+@import "./css/appearance.css";
 @import "./css/dashboard.css";
 
 @font-face {

@@ -146,20 +146,36 @@ test('desktop sidebar collapses to an icon rail and keeps accessible names', asy
     const expand = page.getByRole('button', { name: 'Expand sidebar' });
     assert.equal(await expand.getAttribute('aria-expanded'), 'false');
     const width = (value) => page.waitForFunction((expected) => Math.round(document.querySelector('#workspace-sidebar').getBoundingClientRect().width) === expected, value);
-    await width(80);
-    await page.getByRole('link', { name: 'Applicant reviews' }).click();
+    await width(64);
+    const applicantLink = page.getByRole('link', { name: 'Applicant reviews' });
+    await applicantLink.focus();
+    const tooltip = page.getByRole('tooltip', { name: 'Applicant reviews' });
+    await tooltip.waitFor();
+    await page.keyboard.press('Escape');
+    await tooltip.waitFor({ state: 'hidden' });
+    assert.ok(await applicantLink.evaluate(element => element === document.activeElement));
+    await applicantLink.click();
     await page.getByRole('heading', { name: 'Applicant reviews', level: 1 }).waitFor();
     await expand.click();
-    await width(272);
+    await width(252);
+    await toggle.click();
+    await width(64);
+    await page.setViewportSize({ width: 360, height: 900 });
+    await page.getByRole('button', { name: 'Open navigation' }).click();
+    await applicantLink.getByText('Applicant reviews').waitFor();
+    await width(252);
   }, '/dashboard');
 });
 
 const THEMES = [['light', 'light'], ['system', 'dark'], ['dark', 'dark']];
 const WIDTHS = [360, 768, 1024, 1440];
 
-async function useTheme(page, preference, scheme) {
+async function useTheme(page, preference, scheme, visualStyle = 'glass') {
   await page.emulateMedia({ colorScheme: scheme });
-  await page.evaluate((value) => localStorage.setItem('ctug-theme', value), preference);
+  await page.evaluate(([theme, style]) => {
+    localStorage.setItem('ctug-theme', theme);
+    localStorage.setItem('ctug-style', style);
+  }, [preference, visualStyle]);
 }
 
 test('responsive 360–1440px in Light, System-dark and Dark: no overflow, composited AA text everywhere', async () => {
@@ -198,7 +214,7 @@ test('three distinct dashboard palettes keep separate canvas, header, sidebar an
   await scene(server(schoolAdmin), async (page) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     for (const [preference, scheme] of THEMES) {
-      await useTheme(page, preference, scheme);
+      await useTheme(page, preference, scheme, 'solid');
       await page.reload();
       await page.getByRole('heading', { name: 'Dashboard', level: 1 }).waitFor();
       const actual = await page.evaluate(() => {
@@ -219,10 +235,10 @@ test('three distinct dashboard palettes keep separate canvas, header, sidebar an
   }, '/dashboard');
 });
 
-test('mobile drawer is opaque (no backdrop blur) and the welcome banner stays AA over any photo crop', async () => {
+test('Solid mobile drawer is opaque (no backdrop blur) and the welcome banner stays AA over any photo crop', async () => {
   await scene(server(schoolAdmin), async (page) => {
     for (const [preference, scheme] of THEMES) {
-      await useTheme(page, preference, scheme);
+      await useTheme(page, preference, scheme, 'solid');
       for (const width of [360, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         await page.reload();
@@ -267,16 +283,24 @@ test('keyboard focus rings are visible (3:1) on the sidebar, header and content 
           return {
             width: style.outlineWidth, color: style.outlineColor, style: style.outlineStyle,
             surface: getComputedStyle(surface).backgroundColor,
+            base: getComputedStyle(document.documentElement).backgroundColor,
           };
         });
         assert.equal(ring.style, 'solid', `${preference} ${ring.style}`);
         assert.equal(ring.width, '2px');
-        const rgb = (color) => color.match(/[\d.]+/g).slice(0, 3).map(Number);
+        const rgb = (color) => {
+          const [r, g, b, alpha = 1] = color.match(/[\d.]+/g).map(Number);
+          const scale = color.startsWith('color(srgb ') ? 255 : 1;
+          return [r * scale, g * scale, b * scale, alpha];
+        };
         const lum = ([r, g, b]) => {
           const c = [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
           return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
         };
-        const a = lum(rgb(ring.color)); const b = lum(rgb(ring.surface));
+        const background = rgb(ring.surface);
+        const base = rgb(ring.base);
+        const effective = background.slice(0, 3).map((channel, i) => background[3] * channel + (1 - background[3]) * base[i]);
+        const a = lum(rgb(ring.color)); const b = lum(effective);
         const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
         assert.ok(ratio >= 3, `${preference} focus ring ${ring.color} ${ratio.toFixed(2)}`);
       }

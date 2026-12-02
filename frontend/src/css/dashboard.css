@@ -1,17 +1,18 @@
 /* Dashboard roles derive from the site's palette and stay scoped to the dashboard. */
 .dashboard-app {
-  --db-background: linear-gradient(160deg, var(--bg-from) 66%, color-mix(in srgb, var(--bg-from) 78%, var(--surface-raised)));
-  --db-panel: var(--surface-panel);
-  --db-glass: var(--surface-raised);
+  --db-background: var(--appearance-atmosphere),
+    linear-gradient(160deg, var(--bg-from) 66%, color-mix(in srgb, var(--bg-from) 78%, var(--surface-raised)));
+  --db-panel: var(--appearance-panel);
+  --db-glass: var(--appearance-card);
   --db-shadow: var(--shadow-raised);
-  --db-sheen: inset 0 1px 0 var(--glass-ring);
-  --db-glass-border: var(--surface-edge);
+  --db-sheen: var(--appearance-sheen);
+  --db-glass-border: var(--appearance-border);
   --db-glass-shadow: var(--shadow-raised);
   --db-edge: var(--surface-edge);
   --db-text: var(--fg-strong);
   --db-muted: var(--fg-muted);
-  --db-topbar: var(--surface-header);
-  --db-topbar-border: var(--surface-edge);
+  --db-topbar: var(--appearance-header);
+  --db-topbar-border: var(--appearance-border);
   --db-accent: var(--fg-accent);
   --db-accent-soft: var(--accent-soft);
   --db-button: var(--accent);
@@ -23,9 +24,9 @@
   --db-error: var(--error-fg);
   --db-chip: var(--accent-soft);
   --db-chip-fg: var(--fg-accent);
-  --db-sidebar: var(--sidebar-bg);
+  --db-sidebar: var(--appearance-sidebar);
   --db-sidebar-solid: var(--sidebar-bg);
-  --db-sidebar-edge: var(--sidebar-edge);
+  --db-sidebar-edge: var(--appearance-sidebar-border);
   --db-sidebar-text: var(--sidebar-fg);
   --db-sidebar-strong: var(--sidebar-fg);
   --db-sidebar-muted: var(--sidebar-muted);
@@ -34,62 +35,148 @@
   --db-sidebar-active-fg: var(--sidebar-active-fg);
   --db-sidebar-bar: var(--sidebar-marker);
   --db-scrim: var(--scrim);
-  --db-success-bg: var(--success-bg);
+  --db-success-bg: var(--appearance-success);
   --db-success-edge: var(--success-edge);
-  --db-error-bg: var(--error-bg);
+  --db-error-bg: var(--appearance-error);
   --db-error-edge: var(--error-edge);
-  --db-warning-bg: var(--warning-bg);
+  --db-warning-bg: var(--appearance-warning);
   --db-warning-edge: var(--warning-edge);
   --db-warning-fg: var(--warning-fg);
-  --db-info-bg: var(--info-bg);
+  --db-info-bg: var(--appearance-info);
   --db-info-edge: var(--info-edge);
-  background: var(--db-background);
+  --workspace-sidebar-width: var(--db-sidebar-expanded);
+  background-color: var(--bg-from);
+  background-image: var(--db-background);
   color: var(--db-text);
+}
+.dashboard-app[data-sidebar-collapsed="true"] { --workspace-sidebar-width: var(--db-sidebar-collapsed); }
+
+.dashboard-workspace { padding: 1rem; }
+@media (width >= 40rem) { .dashboard-workspace { padding: 1.5rem; } }
+@media (width >= 64rem) {
+  .dashboard-workspace { padding: 2rem; }
+  .dashboard-content {
+    margin-inline-start: var(--workspace-sidebar-width);
+    transition: margin-inline-start var(--motion-sidebar) var(--ease-out);
+  }
 }
 
 /* Default borders inside the dashboard use the edge token (Tailwind's default is currentColor).
    Base layer, so any explicit border-color utility still wins. */
 @layer base {
   .dashboard-app *, .dashboard-app ::before, .dashboard-app ::after { border-color: var(--db-edge); }
+  .dashboard-app :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) {
+    background-color: var(--appearance-input);
+  }
 }
 
 /* ---------- Sidebar ---------- */
 .dashboard-sidebar {
   --db-focus: var(--sidebar-focus);
   --db-error: var(--sidebar-error);
-  background: var(--db-sidebar-solid);
+  inline-size: min(var(--db-sidebar-expanded), calc(100vw - 2.75rem));
+  padding-inline: .75rem;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: var(--db-sidebar);
   color: var(--db-sidebar-text);
   border-right: 1px solid var(--db-sidebar-edge);
+  box-shadow: var(--db-sheen);
+  -webkit-backdrop-filter: var(--appearance-sidebar-filter);
+  backdrop-filter: var(--appearance-sidebar-filter);
+}
+@media (width < 64rem) {
+  .dashboard-sidebar {
+    opacity: 0;
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition: transform var(--motion-sidebar) var(--ease-out), opacity var(--motion-sidebar) ease,
+      visibility 0s linear var(--motion-sidebar);
+  }
+  .dashboard-sidebar[data-open="true"] {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+  }
+}
+@media (width >= 64rem) {
+  .dashboard-sidebar {
+    top: var(--db-header-height);
+    inline-size: var(--workspace-sidebar-width);
+    transition: inline-size var(--motion-sidebar) var(--ease-out);
+  }
+  .dashboard-app[data-sidebar-collapsed="true"] .dashboard-sidebar { padding-inline: .5rem; }
 }
 .dashboard-sidebar-strong { color: var(--db-sidebar-strong); }
 .dashboard-sidebar-card { background: var(--db-sidebar-hover); border: 1px solid var(--db-sidebar-edge); }
 .dashboard-sidebar-divider { border-color: var(--db-sidebar-edge); }
-.dashboard-nav-link { color: var(--db-sidebar-text); }
+.dashboard-nav-link {
+  color: var(--db-sidebar-text);
+  transition: background-color var(--motion-nav) ease, color var(--motion-nav) ease;
+}
 .dashboard-nav-link:hover { background: var(--db-sidebar-hover); color: var(--db-sidebar-strong); }
 .dashboard-nav-active, .dashboard-nav-active:hover {
   background: var(--db-sidebar-active); color: var(--db-sidebar-active-fg); box-shadow: inset 3px 0 var(--db-sidebar-bar);
 }
 .dashboard-nav-group { color: var(--db-sidebar-muted); }
 .dashboard-nav-soon { background: var(--db-sidebar-hover); color: var(--db-sidebar-strong); }
-.dashboard-scrim { background: var(--db-scrim); }
+.dashboard-scrim {
+  background: var(--db-scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-sidebar) ease;
+}
+.dashboard-scrim[data-open="true"] { opacity: 1; pointer-events: auto; }
+
+.dashboard-rail-tooltip {
+  position: fixed;
+  z-index: 60;
+  inset-inline-start: calc(var(--db-sidebar-collapsed) + .25rem);
+  top: clamp(calc(var(--db-header-height) + 1rem), var(--tooltip-top), calc(100dvh - 1.5rem));
+  transform: translateY(-50%);
+  max-width: 16rem;
+  padding: .375rem .625rem;
+  border-radius: var(--radius-button);
+  border: 1px solid var(--appearance-border);
+  background: var(--surface-panel);
+  color: var(--fg-strong);
+  font-size: var(--type-interface);
+  box-shadow: var(--shadow-overlay);
+}
 
 /* ---------- Header ---------- */
 .dashboard-topbar {
+  min-height: var(--db-header-height);
   background: var(--db-topbar);
   border-color: var(--db-topbar-border);
+  -webkit-backdrop-filter: var(--appearance-header-filter);
+  backdrop-filter: var(--appearance-header-filter);
 }
-.dashboard-topbar-icon { color: var(--db-text); }
+.dashboard-topbar-icon { color: var(--db-text); transition: background-color var(--motion-nav) ease; }
 .dashboard-topbar-icon:hover { background: var(--db-accent-soft); }
 .dashboard-identity { border-color: var(--db-edge); }
+@media (width < 25rem) { .dashboard-header-logo { display: none; } }
 
 /* ---------- Surfaces ---------- */
-/* Opaque dashboard data panels and overview cards. */
-.dashboard-panel { border-radius: var(--radius-card-lg); background: var(--db-panel); border-color: var(--db-edge); box-shadow: var(--db-sheen), var(--db-shadow); }
+/* Dense records and table rows use the palette's opaque data surface. */
+.dashboard-panel { border-radius: var(--radius-card-lg); background: var(--db-panel); border-color: var(--appearance-border); box-shadow: var(--db-sheen), var(--db-shadow); }
+.dashboard-panel:has(table), .dashboard-app table { background-color: var(--appearance-table); }
 .dashboard-glass {
   background: var(--db-glass);
   border: 1px solid var(--db-glass-border);
   box-shadow: var(--db-sheen), var(--db-glass-shadow);
   border-radius: var(--radius-card-lg);
+  -webkit-backdrop-filter: var(--appearance-card-filter);
+  backdrop-filter: var(--appearance-card-filter);
+}
+.dashboard-account-menu {
+  background: var(--appearance-menu);
+  border-color: var(--appearance-border);
+  box-shadow: var(--db-sheen), var(--shadow-overlay);
+  -webkit-backdrop-filter: var(--appearance-overlay-filter);
+  backdrop-filter: var(--appearance-overlay-filter);
+  animation: dropdown-in var(--motion-dropdown) var(--ease-out);
 }
 .dashboard-heading { color: var(--db-text); }
 .dashboard-muted { color: var(--db-muted); }
@@ -125,26 +212,37 @@
 .dashboard-error-block { background: var(--db-error-bg); border-color: var(--db-error-edge); color: var(--db-error); }
 .dashboard-info { background: var(--db-info-bg); border-color: var(--db-info-edge); color: var(--info-fg); }
 .dashboard-warning { background: var(--db-warning-bg); border-color: var(--db-warning-edge); color: var(--db-warning-fg); }
+:is(.dashboard-success, .dashboard-info) { animation: notification-in var(--motion-notification) var(--ease-out); }
 
 /* ---------- Modal dialog (components/common/Modal.tsx) ----------
-   Native <dialog> in the top layer: the page behind is inert. Level-4 shadow; var(--motion-control) enter. */
+   Native <dialog> in the top layer keeps background content inert. */
 .dashboard-dialog {
   max-height: calc(100dvh - 2rem);
   overflow: auto;
   color: var(--db-text);
+  background: var(--appearance-dialog);
   box-shadow: var(--db-sheen), var(--shadow-overlay);
+  -webkit-backdrop-filter: var(--appearance-overlay-filter);
+  backdrop-filter: var(--appearance-overlay-filter);
 }
-.dashboard-dialog::backdrop { background: var(--db-scrim); }
-.dashboard-dialog[open] { animation: dashboard-dialog-in var(--motion-control) var(--ease-out, ease-out); }
+.dashboard-dialog::backdrop {
+  background: var(--db-scrim);
+  -webkit-backdrop-filter: var(--appearance-scrim-filter);
+  backdrop-filter: var(--appearance-scrim-filter);
+}
+.dashboard-dialog[open] { animation: dashboard-dialog-in var(--motion-dialog) var(--ease-out); }
 @keyframes dashboard-dialog-in { from { opacity: 0; transform: translateY(8px) scale(.97); } }
-@media (prefers-reduced-motion: reduce) {
-  .dashboard-dialog[open] { animation: dashboard-dialog-fade var(--motion-control) ease; }
-  @keyframes dashboard-dialog-fade { from { opacity: 0; } }
-}
 
 /* ---------- Small pieces ---------- */
 .dashboard-placeholder-icon { background: var(--db-chip); color: var(--db-chip-fg); }
-.dashboard-module-card:hover { border-color: var(--db-outline-border); }
+.dashboard-module-card {
+  transition: translate var(--motion-card) var(--ease-out),
+    border-color var(--motion-card) ease, box-shadow var(--motion-card) ease;
+}
+.dashboard-module-card:hover {
+  border-color: var(--db-outline-border);
+  box-shadow: var(--db-sheen), var(--shadow-overlay);
+}
 .dashboard-skip-link { position: fixed; z-index: 100; top: -100px; left: 1rem; background: var(--db-panel); color: var(--db-text); padding: .75rem 1rem; border-radius: var(--radius-button); }
 .dashboard-skip-link:focus { top: .8rem; }
 
@@ -158,7 +256,7 @@
   border-radius: var(--radius-button);
   font-size: var(--type-interface);
   font-weight: var(--weight-semibold);
-  transition: background-color var(--motion-fast) ease, border-color var(--motion-fast) ease;
+  transition: background-color var(--motion-action) ease, border-color var(--motion-action) ease;
 }
 .dashboard-app :is(.dashboard-primary-link, .dashboard-outline-button, .dashboard-hero-button):is(:disabled, [aria-disabled="true"]) {
   background: var(--disabled-bg);
@@ -172,6 +270,9 @@
   border-radius: var(--radius-button);
   font-size: var(--type-dashboard-input);
   font-weight: var(--weight-regular);
+}
+.dashboard-app :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea).dashboard-panel {
+  background: var(--appearance-input);
 }
 .dashboard-app :is(input, textarea)::placeholder { color: var(--db-muted); }
 .dashboard-app :is(fieldset, form) { min-width: 0; }
@@ -188,9 +289,11 @@
 .dashboard-app :is(th, td) { line-height: var(--leading-copy); }
 
 @media (prefers-reduced-motion: reduce) {
+  :is(.dashboard-account-menu, .dashboard-dialog[open], .dashboard-success, .dashboard-info) { animation: none; }
   .dashboard-module-card:hover { translate: none; }
   .dashboard-app *, .dashboard-app *::before, .dashboard-app *::after {
     transition-duration: 0s !important;
+    transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
 }

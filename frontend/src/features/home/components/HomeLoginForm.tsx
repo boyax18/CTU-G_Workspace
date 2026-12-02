@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import Button from '../../../components/common/Button';
 import Input from '../../../components/common/Input';
-import Reveal from '../../../components/common/Reveal';
 import ApiErrorNotice from '../../../components/common/ApiErrorNotice';
 import { EyeIcon, EyeOffIcon } from '../../../components/common/Icons';
 import { ApiError, initializeCSRF } from '../../../api/client';
@@ -176,7 +175,7 @@ export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
 
   if (signedIn) {
     return (
-      <Reveal id="login" direction="right" delay={200} className={`w-full max-w-xl rounded-2xl p-6 sm:p-8 lg:max-w-md ${GLASS}`}>
+      <div id="login" tabIndex={-1} className={`public-login w-full max-w-xl p-5 sm:p-8 lg:max-w-md ${GLASS}`}>
         <h2 className="fg-strong type-auth-heading">Welcome Back</h2>
         <p role="status" className="fg-body mt-2 text-sm">
           You’re signed in as <span className="fg-strong font-semibold">{signedIn.account.school_id}</span>.
@@ -188,12 +187,12 @@ export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
             {loading ? 'Signing out…' : 'Sign Out'}
           </Button>
         </div>
-      </Reveal>
+      </div>
     );
   }
 
   return (
-    <Reveal id="login" direction="right" delay={200} className={`w-full max-w-xl rounded-2xl p-6 sm:p-8 lg:max-w-md ${GLASS}`}>
+    <div id="login" tabIndex={-1} className={`public-login w-full max-w-xl p-5 sm:p-8 lg:max-w-md ${GLASS}`}>
       <h2 className="fg-strong type-auth-heading">Welcome Back</h2>
       <p className="fg-muted type-copy mt-1">Sign in to access your campus services.</p>
 
@@ -260,6 +259,6 @@ export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
           <a href={REGISTER_PATH} className="link-accent font-medium">Get Started</a>
         </p>
       )}
-    </Reveal>
+    </div>
   );
 }

@@ -1,9 +1,9 @@
 # CTU-G Workspace
 ## Dashboard Shell and Role-Based Navigation Design
 **Document type:** UI/UX and Frontend Design Specification\
-**Version:** 0.1 (visual foundation revised 2 December 2026)\
-**Status:** The visual foundation is current. The layout and navigation groupings remain a proposal.\
-**Date:** December 2, 2026\
+**Version:** 0.1 (revised 3 December 2026)\
+**Status:** The visual foundation and shell are current. Master module groupings remain proposed.\
+**Date:** December 3, 2026\
 **Recommended repository path:** `docs/design/CTU-G_Workspace_Dashboard_Shell_and_Role-Based_Navigation_Design_v0.1.md`
 
 > **Core architectural decision:** CTU-G Workspace uses **one reusable dashboard shell**, not five separate dashboard applications. Role labels guide the proposed navigation; the final visible pages and available actions are calculated from effective permissions and enabled services.
@@ -55,9 +55,9 @@ All users share these components. The shell changes its menu and content by capa
 
 ### 2.2 Navigation hierarchy and dimensions
 
-The current shell uses the shared capability-filtered registry, a 272px sidebar, an 80px collapsed rail and an off-canvas drawer below 1024px. `MiniFeatureTabs.tsx` already serves tabbed views within implemented modules.
+**Current shell.** At 1024px and above, the sticky header sits over a 252px sidebar that collapses to a 64px rail. Rail labels remain available to assistive technology and appear as tooltips on hover or keyboard focus. Below 1024px, the sidebar is a scroll-contained drawer with a scrim, trapped focus and Escape dismissal. The workspace uses 16px, 24px and 32px gutters across the mobile, tablet and desktop breakpoints.
 
-**Standard for UI-07 and UI-08.** The expanded sidebar is 252px, the collapsed rail is 64px and the header is 64px. Use the 4px spacing grid, 12–16px card corners, 6–8px action corners, 36–40px desktop actions, touch targets of at least 44px where practical and a 2px focus outline with a 2px offset.
+**Current navigation.** The shell uses the shared capability-filtered registry. `MiniFeatureTabs.tsx` already serves tabbed views within implemented modules. The following hierarchy is the standard for UI-09.
 
 1. Level 1 is the primary sidebar for modules.
 2. Level 2 is horizontal mini-feature navigation.
@@ -177,17 +177,25 @@ User opens a module -> frontend route guard -> backend permission check
 ## 6. Responsive UI and Accessibility
 | Viewport | Navigation treatment |
 |---|---|
-| Desktop (large) | Persistent sidebar (expand/collapse); full header, breadcrumbs and configurable content grid. |
-| Tablet (medium) | Collapsible sidebar or rail; preserve active page and readable content widths. |
+| Desktop (large) | Persistent 252px sidebar with a 64px rail, sticky header and workspace context. |
+| Tablet (medium) | Off-canvas navigation drawer and full-width workspace. |
 | Mobile (small) | Accessible menu drawer with focus trap and close behavior; clear page heading and essential shortcuts. |
 
 **Current visual foundation.** Light and System on a light OS use Ivory & Forest Green (`#F5F3ED`, `#FFFFFF`, `#174B38`, `#B58A42`, `#263D48`). System on a dark OS uses Emerald & Champagne Gold (`#0D1C19`, `#19382F`, `#267A60`, `#D8B878`, `#E8EDE9`). Explicit Dark uses Midnight Navy & Teal (`#0B1120`, `#172337`, `#25364A`, `#2DD4BF`, `#E2E8F0`). The selector keeps Light, System and Dark and follows OS changes in System.
 
-The dashboard uses opaque data panels and raised overview cards, a distinct header and sidebar, restrained shadows and independent success, warning, error and information colors. The existing welcome banner retains its campus photo with a palette-specific tint. Public pages retain campus photography and glass surfaces. Use opaque panels over the dashboard canvas for tables, forms and financial or administrative data.
+**Current appearance.** The shared Appearance dropdown provides a Color theme group (Light, System, Dark) and a Visual style group (Solid, Glass). The defaults are System and Glass. The browser stores the independently validated preferences as `ctug-theme` and `ctug-style`. System follows the OS palette. `data-style` on the root selects the surface treatment and the existing `dark` and `theme-black` classes preserve palette compatibility.
+
+Each palette supports both styles. Light and System on a light OS give Ivory Solid or Frosted Ivory. System on a dark OS gives Emerald Solid or Emerald Glass. Explicit Dark gives Midnight Solid or Midnight Glass.
+
+Solid uses opaque headers, sidebars, cards, inputs, menus, and dialogs. Glass uses static linear atmospheric gradients, thin borders and soft elevation. Header and sidebar use 16px blur, appropriate cards use 14px, menus and dialogs use 18px and the dialog backdrop uses 8px. Dense tables use opaque surfaces. Engines without backdrop-filter receive opaque tinted fills. Decorative orbs and atmospheric motion are prohibited.
+
+Public pages retain campus photography in both styles. Desktop presents the hero at left and the sign-in panel at right. Tablet and mobile stack them. Registration, verification and password recovery share responsive form framing. The dashboard keeps campus photography within the existing welcome banner, with color-backed data surfaces.
+
+Functional motion is 450ms for hero entry, 350ms for login entry, 220ms for sidebar, drawer and dialog movement, 180ms for navigation states, 150ms for actions and dropdowns, 200ms for card and content changes, and 250ms for feedback. Reduced motion removes decorative movement and keeps loading and status feedback. Avoid blur animation and keep a single frosted layer in the header while a dropdown is open.
 
 Clash Grotesk is the primary family at weights 400, 500 and 600. Geist Mono is used for statistics, IDs, codes, amounts, periods and timestamps. Dashboard module titles are 32px on desktop, 30px on tablet and 28px on mobile. Section headings are 22px on desktop and tablet and 20px on mobile. Card titles are 18px throughout. See `TOKENS.md` for the complete scale, exact token values and font preparation.
 
-Keep keyboard navigation, descriptive labels, visible focus, screen-reader announcements and responsive tables and forms. Provide clear loading, empty and error states with text or icons. Shared control transitions are generally 150–200ms. Respect reduced motion.
+Keep keyboard navigation, descriptive labels, visible focus, screen-reader announcements and responsive tables and forms. Provide clear loading, empty and error states with text or icons. Respect reduced motion and maintain visible focus in both styles.
 
 ## 7. Navigation States and Error Handling
 | Situation | Expected behavior |
@@ -219,13 +227,13 @@ Keep keyboard navigation, descriptive labels, visible focus, screen-reader annou
 
 **Open decisions:** exact route URLs and permission codes; which instructor-specific workflows are approved; what appears in production for disabled modules; semester onboarding details; notification scope; access-audit and system-health UI permissions; whether search and workspace switcher are needed initially.
 
-**Suggested delivery sequence:** (1) shared DashboardShell, header and responsive sidebar; (2) capability-aware navigation registry and route guards; (3) School Admin and Student menus aligned to the active workflows; (4) Instructor and Treasurer modules; (5) Super Admin governance menus only after secure backend boundaries are approved; (6) end-to-end role/permission, responsive and accessibility testing.
+UI-09 owns module regrouping and full secondary and tertiary navigation motion. UI-10 owns the remaining shared-component overhaul. UI-11 is reserved for its own brief. UI-12 covers comprehensive UI and accessibility regression.
 
 ## 10. Document Control
 | Field | Value |
 |---|---|
 | Owner | CTU-G Workspace design/development team |
-| Status | The visual foundation is current. The layout and navigation groupings remain a proposal. |
+| Status | The visual foundation and shell are current. Master module groupings remain proposed. |
 | Version | v0.1 |
 | Scope of approval | UI shell and navigation information architecture only, not new workflow privileges |
 | Change policy | Revise after reconciliation; preserve the workflow catalogue and ERD as separate sources of truth |
@@ -233,6 +241,7 @@ Keep keyboard navigation, descriptive labels, visible focus, screen-reader annou
 | Revision | 17 November 2026: §6 visual direction added after the approved dashboard visual refinement (three themes aligned with the public site). No structural, permission or workflow change. |
 | Revision | 17 November 2026: §6 colour-depth refinement (gradients, layered surfaces, shadow and sheen tokens). Colour only; no layout, structure, permission or workflow change. |
 | Revision | 2 December 2026: Batch 1 applied the approved palettes and typography. Approved dimensions and proposed module groupings are recorded for later shell and navigation work. |
+| Revision | 3 December 2026: UI-07 and UI-08 implemented the shared Appearance control, both visual styles, responsive public layouts and the updated universal dashboard shell. |
 
 ---
 *End of design proposal.*

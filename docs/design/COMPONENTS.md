@@ -171,6 +171,11 @@ Shared by the Academic Configuration interfaces (`features/academic/config/confi
 | Instructor subject assignments table (`InstructorAssignmentsTab.tsx`) | `DataTable` with columns Instructor, MIS Code, Subject Code, Title / Description, Class Section, Actions | Title / Description is its own column right after Subject Code, never combined with the code; Reassign / Revoke / History per row |
 | `PendingRequirementsBlock` (`periodAndAssignments.tsx`) | Reassign and Revoke dialogs | Pending clearance requirements disable the action and show the subject, class section, MIS code, current instructor and a count only |
 
+Subject MIS code input (MIS Code policy, 2 Dec 2026): optional when creating. When editing a Subject without a code
+it is editable, with the hint "Once saved it cannot be changed or removed". A recorded code is shown disabled and
+read only, with the hint "Recorded. A MIS code cannot be changed or removed.", and it is never sent again. The
+server refusal `mis_code_immutable` has fixed copy.
+
 Subject Units input (`UnitInput`, revised 2 Dec 2026 AC-V06; supersedes the AC-R01 lecture/laboratory pair): one
 editable `<input type="number" inputMode="decimal" min="0" max="30" step="0.1">` labelled **Units**, never a dropdown
 and never disabled by another field. An empty field stays empty (sent as null, never zero); text the browser cannot

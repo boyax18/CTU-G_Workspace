@@ -3018,14 +3018,18 @@ Units are counted separately, never as zero. The four steps and every eligibilit
   shows the existing completion; nothing is duplicated.
 - **Historical integrity.** Values come from each participation (classification, course, year level, Class Section) and
   its subject rows (Subject, class record and the instructor recorded at finalization). Course codes, Subject codes,
-  titles and Units, and Class Section identities cannot be edited once referenced. Known limitations:
-  - An AC-V05 class record has no MIS code of its own (`mis_code` NULL), and a Subject's MIS code can still be edited
-    while in use, so a later Subject MIS-code edit changes the MIS code shown in history.
-  - Instructor and course names come from the current profile and course definition.
+  titles and Units, and Class Section identities cannot be edited once referenced. An AC-V05 class record has no
+  MIS code of its own (`mis_code` NULL) and shows its Subject's code. Since the final corrections (2 Dec 2026) a
+  recorded Subject MIS code is immutable (see the MIS Code policy under WF-11.01), so the codes shown in history
+  cannot change. Remaining limitation: instructor and course names come from the current profile and course
+  definition.
 - **Fix:** the onboarding client now accepts the AC-V04 `Deactivated` period status, so own records of a deactivated
   semester stay readable.
-- **For the owner:** the School Admin item for WF-05.04 in-person verification (view `student-verification`) is also
-  labelled "Enrollment verification". With role context, only one of the two items appears in a session.
+- **Owner decisions (final corrections, 2 Dec 2026):**
+  - The **Verified** status for finalized records is accepted. The student-confirmed versus independently verified
+    distinction stays, with no post-submission Admin verification.
+  - The "Enrollment verification" label is accepted for both the Student item and the School Admin WF-05.04 item
+    (view `student-verification`); each shows its own role-specific functionality.
 
 Human Approval: ☐ Approved by: ______  Date: ______
 
@@ -4518,6 +4522,20 @@ search. Workspace validation preserves leading zeros and letter case and trims s
 whitespace. The Subject and offering have independent codes. `academic.0006` continues to enforce
 semester-scoped offering uniqueness.
 
+**MIS Code policy (owner-approved; enforced 2 Dec 2026, MT-01/MT-02 final corrections; no schema change).**
+- A Subject MIS Code is optional at creation. A missing code may be entered later, once.
+- A recorded code can never be changed or removed. The service refuses with `mis_code_immutable` (HTTP 409),
+  whether or not the Subject is referenced. Resending the same code is not a change, and other permitted
+  fields stay editable.
+- The check runs under the Subject row lock after the version check. The UPDATE is also conditional on the stored
+  code still being the one read, so concurrent writers cannot overwrite or clear a recorded code; the loser gets
+  `stale_version`.
+- The Subject form shows a recorded code read only and never sends it again.
+- Instructor Subject Assignments (`mis_code_missing`) and Enrollment Verification still require a valid MIS Code.
+- Historical class codes (`academic_subject_offerings.mis_code`) and their UNIQUE(semester, mis_code) constraint
+  are unchanged; nothing is frozen or rewritten.
+- Referenced Subjects still cannot be deleted (`in_use`, PROTECT foreign keys).
+
 AC-V02 names the mini-feature **Class sections** and adds an optional Adviser. The School Admin uses
 `academic.sections.manage` to find eligible Instructors and assign, replace or clear the Adviser.
 The account's name and CTU-G ID identify the selection. The assignment records a relationship with
@@ -4589,7 +4607,7 @@ and the conditional disabling were removed.
 
 | Field | Type | Required | Rule |
 | --- | --- | --- | --- |
-| MIS Code | Text | No | Existing approved MIS rules (AC-V01, AC-V05) |
+| MIS Code | Text | No | Existing approved MIS rules (AC-V01, AC-V05); entered once when missing, never changed or removed (MIS Code policy) |
 | Subject Code | Text | Yes | 1–20 letters, digits, spaces, dots, hyphens or slashes; saved in capitals |
 | Title / Description | Text | Yes | Up to 200 characters |
 | Units | Decimal (`DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)`, MySQL `DECIMAL(3,1) NULL`) | No | 0.0–30.0, one decimal place, input step 0.1. Empty is stored as NULL, never 0.0; 0.0 is a recorded value. |

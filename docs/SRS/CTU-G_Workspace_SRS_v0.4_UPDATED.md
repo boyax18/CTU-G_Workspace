@@ -288,6 +288,7 @@ Related decision register: D-79, D-80, D-81, D-82, D-85, D-88, D-89, D-90, and p
 #### Academic Configuration revisions for FR-ACA-01 and FR-ACA-04
 
 - **AC-V01** adds optional Subject MIS code text to create, edit, list and search. The Workspace format preserves leading zeros and case. Offering MIS codes retain their separate semester-scoped identity.
+- **MIS Code policy** (FR-ACA-04, enforced 2 Dec 2026): a Subject MIS Code is optional at creation and may be entered once when missing. A recorded code SHALL NOT be changed or removed (frontend and backend, including concurrent updates). Other permitted fields stay editable. Instructor Subject Assignments and Enrollment Verification require a valid MIS Code, historical class codes and their constraints are preserved, and referenced Subjects cannot be deleted.
 - **AC-V02** names the interface **Class sections**. The existing Class Section authority can assign, replace or clear an eligible Instructor as Adviser. This relationship carries zero additional privileges or student-record access.
 - Existing Subject and Class Section records retain their identities and history. The fields are nullable, and version checking and auditing apply to changes through Academic Configuration.
 - **AC-V03** removes Subject Offerings as a separate mini-feature and its standalone write operations. Internal class records (`academic_subject_offerings`) are kept with their history and are created only through Instructor Subject Assignments.
@@ -318,6 +319,11 @@ Implementation evidence is recorded in [WF-11.01](../workflows/CTU-G_Workspace_S
   Status and Actions. Roles lists every assigned role, including permitted custom roles, read only; role management
   stays in Access Control Management. The eligible population, account actions and School Admin boundaries are
   unchanged.
+- **Owner decisions (final corrections, 2 Dec 2026).** The Verified status for finalized records is accepted, and
+  the student-confirmed versus independently verified distinction is kept. The Enrollment Verification label is
+  accepted in both the Student and School Admin contexts, each with its own functionality. School Admins still
+  cannot see protected administrator accounts. The Finance client recognizes the AC-V04 Deactivated status (a
+  compatibility correction only).
 
 Implementation evidence is recorded in [WF-05.05](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-0505--complete-student-semester-onboarding--semester-academic-information-setup),
 [WF-02.05](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-0205--activate-or-deactivate-an-existing-account)

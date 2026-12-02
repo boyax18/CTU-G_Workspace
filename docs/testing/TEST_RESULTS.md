@@ -2,6 +2,73 @@
 
 **As of 2 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
 
+## 2 December 2026 — MT-01 and MT-02 final corrections (MIS Code policy, Finance compatibility)
+
+The starting point was `ronald` at `9e49ffba668a05c63657e9b97536084cff0f9562`. There was no schema change and no
+migration, and `ctug_workspace` was not accessed. Every database-backed check used a disposable
+`test_ctug_registration_<16 hex>` database.
+
+**Changes.**
+- **MIS Code policy.** A Subject MIS code is optional at creation and may be entered once when missing. A recorded
+  code is never changed or removed (`mis_code_immutable`, HTTP 409). The check runs under the row lock after the
+  version check, with an UPDATE conditional on the stored code. The Subject form shows a recorded code read only
+  and never resends it.
+- **Finance.** `semesterFeesApi.ts` recognizes the AC-V04 `Deactivated` status (display only).
+- **Owner decisions** on the Verified status, the shared Enrollment verification label and administrator account
+  visibility are recorded in the Workflow Catalogue and SRS. They needed no code change.
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Focused backend: academic configuration (services, HTTP, concurrency), enrollment history, onboarding (services, HTTP, concurrency), readiness, instructor access, dashboard boundary, WF-11 HTTP, MT-02 directory, account status, history and dashboard integration, semester fees | 230 of 231 on `test_ctug_registration_53b294797bed3172`. `test_mis_identity_is_the_subject_code_without_semester_conflicts` expected a Subject MIS-code edit to change its classes. It now expects `mis_code_immutable`, with both class codes unchanged (`CHANGED EXPECTATION`). That module then passed 48 of 48. | 1, then 0 |
+| Full Django regression | **2,533 of 2,533** on `test_ctug_registration_f1e92aa12e56575e` in 2,422.397 s (first run of the final tree) | 0 |
+| Model/migration drift | None | 0 |
+| Frontend unit tests (`npm test`) | 307 of 307 | 0 |
+| Mocked browser regression, first run | 205 of 206. The "Irregular" onboarding test read the Step 4 page text before the review data loaded (passes 3 of 3 alone). The Regular and Irregular Step 4 reads now wait for the review table; assertions are unchanged. | 1 |
+| Mocked browser regression, rerun | **206 of 206** | 0 |
+| TypeScript, ESLint | No errors; 0 errors and 0 warnings | 0 |
+| Production build | Built. The main chunk is 550.94 kB (145.17 kB gzip). | 0 |
+| Real-stack acceptance (`verify_academic_onboarding_live.py`) | 1 of 1 on `test_ctug_registration_16c8d1728780f23a`; all six phases exited 0 | 0 |
+| MT-01/MT-02 real-stack acceptance (`verify_mt01_mt02_live.py`) | 1 of 1 on `test_ctug_registration_95e9b89d5bdf5396`; all six phases exited 0 | 0 |
+
+**Coverage.**
+- **Initial assignment.**
+  - A Subject created without a code receives one later; the input is trimmed and case preserved.
+  - The audit records `None` to the new code.
+  - Blank input on a Subject without a code is `no_change`.
+- **Immutability.** Changing case, changing the value, `None`, `""` and Unicode-space input are all refused for both
+  referenced and unreferenced Subjects, including a code recorded at creation. Other policy cases:
+  - A refusal also rejects other fields sent with it; nothing is saved.
+  - Resending the same code is accepted, and other permitted fields stay editable.
+  - A referenced Subject still refuses definition edits and deletion (`in_use`); an unreferenced one can still be
+    deleted.
+- **Concurrency (MySQL threads).**
+  - Three administrators entering a missing code at once: exactly one is recorded and the others get
+    `stale_version`, with one audit row.
+  - Concurrent change and removal attempts on a recorded code are refused, and the code never moves.
+- **HTTP.** 409 `mis_code_immutable` for change, removal and resend with other fields; initial entry and later title
+  edits succeed.
+- **Historical integrity.** After finalization, change and removal of a referenced Subject's code are refused. The
+  Student's School Year history is byte-identical (MIS codes `010002`, `010001`), and no current class record
+  received a frozen code.
+- **Historical class codes.** The historical code `H-0001` and UNIQUE(semester, mis_code) are preserved.
+- **Required valid codes.** Assignments and Enrollment Verification still require valid codes (`mis_code_missing`
+  tests unchanged and passing).
+- **Frontend.** The fixed refusal copy, the form's no-resend rule, and the browser flow: a recorded code is disabled
+  with its hint and title edits send no `mis_code`; a missing code is entered once, then disabled.
+- **Real stack.** CC 103's recorded `010026` is read only in the UI. GE 00's missing code was entered once (`00aB-12`)
+  and an API rewrite was refused with 409. The database check confirms both codes.
+- **Finance.** A `Deactivated` semester parses and displays; unknown statuses are still refused. The 24 semester fee
+  backend tests are unchanged.
+- **Authorization.** MT-01 and MT-02 authorization tests are unchanged and passing (Student context only, own
+  records, School Admin directory boundaries, administrator accounts hidden).
+
+**Changed expectations** (marked in the tests):
+- The two tests that expected Subject MIS-code edits to succeed now expect refusals.
+- The mocked browser scenario and the real-stack script now verify the read-only field and initial entry.
+
+**Superseded limitation:** the MT-01 entry below listed later Subject MIS-code edits as able to change historical MIS
+codes. That is no longer possible.
+
 ## 2 December 2026 — MT-01 Enrollment Verification and MT-02 Account Directory
 
 The starting point was clean `ronald` at `a1edea7` (latest academic migration `academic.0009_subject_units`, confirmed

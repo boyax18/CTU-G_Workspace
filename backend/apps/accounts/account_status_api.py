@@ -6,7 +6,15 @@ Every view subclasses RegistrationReviewAPI on purpose: it reuses the explicit C
 bounded JSON parser, no-store headers, the Admin-assignment pre-check and error mapping, and the
 existing P1/P3C release safeguard already refuses any mounted RegistrationReviewAPI route that is
 not an approved read route (D-69). Its own default-off gate WORKSPACE_ACCOUNT_STATUS_ENABLED.
+
+MT-02 (2 Dec 2026): the list accepts ``category=student|instructor`` for the two Account Directory
+tables. The eligible population, authorization and actions are unchanged; a category only narrows it
+by the account's actual assigned roles. Roles and the Student's active-semester Class Section are
+read for the whole page in constant queries (no N+1). Without ``category`` the response is the original
+WF-02.05 contract.
 """
+
+import re
 
 from django.conf import settings
 from django.db.models import Exists, OuterRef, Q
@@ -26,8 +34,15 @@ from .registration_review_api import (
     _clean, _full_name, _profile_or_none, _search_terms, _single,
 )
 
-QUERY_FIELDS = frozenset({"page", "q", "status"})
+QUERY_FIELDS = frozenset({"page", "q", "status", "category"})
 STATUSES = {"active": True, "inactive": False}
+# MT-02: the two Account Directory tables. Categorized ONLY by the account's actual assigned roles (never
+# by the signed-in reviewer's or the target's selected role context); an account holding both appears in
+# both tables as the same record. Every other assigned role (Treasurer, Admin-visible custom roles) is
+# shown in the Roles column, never as a category.
+CATEGORIES = {"student": "Student", "instructor": "Instructor"}
+_SECTION_QUERY = re.compile(r"(?P<code>[A-Z0-9./]*?)-?(?P<year>[1-6])(?P<letter>[A-D])?")
+_COURSE_CODE = re.compile(r"[A-Z0-9./]{2,20}")
 
 
 def _reserved_role_ids():
@@ -48,6 +63,65 @@ def eligible_accounts(actor):
 def _roles(account):
     return sorted(set(AccountRole.objects.filter(account_id=account.pk, role__is_active=True)
                       .values_list("role__role_name", flat=True)))
+
+
+def _roles_by_account(account_ids):
+    """Every page row's actual assigned roles in ONE query (no per-row lookups)."""
+    roles = {}
+    for account_id, name in (AccountRole.objects.filter(account_id__in=account_ids, role__is_active=True)
+                             .values_list("account_id", "role__role_name")):
+        roles.setdefault(account_id, set()).add(name)
+    return {account_id: sorted(names) for account_id, names in roles.items()}
+
+
+def _holds(role_name):
+    return Exists(AccountRole.objects.filter(account_id=OuterRef("pk"), role__role_name=role_name, role__is_active=True))
+
+
+def _current_semester():
+    from apps.academic.models import Semester, SemesterStatus
+    return Semester.objects.select_related("school_year").filter(status=SemesterStatus.ACTIVE).first()
+
+
+def _section_filter(raw):
+    """A Class Section search ('BSIT - 3A', '3A', 'BSIT') on the participation's own section, or None."""
+    if raw is None:
+        return None
+    compact = re.sub(r"\s+", "", raw).upper()
+    match = _SECTION_QUERY.fullmatch(compact)
+    if match:
+        found = Q(section__year_level=int(match.group("year")))
+        if match.group("code"):
+            found &= Q(section__course__code__istartswith=match.group("code"))
+        if match.group("letter"):
+            found &= Q(section__section_letter=match.group("letter"))
+        return found
+    return Q(section__course__code__istartswith=compact) if _COURSE_CODE.fullmatch(compact) else None
+
+
+def _class_sections(semester, account_ids):
+    """MT-02: each Student's Class Section from their FINALIZED participation in the Active semester only.
+
+    One query for the page. ``enrolled`` (the participation's section), ``no_section`` (a finalized
+    participation without a section, permitted for Irregular students), ``not_enrolled`` (no finalized
+    participation this semester) or ``unavailable`` (no Active semester: earlier enrollments are never
+    presented as current). Never inferred from the name, CTU-G ID or year level; never editable here.
+    """
+    if semester is None:
+        return {account_id: {"state": "unavailable", "name": None} for account_id in account_ids}
+    from apps.academic.models import SemesterParticipation
+    found = {p.student_id: p for p in SemesterParticipation.objects.select_related("section__course")
+             .filter(semester=semester, student_id__in=account_ids)}
+    sections = {}
+    for account_id in account_ids:
+        participation = found.get(account_id)
+        if participation is None:
+            sections[account_id] = {"state": "not_enrolled", "name": None}
+        elif participation.section_id is None:
+            sections[account_id] = {"state": "no_section", "name": None}
+        else:
+            sections[account_id] = {"state": "enrolled", "name": participation.section.display_name}
+    return sections
 
 
 def _id_label(account):
@@ -147,23 +221,56 @@ class SchoolAccountListView(SchoolAccountReadAPI):
         status_value = _single(params, "status")
         if status_value is not None and status_value not in STATUSES:
             raise exceptions.ValidationError("Invalid status.")
-        qs = eligible_accounts(actor)
+        category = _single(params, "category")
+        if category is not None and category not in CATEGORIES:
+            raise exceptions.ValidationError("Invalid category.")
+        eligible = eligible_accounts(actor)
+        qs = eligible
+        if category is not None:
+            qs = qs.filter(_holds(CATEGORIES[category]))
         if status_value is not None:
             qs = qs.filter(is_active=STATUSES[status_value])
-        for term in _search_terms(_single(params, "q")):
+        raw_query = _single(params, "q")
+        terms = _search_terms(raw_query)
+        semester = _current_semester() if category == "student" else None
+        identity = Q()
+        for term in terms:
             match = Q(school_id__istartswith=term)
             for field in NAME_FIELDS:
                 match |= Q(**{f"profile__{field}__icontains": term})
-            qs = qs.filter(match)
+            identity &= match
+        section = _section_filter(raw_query) if terms and semester is not None else None
+        if section is not None:
+            # MT-02: Student search also matches the CURRENT Class Section (finalized, Active semester only).
+            from apps.academic.models import SemesterParticipation
+            enrolled = SemesterParticipation.objects.filter(semester=semester, section__isnull=False).filter(section)
+            qs = qs.filter(identity | Q(pk__in=enrolled.values("student_id")))
+        elif terms:
+            qs = qs.filter(identity)
         qs = qs.select_related("requested_role", "profile").order_by("school_id", "account_id")
         start = (page - 1) * PAGE_SIZE
-        rows = list(qs[start:start + PAGE_SIZE + 1])
+        fetched = list(qs[start:start + PAGE_SIZE + 1])
+        rows, has_next = fetched[:PAGE_SIZE], len(fetched) > PAGE_SIZE
+        ids = [account.pk for account in rows]
+        roles = _roles_by_account(ids)
         # Minimized fields: no email, credentials, review data, sessions or permission detail.
         results = [{
             "account_id": account.pk, "school_id": account.school_id, "id_label": _id_label(account),
-            "full_name": _full_name(account), "roles": _roles(account), "is_active": account.is_active,
-        } for account in rows[:PAGE_SIZE]]
-        return Response({"results": results, "page": page, "page_size": PAGE_SIZE, "has_next": len(rows) > PAGE_SIZE})
+            "full_name": _full_name(account), "roles": roles.get(account.pk, []), "is_active": account.is_active,
+        } for account in rows]
+        body = {"results": results, "page": page, "page_size": PAGE_SIZE, "has_next": has_next}
+        if category is None:
+            return Response(body)  # the original WF-02.05 contract, unchanged
+        if category == "student":
+            sections = _class_sections(semester, ids)
+            for item in results:
+                item["class_section"] = sections[item["account_id"]]
+            body["current_semester"] = ({"label": semester.label, "school_year_label": semester.school_year.label}
+                                        if semester is not None else None)
+        # Never a silent exclusion: eligible accounts holding neither table's role are counted (no third table).
+        body["category"] = category
+        body["unclassified_count"] = eligible.exclude(_holds("Student")).exclude(_holds("Instructor")).count()
+        return Response(body)
 
 
 class SchoolAccountDetailView(SchoolAccountReadAPI):

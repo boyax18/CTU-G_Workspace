@@ -50,7 +50,7 @@ async function getJSON(path: string, onResponse?: (response: Response) => void):
 
 export async function listSchoolAccounts(page = 1, query: AccountsQuery = {}, enabled = ACCOUNT_DIRECTORY_ENABLED): Promise<SchoolAccountPage> {
   if (!enabled) throw off(); // MUST stay first: no request while switched off
-  return parseAccountPage(await getJSON(buildAccountsRequest(ACCOUNT_STATUS_ROUTE_ROOT, page, query)));
+  return parseAccountPage(await getJSON(buildAccountsRequest(ACCOUNT_STATUS_ROUTE_ROOT, page, query)), query.category);
 }
 
 export async function getSchoolAccount(accountId: number, enabled = ACCOUNT_DIRECTORY_ENABLED): Promise<SchoolAccountDetail> {

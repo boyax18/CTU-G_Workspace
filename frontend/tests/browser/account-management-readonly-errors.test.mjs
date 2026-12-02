@@ -22,7 +22,14 @@ function server(technical = false, permissions = ['accounts.school_accounts.read
     if (path.endsWith('/session/')) return respond({ authenticated: true,
       account: { school_id: 'SYNTH-ADMIN', roles },
       permissions });
-    if (path === ROOT) { state.reads++; return respond({ results: [item], page: 1, page_size: 20, has_next: false }); }
+    // CHANGED EXPECTATION (MT-02): the directory now reads one category table at a time.
+    if (path === ROOT) {
+      state.reads++;
+      assert.equal(new URL(request.url()).searchParams.get('category'), 'student');
+      return respond({ results: [{ ...item, class_section: { state: 'not_enrolled', name: null } }], page: 1, page_size: 20,
+        has_next: false, category: 'student', current_semester: { label: 'First semester', school_year_label: '2026–2027' },
+        unclassified_count: 0 });
+    }
     if (path === `${ROOT}42/`) return respond(detail, 200, { 'X-Workspace-Available-Actions': 'suspend,activate' });
     if (path === `${ROOT}42/history/`) return respond({ results: [], page: 1, page_size: 20, has_next: false });
     return route.abort();

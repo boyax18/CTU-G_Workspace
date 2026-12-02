@@ -228,3 +228,49 @@ test('the history UI has no write path and shows actors only as the server label
   assert.match(source, /Not recorded/);
   assert.doesNotMatch(source, /Account history is a separate view/);
 });
+
+// ---- MT-02 Account Directory: Student and Instructor tables --------------------------------------------
+const section = (state, name = null) => ({ state, name });
+const studentPage = (results, overrides = {}) => ({ results, page: 1, page_size: 20, has_next: false, category: 'student',
+  current_semester: { label: 'First semester', school_year_label: '2026–2027' }, unclassified_count: 0, ...overrides });
+const instructorPage = (results, overrides = {}) => ({ results, page: 1, page_size: 20, has_next: false, category: 'instructor',
+  unclassified_count: 0, ...overrides });
+
+test('MT-02: the category travels with page, search and status; nothing else is accepted', () => {
+  assert.equal(contract.buildAccountsRequest(ROOT, 1, { category: 'student' }), `${ROOT}?page=1&category=student`);
+  assert.equal(contract.buildAccountsRequest(ROOT, 2, { category: 'instructor', q: 'BSIT - 3A', status: 'active' }),
+    `${ROOT}?page=2&category=instructor&q=BSIT%20-%203A&status=active`);
+  for (const bad of [{ category: 'Student' }, { category: 'admin' }, { category: 'treasurer' }, { role: 'Student' }]) {
+    assert.throws(() => contract.buildAccountsRequest(ROOT, 1, bad), JSON.stringify(bad));
+  }
+});
+
+test('MT-02: each table has its exact shape; Class Section states are distinct and never inferred', () => {
+  const students = contract.parseAccountPage(studentPage([
+    item(1, { class_section: section('enrolled', 'BSIT - 3A') }),
+    item(2, { roles: ['Student', 'Treasurer'], class_section: section('no_section') }),
+    item(3, { is_active: false, class_section: section('not_enrolled') }),
+  ], { unclassified_count: 2 }), 'student');
+  assert.deepEqual(students.results.map((r) => r.class_section), [section('enrolled', 'BSIT - 3A'), section('no_section'), section('not_enrolled')]);
+  assert.deepEqual([students.results[1].roles, students.unclassified_count, students.current_semester.label],
+    [['Student', 'Treasurer'], 2, 'First semester']);
+  const idle = contract.parseAccountPage(studentPage([item(1, { class_section: section('unavailable') })], { current_semester: null }), 'student');
+  assert.equal(idle.current_semester, null);
+  const instructors = contract.parseAccountPage(instructorPage([item(4, { roles: ['Admin-visible custom', 'Instructor'] })]), 'instructor');
+  assert.deepEqual([instructors.category, instructors.results[0].roles, 'class_section' in instructors.results[0]],
+    ['instructor', ['Admin-visible custom', 'Instructor'], false]); // custom roles are listed, never hard-coded
+  for (const [bad, category] of [
+    [studentPage([item(1)]), 'student'], // the Student table always has a Class Section
+    [studentPage([item(1, { class_section: section('enrolled') })]), 'student'], // enrolled needs the section name
+    [studentPage([item(1, { class_section: section('not_enrolled', 'BSIT - 3A') })]), 'student'], // never a name otherwise
+    [studentPage([item(1, { class_section: section('guessed', 'BSIT - 3A') })]), 'student'],
+    [studentPage([item(1, { class_section: section('unavailable') })]), 'student'], // impossible with an Active semester
+    [studentPage([item(1, { class_section: section('enrolled', 'BSIT - 3A') })], { current_semester: null }), 'student'],
+    [instructorPage([item(1, { class_section: section('not_enrolled') })]), 'instructor'],
+    [studentPage([item(1, { class_section: section('not_enrolled') })]), 'instructor'],
+    [instructorPage([item(1)], { unclassified_count: -1 }), 'instructor'],
+    [{ results: [item(1)], page: 1, page_size: 20, has_next: false }, 'instructor'], // the category is echoed
+  ]) assert.throws(() => contract.parseAccountPage(bad, category), JSON.stringify(bad).slice(0, 90));
+  // Without a category the original WF-02.05 page is unchanged.
+  assert.throws(() => contract.parseAccountPage(instructorPage([item(1)])));
+});

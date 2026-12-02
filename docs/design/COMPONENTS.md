@@ -177,6 +177,14 @@ and never disabled by another field. An empty field stays empty (sent as null, n
 read as a number is flagged and refused, not discarded; more than one decimal place or a value outside 0–30 is
 refused, never rounded. Units display with one decimal place (`formatUnits`: "3.0", "1.5"; null shows "—"). `StatusBadge` also names readiness states: Ready, Incomplete, Not configured.
 
+## 8b. Mini-feature buttons, Enrollment records and Account Directory tables — Current (2 Dec 2026)
+
+| Component | Use | Rules |
+| --- | --- | --- |
+| `MiniFeatureTabs` (`components/dashboard/MiniFeatureTabs.tsx`) | The Academic Configuration tab design as a shared component: School Years in Enrollment Verification, Student / Instructor in the Account Directory | Same classes as `AcademicSettingsPanel` (selected: `dashboard-primary-link`; others: `dashboard-outline-button border`; `min-h-11 rounded-lg px-3 py-2 text-sm font-medium`). WAI-ARIA tabs: one tab stop, ArrowLeft/ArrowRight wrap, Home/End, selection follows focus. Tab ids are `${idBase}-tab-${id}`; the caller renders one `role="tabpanel"` with id `${idBase}-panel` labelled by the selected tab. `AcademicSettingsPanel` keeps its own identical markup |
+| `EnrollmentHistory` (`features/onboarding/EnrollmentHistory.tsx`) | The Student's finalized records by School Year (MT-01) | Rendered only after the Active semester is finalized, or while no semester is Active. Buttons come from real records only; the current School Year is selected by default. Each semester is a bordered section with a `<dl>` (School Year, Semester, Course, Year Level, Class Section, Student Classification, Enrollment Status) and a `DataTable`-class table: MIS Code, Subject Code, Title / Description, Units (right-aligned, `tabular-nums`, one decimal place, "—" when none), Class Section, Instructor, then the subject count and total Units. A semester without a record is a dashed section reading "Not enrolled" |
+| Account Directory tables (`features/admin/AccountDirectoryPanel.tsx`) | Student and Instructor tables (MT-02) | Student: CTU-G ID, Full Name, Class Section, Roles, Status, Actions. Instructor: CTU-G ID, Full Name, Roles, Status, Actions. Class Section text: the section name, "Enrolled · no class section", "Not enrolled" or "No active semester". Status uses `AccountStatusBadge`; the action is a "View" link (accessible name "View account for CTU-G ID …"). A warning note counts eligible accounts holding neither role. Search, status filter and pagination stay server-side per table |
+
 ## 9. Proposed components (don't exist yet)
 
 Build each only when a task requires it, and place it where listed:

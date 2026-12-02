@@ -2,6 +2,120 @@
 
 **As of 2 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
 
+## 2 December 2026 — MT-01 Enrollment Verification and MT-02 Account Directory
+
+The starting point was clean `ronald` at `a1edea7` (latest academic migration `academic.0009_subject_units`, confirmed
+read-only on `ctug_workspace`). No model, migration or table changed, and nothing was applied to `ctug_workspace`.
+Every database-backed check used a disposable `test_ctug_registration_<16 hex>` database, and no SMTP was used.
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Read-only aggregate inspection of `ctug_workspace` (`START TRANSACTION READ ONLY`, counts only) | Latest academic migration `0009_subject_units`. 3 directory-eligible accounts: 2 Student, 1 Instructor, 0 holding neither role, so there is no classification blocker. 1 Active semester. | 0 |
+| Full Django regression, first run (152 modules) | 2,529 of 2,530 passed on `test_ctug_registration_0bfad8015a38a496` in 1,238.233 s. `apps.academic.test_wf1101_http` `test_exact_onboarding_and_verification_routes` failed: it pins the exact onboarding route surface, and MT-01 adds `my-enrollments/`. The new route was added to the expectation (marked `CHANGED EXPECTATION`), and that module then passed 13 of 13. | 1 |
+| Full Django regression, clean rerun | **2,530 of 2,530** passed on `test_ctug_registration_0146a81768748e67` in 958.391 s, across every `apps/*/test_*.py`, `apps/*/tests.py` and `config/test_*.py` module | 0 |
+| MT-01 backend (`apps.academic.test_enrollment_history`, new) | 9 of 9 | 0 |
+| MT-02 backend (`apps.accounts.test_mt02_account_directory`, new) | 7 of 7 | 0 |
+| Model/migration drift (`isolated_check.py --drift`) | None. No migration file changed. | 0 |
+| Frontend unit tests (`npm test`) | 305 of 305 | 0 |
+| Mocked browser regression (`--test-concurrency=2`, headless Edge), first run | 204 of 206. (1) The new MT-01 scenario read the Step 3 headers before the table rendered; the test now waits for the table. (2) `school-periods-lifecycle-errors` "Closed and Archived" called the non-waiting `isVisible()` before the semester cards loaded. This run overlapped the backend regression. | 1 |
+| Mocked browser regression, reruns on an idle machine | 205 of 206: the same lifecycle file failed again, in "Reactivate and Deactivate stay visible", at its first non-waiting `isVisible()` right after `open()`. Both lifecycle tests pass 3 of 3 alone. The two checks now wait for the card button first; the assertions are unchanged (marked "test stabilization"), and the School years panel was not changed. Final rerun: **206 of 206**. | 1, then 0 |
+| TypeScript (`tsc -b --pretty false`) | Completed without errors | 0 |
+| ESLint (`npm run lint`) | 0 errors and 0 warnings | 0 |
+| Production build (`npm run build`) | Built. The main chunk is 550.69 kB (145.07 kB gzip). | 0 |
+| Existing real-stack acceptance (`verify_academic_onboarding_live.py`) | 1 of 1 on `test_ctug_registration_39d589853bba4666` in 69.382 s; all six phases exited 0 (headings updated to the new names) | 0 |
+| MT-01/MT-02 real-stack acceptance (`verify_mt01_mt02_live.py`, new) | 1 of 1 on `test_ctug_registration_a93e2e985afc4f72` in 45.334 s; all six phases exited 0 | 0 |
+
+**MT-01 coverage.**
+- Backend: the history route is classified `enrollment_history`. It is refused (`409 onboarding_required`, state
+  `onboarding`) before finalization and after a saved Step 4, and readable while no semester is Active.
+- One School Year with both semesters, the second reported as `null` (not enrolled). Three semesters across two
+  School Years each keep their own classification, year level and Class Section.
+- The instructor recorded at finalization survives a later reassignment of the current class.
+- Deactivation keeps the history readable. Reactivation returns `completed`; a repeated finalization returns the
+  same participation, with no new participation, clearance or fee obligation.
+- An uncleared previous clearance keeps the history hidden. Own records only: a `student_account_id` query is
+  refused with 400.
+- School Admin, Instructor, the Admin context of a dual account, the switch off and an account Deny are refused.
+- The query count is identical for 1 and 3 semesters.
+- Frontend: the sidebar label and copy, the strict history parser (only years with records; Verified status; AC-V06
+  Units; Deactivated periods accepted), School Year buttons hidden before completion and generated from records,
+  default and keyboard selection, the six-column subject tables, and AA contrast at 360–1440 px in three themes.
+
+**MT-02 coverage.**
+- Both tables have exact item fields. A Student + Instructor account appears in both. Student + Treasurer and a
+  custom role appear in the Roles column.
+- Administrator accounts and the reviewer are never listed. A Treasurer-only account is counted
+  (`unclassified_count`) and stays reachable by its detail URL.
+- Without `category` the original contract is unchanged.
+- Class Section states: `enrolled` with its name, `no_section`, `not_enrolled` (a saved Draft is not enrollment) and
+  `unavailable` with no Active semester. A new semester never shows the previous section.
+- Section search accepts `BSIT - 1A`, `bsit-1a`, `1A` and `BSIT`, plus name and CTU-G ID search; the Instructor table
+  has no section search. Status filter and pagination (20 + 6) stay within the category; invalid categories are
+  refused (400).
+- Constant query count for small and large pages. Student, Instructor, Treasurer and anonymous access are refused,
+  the switch off gives 503, and the target's selected role context does not change its category.
+- Frontend: exact headers, Class Section texts, the neither-role notice, search, status and table switching, the
+  existing detail and Back, and AA contrast at 360–1440 px in three themes.
+
+**Real-stack phases** (`verify_mt01_mt02_live.py`; S.Y. 2025–2026 seeded through the real services; earlier
+clearances marked Cleared directly as in the eligibility tests):
+1. **School Admin before.** Student and Instructor buttons only, with exact columns. A Student + Treasurer row, an
+   "Instructor, Org Moderator" custom role, "Enrolled · no class section" and "Not enrolled" appear, with the
+   neither-role notice. `my-enrollments/` returns 403 and `category=admin` returns 400.
+2. **Students.**
+   - A first-time Student with newcomer evidence sees the four steps and no School Year buttons.
+   - The returning Student is routed to Enrollment verification, sees the four steps and no buttons. History
+     returns 409, the directory API returns 403, and an identifier query returns 400.
+   - The returning Student completes Regular BSIT - 2A through the UI. School Year buttons `S.Y. 2025–2026` and
+     `S.Y. 2026–2027` appear, the current year selected; switching shows the earlier Regular 1A and Irregular semesters.
+   - Database: participation (Regular, year 2, BSIT - 2A, student-confirmed), clearance with 3 requirements and a
+     ₱1,500.00 fee obligation.
+3. **School Admin after.** The Student's Class Section is BSIT - 2A, and the search "BSIT - 2A" returns exactly that
+   Student.
+4. **Deactivated.** The Student sees "No active semester" with the history still available; the directory shows
+   "No active semester".
+5. **Reactivated.** The Student sees the completed records with no steps, and the participation, clearance and
+   obligation counts are unchanged.
+6. **Next semester.** The Student sees Step 1 again, no buttons, and history returns 409. The directory shows
+   "Not enrolled" for the Second semester.
+
+| Screenshot | Shows |
+| --- | --- |
+| [Before completion](evidence/2026-12-02-mt01-mt02/real-stack/mt01-01-before-completion.jpg) | Four steps in the existing shell; no School Year buttons |
+| [After completion](evidence/2026-12-02-mt01-mt02/real-stack/mt01-02-after-completion.jpg) | School Year buttons; current year's First semester record; Second semester Not enrolled |
+| [School Year switched](evidence/2026-12-02-mt01-mt02/real-stack/mt01-03-school-year-switched.jpg) | S.Y. 2025–2026: Regular BSIT - 1A, then Irregular without a Class Section |
+| [No active semester](evidence/2026-12-02-mt01-mt02/real-stack/mt01-04-no-active-semester.jpg) | Read-only history while the semester is deactivated |
+| [New semester](evidence/2026-12-02-mt01-mt02/real-stack/mt01-05-new-semester.jpg) | Verification required again; history hidden |
+| [Student table](evidence/2026-12-02-mt01-mt02/real-stack/mt02-01-student-table.jpg) | Student table, roles, Class Section states, neither-role notice |
+| [Instructor table](evidence/2026-12-02-mt01-mt02/real-stack/mt02-02-instructor-table.jpg) | Instructor table with a custom role |
+| [Class Section search](evidence/2026-12-02-mt01-mt02/real-stack/mt02-03-class-section-search.jpg) | Class Section after enrollment, found by search |
+
+**Changed expectations** (each marked `CHANGED EXPECTATION` in the tests):
+- Semester onboarding copy became Enrollment verification.
+- The route surface includes `my-enrollments/`.
+- The Account Directory list became two tables; the read-only integration test now answers the Student category.
+
+**Known limitations, not fixed:**
+- **Historical MIS codes.** AC-V05 class records keep `mis_code` NULL, and a Subject's MIS code stays editable while
+  in use. A later Subject MIS-code edit therefore changes the MIS code shown in enrollment history.
+- **Current names.** Instructor and course names come from the current profile and definition.
+- **Finance parser.** `semesterFeesApi.ts` still rejects the AC-V04 `Deactivated` status. It is Finance scope and was
+  not changed.
+
+### Commands
+
+From the repository root (the guarded `IsolatedMySQLRunner` launcher):
+
+```powershell
+& $python .local/final-maintenance/isolated_check.py --drift
+& $python .local/final-maintenance/isolated_check.py manage.py test @modules --settings=config.test_settings --noinput -v 2
+& $python .local/final-maintenance/isolated_check.py scripts/verify_academic_onboarding_live.py
+& $python .local/final-maintenance/isolated_check.py scripts/verify_mt01_mt02_live.py (Join-Path (Get-Location) 'docs/testing/evidence/2026-12-02-mt01-mt02/real-stack')
+```
+
+From `frontend`: `npm.cmd test`, `node --test --test-concurrency=2 tests/browser/*-errors.test.mjs`,
+`.\node_modules\.bin\tsc.cmd -b --pretty false`, `npm.cmd run lint`, `npm.cmd run build`.
+
 ## 2 December 2026 — Academic configuration runtime failure: academic.0008 and academic.0009 applied
 
 **Symptom.** Subjects showed "Academic configuration is unavailable. Academic configuration is not available right

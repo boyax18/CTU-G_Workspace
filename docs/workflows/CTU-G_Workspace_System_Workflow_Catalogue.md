@@ -1709,6 +1709,30 @@ Evidence level: Code-verified and automated-test verified in the disposable test
 - Stage 3C: governed provisioning of ctug_workspace (recorded above): metadata CREATED, bindings CREATED, activate ACTIVATED, verify VERIFIED after each phase and at the end; 3 permissions, 3 active Admin bindings, 9 receipts; everything outside the three codes unchanged; compensation preview AVAILABLE. New isolated test test_stage3c_role_coverage_school_admin_deny_and_protected_writer (committed as 85212e4 after the owner's review; focused suites 412/412 before that commit): after the real release and all phases, Admin and Admin+Technical Super Admin hold exactly the three codes; Technical Super Admin alone, Student, Instructor, Treasurer and Student+Treasurer hold none (effective set and has_permission); a School Admin's own Deny on read removes only read and not suspend, and does not affect another Admin; with the protected writer enabled a suspension is refused with WriterBoundaryUnavailable, the target stays active and no audit is written. test_wf0205_school_accounts_provisioning 7/7. Security regression (broader run required because protected authorization state changed): all 84 accounts and access_control test modules, including authentication, session security, the protected writer and executor, the registration-review governance (P1–P4) and the release safeguards, 1780/1780 OK (0 failures, 0 errors, 0 skipped, no timeouts; 566.8 s; 1779 before plus the new stage 3C test). `manage.py check`: no issues. `makemigrations --check --dry-run`: no changes detected. Frontend not affected in stage 3C (no frontend file changed); stage 3 frontend results and the lint exception stand.
 - Not verified: a live status change, P4 compensation and any destructive rollback against ctug_workspace (deliberately not run), the protected executor path, production.
 
+**MT-02 Account Directory revision (2 Dec 2026, implemented locally; no schema change).** The approval above covers the
+original WF-02.05 stage only; this revision has no Human Approval yet.
+- **Layout.** Two mini-feature buttons, **Student** and **Instructor** (the Academic Configuration design), replace the
+  combined list.
+  - Student table: CTU-G ID, Full Name, Class Section, Roles, Status, Actions.
+  - Instructor table: CTU-G ID, Full Name, Roles, Status, Actions.
+  - **View** opens the existing detail; status actions and authorization are unchanged.
+- **API.** `GET api/v1/admin/school-accounts/?category=student|instructor`. Without `category` the original contract is
+  unchanged. Accounts are categorized by their actual active Student or Instructor role assignments, never by a role
+  context; an account holding both appears in both tables as the same record. The response adds `category` and
+  `unclassified_count`. For Students it also adds `current_semester` and `class_section` `{state, name}`.
+- **Class Section** comes from the finalized participation in the Active semester only: `enrolled` (its Class Section),
+  `no_section` (finalized without one, Irregular), `not_enrolled`, or `unavailable` (no Active semester, so an earlier
+  section is never shown as current). It is read only and never inferred.
+- **Roles** lists every active assigned role name, including permitted custom roles, read only.
+- **Search, filter and pages.** Search covers the CTU-G ID prefix and name, and Class Section in the Student table
+  only. Status filtering and pagination run on the server within the selected table. Roles and Class Sections are read
+  for the whole page in constant queries.
+- **Eligibility is unchanged:** Approved, non-framework accounts holding no administrator or governance role, never the
+  reviewer. An Instructor who also holds Admin is therefore not listed (outside the School Admin boundary).
+- **Accounts holding neither role** are counted and named in a notice, never silently dropped. A read-only aggregate
+  check of `ctug_workspace` on 2 Dec 2026 found 3 eligible accounts (2 Student, 1 Instructor, 0 holding neither), so
+  there is no classification blocker.
+
 Human Approval: ☒ Approved by: Ronald C. Arias  Date: November 18, 2026
 
 Next flow: WF-02.06. Do not start until Approved is ticked.
@@ -2971,6 +2995,37 @@ Evidence level: **Source-inspected documentation baseline** (2026-11-25 uploaded
 **AC-V06 (2 Dec 2026).** Subject options, the review, records and My semester show one **Units** value with one
 decimal place, or "Units not recorded". The review total is the sum of recorded Units, and subjects without
 Units are counted separately, never as zero. The four steps and every eligibility rule are unchanged.
+
+**MT-01 Enrollment Verification (2 Dec 2026, implemented locally; no schema change; no new Human Approval).**
+- **Name.** Students see **Enrollment verification** in the sidebar, page heading, descriptions, completion message and
+  buttons. The view `semester-onboarding`, the routes under `api/v1/academic/onboarding/`, database names and
+  permission codes are unchanged. There is still no administrative verification after submission.
+- **Before completion** for the Active semester: the existing four steps or the eligibility state, inside the existing
+  Dashboard Shell. No School Year buttons. Semester-dependent restrictions are unchanged.
+- **Subject columns** in the Regular prescribed list, the Irregular selected-subjects table (with Remove) and the
+  review: MIS Code, Subject Code, Title / Description, Units, Class Section, Instructor.
+- **After the atomic finalization:** a one-time completion summary, then **Enrollment records**. School Year buttons
+  (the Academic Configuration mini-feature design) are generated from the Student's finalized participations only.
+  The current School Year is selected by default. Each School Year shows its First and Second semester:
+  - School Year, Semester, Course, Year Level, Class Section, Student Classification and Enrollment Status.
+  - Enrollment Status is **Verified**, with "Confirmed by you" or "Matched a verified CTU record".
+  - The subject table, the subject count and total Units (AC-V06).
+  - A semester without a finalized participation shows "Not enrolled".
+- **API.** `GET api/v1/academic/onboarding/my-enrollments/` (route class `enrollment_history`) returns the Student's own
+  records only and accepts no identifier. It answers `409 onboarding_required` until the Active semester is finalized
+  and stays readable while no semester is Active. Two queries cover every participation and subject row.
+- **New semester:** the four steps again, with the history hidden until finalized. Reactivating a Deactivated semester
+  shows the existing completion; nothing is duplicated.
+- **Historical integrity.** Values come from each participation (classification, course, year level, Class Section) and
+  its subject rows (Subject, class record and the instructor recorded at finalization). Course codes, Subject codes,
+  titles and Units, and Class Section identities cannot be edited once referenced. Known limitations:
+  - An AC-V05 class record has no MIS code of its own (`mis_code` NULL), and a Subject's MIS code can still be edited
+    while in use, so a later Subject MIS-code edit changes the MIS code shown in history.
+  - Instructor and course names come from the current profile and course definition.
+- **Fix:** the onboarding client now accepts the AC-V04 `Deactivated` period status, so own records of a deactivated
+  semester stay readable.
+- **For the owner:** the School Admin item for WF-05.04 in-person verification (view `student-verification`) is also
+  labelled "Enrollment verification". With role context, only one of the two items appears in a session.
 
 Human Approval: ☐ Approved by: ______  Date: ______
 

@@ -659,3 +659,37 @@ The correction was the pending schema, not a code change. No safeguard was relax
   endpoints returned 401, not 503.
 
 `ctug_workspace` is at `academic.0009`, with no pending migrations. WF-11.01 Human Approval remains pending.
+
+## MT-04 Signature Management — 2 December 2026
+
+Two new forward migrations, created after inspecting the existing schema (the planned ERD table `signatures` did not
+exist; `clearance_requirements` had no sign-off record). Neither changes an existing table.
+
+| App / migration | Slice | Tables and columns | Depends on | Isolated test result | Applied to `ctug_workspace` |
+| --- | --- | --- | --- | --- | --- |
+| `signatures.0001_signatures` | MT-04 account signatures with versions | New `signatures` (`account_id` FK PROTECT; `version`; private `image` LONGBLOB; `content_type` CHECK `image/png`; `sha256`; `byte_size` CHECK 1–300000; `width` 60–1000 and `height` 20–400 CHECK; `source` ENUM drawn/uploaded; `is_active`, `active_slot`, `deactivated_at` with a state-consistency CHECK; UNIQUE (`account_id`, `version`) and UNIQUE (`account_id`, `active_slot`) = at most one active version). New append-only `signature_audit_logs` (actor, account, signature, previous signature, action ENUM created/replaced/deactivated, version, sha256, acting role). All foreign keys PROTECT | `accounts` (AUTH_USER_MODEL) | Applied on every isolated run; `apps.signatures.test_mt04_migrations` 2/2, `test_mt04_signatures` 9/9 | **No**: not applied, not authorized (no connection made for migrations) |
+| `clearance.0002_requirement_signoffs` | MT-04 signing integration (WF-06 dependency) | New `clearance_requirement_signoffs` (`requirement_id` OneToOne PROTECT; `signer_account_id`; nullable `acting_role_id` FK `roles`; `decision` ENUM `approved` with CHECK; `signature_id` FK PROTECT to the exact version used; `signature_sha256`; `signed_at`) | `clearance.0001`, `signatures.0001`, `access_control.0005` | Applied on every isolated run (same suites) | **No**: not applied, not authorized |
+
+**Rollback guard.** MySQL DDL is not transactional, so each migration ends with a `RunPython` whose reverse runs
+first and refuses before any DDL: `clearance.0002` while any sign-off exists (`SignoffRollbackRefused`), and
+`signatures.0001` while any signature version or audit row exists (`SignatureRollbackRefused`). A rollback can
+never discard signature history or a recorded approval. Forward, both are pure table creation.
+
+**Verification** (MySQL 8.4.13, `apps.signatures.test_mt04_migrations`):
+- **Fresh install** (every isolated run migrates an empty database): the three tables, their columns, the five
+  foreign-key targets, both UNIQUE indexes, the five named CHECKs, and `image` as LONGBLOB. Raw-SQL inserts prove
+  the database itself refuses a second active version, a duplicate version, version 0, a non-PNG type, an oversized
+  or out-of-range image, an inconsistent active state and an unknown source.
+- **Populated upgrade**: a real Enrollment Verification finalization (participation, clearance requirements, fee
+  obligation) is rolled back to `clearance.0001` with `signatures` unapplied, then migrated forward. The accounts,
+  roles, assignments, permissions, bindings, overrides, participations, clearances, requirements and fee
+  obligations are identical (every column) before, between and after. A real requirement is then signed.
+- **Rollback refusal**: with a sign-off present the reverse refuses and nothing changes; with only signature
+  history present the empty sign-off table reverses and `signatures.0001` refuses, keeping every version.
+
+The schema reconciliation now also covers the `signatures` app, Full Schema was regenerated from it, and the
+Django autodetector reports zero drift.
+
+**Not applied.** Neither migration has been applied to `ctug_workspace`; the owner's instruction was not to
+apply migrations there without separate authorization. Until both are applied (and `clearance.signatures.self.manage`
+is bound by the provisioning command), the default-off signature switch must stay off on `ctug_workspace`.

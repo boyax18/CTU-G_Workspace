@@ -329,6 +329,33 @@ Implementation evidence is recorded in [WF-05.05](../workflows/CTU-G_Workspace_S
 [WF-02.05](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-0205--activate-or-deactivate-an-existing-account)
 and [Test Results](../testing/TEST_RESULTS.md#2-december-2026--mt-01-enrollment-verification-and-mt-02-account-directory).
 
+#### Manual acceptance revisions MT-03 and MT-04 (2 Dec 2026)
+
+- **MT-03 (FR-ACL-03, FR-ACL-04, FR-ACL-06, FR-ACL-08, FR-ACL-12, FR-ADM-01, FR-ADM-03, FR-ADM-05).** Access Control
+  Management is one dashboard item with five mini-features: Roles, Role assignments, Role permissions, Account
+  overrides and the read-only Permission catalogue. A Technical Super Admin with the exact
+  `access_control.roles.custom.manage` permission may create, edit, activate and deactivate **custom roles**. A custom
+  role starts with no permissions and is never deleted. Its name is unique and may not imitate a system or
+  administrative role. It may hold only ordinary permissions that the reviewed catalogue gives Students or
+  Instructors. Custom roles are assigned only to approved Student or Instructor accounts, never to School Admin or
+  Technical Super Admin accounts or to the actor. System roles stay protected. Only the Django Superuser grants or
+  revokes Technical Super Admin, so no custom role or account override can reproduce a protected privilege. Every
+  change is confirmed, single, server-authorized and audited with a fixed reason code. An explicit Deny takes
+  precedence over every Grant.
+- **MT-04 (FR-CLR-02, FR-CLR-04, FR-CLR-08).** An account holding the exact `clearance.signatures.self.manage`
+  permission (never a role name) manages **its own** signature. It can draw one or upload a PNG or JPEG (re-encoded as
+  a metadata-free PNG), preview it, save, replace or deactivate it, and see its status, last update and version
+  history. The server validates every image. Images are stored privately in the database and returned only to their
+  owner (no public media URL). Each save is a new version; at most one is active, and earlier versions are kept for
+  the approvals that used them. A signature never grants approval authority. Signing a clearance requirement
+  additionally needs the effective signing permission, assignment as that requirement's signatory, an active
+  signature and an explicit confirmed action. It records the requirement, approver, role context, decision, time and
+  exact signature version. The signing screen itself belongs to WF-06.03 and is not yet implemented.
+
+Implementation evidence is recorded in [WF-03](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-03--access-control-management-1),
+[WF-06.03](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-0603--review-and-decide-assigned-clearance-items)
+and [Test Results](../testing/TEST_RESULTS.md#2-december-2026--mt-03-access-control-management-and-mt-04-signatures).
+
 ### 5.6 Finance and the SSG Advisor (Finance Monitor) responsibility
 
 | ID | Priority | Requirement |

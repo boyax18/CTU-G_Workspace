@@ -1884,6 +1884,53 @@ Next flow: WF-03.01. Do not start until Approved is ticked.
 
 ### WF-03  Access Control Management
 
+**MT-03 Access Control Management revision (2 Dec 2026, implemented locally; no new Human Approval).** It reorganizes
+WF-03.01–03.04 and adds custom roles and a read-only catalogue. Every route stays in the isolated review URLconfs
+(`config.review_local_urls`, `config.review_sandbox_urls`), never `config.urls`, and every switch is default-off.
+- **Navigation (three levels).** One sidebar item, **Access control management** (view `access-control`), with five
+  mini-feature buttons (the Academic Configuration design): **Roles**, **Role assignments** (sub-tabs School Admin,
+  Ordinary roles, Custom roles), **Role permissions**, **Account overrides** (sub-tabs Allow (Grant), Deny and revoke) and
+  **Permission catalogue**. Each tab needs its exact permission code and its build flag. The former view ids
+  (`role-assignments`, `role-permissions`, `account-overrides`, `account-restrictions`, `permission-catalogue`)
+  still open their tab. WF-03.05 Access reviews and WF-03.06 Access audit logs stay under Security & audit.
+- **Roles.** System roles (Student, Instructor, Treasurer, Admin, Technical Super Admin, SSG Advisor) are protected and
+  read only. A Technical Super Admin holding `access_control.roles.custom.manage` (catalogue v2.4 candidate, see below)
+  creates a custom role (Role Name, Description), edits it, activates or deactivates it. A custom role starts with no
+  permissions. Names are unique ignoring case, spaces and punctuation; system and administrative names (for example
+  "School-Admin", "superuser") are reserved. A role is never deleted. Its name can change only while nothing references
+  it. Deactivation keeps assignments and bindings and ends the holders' sessions. The table shows type, status,
+  assigned accounts and active permissions, with search and status and type filters.
+- **Role assignments → Custom roles.** Table: CTU-G ID, Full Name, Assigned Roles, Status, Actions (**Manage**). Targets
+  are approved accounts holding an active Student or Instructor role. School Admin, Technical Super Admin (dormant
+  assignments included) and the actor's own account are refused. Each assign or revoke is one confirmed request with
+  the expected state and a fixed reason. It ends the target's sessions. The School Admin and ordinary-role (D-100)
+  assignments are unchanged: only the Django framework superuser grants or revokes Technical Super Admin, and Treasurer
+  and SSG Advisor still need appointment evidence.
+- **Role permissions.** A searchable role selector, a service selector and an assignment filter; permissions grouped by
+  service with Assigned / Not assigned indicators and protection markers (Governance · Protected, Not eligible for
+  custom roles, Restricted). One permission per confirmation with a fixed reason; there is no bulk path. A custom role
+  may receive only the ordinary (ORD) permissions that the reviewed catalogue default-binds to Student or Instructor
+  (owner decision 3). Governance and administration permissions can never be given to a custom role or by an override.
+- **Account overrides.** Allow (WF-03.03 role-scoped Grant) and Deny and revoke (WF-03.04), unchanged except for a fixed
+  reason. A custom role is accepted as a Grant scope only for eligible codes. An explicit Deny always takes precedence.
+- **Permission catalogue** (read only, `access_control.catalogue.read` plus the composite Technical Super Admin
+  profile, switch `WORKSPACE_PERMISSION_CATALOGUE_ENABLED`). Shows every permission with its service and status,
+  protection (governance, blocked, ordinary), custom-role eligibility, catalogue scope and readiness, and associated
+  roles. Search, service, status and protection filters.
+- **Audit.** Every change writes an access audit receipt with a fixed reason code (`assignment_change`,
+  `permission_change`, `access_review`, `policy_enforcement`, `account_status_change`, `correction`), never free
+  text. New actions: `role.custom.create`, `role.custom.update`, `role.custom.activate`, `role.custom.deactivate`.
+- **Authorization** is decided on every request by Django (direct API tests included): composite Technical Super Admin
+  (Admin + Technical Super Admin + the exact code), writer boundary, protected-executor refusal, lock order,
+  delegation policy (`ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED`) and expected-state checks.
+- **Permission governance.** `access_control.roles.custom.manage` is added by the pinned catalogue v2.4 delta
+  (`review_only/access_control_v2_4/`) under the owner's local-development authorization
+  (`docs/security/MT03_MT04_Owner_Local_Development_Authorization_2026-12-02.md`). Independent review stays **OPEN**.
+  The local-only command `provision_access_control_mt03_mt04_local_dev` binds it to Technical Super Admin and binds
+  `clearance.signatures.self.manage` to Instructor, Treasurer and Admin (their pinned catalogue defaults).
+  **It has not been run on `ctug_workspace`**: that needs separate owner approval. Until then the MT-03 switches stay off
+  there.
+
 #### WF-03.01 — Assign or revoke account roles
 
 | Field | Definition |
@@ -3154,6 +3201,27 @@ Human Approval: ☐ Approved by: ______  Date: ______
 Next flow: WF-06.03. Do not start until Approved is ticked.
 
 #### WF-06.03 — Review and decide assigned clearance items
+
+**MT-04 signing integration prepared (2 Dec 2026; no route, no UI; WF-06.03 itself is not implemented).** The reusable
+service `apps.signatures.signing.sign_requirement(actor, requirement_id, confirmed)` (default-off
+`WORKSPACE_CLEARANCE_SIGNING_ENABLED`) records an approval only when all of these hold: the account is eligible, it is
+the requirement's assigned signatory, it has the effective signing permission in its selected role context
+(`clearance.subject_requests.sign` for subject requirements, `clearance.organization_requests.sign` for the
+Treasurer fee and School Admin final requirements; an explicit Deny wins), it has an active signature, and the call
+confirms an explicit action. Eligibility never depends on a role name, so a permitted custom role can sign once it is
+assigned as signatory. The new `clearance_requirement_signoffs` row keeps the requirement, signer, acting role, decision
+(`approved`), timestamp, and the exact signature version with its SHA-256. A later replacement never changes it, and a
+used version can never be deleted. Refusals use fixed codes: `not_enabled`, `not_eligible`, `not_found`,
+`already_decided`, `signatory_unresolved`, `not_signatory`, `not_authorized`, `signature_required`,
+`confirmation_required`. Lock order: requirement, account, signature.
+
+**Remaining WF-06 dependency:**
+- The WF-06.03 endpoint and screen for the explicit decision.
+- Rejection decisions.
+- Signatory resolution for the Treasurer fee and School Admin final requirements (their `signatory` is NULL by the
+  `clearance_requirement_shape` CHECK, so they refuse with `signatory_unresolved`).
+- Dynamic requirement configuration and clearance completion.
+- WF-06.05 rendering of the signed image through `signoff_signature_image`.
 
 | Field | Definition |
 | --- | --- |

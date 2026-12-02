@@ -108,3 +108,33 @@ Implemented behind default-off gates and NOT activated: the protected Django-Sup
 **R-2 Option D phase 1 (19 November 2026; verified on disposable databases, NOT applied):** SR-1 (confirmed, activation blocker): the session epoch is the account's latest suspension or role-change receipt ID, so deleting that receipt moves the epoch backwards, and a session signed in before the change and not used since (not yet flushed) becomes valid again within its idle/absolute lifetime. Its permissions still follow the current roles. Exploiting it needs database write access. This is an activation blocker for real grants. A least-privilege runtime account (no UPDATE, DELETE or DDL on `access_audit_logs`, no trigger or user rights), a separate migration account and a read-only external-checkpoint prototype (`report_access_audit_checkpoint`) are designed and tested. None is applied to `ctug_workspace`, whose application still connects as `root`. Decisions: D-105.
 
 **SR-1 Stage A (19 November 2026; implemented and tested in isolation, NOT activated):** SR-1 Stage A (19 Nov 2026): the session hash now binds the persistent accounts.session_revocation_version counter (v2 domain, no fallback) instead of the receipt-derived status_epoch; every approved session-ending event advances it once in the same transaction, so deleting, changing or forging receipts no longer revives a session. Migration 0006 is authored but NOT applied to ctug_workspace (still at 0005; the branch's application therefore fails closed there with MySQL 1054 until a controlled deployment is authorized); the trigger was tested only on disposable databases and is NOT installed; the authoritative ERD is NOT updated; restricted MySQL accounts, external checkpoints and the restore procedure are NOT activated. SR-1a (CSRF polling keeps a revoked session row alive) is confirmed and left unchanged pending approval. Decision: D-106. Update 19 November 2026 (Stage B Gate 2): migration 0006 is applied to the local `ctug_workspace` and all 5 existing sessions were cleared; the owner's real-account login test (Test A) passed (TC-042); the trigger, restricted accounts and ERD remain NOT applied.
+
+**MT-03 / MT-04 (2 December 2026, local development only; NOT activated).**
+- **Catalogue v2.4.** A third validated overlay (`review_only/access_control_v2_4/`, validator
+  `catalogue/validation_v2_4.py`).
+  - It validates v2.0–v2.3 unchanged first and pins the v2.3 effective digest, the delta (`e11523dc…7d24856`) and the
+    addendum (`2d1b4fa2…f1b75b`).
+  - It accepts exactly one new GOV code, `access_control.roles.custom.manage`, default-bound to Technical Super
+    Admin: 99 permissions and 110 bindings, v2.4 digest `a0e54f06…db177`.
+  - Owner local-development authorization: `MT03_MT04_Owner_Local_Development_Authorization_2026-12-02.md`.
+    `INDEPENDENT_APPROVAL = None` and `require_independent_approval()` refuses, so independent review stays **OPEN**.
+- **Owner decisions.**
+  - Technical Super Admin assigns custom roles with a fixed reason code and no appointment evidence. D-100 is
+    unchanged for Treasurer and SSG Advisor.
+  - A custom role may hold only ORD codes that the catalogue default-binds to Student or Instructor, behind
+    `ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED`.
+  - Audit reasons are fixed codes.
+- **No privilege reproduction.** Custom roles are never assigned to Admin or Technical Super Admin holders (dormant
+  assignments included) or to the actor. Only the Django Superuser manages Technical Super Admin. No custom role or
+  override can therefore reproduce a protected privilege.
+- **Default-off switches:** `WORKSPACE_CUSTOM_ROLES_ENABLED`, `WORKSPACE_CUSTOM_ROLE_MUTATIONS_ENABLED`,
+  `WORKSPACE_PERMISSION_CATALOGUE_ENABLED`, `WORKSPACE_SIGNATURES_ENABLED` and `WORKSPACE_CLEARANCE_SIGNING_ENABLED`
+  (a service only, with no route). Every MT-03 route is isolated (review URLconfs only) and refused while the protected
+  executor is enabled.
+- **MT-04** reuses the existing catalogue code `clearance.signatures.self.manage`; the catalogue does not change.
+- **Provisioning.** The local-only command `provision_access_control_mt03_mt04_local_dev` (confirmation
+  `ctug_workspace:MT-03-MT-04:CUSTOM-ROLES-AND-SIGNATURES`) binds the new code to Technical Super Admin and
+  `clearance.signatures.self.manage` to Instructor, Treasurer and Admin. It refuses for a Technical Super Admin actor,
+  with any switch on, or outside local settings.
+- **Not done on `ctug_workspace`.** The command has not been run there, and migrations `signatures.0001` and
+  `clearance.0002` are not applied there. Both need separate owner approval.

@@ -2,6 +2,167 @@
 
 **As of 2 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
 
+## 2 December 2026 — MT-03 Access Control Management and MT-04 signatures
+
+The starting point was `ronald` at `fa46cb1b0f4b4429f2389d10df833aaec3c60bc0`. The code is in two local commits:
+`6ad8d03` (MT-03) and `72a9eb8` (MT-04). Every database-backed check used a disposable
+`test_ctug_registration_<16 hex>` database, and no SMTP was used. `ctug_workspace` was only read, in one read-only
+inspection. No migration was applied there, no permission was provisioned there, and no account role changed.
+
+**Implemented** (local; every switch default-off; routes only in the isolated review URLconfs, except the account's own
+signature routes, which are in `config.urls` behind `WORKSPACE_SIGNATURES_ENABLED`):
+- **MT-03.** One Access control management item with five mini-features and sub-tabs, custom roles, custom-role
+  assignment, the revised Role permissions view, fixed audit reasons on every write, and the read-only Permission
+  catalogue. It includes the pinned catalogue v2.4 delta for `access_control.roles.custom.manage` and a local-only
+  provisioning command.
+- **MT-04.** "My signature" (draw, upload, preview, save, replace, deactivate, history) on two new tables, plus a
+  reusable signing service and the `clearance_requirement_signoffs` table.
+
+**Awaiting provisioning or WF-06:**
+- On `ctug_workspace`: migrations `signatures.0001` and `clearance.0002` are not applied. The provisioning command
+  has not run, so neither `access_control.roles.custom.manage` nor `clearance.signatures.self.manage` is bound there.
+  Both need separate owner approval.
+- Catalogue v2.4 independent review is OPEN.
+- The WF-06.03 signing endpoint and screen do not exist yet.
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Read-only inspection of `ctug_workspace` (before implementation) | 25 permissions; `clearance.signatures.self.manage` absent; no signature tables. Roles: Student 2, Instructor 2, Treasurer 0, Admin 2, Technical Super Admin 1. The six `access_control` codes are bound to Technical Super Admin only; no account overrides | 0 |
+| Full Django regression (155 modules: every `apps/*/test_*.py`, `apps/*/tests.py` and `config/test_*.py`) | **2,559 of 2,559** on `test_ctug_registration_7fe91dd825cce8de` in 1,214.807 s, first run | 0 |
+| MT-03 backend (`apps.access_control.test_mt03_access_control_management`, new) | 15 of 15 | 0 |
+| MT-04 backend (`apps.signatures.test_mt04_signatures`, new) | 9 of 9 | 0 |
+| MT-04 migrations, fresh and populated MySQL (`apps.signatures.test_mt04_migrations`, new) | 2 of 2 (focused run of the three suites: 26 of 26 on `test_ctug_registration_dd47cd69fff6d985`) | 0 |
+| Schema reconciliation (now also the `signatures` app) | 2 of 2; Full Schema section 8 regenerated from it | 0 |
+| Model/migration drift (`isolated_check.py --drift`) | None | 0 |
+| Frontend unit tests (`npm test`) | **320 of 320** | 0 |
+| Mocked browser regression (`--test-concurrency=2`, headless Edge) | **220 of 220**, first run, 417 s | 0 |
+| TypeScript (`tsc -b --pretty false`) | No errors | 0 |
+| ESLint (`npm run lint`) | 0 errors, 0 warnings | 0 |
+| Production build (`npm run build`) | Built. Main chunk 642.21 kB (165.06 kB gzip); Vite's existing 500 kB chunk-size warning applies | 0 |
+| Existing real-stack acceptance (`verify_academic_onboarding_live.py`) | 1 of 1 on `test_ctug_registration_d9c38e263e1a948d` in 154.332 s; six phases exited 0 | 0 |
+| Existing real-stack acceptance (`verify_mt01_mt02_live.py`) | 1 of 1 on `test_ctug_registration_d5818eeddf19b6c8` in 92.877 s; six phases exited 0 | 0 |
+| MT-03/MT-04 real-stack acceptance (`verify_mt03_mt04_live.py`, new), final run | 1 of 1 on `test_ctug_registration_4f2c2927f07b5ded` in 94.250 s; six phases exited 0 | 0 |
+| MT-03/MT-04 real-stack, development attempts | The first two attempts failed in the new driver before or after the browser phases (a duplicated `ROOT_URLCONF` keyword; seeding with role context on). The third failed one driver assertion that checked the custom-role holder's refusal after the requirement was already signed (`already_decided`); the check moved before signing. Product code did not change between attempts. The fourth attempt (`test_ctug_registration_828887c9f07313d1`) and the final run passed | 1, 1, 1, 0 |
+| MT-03 commit on its own (worktree at `6ad8d03`) | TypeScript and ESLint clean; unit 316 of 316; `config.test_dev_features` 8 of 8 | 0 |
+
+**Environment note.** During the standalone check of the MT-03 commit, removing a temporary worktree followed its
+`node_modules` junction and deleted packages from `frontend/node_modules`. `npm install` restored them: all 173
+packages match `package-lock.json`, which, like `package.json`, is unchanged. The production bundle hash is identical
+before and after. The frontend unit, TypeScript, ESLint, build and browser results above were all taken after the
+restoration.
+
+**MT-03 coverage.**
+- **Roles.** A custom role is created with no permissions, listed with assigned and permission counts, and audited
+  with its reason. Duplicates (ignoring case, spaces and punctuation) and reserved or system-like names are refused.
+  System roles are never edited. Rename is refused while the role is referenced. Activation and deactivation advance
+  the holders' session revocation. Nothing is ever deleted.
+- **Assignment.** Only Student or Instructor holders are eligible. Admin, Technical Super Admin (dormant included),
+  the actor and accounts without a base role are refused. Expected-state conflicts are detected. Only a composite
+  Technical Super Admin with the exact code may assign or revoke; School Admin, Student and anonymous requests are
+  refused through the direct API.
+- **Permission boundary.** A custom role may hold only ORD codes that the v2.4 catalogue default-binds to Student or
+  Instructor. Governance and other codes are refused in role permissions, Grants and restrictions, including by
+  direct API. An Explicit Deny beats a custom-role Grant.
+- **Catalogue v2.4.** Pins, chain validation and the refused independent approval.
+- **Provisioning.** Refusals, idempotence and the outside-scope invariant.
+- **Route surface.** Isolated URLconfs only; refusal while the protected executor is enabled.
+- **Frontend.** One sidebar item, five tabs, sub-tabs and legacy links. Required fixed reasons, fixed refusal copy and
+  the uncertain-outcome pause. Grouped role permissions with protection markers. The read-only catalogue. AA contrast
+  and no overflow at 360–1440 px in three themes.
+
+**MT-04 coverage.**
+- **PNG validator.** All five filters. Refuses a JPEG body, oversize, a bad CRC, metadata chunks, 16-bit, interlace,
+  out-of-range dimensions, an empty image, a filled image and a decompression bomb.
+- **Versions.** Create, replace and deactivate keep exact versions and audit rows. Stale expected versions are
+  refused (409 `state_changed`).
+- **Ownership.** Another account's image is 404. Authorization uses the permission, never a role name: a custom role
+  works, and an Explicit Deny wins. The image response is `no-store`, `nosniff`, sandboxed and same-origin.
+- **Signing.** Refused without confirmation, signature, assignment as signatory or authority, or with the switch off.
+  A resolved signatory signs once (`already_decided` afterwards). The sign-off binds the exact version and SHA-256,
+  and a later replacement leaves it unchanged. A used version cannot be deleted (PROTECT). The role context is
+  recorded and enforced.
+- **Concurrency.** Three simultaneous saves leave exactly one active version. Signing racing a replacement binds a
+  consistent, preserved version.
+- **Migrations.** See the Migration Log.
+- **Frontend.** The menu item depends on the exact code. Drawing (pointer) and JPEG upload are re-encoded to a PNG
+  whose chunks the server accepts. Exact request bodies, fixed refusal copy, history, deactivation, and AA contrast at
+  360–1440 px in three themes with white signature paper.
+
+**Real-stack phases** (`verify_mt03_mt04_live.py`; real Django with the isolated review URLconf, real Vite, headless
+Edge, disposable MySQL; specification steps in brackets):
+1. **tsa [1–5].**
+   - A composite Technical Super Admin signs in and switches to that role. The sidebar has one Access control
+     management item and the five tabs, each loading real data.
+   - Creates "Library Clerk" through the UI with a reason. Direct API: a near-duplicate name gives 409
+     `role_exists`, and "School-Admin" gives 409 `reserved_name`.
+   - Grants `clearance.signatures.self.manage` to the role. Governance codes are read only, and a direct governance
+     grant is refused.
+   - Assigns the role to a Student account through Custom roles (table CTU-G ID, Full Name, Assigned Roles, Status,
+     Actions). A repeat assignment is refused (409).
+   - The WF-03.05 inspector reports exactly `clearance.signatures.self.manage` as effective for that role.
+   - Database: only that binding; the assignment exists; the member's sessions ended; audit rows use fixed reasons.
+2. **member [6–8].**
+   - As Student, `signatures/me/` is 403. In the Library Clerk context, "My signature" appears in the account menu.
+   - Draws and saves (v1), then uploads a JPEG and replaces it (v2). History shows both versions.
+   - The v1 image is 200 `image/png`, `no-store`, sandbox CSP. MT-03 APIs are 403.
+   - Database: versions (1, drawn, inactive) and (2, uploaded, active); the stored bytes hash to their SHA-256;
+     audit is created then replaced.
+3. **instructor-save / instructor-replace [8, 10].**
+   - The assigned Instructor saves a signature. Another account's image is 404, and no HTTP signing route exists
+     (404/405).
+   - The driver signs the subject requirement through the service with the Instructor role scope.
+   - The Instructor then replaces the signature. The sign-off still references v1 with its SHA-256, the v1 bytes are
+     unchanged, and the acting role is Instructor.
+4. **tsa-deny [9].** Through Account overrides → Deny and revoke, with reason `policy_enforcement`, the Technical
+   Super Admin denies `clearance.signatures.self.manage` to the member.
+5. **denied [9].**
+   - In the Library Clerk context the menu item is gone, the page shows "This section is unavailable", and the API
+     is 403 for read and deactivate. No signature was changed or deleted.
+   - A School Admin cannot open Access control management (UI), and its API is 403.
+   - Anonymous requests get 401.
+6. **Signing boundaries [10]** (service): `already_decided`, `signatory_unresolved` (Treasurer fee),
+   `not_found`, `not_enabled` (switch off) and `not_signatory` (custom-role holder with an active signature).
+
+| Screenshot | Shows |
+| --- | --- |
+| [Roles](evidence/2026-12-02-mt03-mt04/real-stack/mt03-01-roles.jpg) | Five mini-features; system roles protected |
+| [Role assignments](evidence/2026-12-02-mt03-mt04/real-stack/mt03-02-role-assignments.jpg) | Sub-tabs School Admin and Custom roles |
+| [Role permissions](evidence/2026-12-02-mt03-mt04/real-stack/mt03-03-role-permissions.jpg) | Searchable role selector, service grouping |
+| [Account overrides](evidence/2026-12-02-mt03-mt04/real-stack/mt03-04-account-overrides.jpg) | Allow (Grant) and Deny and revoke |
+| [Permission catalogue](evidence/2026-12-02-mt03-mt04/real-stack/mt03-05-permission-catalogue.jpg) | Read-only catalogue v2.4 with protection and associated roles |
+| [Custom role created](evidence/2026-12-02-mt03-mt04/real-stack/mt03-06-custom-role-created.jpg) | Library Clerk created with no permissions |
+| [Permission granted](evidence/2026-12-02-mt03-mt04/real-stack/mt03-07-permission-granted.jpg) | One eligible permission granted; governance codes protected |
+| [Custom role assigned](evidence/2026-12-02-mt03-mt04/real-stack/mt03-08-custom-role-assigned.jpg) | Assignment table and confirmation |
+| [Explicit Deny](evidence/2026-12-02-mt03-mt04/real-stack/mt03-09-explicit-deny.jpg) | Deny recorded for the member |
+| [Signature saved](evidence/2026-12-02-mt03-mt04/real-stack/mt04-01-signature-saved.jpg) | First version saved under the custom role |
+| [Replaced with history](evidence/2026-12-02-mt03-mt04/real-stack/mt04-02-signature-replaced-history.jpg) | v2 active, v1 kept |
+| [Signer replaced after approval](evidence/2026-12-02-mt03-mt04/real-stack/mt04-03-signer-replaced-after-approval.jpg) | The approval keeps v1 |
+| [Denied](evidence/2026-12-02-mt03-mt04/real-stack/mt04-04-denied.jpg) | Explicit Deny wins over the custom role |
+
+**Changed expectations** (existing tests updated for the single Access control management item):
+- `wf03-six-subflow-wiring`: WF-03.01–03.04 are tabs with legacy links.
+- `role-assignment` and `role-permissions`: the navigation item became `access-control`.
+- `account-grants`: the Allow sub-tab is gated.
+- `dashboard-navigation`: the v2.4 code is a catalogue code.
+- `dashboard-shell-errors`: the Soon link is "Access control management".
+- `role-assignments-errors`: the embedded heading is "School Admin assignments".
+- `role-context-permissions-errors`: the role selector is a searchable select.
+
+### Commands
+
+From the repository root:
+
+```powershell
+& $python .local/final-maintenance/isolated_check.py --drift
+& $python .local/final-maintenance/isolated_check.py manage.py test @modules --noinput
+& $python .local/final-maintenance/isolated_check.py scripts/verify_academic_onboarding_live.py
+& $python .local/final-maintenance/isolated_check.py scripts/verify_mt01_mt02_live.py
+& $python .local/final-maintenance/isolated_check.py scripts/verify_mt03_mt04_live.py (Join-Path (Get-Location) 'docs/testing/evidence/2026-12-02-mt03-mt04/real-stack')
+```
+
+From `frontend`: `npm.cmd test`, `node --test --test-concurrency=2 tests/browser/*-errors.test.mjs`,
+`.\node_modules\.bin\tsc.cmd -b --pretty false`, `npm.cmd run lint`, `npm.cmd run build`.
+
 ## 2 December 2026 — MT-01 and MT-02 final corrections (MIS Code policy, Finance compatibility)
 
 The starting point was `ronald` at `9e49ffba668a05c63657e9b97536084cff0f9562`. There was no schema change and no

@@ -168,3 +168,27 @@ WORKSPACE_WF0305_EFFECTIVE_ACCESS_INSPECT_ENABLED = (
 WORKSPACE_WF0306_AUDIT_HISTORY_ENABLED = (
     os.environ.get("CTUG_WF0306_AUDIT_LOCAL_ACK") == "LOCAL_WF0306_AUDIT_READ"
 )
+
+# MT-03 Access Control Management (owner-authorized local activation, 3 Dec 2026): custom roles and their
+# assignment, and the read-only Permission Catalogue. Separate process-only markers, default OFF; the
+# composite Technical Super Admin profile and access_control.roles.custom.manage still decide every request.
+WORKSPACE_CUSTOM_ROLES_ENABLED = os.environ.get("CTUG_MT03_LOCAL_ACK") == "LOCAL_MT03_CUSTOM_ROLES"
+WORKSPACE_CUSTOM_ROLE_MUTATIONS_ENABLED = (
+    os.environ.get("CTUG_MT03_LOCAL_MUTATION_ACK") == "LOCAL_MT03_CUSTOM_ROLE_MUTATIONS"
+)
+WORKSPACE_PERMISSION_CATALOGUE_ENABLED = (
+    os.environ.get("CTUG_MT03_CATALOGUE_LOCAL_ACK") == "LOCAL_MT03_PERMISSION_CATALOGUE"
+)
+# Custom roles may receive ordinary permissions only through a reviewed delegation policy. Catalogue v2.5
+# (owner decision 3 Dec 2026, local development only, independent review OPEN): exactly
+# clearance.signatures.self.manage, to active custom roles ONLY (no predefined role is named, so predefined role
+# bindings and account overrides stay refused). Process-only marker, default OFF; the launcher sets it only after
+# the read-only readiness check verifies the v2.5 provisioning. The value equals validation_v2_5.DELEGATION_POLICY.
+_V25_CLEARANCE_DELEGATION = (
+    os.environ.get("CTUG_MT03_DELEGATION_LOCAL_ACK") == "LOCAL_V25_CLEARANCE_CUSTOM_ROLES"
+)
+ACCESS_CONTROL_DELEGATION_POLICY = {
+    "clearance": {"authority_permission": "access_control.delegate.clearance",
+                  "permission_codes": ["clearance.signatures.self.manage"], "role_names": []},
+} if _V25_CLEARANCE_DELEGATION else {}
+ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED = _V25_CLEARANCE_DELEGATION

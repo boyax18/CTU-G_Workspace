@@ -1940,6 +1940,15 @@ WF-03.01–03.04 and adds custom roles and a read-only catalogue. Every route st
   SSG Advisor, Admin, Technical Super Admin) and Allow/Deny account overrides of that code are refused through
   delegation; every other code and service is refused. Owner record
   `docs/security/MT03_V2_5_Owner_Local_Development_Authorization_2026-12-03.md`; independent review **OPEN**.
+- **Delegation extended (catalogue v2.6 candidate 1, provisioned 4 Dec 2026, LOCAL mode only).**
+  `access_control.delegate.academic` is now bound to Technical Super Admin as well (+1 permission, +1 binding,
+  +2 receipts; no migration). The local policy (launcher feature `mt03.ordinary_delegation_v26`) lets the Technical
+  Super Admin grant or revoke six self-service codes on the eligible predefined roles (Student, Instructor, per code)
+  and on active custom roles, and manage role-scoped Allow and Deny overrides of those codes for Student/Instructor
+  accounts. Explicit Deny wins. Reserved roles (Admin, Technical Super Admin), Treasurer and SSG Advisor, the actor's
+  own roles, governance and School Admin-structural codes stay refused; every management tab shows the server's
+  reason. Scope: `docs/security/MT03_V2_6_Consolidated_Approval_Package_2026-12-03.md`; owner record
+  `docs/security/MT03_V2_6_Owner_Local_Development_Authorization_2026-12-03.md`; independent review **OPEN**.
 
 #### WF-03.01 — Assign or revoke account roles
 

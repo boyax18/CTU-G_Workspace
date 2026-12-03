@@ -1,6 +1,35 @@
 ﻿# Test Results and Evidence — CTU-G Workspace
 
-**As of 3 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
+**As of 4 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
+
+## 4 December 2026 — MT-03 final functional completion and catalogue v2.6 local activation
+
+Commits: `ef90045`, `4562f20`, `7c43cba`, `4be4908`, `7304978` on `mt03-final-completion`, merged into `ronald` as
+`74c1f49`, then this record. Mutating checks used disposable MySQL (`test_ctug_registration_<16 hex>`) or an
+independently restored copy; `ctug_workspace` received only the authorized v2.6 provisioning (Migration Log, 4 Dec) and
+read-only checks. The isolated suites use the exact v2.6 policy (`validation_v2_6.policy_as_settings()`); the
+rehearsal smoke and `ctug_workspace` use the launcher's actual LOCAL settings with that policy.
+
+| Check | Result | Exit / retries |
+| --- | --- | --- |
+| Backend full suite (before the owner record), disposable MySQL | 2,656/2,656 in 1,173.1 s | 0. An earlier run had 1 failure (a `test_mutations` assertion expecting the service-wide scope; the per-code scope is intended); fixed in the test |
+| Backend focused after recording the owner authorization (v2.6, launcher features, activation, v2.5, readiness, mutations, management; framework governance and WF-03.01 suites) | 127/127 and 153/153 | 0. The first focused run had 3 failures: tests asserting the pre-approval state; they now patch the record away |
+| Model/migration drift | None | 0 |
+| Frontend `tsc -b`, ESLint, `npm test`, `vite build` | tsc 0; lint 0; unit 324/324; build 0 | All 0 |
+| Mocked browser `npm run test:registration-ui` (default concurrency 7) | 220/237; 17 failures, all the first `page.goto` timing out at 30 s (each file starts its own Vite server) | 1. Earlier full run during heavy load: 216/237; its 21 failing tests passed alone (4/4, 16/16, 3/3) |
+| Mocked browser, same files, `--test-concurrency=2`, no backend tests running | 235/237: `design-foundation` (a font-face probe ran before the web font loaded) and `role-assignments` (a navigation reset the page during an evaluation) | 1; both files re-run alone: 2/2 and 6/6 (0) |
+| Real stack `verify_mt03_v26_live.py` (10 steps, real Vite, Django, Edge; v2.6 policy) | Pass (45.1 s on `ronald`); 12 screenshots in `docs/testing/evidence/2026-12-03-mt03-final/real-stack/` | 0 |
+| Real stack `verify_mt03_mt04_live.py`, `verify_mt01_mt02_live.py`, `verify_academic_onboarding_live.py`, `verify_instructor_registration_live.py` (run on `4be4908`, before the owner record) | Pass | 0 each |
+| Window rehearsal on the restored fresh backup (v2.6 provisioning, integrity, readiness, the real Technical Super Admin's authorization matrix, 23-step functional HTTP smoke under the actual LOCAL settings) | Pass | Attempts 1–2 stopped in the new smoke at its own status lists (the server refused with 409 `not_custom` and 404 for an ineligible account); both are refusals; attempt 3 passed. Each attempt used a new disposable restore |
+| Live apply on `ctug_workspace` | Identical to the rehearsal (+1 permission, +1 binding, +2 receipts); integrity 0 violations; drift clean | 0 |
+| Launcher `-Local -CheckOnly`, then `-Local` | 21 of 21 LOCAL features, including `mt03.ordinary_delegation_v26` | 0 |
+| Read-only live smoke (no sign-in, no writes) | Anonymous Access Control APIs 401, anonymous write 403, signing routes 404; provisioning VERIFIED ×3; readiness clean; real Technical Super Admin authorized as in the matrix; insert/update/delete counters unchanged | 0 |
+
+**Product code** did not change after `7304978`. The browser timeouts touch no Access Control code path and pass in
+isolation.
+
+**Pending, not claimed:** Human Approval; independent review of catalogue v2.1–v2.6; physical campus LAN acceptance.
+LAN mode and production remain off.
 
 ## 3 December 2026 — Final UI/UX (UI-11, UI-12) and MT-03/MT-04 local activation
 

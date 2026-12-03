@@ -19,6 +19,9 @@ into `ronald` or writes to `ctug_workspace`.
 **Executed 3 December 2026** (owner instruction "Final UI/UX, MT-03 and MT-04 Completion"): see section 10. MT-03,
 MT-04 and the v2.5 delegation are migrated, provisioned and locally active in LOCAL mode.
 
+**Extended 4 December 2026** (owner instruction "MT-03 Final v2.6 Activation"): catalogue v2.6 ordinary self-service
+delegation provisioned and locally active in LOCAL mode; see section 11.
+
 ## 1. Readiness (read-only inspection, 3 Dec 2026)
 
 - **Identity.** `ctug_workspace` on MySQL 8.4.13, server UUID `572f22ac-f59d-11f0-9fed-47ab84955e15`.
@@ -247,5 +250,33 @@ School Admin and anonymous requests were refused. Database: only the custom role
 unchanged; no account override; no sign-off; audit reasons fixed codes.
 
 **Status.** Implemented · tested · migrated · provisioned · locally active (LOCAL mode only). Restricted: no LAN or
-production; signing routes not exposed (WF-06.03); delegation limited to custom roles and one code. Awaiting Human
-Approval; awaiting independent catalogue review (v2.1–v2.5); awaiting physical campus LAN acceptance (UI).
+production; signing routes not exposed (WF-06.03); delegation limited to custom roles and one code (superseded by
+v2.6 in section 11). Awaiting Human Approval; awaiting independent catalogue review (v2.1–v2.5); awaiting physical
+campus LAN acceptance (UI).
+
+## 11. Catalogue v2.6 activation (4 December 2026)
+
+Owner approval: the consolidated scope in `docs/security/MT03_V2_6_Consolidated_Approval_Package_2026-12-03.md`
+(owner record `MT03_V2_6_Owner_Local_Development_Authorization_2026-12-03.md`), local development only. No migration.
+Window script `.local/mt03-v26-activation/window_v26.py` (local, not committed; stages `inspect`, `backup`,
+`rehearse`, `apply`, `check`), reusing the section 6 maintenance helpers. Details in the Migration Log.
+
+1. Merged `mt03-final-completion` into `ronald` (`74c1f49`) after stopping the verified launcher tree.
+2. `inspect` (read-only): empty migration plan; MT-03/MT-04 and v2.5 VERIFIED; v2.6 NOT_STARTED; actor 3 eligible.
+3. `backup`: `wf11-mt03v26-20261204-001506-8eb0a584`, 0 integrity violations, no source writes during the dump.
+4. `rehearse` on an independent named-pipe restore: provisioning (+1/+1/+2), preservation, integrity, no drift,
+   launcher readiness and a 23-step functional HTTP smoke under the actual LOCAL settings (two earlier attempts
+   stopped at the smoke's own expectations: the server refused with 409 and 404 instead of the listed codes; both are
+   refusals and were accepted after review; nothing was written live).
+5. `apply` on `ctug_workspace`: identical to the rehearsal; integrity 0 violations; drift clean.
+6. `Start-CTUG-LAN.ps1 -Local -CheckOnly`: 21 of 21 LOCAL features; then `Start-CTUG-LAN.ps1 -Local`.
+7. Read-only smoke (`check`, anonymous HTTP): provisioning VERIFIED, every readiness check clean, the real Technical
+   Super Admin authorized exactly as the matrix states, all Access Control APIs 401 anonymously, no signing route,
+   write counters unchanged. No login and no test record on `ctug_workspace`.
+
+**Note for the live Technical Super Admin account.** It also holds Instructor, so Instructor bindings show
+`own_role` and stay unchangeable by that account (WF-03.02). Student bindings, custom roles and overrides for
+Student/Instructor accounts are available.
+
+**Status.** Catalogue v2.6 provisioned and locally active (LOCAL mode only). Independent catalogue review (v2.1–v2.6),
+Human Approval and physical campus LAN acceptance remain pending.

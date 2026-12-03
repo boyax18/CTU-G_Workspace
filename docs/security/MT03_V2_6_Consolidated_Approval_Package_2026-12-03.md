@@ -1,8 +1,10 @@
 # MT-03 final functional completion: consolidated approval package (catalogue v2.6)
 
-3 December 2026. **Status: AWAITING THE PROJECT OWNER'S DECISION.** Nothing in this package is provisioned on
-`ctug_workspace`. Independent catalogue review (v2.1 to v2.6) stays **OPEN**; this package is not an independent
-review, a production approval or a Human Approval.
+3 December 2026. **Status: APPROVED by the project owner for local development only** (owner record
+[MT03_V2_6_Owner_Local_Development_Authorization_2026-12-03.md](MT03_V2_6_Owner_Local_Development_Authorization_2026-12-03.md));
+**provisioned on `ctug_workspace` on 4 December 2026** exactly as in §7 (see the Migration Log). Independent catalogue
+review (v2.1 to v2.6) stays **OPEN**; this package is not an independent review, a production approval or a Human
+Approval.
 
 One decision covers everything below. Approving it authorizes local-development use only: recording the owner
 authorization for the pinned v2.6 bytes, then one maintenance window on `ctug_workspace` (backup, independent restore,

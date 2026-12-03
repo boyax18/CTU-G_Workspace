@@ -357,6 +357,14 @@ and [Test Results](../testing/TEST_RESULTS.md#2-december-2026--mt-01-enrollment-
   active custom role (catalogue v2.5, custom roles only); predefined role bindings and account overrides of that code
   cannot be changed that way. Clearance signing (WF-06.03) is still not exposed. Human Approval, independent catalogue
   review and physical campus LAN acceptance remain pending.
+- **Ordinary self-service delegation (catalogue v2.6, 4 Dec 2026).** Also active in local development (LOCAL mode
+  only). A Technical Super Admin may grant or revoke six self-service permissions (`academic.catalogue.read`,
+  `academic.profile.self.read`, `academic.semester_onboarding.self.submit`, `clearance.signatures.self.manage`,
+  `clearance.assignments.self.read`, `clearance.requests.assigned.read`) on the eligible predefined role (Student,
+  Instructor, per permission) and on active custom roles, and may give one account a role-scoped Allow or a Deny of
+  those permissions and remove either. An explicit Deny always wins. Admin, Technical Super Admin, Treasurer and SSG
+  Advisor bindings, the acting account's own roles, governance permissions and School Admin-structural permissions
+  are never changed this way, and Admin or Technical Super Admin holders are never override targets.
 
 Implementation evidence is recorded in [WF-03](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-03--access-control-management-1),
 [WF-06.03](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-0603--review-and-decide-assigned-clearance-items)

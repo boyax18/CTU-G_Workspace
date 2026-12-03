@@ -158,7 +158,8 @@ Implemented behind default-off gates and NOT activated: the protected Django-Sup
   still refuses, so independent review of v2.1–v2.5 stays **OPEN**. Test policies in the isolated suites
   (`ISOLATED`, candidate-1 probes) are test-only and differ from this local policy.
 
-**Catalogue v2.6 candidate 1 (3 December 2026, prepared; AWAITING the owner's approval; NOT provisioned).**
+**Catalogue v2.6 candidate 1 (owner-authorized 3 December 2026 for local development; provisioned on
+`ctug_workspace` 4 December 2026).**
 - One validated overlay on v2.5 (`review_only/access_control_v2_6/`, validator `catalogue/validation_v2_6.py`, delta
   `77a36dd6…cd835a`, addendum `921b044d…ba5e0`, effective digest `49f167b7…9a91c`): exactly one new default binding,
   Technical Super Admin → `access_control.delegate.academic` (99 permissions, 112 bindings).
@@ -166,6 +167,9 @@ Implemented behind default-off gates and NOT activated: the protected Django-Sup
   with the v2.5 marker): six ordinary self-service codes in academic and clearance, explicit predefined roles per code
   (`code_role_names` only narrows), custom roles, Allow and Deny overrides for Student/Instructor accounts. Launcher
   feature `mt03.ordinary_delegation_v26` (R1 check `v26_ordinary_delegation`); while it fails, v2.5 stays in force.
-- `OWNER_LOCAL_AUTHORIZATION` is `None`: the provisioning command, the framework allowlist entry and the launcher
-  feature all refuse. Scope, matrix and implications: `MT03_V2_6_Consolidated_Approval_Package_2026-12-03.md`.
+- Owner record `MT03_V2_6_Owner_Local_Development_Authorization_2026-12-03.md` (pins above). The provisioning command
+  ran in the 4 December window (+1 permission, +1 binding, +2 receipts; no migration); the launcher enables the
+  feature in LOCAL mode only when its R1 check passes. `require_independent_approval()` still refuses: independent
+  review of v2.1–v2.6 stays **OPEN**. Scope, matrix and implications:
+  `MT03_V2_6_Consolidated_Approval_Package_2026-12-03.md`.
 - Every management tab now shows the server's reason for an unavailable action (`restriction`); display only.

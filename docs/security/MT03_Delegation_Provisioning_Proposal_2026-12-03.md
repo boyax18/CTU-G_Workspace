@@ -5,6 +5,10 @@ instruction, provisioned on `ctug_workspace` in the 3 Dec 2026 maintenance windo
 independently restored backup; see the activation runbook, section 10). Locally active in LOCAL mode only.
 Independent catalogue review stays **OPEN**; this is not an independent review or a production approval.
 
+**Superseded in scope on 4 December 2026** by catalogue v2.6 (owner-approved, provisioned): the running policy now
+also covers eligible predefined roles, five more self-service codes and Allow/Deny overrides. See
+[MT03_V2_6_Consolidated_Approval_Package_2026-12-03.md](MT03_V2_6_Consolidated_Approval_Package_2026-12-03.md).
+
 ## Why delegation is needed
 
 Every ordinary permission change runs `delegation.require_delegation`. It needs:

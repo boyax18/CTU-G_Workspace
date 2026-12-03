@@ -75,7 +75,7 @@
   --bg-to: var(--surface-raised);
   --glass-bg: var(--appearance-public-card);
   --glass-border: var(--appearance-border);
-  --glass-shadow: var(--shadow-raised);
+  --glass-shadow: var(--appearance-card-shadow);
   --glass-ring: rgb(255 255 255 / 7%);
   --header-bg: var(--appearance-header);
   --header-border: var(--appearance-border);
@@ -267,7 +267,7 @@ html.appearance-changing * { transition: none !important; }
 }
 .site-bg-overlay {
   position: absolute; inset: 0;
-  background: var(--appearance-atmosphere),
+  background: var(--appearance-photo-veil),
     radial-gradient(ellipse at 50% 40%, transparent 45%, var(--site-vignette) 100%),
     linear-gradient(to bottom, var(--site-top) 0%, var(--site-mid) 45%, var(--site-bottom) 100%);
 }
@@ -284,12 +284,12 @@ html.appearance-changing * { transition: none !important; }
 .surface-header {
   background: var(--header-bg);
   border-bottom: 1px solid var(--header-border);
-  box-shadow: var(--header-shadow);
+  box-shadow: var(--appearance-header-shadow, var(--header-shadow));
   -webkit-backdrop-filter: var(--appearance-header-filter);
   backdrop-filter: var(--appearance-header-filter);
   transition: box-shadow var(--motion-nav) ease;
 }
-.surface-header.is-scrolled { box-shadow: var(--header-shadow-scrolled); }
+.surface-header.is-scrolled { box-shadow: var(--appearance-header-shadow, var(--header-shadow-scrolled)); }
 .surface-footer {
   background: var(--header-bg);
   border-top: 1px solid var(--header-border);
@@ -367,7 +367,7 @@ html.appearance-changing * { transition: none !important; }
   position: absolute; top: calc(100% + 0.5rem); right: 1rem; z-index: 60;
   width: min(20rem, calc(100vw - 2rem));
   background: var(--menu-bg); border: 1px solid var(--glass-border); border-radius: var(--radius-card-lg);
-  box-shadow: var(--appearance-sheen), var(--shadow-overlay);
+  box-shadow: var(--appearance-sheen), var(--appearance-menu-shadow);
   -webkit-backdrop-filter: var(--appearance-overlay-filter);
   backdrop-filter: var(--appearance-overlay-filter);
   opacity: 0; visibility: hidden; transform: translateY(-4px);

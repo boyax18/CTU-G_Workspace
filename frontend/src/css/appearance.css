@@ -1,6 +1,7 @@
 /* Solid values also serve as the fallback on engines without backdrop-filter. */
 :root {
   --appearance-atmosphere: none;
+  --appearance-photo-veil: none;
   --appearance-header: var(--surface-header);
   --appearance-sidebar: var(--sidebar-bg);
   --appearance-public-card: var(--surface-panel);
@@ -21,8 +22,14 @@
   --appearance-header-filter: none;
   --appearance-sidebar-filter: none;
   --appearance-card-filter: none;
+  --appearance-panel-filter: none;
   --appearance-overlay-filter: none;
   --appearance-scrim-filter: none;
+  --appearance-card-shadow: var(--shadow-raised);
+  --appearance-menu-shadow: var(--shadow-overlay);
+  --appearance-sidebar-shadow: var(--appearance-sheen);
+  --appearance-banner-opacity: 95%;
+  --appearance-banner-shadow: none;
 
   --motion-hero: 450ms;
   --motion-login: 350ms;
@@ -38,40 +45,67 @@
 
 @supports (color: color-mix(in srgb, white, transparent)) {
   :root[data-style="glass"] {
-    --appearance-atmosphere:
-      linear-gradient(122deg, color-mix(in srgb, var(--surface-raised) 24%, transparent), transparent 47%),
-      linear-gradient(156deg, transparent 42%, color-mix(in srgb, var(--fg-accent) 9%, var(--bg-from)));
+    --glass-air-start: color-mix(in srgb, var(--fg-accent) 22%, var(--bg-from));
+    --glass-air-middle: color-mix(in srgb, var(--accent-bright) 34%, var(--bg-from));
+    --glass-air-end: color-mix(in srgb, var(--surface-panel) 72%, var(--bg-from));
+    --appearance-atmosphere: linear-gradient(126deg, var(--glass-air-start), var(--glass-air-middle) 49%, var(--glass-air-end));
+    --appearance-photo-veil: linear-gradient(126deg,
+      color-mix(in srgb, var(--glass-air-start) 42%, transparent),
+      transparent 45%,
+      color-mix(in srgb, var(--glass-air-middle) 36%, transparent));
+  }
+  :root.dark[data-style="glass"] {
+    --glass-air-start: color-mix(in srgb, var(--sidebar-active) 54%, var(--bg-from));
+    --glass-air-middle: color-mix(in srgb, var(--fg-accent) 23%, var(--bg-from));
+    --glass-air-end: var(--bg-from);
   }
 }
 
 @supports (color: color-mix(in srgb, white, transparent)) and ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root[data-style="glass"] {
     --glass-card-ink: var(--surface-panel);
-    --glass-card-opacity: 73%;
-    --appearance-header: color-mix(in srgb, var(--surface-header) 88%, transparent);
-    --appearance-sidebar: color-mix(in srgb, var(--sidebar-bg) 94%, transparent);
+    --glass-card-opacity: 54%;
+    --glass-header-opacity: 68%;
+    --glass-panel-opacity: 67%;
+    --glass-menu-opacity: 78%;
+    --glass-dialog-opacity: 84%;
+    --appearance-header: color-mix(in srgb, var(--surface-header) var(--glass-header-opacity), transparent);
+    --appearance-sidebar: color-mix(in srgb, var(--sidebar-bg) 82%, transparent);
     --appearance-public-card: color-mix(in srgb, var(--glass-card-ink) var(--glass-card-opacity), transparent);
     --appearance-card: var(--appearance-public-card);
-    --appearance-panel: color-mix(in srgb, var(--surface-panel) 94%, transparent);
-    --appearance-menu: color-mix(in srgb, var(--surface-panel) 94%, transparent);
-    --appearance-dialog: color-mix(in srgb, var(--surface-panel) 96%, transparent);
+    --appearance-panel: color-mix(in srgb, var(--surface-panel) var(--glass-panel-opacity), transparent);
+    --appearance-menu: color-mix(in srgb, var(--surface-panel) var(--glass-menu-opacity), transparent);
+    --appearance-dialog: color-mix(in srgb, var(--surface-panel) var(--glass-dialog-opacity), transparent);
     --appearance-input: color-mix(in srgb, var(--bg-from) 15%, var(--surface-panel));
     --appearance-success: color-mix(in srgb, var(--success-bg) 96%, transparent);
     --appearance-warning: color-mix(in srgb, var(--warning-bg) 96%, transparent);
     --appearance-error: color-mix(in srgb, var(--error-bg) 96%, transparent);
     --appearance-info: color-mix(in srgb, var(--info-bg) 96%, transparent);
-    --appearance-border: color-mix(in srgb, var(--surface-edge) 72%, transparent);
-    --appearance-sidebar-border: color-mix(in srgb, var(--sidebar-edge) 80%, transparent);
-    --appearance-highlight: color-mix(in srgb, var(--fg-strong) 15%, transparent);
+    --appearance-border: color-mix(in srgb, var(--surface-edge) 74%, transparent);
+    --appearance-sidebar-border: color-mix(in srgb, var(--sidebar-fg) 35%, transparent);
+    --appearance-highlight: color-mix(in srgb, var(--light-white) 72%, transparent);
+    --appearance-sheen: inset 0 1px 0 var(--appearance-highlight);
+    --appearance-card-shadow: 0 3px 9px var(--shadow-contact), 0 22px 40px -22px var(--shadow-ink);
+    --appearance-menu-shadow: 0 4px 12px var(--shadow-contact), 0 24px 48px -18px var(--shadow-ink);
+    --appearance-header-shadow: var(--appearance-sheen), 0 8px 20px -16px var(--shadow-ink);
+    --appearance-sidebar-shadow: var(--appearance-sheen), 12px 0 32px -24px var(--shadow-ink);
+    --appearance-banner-opacity: 86%;
+    --appearance-banner-shadow: var(--appearance-sheen), var(--appearance-card-shadow);
     --appearance-header-filter: blur(16px);
     --appearance-sidebar-filter: blur(16px);
     --appearance-card-filter: blur(14px);
+    --appearance-panel-filter: var(--appearance-card-filter);
     --appearance-overlay-filter: blur(18px);
     --appearance-scrim-filter: blur(8px);
   }
   :root.dark[data-style="glass"] {
-    --glass-card-ink: color-mix(in srgb, var(--surface-raised) 90%, var(--fg-strong));
-    --glass-card-opacity: 87%;
+    --glass-card-ink: color-mix(in srgb, var(--surface-raised) 92%, var(--fg-strong));
+    --glass-card-opacity: 71%;
+    --glass-header-opacity: 84%;
+    --glass-panel-opacity: 75%;
+    --glass-menu-opacity: 88%;
+    --glass-dialog-opacity: 88%;
+    --appearance-highlight: color-mix(in srgb, var(--fg-strong) 30%, transparent);
   }
 }
 
@@ -104,7 +138,7 @@
   border-radius: var(--radius-card-lg);
   background: var(--appearance-menu);
   color: var(--fg-strong);
-  box-shadow: var(--appearance-sheen), var(--shadow-overlay);
+  box-shadow: var(--appearance-sheen), var(--appearance-menu-shadow);
   -webkit-backdrop-filter: var(--appearance-overlay-filter);
   backdrop-filter: var(--appearance-overlay-filter);
   animation: dropdown-in var(--motion-dropdown) var(--ease-out);
@@ -136,9 +170,8 @@
   .appearance-menu { inset-inline-end: .75rem; top: calc(100% + .25rem); }
 }
 
-/* A menu is the only frosted layer in its header while open. */
+/* Keep the header tint while the menu samples the surface behind it. */
 :is(.surface-header, .dashboard-topbar):has(.appearance-menu, .mobile-menu[data-open="true"], .dashboard-account-menu) {
-  background: var(--surface-header);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

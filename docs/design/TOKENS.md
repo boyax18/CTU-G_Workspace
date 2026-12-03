@@ -96,7 +96,7 @@ Use the canvas for most of the page, distinct tones for navigation and content, 
 | Role | Aliases and values |
 | --- | --- |
 | Public glass and pills | `--glass-bg` and `--pill-bg` use `--appearance-public-card`. `--glass-border` and `--header-border` use `--appearance-border`. `--pill-border` uses `--surface-edge`. `--glass-ring` is `rgb(255 255 255 / 7%)`. `--pill-fg` uses `--fg-accent`. |
-| Header and menu | `--header-bg` uses `--appearance-header`, `--menu-bg` uses `--appearance-menu`, and `--nav-hover` uses `--surface-raised`. `--header-shadow` uses `--shadow-contact-quiet`, while `--header-shadow-scrolled` and `--glass-shadow` use `--shadow-raised`. |
+| Header and menu | `--header-bg` uses `--appearance-header`, `--menu-bg` uses `--appearance-menu`, and `--nav-hover` uses `--surface-raised`. The public header uses `--appearance-header-shadow` when supplied, with the existing contact and scrolled shadows as Solid fallbacks. `--glass-shadow` uses `--appearance-card-shadow`. |
 | Accent and outline | `--accent-soft` is a 10% accent tint. `--accent-pressed-surface` mixes 18% accent into the panel for pressed secondary and outline actions. `--outline-fg` uses `--fg-accent`, `--outline-border` uses `--control-edge` and `--outline-hover` uses `--accent-soft`. |
 | Secondary action | `--secondary-bg` uses `--surface-panel`, `--secondary-hover` uses `--surface-raised`, `--secondary-border` uses `--control-edge` and `--secondary-fg` uses `--fg-strong`. |
 | Field | `--field-bg` uses `--appearance-input`, `--field-border` uses `--control-edge`, `--field-focus` uses `--fg-focus`, `--field-ring` is a 24% focus tint, `--placeholder` uses `--fg-muted` and `--autofill-bg` uses `--surface-raised`. |
@@ -110,7 +110,7 @@ Campus photography remains on the public surface. The tinted photo sits behind p
 | Role | Token and source |
 | --- | --- |
 | Canvas | `--db-background` → `--appearance-atmosphere` over `linear-gradient(160deg, var(--bg-from) 66%, color-mix(in srgb, var(--bg-from) 78%, var(--surface-raised)))`, `--db-panel` → `var(--appearance-panel)`, `--db-glass` → `var(--appearance-card)`, `--db-edge` → `var(--surface-edge)` |
-| Elevation | `--db-shadow` → `var(--shadow-raised)`, `--db-sheen` → `var(--appearance-sheen)`, `--db-glass-border` → `var(--appearance-border)`, `--db-glass-shadow` → `var(--shadow-raised)` |
+| Elevation | `--db-shadow` and `--db-glass-shadow` → `var(--appearance-card-shadow)`, `--db-sheen` → `var(--appearance-sheen)`, `--db-glass-border` → `var(--appearance-border)` |
 | Header and text | `--db-text` → `var(--fg-strong)`, `--db-muted` → `var(--fg-muted)`, `--db-topbar` → `var(--appearance-header)`, `--db-topbar-border` → `var(--appearance-border)`, `--db-accent` → `var(--fg-accent)`, `--db-accent-soft` → `var(--accent-soft)` |
 | Actions and controls | `--db-button` → `var(--accent)`, `--db-button-fg` → `var(--on-accent)`, `--db-button-hover` → `var(--accent-hover)`, `--db-button-active` → `var(--accent-active)`, `--db-outline-border` → `var(--control-edge)`, `--db-focus` → `var(--fg-focus)`, `--db-chip` → `var(--accent-soft)`, `--db-chip-fg` → `var(--fg-accent)` |
 | Navigation | `--db-sidebar` → `var(--appearance-sidebar)`, `--db-sidebar-solid` → `var(--sidebar-bg)`, `--db-sidebar-edge` → `var(--appearance-sidebar-border)`, `--db-sidebar-text` → `var(--sidebar-fg)`, `--db-sidebar-strong` → `var(--sidebar-fg)`, `--db-sidebar-muted` → `var(--sidebar-muted)`, `--db-sidebar-hover` → `var(--sidebar-hover)`, `--db-sidebar-active` → `var(--sidebar-active)`, `--db-sidebar-active-fg` → `var(--sidebar-active-fg)`, `--db-sidebar-bar` → `var(--sidebar-marker)`, `--db-scrim` → `var(--scrim)` |
@@ -124,23 +124,25 @@ Target WCAG AA at 4.5:1 for ordinary text, 3:1 for large text and essential non-
 
 ### 1.6 Presentation tokens (Current)
 
-`css/appearance.css` applies these roles on both surfaces. Each Solid value is also the fallback when the browser lacks `backdrop-filter`.
+`css/appearance.css` applies these roles on public and dashboard surfaces. Engines without `backdrop-filter` use the opaque Solid fills, with the static Glass gradients available when the engine supports color mixing.
 
 | Role | Solid and opaque fallback | Glass with filter support |
 | --- | --- | --- |
-| `--appearance-header`, `--appearance-header-filter` | Header base, no blur | 88% header base, 16px |
-| `--appearance-sidebar`, `--appearance-sidebar-filter` | Sidebar base, no blur | 94% sidebar base, 16px |
-| `--appearance-public-card`, `--appearance-card`, `--appearance-card-filter` | Panel base on public cards, raised base on overview cards, no blur | 73% white in Ivory. In Emerald and Midnight, 87% opacity of the raised surface mixed with 10% foreground. Card blur is 14px |
-| `--appearance-panel` | Panel base | 94% panel fill without an additional blur layer |
-| `--appearance-menu`, `--appearance-dialog`, `--appearance-overlay-filter` | Panel base, no blur | 94% menu fill, 96% dialog fill, 18px blur |
-| `--appearance-input`, `--appearance-table` | Panel base for inputs and tables | Opaque input fill mixed with 15% canvas. Dense table surfaces remain opaque |
+| `--appearance-header`, `--appearance-header-filter` | Header base, no blur | 68% header base in Ivory, 84% in Emerald and Midnight, 16px blur |
+| `--appearance-sidebar`, `--appearance-sidebar-filter` | Sidebar base, no blur | 82% sidebar base, 16px blur |
+| `--appearance-public-card`, `--appearance-card`, `--appearance-card-filter` | Panel base on public cards, raised base on overview cards, no blur | 54% white in Ivory. In Emerald and Midnight, 71% opacity of the raised surface mixed with 8% foreground. Card blur is 14px |
+| `--appearance-panel`, `--appearance-panel-filter` | Panel base, no blur | 67% panel fill in Ivory, 75% in Emerald and Midnight. Standalone informational panels use 14px blur |
+| `--appearance-menu`, `--appearance-dialog`, `--appearance-overlay-filter` | Panel base, no blur | Menu and dialog fill are 78% and 84% in Ivory, respectively. Both use 88% in Emerald and Midnight. Overlay blur is 18px |
+| `--appearance-input`, `--appearance-table` | Panel base for inputs and dense content | Opaque input fill mixed with 15% canvas. Tables and administrative panels containing tables or form controls use the opaque data fill |
 | `--appearance-success`, `--appearance-warning`, `--appearance-error`, `--appearance-info` | Opaque semantic fills | 96% semantic fills, without another blur layer |
-| `--appearance-border`, `--appearance-sidebar-border` | Surface and sidebar edge colors | 72% surface edge and 80% sidebar edge. Borders remain 1px |
-| `--appearance-highlight`, `--appearance-sheen` | Subtle white edge at 7% and an inset 1px sheen | Foreground tint at 15% and the same static sheen |
+| `--appearance-border`, `--appearance-sidebar-border` | Surface and sidebar edge colors | 74% surface edge and 35% sidebar foreground. Borders remain 1px |
+| `--appearance-highlight`, `--appearance-sheen` | Subtle white edge at 7% and an inset 1px sheen | Inset 1px sheen at 72% white in Ivory and 30% foreground in Emerald and Midnight |
+| `--appearance-card-shadow`, `--appearance-menu-shadow`, `--appearance-header-shadow`, `--appearance-sidebar-shadow` | Existing raised, overlay, header and sidebar elevation | Cards and overlays combine contact and ambient shadows. The header and sidebar combine an inset sheen with a soft directional shadow |
 | `--appearance-scrim-filter` | Theme scrim without blur | 8px backdrop blur on native dialogs |
-| `--appearance-atmosphere` | No additional layer | Two static linear veils at 122° and 156°, using the raised surface at 24% and a stop mixed with 9% accent |
+| `--appearance-atmosphere`, `--appearance-photo-veil` | No additional layer | A static 126° dashboard gradient. Ivory mixes 22% forest, 34% gold and 72% panel into its canvas at successive stops. Both dark palettes mix 54% selected-sidebar color and 23% accent into their canvas, then fade to the base canvas. The public veil layers 42% of the first stop and 36% of the middle stop over the existing photo tint, with a transparent center |
+| `--appearance-banner-opacity`, `--appearance-banner-shadow` | 95% photo tint at the lighter stop, no extra shadow | 86% photo tint at the lighter stop, with an inset sheen and card shadow |
 
-Use one backdrop-filter layer per local surface. A header uses its opaque fill while a header menu is open so the menu can frost its own background. Keep text and semantic action colors independent of surface opacity. Dashboards keep photography in the welcome banner. Decorative orbs, moving atmospheric lighting and blur animation are prohibited.
+Use one backdrop-filter layer per local surface. A header retains its translucent tint while an open menu takes over the blur. Keep text and semantic action colors independent of surface opacity. Dashboards keep photography in the welcome banner. Decorative orbs, moving atmospheric lighting and blur animation are prohibited.
 
 ## 2. Typography
 

@@ -4,10 +4,10 @@
     linear-gradient(160deg, var(--bg-from) 66%, color-mix(in srgb, var(--bg-from) 78%, var(--surface-raised)));
   --db-panel: var(--appearance-panel);
   --db-glass: var(--appearance-card);
-  --db-shadow: var(--shadow-raised);
+  --db-shadow: var(--appearance-card-shadow);
   --db-sheen: var(--appearance-sheen);
   --db-glass-border: var(--appearance-border);
-  --db-glass-shadow: var(--shadow-raised);
+  --db-glass-shadow: var(--appearance-card-shadow);
   --db-edge: var(--surface-edge);
   --db-text: var(--fg-strong);
   --db-muted: var(--fg-muted);
@@ -50,6 +50,7 @@
   color: var(--db-text);
 }
 .dashboard-app[data-sidebar-collapsed="true"] { --workspace-sidebar-width: var(--db-sidebar-collapsed); }
+:root[data-style="glass"] .dashboard-app { background-attachment: fixed; }
 
 .dashboard-workspace { padding: 1rem; }
 @media (width >= 40rem) { .dashboard-workspace { padding: 1.5rem; } }
@@ -81,7 +82,7 @@
   background: var(--db-sidebar);
   color: var(--db-sidebar-text);
   border-right: 1px solid var(--db-sidebar-edge);
-  box-shadow: var(--db-sheen);
+  box-shadow: var(--appearance-sidebar-shadow);
   -webkit-backdrop-filter: var(--appearance-sidebar-filter);
   backdrop-filter: var(--appearance-sidebar-filter);
 }
@@ -150,6 +151,7 @@
   min-height: var(--db-header-height);
   background: var(--db-topbar);
   border-color: var(--db-topbar-border);
+  box-shadow: var(--appearance-header-shadow, none);
   -webkit-backdrop-filter: var(--appearance-header-filter);
   backdrop-filter: var(--appearance-header-filter);
 }
@@ -159,9 +161,18 @@
 @media (width < 25rem) { .dashboard-header-logo { display: none; } }
 
 /* ---------- Surfaces ---------- */
-/* Dense records and table rows use the palette's opaque data surface. */
 .dashboard-panel { border-radius: var(--radius-card-lg); background: var(--db-panel); border-color: var(--appearance-border); box-shadow: var(--db-sheen), var(--db-shadow); }
-.dashboard-panel:has(table), .dashboard-app table { background-color: var(--appearance-table); }
+.dashboard-panel:where(section, article, div):not(:where(.dashboard-panel .dashboard-panel)) {
+  -webkit-backdrop-filter: var(--appearance-panel-filter);
+  backdrop-filter: var(--appearance-panel-filter);
+}
+/* Dense records and forms need a stable, opaque fill. */
+.dashboard-panel:not(.dashboard-dialog):has(:is(table, form, input:not([type="hidden"]), select, textarea)) {
+  background-color: var(--appearance-table);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.dashboard-app table { background-color: var(--appearance-table); }
 .dashboard-glass {
   background: var(--db-glass);
   border: 1px solid var(--db-glass-border);
@@ -173,7 +184,7 @@
 .dashboard-account-menu {
   background: var(--appearance-menu);
   border-color: var(--appearance-border);
-  box-shadow: var(--db-sheen), var(--shadow-overlay);
+  box-shadow: var(--db-sheen), var(--appearance-menu-shadow);
   -webkit-backdrop-filter: var(--appearance-overlay-filter);
   backdrop-filter: var(--appearance-overlay-filter);
   animation: dropdown-in var(--motion-dropdown) var(--ease-out);
@@ -196,11 +207,12 @@
 .dashboard-hero {
   border-radius: var(--radius-card-lg);
   background-color: var(--hero-bg);
-  background-image: linear-gradient(115deg, var(--hero-depth), color-mix(in srgb, var(--hero-bg) 95%, transparent)),
+  background-image: linear-gradient(115deg, var(--hero-depth), color-mix(in srgb, var(--hero-bg) var(--appearance-banner-opacity), transparent)),
     var(--db-hero-photo, none);
   background-size: cover;
   background-position: center 40%;
   color: var(--hero-fg);
+  box-shadow: var(--appearance-banner-shadow);
 }
 .dashboard-hero-ring { border: 65px solid var(--glass-ring); pointer-events: none; }
 .dashboard-hero-eyebrow, .dashboard-hero-text { color: var(--hero-muted); }
@@ -221,7 +233,7 @@
   overflow: auto;
   color: var(--db-text);
   background: var(--appearance-dialog);
-  box-shadow: var(--db-sheen), var(--shadow-overlay);
+  box-shadow: var(--db-sheen), var(--appearance-menu-shadow);
   -webkit-backdrop-filter: var(--appearance-overlay-filter);
   backdrop-filter: var(--appearance-overlay-filter);
 }

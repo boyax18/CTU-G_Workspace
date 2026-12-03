@@ -540,6 +540,11 @@ test('confirmation surfaces and their scrims follow both styles in every palette
           getComputedStyle(element, '::backdrop').backdropFilter,
           getComputedStyle(element).animationName,
         ]), visualStyle === 'glass' ? ['blur(18px)', 'blur(8px)', 'none'] : ['none', 'none', 'none']);
+        const opacity = await dialog.evaluate((element) => {
+          const color = getComputedStyle(element).backgroundColor;
+          return Number(color.match(/[\d.]+/g)?.[3] ?? 1);
+        });
+        assert.equal(opacity, visualStyle === 'solid' ? 1 : preference === 'light' ? 0.84 : 0.88);
         for (const { text, ratio } of await contrastReport(page, 'dialog h3, dialog p, dialog button')) {
           assert.ok(ratio >= 4.5, `${preference} ${visualStyle} "${text}" ${ratio.toFixed(2)}`);
         }

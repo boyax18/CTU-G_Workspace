@@ -1,4 +1,4 @@
-// Worst-case WCAG contrast for text on translucent, layered dashboard surfaces.
+// Worst-case WCAG contrast for text on translucent public and dashboard surfaces.
 // For each visible text element the probe composites every ancestor background from <html> down:
 // background-color, then each background-image layer bottom-up. Gradients contribute every stop
 // (each stop is a separate candidate), and an image (url) layer is unknown content, so it is
@@ -49,7 +49,11 @@ function probe({ selector, extraLayers }) {
   };
   const chain = (element) => {
     const nodes = [];
-    for (let node = element; node; node = node.parentElement) nodes.unshift(node);
+    for (let node = element; node; node = node.parentElement) {
+      // The public photo and tint are siblings behind the content.
+      if (node.matches('.app-bg')) nodes.unshift(...node.querySelectorAll(':scope > .site-bg > *'));
+      nodes.unshift(node);
+    }
     let candidates = [[255, 255, 255]];
     for (const node of nodes) {
       for (const layer of layers(node)) {

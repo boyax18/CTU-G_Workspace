@@ -238,23 +238,27 @@ test('three distinct dashboard palettes keep separate canvas, header, sidebar an
 test('Solid mobile drawer is opaque (no backdrop blur) and the welcome banner stays AA over any photo crop', async () => {
   await scene(server(schoolAdmin), async (page) => {
     for (const [preference, scheme] of THEMES) {
-      await useTheme(page, preference, scheme, 'solid');
-      for (const width of [360, 1440]) {
-        await page.setViewportSize({ width, height: 900 });
-        await page.reload();
-        await page.getByRole('heading', { name: 'Dashboard', level: 1 }).waitFor();
-        const banner = await page.locator('.dashboard-hero').evaluate((element) => getComputedStyle(element).backgroundImage);
-        assert.match(banner, /url\(/, 'campus photo present');
-        const hero = await contrastReport(page, '.dashboard-hero p, .dashboard-hero h2, .dashboard-hero button', HERO_RING);
-        assert.equal(hero.length, 4);
-        for (const { text, ratio } of hero) assert.ok(ratio >= 4.5, `${preference} ${width}px hero "${text}" ${ratio.toFixed(2)}`);
-        if (width === 360) {
-          const drawer = await page.locator('#workspace-sidebar').evaluate((element) => {
-            const style = getComputedStyle(element);
-            return { alpha: Number((style.backgroundColor.match(/[\d.]+/g) ?? [])[3] ?? 1), blur: style.backdropFilter };
-          });
-          assert.equal(drawer.alpha, 1, `${preference} drawer opaque`);
-          assert.equal(drawer.blur, 'none');
+      for (const appearance of ['solid', 'glass']) {
+        await useTheme(page, preference, scheme, appearance);
+        for (const width of [360, 1440]) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.reload();
+          await page.getByRole('heading', { name: 'Dashboard', level: 1 }).waitFor();
+          const banner = await page.locator('.dashboard-hero').evaluate((element) => getComputedStyle(element).backgroundImage);
+          assert.match(banner, /url\(/, 'campus photo present');
+          const hero = await contrastReport(page, '.dashboard-hero p, .dashboard-hero h2, .dashboard-hero button', HERO_RING);
+          assert.equal(hero.length, 4);
+          for (const { text, ratio } of hero) {
+            assert.ok(ratio >= 4.5, `${preference} ${appearance} ${width}px hero "${text}" ${ratio.toFixed(2)}`);
+          }
+          if (width === 360 && appearance === 'solid') {
+            const drawer = await page.locator('#workspace-sidebar').evaluate((element) => {
+              const style = getComputedStyle(element);
+              return { alpha: Number((style.backgroundColor.match(/[\d.]+/g) ?? [])[3] ?? 1), blur: style.backdropFilter };
+            });
+            assert.equal(drawer.alpha, 1, `${preference} drawer opaque`);
+            assert.equal(drawer.blur, 'none');
+          }
         }
       }
     }

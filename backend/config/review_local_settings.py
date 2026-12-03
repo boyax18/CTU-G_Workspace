@@ -216,3 +216,20 @@ if _V26_ORDINARY_DELEGATION:
                                          "academic.semester_onboarding.self.submit": ["Student"]}},
     }
 ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED = _V25_CLEARANCE_DELEGATION
+# Catalogue v2.7 ordinary-permission management (owner-authorized 4 Dec 2026, local development only, independent
+# review OPEN): the catalogue classification replaces the per-code allowlist for every service. Process-only marker,
+# default OFF, honoured only together with the v2.6 marker; the launcher sets it only after the read-only v2.7 check
+# passes. The value equals validation_v2_7.policy_as_settings(); any other value refuses every ordinary change.
+_V27_ORDINARY_MANAGEMENT = _V26_ORDINARY_DELEGATION and (
+    os.environ.get("CTUG_MT03_ORDINARY_MANAGEMENT_V27_LOCAL_ACK") == "LOCAL_V27_ORDINARY_MANAGEMENT"
+)
+if _V27_ORDINARY_MANAGEMENT:
+    ACCESS_CONTROL_ORDINARY_MANAGEMENT_POLICY = {
+        "revision": "catalogue-v2.7", "model": "ordinary_catalogue_classification",
+        "framework_only_roles": ["Technical Super Admin"],
+    }
+    # Catalogue v2.7 appointment decisions (D-100 simplified by the owner, 4 Dec 2026): the ordinary-role
+    # assignment route and the D-111 per-request appointment enforcement are enabled together, never one alone.
+    # The appointment evidence registry (D-110) stays off; verified evidence would still be accepted.
+    WORKSPACE_ORDINARY_ROLE_ASSIGNMENT_ENABLED = True
+    WORKSPACE_ORDINARY_APPOINTMENT_RUNTIME_ENFORCEMENT_ENABLED = True

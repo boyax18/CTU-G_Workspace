@@ -1,10 +1,11 @@
-/** WF-03.02 role-permission matrix, revised for MT-03 Access Control Management.
+/** WF-03.02 role-permission matrix, revised for MT-03 Access Control Management (catalogue v2.7).
  *
- * A searchable role selector and a service selector; permissions grouped by service with an assignment indicator
- * and a protection marker (Governance, Custom-role boundary, Restricted). One permission per confirmation with a
- * fixed audit reason: there is no bulk change. All action hints are server-computed; the server performs the
- * actual authorization again inside guarded writes (governance codes stay protected, and a custom role may hold
- * only the ordinary permissions the catalogue binds to Student or Instructor).
+ * A searchable role selector, a text filter and service/assignment filters; permissions grouped by service with
+ * the human-readable name first and the code second. Manageable (ordinary) permissions are listed by default;
+ * protected (governance), blocked and unclassified permissions sit in a separate expandable section. One permission
+ * per confirmation with a fixed audit reason (no bulk change); the confirmation shows how many accounts hold the
+ * role and asks for an explicit acknowledgement when more than one account is affected. All action hints are
+ * server-computed; the server performs the actual authorization again inside guarded writes.
  */
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import Modal from '../../components/common/Modal.tsx';
@@ -23,9 +24,16 @@ const primary = 'dashboard-action dashboard-primary-link';
 type Pending = { permission: PermissionChoice; action: 'grant' | 'revoke' };
 const PROTECTION: Record<PermissionProtection, string> = {
   governance: 'Governance · Protected',
+  blocked: 'Blocked · Not available',
+  unclassified: 'Unclassified · Protected',
   custom_boundary: 'Not eligible for custom roles',
   restricted: 'Restricted',
 };
+/** Protected for every role: listed in the separate section, never offered for change. */
+const isProtected = (p: PermissionChoice) => p.classification !== undefined
+  ? p.classification !== 'ordinary'
+  : p.protection === 'governance';
+const accounts = (n: number) => `${n} account${n === 1 ? '' : 's'}`;
 
 function message(error: unknown): string {
   if (error instanceof ApiError) {
@@ -58,6 +66,7 @@ export default function RolePermissionsPanel({ permissions }: { permissions: rea
   const [pending, setPending] = useState<Pending | null>(null);
   const [reason, setReason] = useState<AuditReason | ''>('');
   const [reasonError, setReasonError] = useState('');
+  const [acknowledged, setAcknowledged] = useState(false);
 
   const selectRole = useCallback((roleId: number) => {
     setSelectedId(roleId);
@@ -93,17 +102,26 @@ export default function RolePermissionsPanel({ permissions }: { permissions: rea
     for (const p of directory?.permissions ?? []) found.set(p.service_code, p.service_name ?? p.service_code);
     return [...found].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
   }, [directory]);
-  const groups = useMemo(() => {
+  const [groups, protectedGroups] = useMemo(() => {
     const term = query.trim().toLocaleLowerCase();
     const shown = (directory?.permissions ?? []).filter(p => (!term ||
       `${p.permission_code} ${p.permission_name} ${p.service_code} ${p.service_name ?? ''}`.toLocaleLowerCase().includes(term))
       && (!service || p.service_code === service)
       && (!assignment || p.assigned === (assignment === 'assigned')));
-    const grouped = new Map<string, PermissionChoice[]>();
-    for (const p of shown) grouped.set(p.service_code, [...(grouped.get(p.service_code) ?? []), p]);
-    return [...grouped].map(([code, items]) => ({ code, name: items[0].service_name ?? code, items }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+    const group = (items: PermissionChoice[]) => {
+      const grouped = new Map<string, PermissionChoice[]>();
+      for (const p of items) grouped.set(p.service_code, [...(grouped.get(p.service_code) ?? []), p]);
+      return [...grouped].map(([code, list]) => ({
+        code, name: list[0].service_name ?? code,
+        items: [...list].sort((a, b) => a.permission_name.localeCompare(b.permission_name)),
+      })).sort((a, b) => a.name.localeCompare(b.name));
+    };
+    return [group(shown.filter(p => !isProtected(p))), group(shown.filter(isProtected))];
   }, [directory, query, service, assignment]);
+  const protectedCount = protectedGroups.reduce((n, g) => n + g.items.length, 0);
+  const ordinaryModel = directory?.model === 'ordinary_classification';
+  const holders = directory?.holder_count ?? null;
+  const wide = holders !== null && holders > 1;
   const chosen = roles.find(role => role.role_id === selectedId);
   const assignedCount = directory?.permissions.filter(p => p.assigned).length ?? 0;
   const mayOpen = permissions.includes('access_control.role_permissions.manage');
@@ -123,19 +141,20 @@ export default function RolePermissionsPanel({ permissions }: { permissions: rea
   }
 
   function open(next: Pending) {
-    setReason(''); setReasonError(''); setPending(next);
+    setReason(''); setReasonError(''); setAcknowledged(false); setPending(next);
   }
 
   async function confirm() {
     if (!pending || selectedId === null || busy || locked) return;
     if (!reason) { setReasonError('Choose a reason.'); document.getElementById(`${ids}-reason`)?.focus(); return; }
+    if (wide && !acknowledged) { setReasonError(''); document.getElementById(`${ids}-ack`)?.focus(); return; }
     setBusy(true); setError(''); setNotice('');
     const { action, permission } = pending;
     setPending(null);
     try {
       await setRolePermission(selectedId, permission.permission_id, action, permission.assigned, reason);
       // Always refresh rather than guessing the database state after a write.
-      if (await reload()) setNotice(`${action === 'grant' ? 'Granted' : 'Revoked'} ${permission.permission_code}.`);
+      if (await reload()) setNotice(`${action === 'grant' ? 'Granted' : 'Revoked'} ${permission.permission_name} (${permission.permission_code}).`);
     } catch (err) {
       setError(message(err));
       setLocked(true);
@@ -147,8 +166,8 @@ export default function RolePermissionsPanel({ permissions }: { permissions: rea
     <div className="space-y-5">
       <section className="dashboard-panel rounded-2xl border p-5 sm:p-6" aria-labelledby="wf0302-heading">
         <h2 id="wf0302-heading" className="dashboard-heading text-lg font-bold">Role permission assignments</h2>
-        <p className="dashboard-muted mt-1 text-sm">Review the stored permissions for each role, grouped by service. Only independently authorized,
-          non-governance assignments can be changed, one at a time. A custom role may receive only eligible ordinary permissions.</p>
+        <p className="dashboard-muted mt-1 text-sm">Review each role’s permissions, grouped by service. Grant or revoke ordinary permissions one at a
+          time with a reason; protected permissions are listed separately and cannot be changed here.</p>
         {loadingRoles && <p role="status" className="dashboard-muted mt-4 text-sm">Loading roles…</p>}
         {!loadingRoles && roles.length === 0 && !error && <p className="dashboard-muted mt-4 text-sm">No roles are available.</p>}
         {roles.length > 0 && (
@@ -173,11 +192,16 @@ export default function RolePermissionsPanel({ permissions }: { permissions: rea
       {chosen && <section className="dashboard-panel rounded-2xl border p-5 sm:p-6" aria-labelledby="wf0302-selected">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h3 id="wf0302-selected" className="dashboard-heading font-semibold">{chosen.role_name}</h3>
-            <p className="dashboard-muted text-xs">{assignedCount} assigned permissions · Changes require approved delegation and backend authorization.</p></div>
+            <p className="dashboard-muted text-xs">{assignedCount} assigned permission{assignedCount === 1 ? '' : 's'}
+              {holders !== null && <> · {accounts(holders)} hold{holders === 1 ? 's' : ''} this role</>}</p></div>
           <button type="button" className={button} onClick={reload} disabled={busy || loadingPermissions}>Refresh</button>
         </div>
-        {chosen.protected && <p className="dashboard-muted mt-3 text-sm">Protected administration roles are read-only here. School Admin and Technical Super Admin governance bindings cannot be edited through ordinary delegation.</p>}
-        {chosen.kind === 'custom' && <p className="dashboard-muted mt-3 text-sm">Custom role: only ordinary permissions that the reviewed catalogue gives Students or Instructors can be granted. Governance and administration permissions are never available.</p>}
+        {chosen.protected && <p className="dashboard-muted mt-3 text-sm">{ordinaryModel
+          ? 'Technical Super Admin is managed only through the Django framework superuser procedure, so its permissions are read only here.'
+          : 'Protected administration roles are read-only here. School Admin and Technical Super Admin governance bindings cannot be edited through ordinary delegation.'}</p>}
+        {chosen.kind === 'custom' && <p className="dashboard-muted mt-3 text-sm">{ordinaryModel
+          ? 'Custom role: it may receive any ordinary permission. Protected permissions are never available to custom roles.'
+          : 'Custom role: only ordinary permissions that the reviewed catalogue gives Students or Instructors can be granted. Governance and administration permissions are never available.'}</p>}
         <div className="mt-4 grid gap-3 md:grid-cols-3">
           <Field id={`${ids}-filter`} label="Filter permissions">
             <DashboardSearchField id={`${ids}-filter`} value={query} maxLength={100} onChange={e => setQuery(e.target.value)}
@@ -200,12 +224,14 @@ export default function RolePermissionsPanel({ permissions }: { permissions: rea
           <h4 id={`${ids}-svc-${group.code}`} className="dashboard-eyebrow border-b pb-2">{group.name} <span className="dashboard-muted normal-case">· {group.items.filter(p => p.assigned).length} of {group.items.length} assigned</span></h4>
           <ul aria-label={`${group.name} permissions`} className="divide-y">
             {group.items.map(permission => <li key={permission.permission_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div className="min-w-0 flex-1"><p className="dashboard-heading break-all text-sm font-semibold">{permission.permission_code}</p>
-                <p className="dashboard-muted text-xs">{permission.permission_name}</p>
+              <div className="min-w-0 flex-1"><p className="dashboard-heading break-words text-sm font-semibold">{permission.permission_name}</p>
+                <p className="dashboard-muted break-all font-mono text-xs">{permission.permission_code}</p>
                 <p className="mt-1 flex flex-wrap gap-1">
                   <span className={`${badgeClass} ${permission.assigned ? 'dashboard-accent' : 'dashboard-muted border-dashed'}`}>
                     <span aria-hidden="true">{permission.assigned ? '●' : '○'}</span>{permission.assigned ? 'Assigned' : 'Not assigned'}</span>
                   {permission.protection && <span className={`${badgeClass} dashboard-heading`}><span aria-hidden="true">▣</span>{PROTECTION[permission.protection]}</span>}
+                  {permission.requires_role === 'Admin' && chosen?.role_name !== 'Admin'
+                    && <span className={`${badgeClass} dashboard-muted`}>Works only for School Admin holders</span>}
                 </p></div>
               {permission.change_allowed && !locked ? <button type="button" disabled={busy} className={button}
                 onClick={() => open({ permission, action: permission.assigned ? 'revoke' : 'grant' })}>
@@ -214,15 +240,45 @@ export default function RolePermissionsPanel({ permissions }: { permissions: rea
             </li>)}
           </ul>
         </section>)}
-        {directory && groups.length === 0 && <p className="dashboard-muted py-6 text-sm">No matching permissions.</p>}
+        {directory && groups.length === 0 && <p className="dashboard-muted py-6 text-sm">{protectedCount ? 'No matching manageable permissions.' : 'No matching permissions.'}</p>}
+        {directory && protectedCount > 0 && <details className="mt-5 rounded-xl border p-4">
+          <summary className="dashboard-heading cursor-pointer text-sm font-semibold">Protected and unavailable permissions ({protectedCount})</summary>
+          <p className="dashboard-muted mt-2 text-xs">Governance, blocked and unclassified permissions are never granted, revoked or overridden here.</p>
+          {protectedGroups.map(group => <section key={group.code} className="mt-4" aria-labelledby={`${ids}-psvc-${group.code}`}>
+            <h4 id={`${ids}-psvc-${group.code}`} className="dashboard-eyebrow border-b pb-2">{group.name}</h4>
+            <ul aria-label={`${group.name} protected permissions`} className="divide-y">
+              {group.items.map(permission => <li key={permission.permission_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="min-w-0 flex-1"><p className="dashboard-heading break-words text-sm font-semibold">{permission.permission_name}</p>
+                  <p className="dashboard-muted break-all font-mono text-xs">{permission.permission_code}</p>
+                  <p className="mt-1 flex flex-wrap gap-1">
+                    <span className={`${badgeClass} ${permission.assigned ? 'dashboard-accent' : 'dashboard-muted border-dashed'}`}>
+                      <span aria-hidden="true">{permission.assigned ? '●' : '○'}</span>{permission.assigned ? 'Assigned' : 'Not assigned'}</span>
+                    {permission.protection && <span className={`${badgeClass} dashboard-heading`}><span aria-hidden="true">▣</span>{PROTECTION[permission.protection]}</span>}
+                  </p></div>
+                <span className="dashboard-muted max-w-xs text-right text-xs">{restrictionText(permission.restriction, 'Protected')}</span>
+              </li>)}
+            </ul>
+          </section>)}
+        </details>}
         {locked && <p className="dashboard-muted mt-2 text-sm">Updates are paused until a successful refresh.</p>}
       </section>}
       <Modal open={pending !== null} busy={busy} onClose={() => setPending(null)}
         title={pending?.action === 'grant' ? 'Grant permission?' : 'Revoke permission?'}
         actions={<><button type="button" className="dashboard-action dashboard-tertiary-button" disabled={busy} onClick={() => setPending(null)}>Cancel</button>
-          <button type="button" className={primary} disabled={busy} onClick={confirm}>{busy ? 'Saving…' : 'Confirm change'}</button></>}>
-        <p className="dashboard-heading break-all text-sm">{pending?.permission.permission_code} — {chosen?.role_name}</p>
-        <p className="dashboard-muted mt-2 text-sm">This change affects accounts holding the role. The server will recheck authorization and record the change and reason in the access audit log.</p>
+          <button type="button" className={primary} disabled={busy || (wide && !acknowledged)} onClick={confirm}>{busy ? 'Saving…' : 'Confirm change'}</button></>}>
+        <p className="dashboard-heading break-words text-sm font-semibold">{pending?.permission.permission_name} — {chosen?.role_name}</p>
+        <p className="dashboard-muted break-all font-mono text-xs">{pending?.permission.permission_code}</p>
+        <p className="dashboard-muted mt-2 text-sm">{holders === null ? 'This change affects every account holding the role.'
+          : holders === 0 ? 'No account holds this role yet.' : `This change affects ${accounts(holders)} holding ${chosen?.role_name ?? 'the role'}; their access changes on their next request.`}
+          {' '}The server rechecks authorization and records the change and reason in the access audit log.</p>
+        {pending?.permission.requires_role === 'Admin' && chosen?.role_name !== 'Admin' && <p className="dashboard-muted mt-2 text-sm">
+          The Accounts service also requires the School Admin role: this permission works only for holders of this role who
+          also hold School Admin.</p>}
+        {wide && <label className="dashboard-heading mt-3 flex items-start gap-2 text-sm">
+          <input id={`${ids}-ack`} type="checkbox" className="mt-1" checked={acknowledged} disabled={busy}
+            onChange={e => setAcknowledged(e.target.checked)} />
+          <span>I understand this changes access for {accounts(holders ?? 0)}.</span>
+        </label>}
         <div className="mt-3"><ReasonSelect id={`${ids}-reason`} value={reason} disabled={busy} error={reasonError}
           onChange={(value) => { setReason(value); setReasonError(''); }} /></div>
       </Modal>

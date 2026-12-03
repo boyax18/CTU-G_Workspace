@@ -97,10 +97,10 @@ FEATURES = (
             frontend_flags=("VITE_WORKSPACE_ACCOUNT_STATUS_ENABLED",),
             note="Protected status writes stay in the separately acknowledged local-review profile."),
     Feature("wf03.access_governance", "WF-03.01-03.06", "Role assignment, permissions, grants, restrictions, inspector, audit",
-            frontend_flags=("VITE_WORKSPACE_ORDINARY_ROLE_ASSIGNMENT_ENABLED", "VITE_WORKSPACE_APPOINTMENT_MANAGEMENT_ENABLED",
+            frontend_flags=("VITE_WORKSPACE_APPOINTMENT_MANAGEMENT_ENABLED",
                             "VITE_WORKSPACE_WF0305_EFFECTIVE_ACCESS_INSPECT_ENABLED", "VITE_WORKSPACE_WF0306_AUDIT_HISTORY_ENABLED"),
-            note="Ordinary roles (D-100), appointment evidence, the effective-access inspector and the audit history keep "
-                 "their own acknowledgments and the executor boundary."),
+            note="Appointment evidence (D-110), the effective-access inspector and the audit history keep their own "
+                 "acknowledgments and the executor boundary. Ordinary roles (D-100) are part of mt03.ordinary_management_v27."),
     # MT-03 Access Control Management (owner-authorized local activation, 3 Dec 2026; loopback LOCAL mode only):
     # WF-03.01 School Admin assignment, WF-03.02 role permissions, WF-03.03/03.04 Allow and Deny overrides and the
     # MT-03 custom roles and Permission Catalogue. Requires catalogue v2.4 provisioning on ctug_workspace. Grants of
@@ -256,6 +256,21 @@ FEATURES = (
             requires=("mt03.custom_role_delegation",),
             database_prerequisites=("v26_ordinary_delegation",),
             note="Needs the owner's approval of the v2.6 scope and v2.6 provisioning (approved window)."),
+    # Catalogue v2.7 ordinary-permission management (owner-authorized 4 Dec 2026, "Full Technical Super Admin
+    # Authority"; LOCAL only; independent review OPEN). Sets the process-only marker that makes review_local_settings
+    # configure the reviewed v2.7 policy: every permission the validated catalogue classifies as ordinary is
+    # manageable on every role except Technical Super Admin (own roles included) and by Allow/Deny overrides on
+    # eligible accounts (the actor included); governance, blocked and unclassified permissions never are. The
+    # Technical Super Admin also records Treasurer and SSG Advisor appointment decisions (D-100 simplified). Available
+    # only when the read-only v2.7 check verifies the catalogue, the owner's record, the v2.6 state and the v2.7
+    # provisioning (ordinary-role assignment authority, SSG Advisor role); otherwise the v2.6 policy stays in force.
+    Feature("mt03.ordinary_management_v27", "MT-03 / catalogue v2.7", "Ordinary-permission management (all services)",
+            modes=frozenset({LOCAL}),
+            backend_env={"CTUG_MT03_ORDINARY_MANAGEMENT_V27_LOCAL_ACK": "LOCAL_V27_ORDINARY_MANAGEMENT"},
+            frontend_flags=("VITE_WORKSPACE_ORDINARY_ROLE_ASSIGNMENT_ENABLED",),
+            requires=("mt03.ordinary_delegation_v26",),
+            database_prerequisites=("v27_ordinary_management",),
+            note="Needs the owner's v2.7 authorization record and verified v2.7 provisioning (approved window)."),
 )
 
 UNVERIFIED = "database prerequisites not verified (kept off)"

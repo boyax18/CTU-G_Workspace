@@ -91,7 +91,7 @@ export default function AccountRestrictionsPanel({permissions}: {permissions: re
   return <div className="space-y-5">
     <section className="dashboard-panel rounded-2xl border p-5 sm:p-6">
       <h2 className="dashboard-heading text-lg font-bold">Account-specific permission restrictions</h2>
-      <p className="dashboard-muted mt-1 text-sm">Find an approved account by CTU-G ID. A Deny applies to the account across all selected roles and overrides role or direct Grants.</p>
+      <p className="dashboard-muted mt-1 text-sm">Find an approved account by CTU-G ID. A Deny applies to the account in every role context and wins over role permissions and individual Grants. Revoking a Grant or removing a Deny returns the account to its inherited role access.</p>
       <form className="mt-4 flex flex-wrap gap-2" onSubmit={e => {e.preventDefault(); void search();}}>
         <label className="dashboard-muted flex-1 text-sm">CTU-G ID prefix
           <input value={q} maxLength={64} placeholder="Enter at least 3 characters" onChange={e => setQ(e.target.value)}
@@ -120,9 +120,11 @@ export default function AccountRestrictionsPanel({permissions}: {permissions: re
       </label>
       <ul className="mt-3 divide-y" aria-label="Individual restrictions">
         {rows.map(p => <li key={p.permission_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-          <div className="min-w-0 flex-1"><p className="dashboard-heading break-all text-sm font-semibold">{p.permission_code}</p>
-            <p className="dashboard-muted text-xs">{p.permission_name} · {p.service_code} · {p.effect ?? 'No override'}
-              {p.scope_role_id ? ` · Grant role #${p.scope_role_id}` : ''}</p></div>
+          <div className="min-w-0 flex-1"><p className="dashboard-heading break-words text-sm font-semibold">{p.permission_name}</p>
+            <p className="dashboard-muted break-all font-mono text-xs">{p.permission_code} · {p.service_code}</p>
+            <p className="dashboard-muted text-xs">{p.effect === 'Deny' ? 'Effective: denied in every role context (explicit Deny).'
+              : p.effect === 'Grant' ? `Effective: allowed by an individual Grant${p.scope_role_id ? ` (role #${p.scope_role_id})` : ''}.`
+              : 'No override: access follows the account’s roles.'}</p></div>
           {!locked && <div className="flex flex-wrap gap-2">
             {p.can_deny && <button type="button" className={btn} disabled={busy} onClick={() => setPending({permission:p,action:'deny'})}>Deny</button>}
             {p.can_revoke_grant && <button type="button" className={btn} disabled={busy} onClick={() => setPending({permission:p,action:'revoke_grant'})}>Revoke Grant</button>}
@@ -140,9 +142,9 @@ export default function AccountRestrictionsPanel({permissions}: {permissions: re
         <button type="button" className={actionButton} disabled={busy} onClick={() => void confirm()}>Confirm</button>
       </>}>
       <p>Account: <strong>{directory?.account.ctug_id}</strong></p>
-      <p className="break-all">Permission: <strong>{pending?.permission.permission_code}</strong></p>
+      <p>Permission: <strong>{pending?.permission.permission_name}</strong> <span className="break-all font-mono text-xs">({pending?.permission.permission_code})</span></p>
       {pending?.action === 'deny' && <p>This will block this permission in every active role context, even if a role normally grants it.</p>}
-      {pending?.action === 'revoke_grant' && <p>This removes only this account's individual Grant. Any independent role permissions remain unchanged.</p>}
+      {pending?.action === 'revoke_grant' && <p>This removes only this account's individual Grant. Access returns to what the account's roles provide.</p>}
       {pending?.action === 'remove_deny' && <p><strong>Warning:</strong> removing this Deny can restore access from a role Grant. Make sure the restriction should end.</p>}
       <ReasonSelect id={`${ids}-reason`} value={reason} disabled={busy} error={reasonError}
         onChange={value => { setReason(value); setReasonError(''); }} />

@@ -37,7 +37,7 @@ const AREAS: readonly Area[] = [
   { id: 'roles', label: 'Roles', description: 'System roles and custom roles: create, edit, activate and deactivate custom roles.' },
   { id: 'assignments', label: 'Role assignments', description: 'Who holds which role. Each change is confirmed, audited and ends the account’s earlier sign-ins.' },
   { id: 'permissions', label: 'Role permissions', description: 'The permissions each role grants, grouped by service. One change at a time, with a reason.' },
-  { id: 'overrides', label: 'Account overrides', description: 'Allow (role-scoped Grant) or Deny one permission for one account. An explicit Deny always wins.' },
+  { id: 'overrides', label: 'Account overrides', description: 'Choose an account, a role context and a permission, then Allow or Deny it. Revoking returns to inherited access; an explicit Deny always wins.' },
   { id: 'catalogue', label: 'Permission catalogue', description: 'Every permission with its service, protection and associated roles. Read only.' },
 ];
 

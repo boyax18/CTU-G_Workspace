@@ -136,7 +136,7 @@ async function tsaSetup() {
   const accessList = page.getByRole('list', { name: 'Access Control permissions' });
   await accessList.waitFor();
   assert.equal(await accessList.getByRole('button').count(), 0);
-  assert.match(await accessList.innerText(), /Governance permission: never delegable\./);
+  assert.match(await accessList.innerText(), /Protected governance permission: never changed here\./);
   const academic = page.getByRole('list', { name: 'Academic permissions' });
   assert.match(await academic.innerText(), /Outside the approved delegation scope\./); // School Admin-structural codes
   await page.getByRole('button', { name: `Grant ${DATA.manage}`, exact: true }).click();

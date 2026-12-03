@@ -25,6 +25,21 @@ function errorText(err: unknown) {
 
 type Pending = { permission: AccountPermissionRow; roleId: number };
 
+/** The Accounts services' own object-level rule (display only; the server enforces it). */
+const SCHOOL_ADMIN_RULE = 'Works only for accounts that also hold School Admin (Accounts service rule).';
+
+/** ACM-04: the effective result of one permission for the selected account (the server still decides every request). */
+function effectiveText(p: AccountPermissionRow, roleName: (id: number) => string) {
+  if (p.effect === 'Deny') return 'Effective: denied in every role context. An explicit Deny wins over role permissions and Grants.';
+  if (p.effect === 'Grant')
+    return `Effective: allowed by an individual Grant${p.scope_role_id ? ` in the ${roleName(p.scope_role_id)} context` : ''}.`
+      + (p.requires_role === 'Admin' ? ` ${SCHOOL_ADMIN_RULE}` : '');
+  const inherited = p.inherited_role_ids ?? [];
+  const base = inherited.length > 0 ? `Inherited from role permissions: ${inherited.map(roleName).join(', ')}.`
+    : 'Not granted by any role this account holds.';
+  return p.requires_role === 'Admin' ? `${base} ${SCHOOL_ADMIN_RULE}` : base;
+}
+
 export default function AccountGrantsPanel({ permissions }: { permissions: readonly string[] }) {
   const ids = useId();
   const [reason, setReason] = useState<AuditReason | ''>('');
@@ -78,10 +93,12 @@ export default function AccountGrantsPanel({ permissions }: { permissions: reado
       setLocked(true);
       const data = await getAccountGrantDirectory(accountId);
       setDirectory(data); setLocked(false);
-      setSuccess(`Granted ${permission.permission_code} to the selected role context.`);
+      setSuccess(`Granted ${permission.permission_name} (${permission.permission_code}) in the selected role context.`);
     } catch (err) { setLocked(true); setError(errorText(err)); }
     finally { setBusy(false); }
   }
+
+  const roleName = (roleId: number) => directory?.account.roles.find(r => r.role_id === roleId)?.role_name ?? `Role #${roleId}`;
 
   if (!permissions.includes('access_control.account_permissions.manage'))
     return <p role="alert" className="dashboard-muted text-sm">Account grant management is not available to this session.</p>;
@@ -89,7 +106,7 @@ export default function AccountGrantsPanel({ permissions }: { permissions: reado
   return <div className="space-y-5">
     <section className="dashboard-panel rounded-2xl border p-5 sm:p-6">
       <h2 className="dashboard-heading text-lg font-bold">Individual permission Grants</h2>
-      <p className="dashboard-muted mt-1 text-sm">Look up an approved account by CTU-G ID. Grants apply only in the selected role context; no other accounts or roles are changed.</p>
+      <p className="dashboard-muted mt-1 text-sm">Find an approved account by CTU-G ID, choose one of its role contexts, then Allow a permission. A Grant applies only in that role context and changes no other account or role. Revoke it under Deny and revoke to return to the inherited role access; an explicit Deny always wins.</p>
       <form className="mt-4 flex flex-wrap gap-2" onSubmit={e => {e.preventDefault(); void search();}}>
         <label className="dashboard-muted flex-1 text-sm">CTU-G ID prefix
           <input value={q} onChange={e => setQ(e.target.value)} maxLength={64} placeholder="Enter at least 3 characters"
@@ -110,7 +127,7 @@ export default function AccountGrantsPanel({ permissions }: { permissions: reado
     {directory && <section className="dashboard-panel rounded-2xl border p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><h3 className="dashboard-heading text-lg font-bold">{directory.account.ctug_id} · {directory.account.full_name}</h3>
-          <p className="dashboard-muted mt-1 text-xs">Assign only to an eligible, active role already held by this account.</p></div>
+          <p className="dashboard-muted mt-1 text-xs">Role contexts: {directory.account.roles.map(r => r.role_name).join(', ') || 'none'}. Each row shows the effective result.</p></div>
         <button type="button" className={btn} disabled={loading || busy} onClick={() => void reload()}>Refresh</button>
       </div>
       <label className="dashboard-muted mt-4 block text-sm">Filter permissions
@@ -119,9 +136,9 @@ export default function AccountGrantsPanel({ permissions }: { permissions: reado
       </label>
       <ul className="mt-3 divide-y" aria-label="Account permissions">
         {rows.map(p => <li key={p.permission_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-          <div className="min-w-0 flex-1"><p className="dashboard-heading break-all text-sm font-semibold">{p.permission_code}</p>
-            <p className="dashboard-muted text-xs">{p.permission_name} · {p.service_code} · {p.effect ?? 'No override'}
-              {p.scope_role_id ? ` · Role-bound #${p.scope_role_id}` : ''}</p></div>
+          <div className="min-w-0 flex-1"><p className="dashboard-heading break-words text-sm font-semibold">{p.permission_name}</p>
+            <p className="dashboard-muted break-all font-mono text-xs">{p.permission_code} · {p.service_code}</p>
+            <p className="dashboard-muted text-xs">{effectiveText(p, roleName)}</p></div>
           {p.grant_role_ids.length > 0 && !locked ? <div className="flex flex-wrap items-center gap-2">
             <select aria-label={`Grant context for ${p.permission_code}`} className={`${btn} min-w-32`} disabled={busy}
               value={chosen[p.permission_id] ?? p.grant_role_ids[0]}
@@ -130,7 +147,7 @@ export default function AccountGrantsPanel({ permissions }: { permissions: reado
             </select>
             <button type="button" className={btn} disabled={busy} onClick={() => { setReason(''); setReasonError(''); setPending({permission:p, roleId:chosen[p.permission_id] ?? p.grant_role_ids[0]}); }}>Grant</button>
           </div> : <span className="dashboard-muted max-w-xs text-right text-xs">{locked ? 'Read only'
-            : p.effect ? 'Has an override: manage it under Deny and revoke.' : restrictionText(p.restriction)}</span>}
+            : p.effect ? 'Has an individual override: change it under Deny and revoke.' : restrictionText(p.restriction)}</span>}
         </li>)}
       </ul>
       {locked && <p className="dashboard-muted mt-3 text-sm">Updates paused until a successful refresh.</p>}
@@ -138,8 +155,8 @@ export default function AccountGrantsPanel({ permissions }: { permissions: reado
     <Modal open={pending !== null} title="Grant individual permission?" onClose={() => setPending(null)} busy={busy}
       actions={<><button type="button" className={btn} onClick={() => setPending(null)} disabled={busy}>Cancel</button>
         <button type="button" className={action} onClick={() => void confirm()} disabled={busy}>Confirm Grant</button></>}>
-      <p>This affects only {directory?.account.ctug_id} under the selected active role. It does not change the role's default permissions.</p>
-      <p className="break-all font-semibold">{pending?.permission.permission_code}</p>
+      <p>This affects only {directory?.account.ctug_id} in the {pending ? roleName(pending.roleId) : ''} role context. It does not change the role's default permissions.</p>
+      <p className="font-semibold">{pending?.permission.permission_name} <span className="break-all font-mono text-xs">({pending?.permission.permission_code})</span></p>
       <p>An account-level Deny for this permission still takes precedence over this Grant.</p>
       <ReasonSelect id={`${ids}-reason`} value={reason} disabled={busy} error={reasonError}
         onChange={value => { setReason(value); setReasonError(''); }} />

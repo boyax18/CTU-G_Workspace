@@ -1,4 +1,8 @@
-/** WF-03.01 D-100. Separate opt-in ordinary-role API; never accepts client appointment proof. */
+/** WF-03.01 D-100. Separate opt-in ordinary-role API; never accepts client appointment proof.
+ *
+ * Catalogue v2.7 (owner decision, local development only): when the server reports `appointment: 'decision'`, an
+ * assignment carries the Technical Super Admin's explicit appointment decision (confirmation plus one fixed reason
+ * code). It is the actor's own recorded decision, never evidence; the server re-checks eligibility and audits it. */
 import { ApiError, initializeCSRF, timeoutSignal } from '../../api/client.ts';
 import { notifyAuthenticationRequired } from '../../utils/sessionSignals.ts';
 import { parseRegistrationReviewError } from '../admin/registrationReviewApiContract.ts';
@@ -16,7 +20,14 @@ export interface OrdinaryRoleRow {
   treasurer_action: OrdinaryAction | null;
   advisor_action: OrdinaryAction | null;
 }
-export interface OrdinaryPage { results: OrdinaryRoleRow[]; page: number; page_size: 20; has_next: boolean }
+/** 'decision': the Technical Super Admin records the appointment decision; 'evidence': verified D-110 evidence only. */
+export type AppointmentMode = 'decision' | 'evidence';
+export const APPOINTMENT_REASONS = ['assignment_change', 'access_review', 'policy_enforcement', 'correction'] as const;
+export type AppointmentReason = typeof APPOINTMENT_REASONS[number];
+export interface OrdinaryPage {
+  results: OrdinaryRoleRow[]; page: number; page_size: 20; has_next: boolean;
+  appointment: AppointmentMode; reason_codes: AppointmentReason[];
+}
 
 const fail = (): ApiError => new ApiError('Unexpected response from the role service.', 0, 'invalid_response');
 const record = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -27,7 +38,12 @@ const offline = () => new ApiError('Ordinary role changes are not activated.', 5
 const uncertain = () => new ApiError('Change outcome unknown. Reload before trying again.', 0, 'outcome_unknown');
 
 function parsePage(data: unknown): OrdinaryPage {
-  if (!record(data) || !exact(data, ['results', 'page', 'page_size', 'has_next'])
+  const base = ['results', 'page', 'page_size', 'has_next'];
+  const modern = record(data) && exact(data, [...base, 'appointment', 'reason_codes']);
+  if (!record(data) || !(exact(data, base) || modern)
+    || (modern && (!['decision', 'evidence'].includes(data.appointment as string) || !Array.isArray(data.reason_codes)
+      || data.reason_codes.length > APPOINTMENT_REASONS.length
+      || data.reason_codes.some(r => !(APPOINTMENT_REASONS as readonly unknown[]).includes(r))))
     || !Array.isArray(data.results) || data.results.length > 20 || !Number.isInteger(data.page) || (data.page as number) < 1
     || data.page_size !== 20 || typeof data.has_next !== 'boolean'
     || (data.has_next && data.results.length !== 20)) throw fail();
@@ -41,7 +57,9 @@ function parsePage(data: unknown): OrdinaryPage {
     results.push(row as unknown as OrdinaryRoleRow);
   }
   if (new Set(results.map(r => r.account_id)).size !== results.length) throw fail();
-  return { results, page: data.page as number, page_size: 20, has_next: data.has_next as boolean };
+  return { results, page: data.page as number, page_size: 20, has_next: data.has_next as boolean,
+    appointment: modern ? data.appointment as AppointmentMode : 'evidence',
+    reason_codes: modern ? [...data.reason_codes as AppointmentReason[]] : [] };
 }
 
 async function decode(response: Response): Promise<unknown> {
@@ -73,18 +91,23 @@ export async function listOrdinaryRoles(page: number, q: string): Promise<Ordina
   return parsePage(await decode(response));
 }
 
-export async function changeOrdinaryRole(id: number, role: OrdinaryRole, action: OrdinaryAction): Promise<void> {
+/** `decision`: the explicit appointment decision (assignments only, decision mode only). */
+export async function changeOrdinaryRole(id: number, role: OrdinaryRole, action: OrdinaryAction,
+  decision?: { reason: AppointmentReason }): Promise<void> {
   if (!ORDINARY_ROLE_ENABLED) throw offline();
-  if (!validId(id) || !(['Treasurer', 'SSG Advisor'] as string[]).includes(role) || !(['assign', 'revoke'] as string[]).includes(action)) {
+  if (!validId(id) || !(['Treasurer', 'SSG Advisor'] as string[]).includes(role) || !(['assign', 'revoke'] as string[]).includes(action)
+    || (decision !== undefined && (action !== 'assign' || !(APPOINTMENT_REASONS as readonly string[]).includes(decision.reason)))) {
     throw new ApiError('Unsupported role change.', 400, 'invalid_request');
   }
+  const body = decision === undefined ? { expected_present: action === 'revoke' }
+    : { expected_present: false, appointment_confirmed: true, reason: decision.reason };
   const slug = role === 'Treasurer' ? 'treasurer' : 'ssg-advisor';
   const csrf = await initializeCSRF();
   let response: Response;
   try { response = await fetch(`${ROLE_ASSIGNMENT_ROUTE_ROOT}${id}/ordinary/${slug}/${action}/`, {
     method: 'POST', credentials: 'same-origin', cache: 'no-store',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
-    body: JSON.stringify({ expected_present: action === 'revoke' }), signal: timeoutSignal(),
+    body: JSON.stringify(body), signal: timeoutSignal(),
   }); } catch { throw uncertain(); }
   let data: unknown;
   try { data = await decode(response); } catch (err: unknown) {

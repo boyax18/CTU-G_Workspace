@@ -10,7 +10,10 @@ Rules:
   Technical Super Admin, SSG Advisor). System and reserved names (normalized: case, accents, spaces and
   punctuation ignored) can never be created, renamed into, edited, deactivated or assigned here.
 - A new role receives NO permission. Its name can change only while nothing references it; its description and
-  status can change at any time. There is no deletion: audit receipts and PROTECT foreign keys keep every role.
+  status can change at any time. Deletion (owner decision 4 Dec 2026) only of a custom role that NOTHING references:
+  no assignment, permission binding, override scope, clearance or registration row and no audit receipt. Historical
+  records are never rewritten, so a role with any audit history (every role created here has its creation receipt)
+  is kept and can only be deactivated.
 - Assignment (owner decision 2): no appointment evidence; a fixed audit reason code is required. The target
   must be another eligible approved account holding an active base role (Student or Instructor) and no
   Admin or Technical Super Admin assignment (active or dormant). D-100 stays unchanged for Treasurer and SSG
@@ -19,6 +22,11 @@ Rules:
   the effective catalogue binds by default to Student or Instructor, and only while the reviewed switch
   ``ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED`` is on. The delegated mutation services keep every other
   check (delegation scope, governance namespace, protected writer, Explicit Deny).
+- Catalogue v2.7 (owner-authorized 4 Dec 2026, local development only): while the reviewed ordinary-management
+  policy is configured (``delegation.ordinary_management_enabled``), a custom role may hold every permission the
+  catalogue classifies as ordinary (never governance, blocked or unclassified), and the acting account and School
+  Admin / Technical Super Admin holders become eligible assignment targets (still approved, active, non-framework
+  accounts holding an active base role). A self-assignment ends the actor's own earlier sessions too (D-83).
 
 Every change: one ``writer_atomic`` READ COMMITTED transaction with the WF-02.03/02.05 lock order, authority
 re-checked inside the lock, one append-only audit receipt with a fixed reason code, and a session-revocation
@@ -36,7 +44,10 @@ from apps.accounts import session_revocation
 from apps.accounts.models import Account
 
 from .audit import AUDIT_REASON_CODES, record_access_audit_receipt
-from .delegation import is_governance_permission, is_reserved_role
+from .delegation import (
+    DelegationPolicyUnavailable, is_governance_permission, is_reserved_role, ordinary_management_enabled,
+    permission_class,
+)
 from .models import AccountRole, Role, RolePermission
 from .role_management import (
     ADMIN, ASSIGN_ACTION, REVOKE_ACTION, TECHNICAL, RoleChangeConflict, RoleChangeDenied, RoleChangeUnavailable,
@@ -60,6 +71,7 @@ CREATE_ACTION = "role.custom.create"
 UPDATE_ACTION = "role.custom.update"
 ACTIVATE_ACTION = "role.custom.activate"
 DEACTIVATE_ACTION = "role.custom.deactivate"
+DELETE_ACTION = "role.custom.delete"
 NAME_MIN, NAME_MAX, DESCRIPTION_MIN, DESCRIPTION_MAX = 2, 50, 3, 255
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9 '&()/-]*[A-Za-z0-9)]")
 MAX_ID = 2_147_483_647
@@ -69,7 +81,7 @@ class CustomRoleConflict(Exception):
     """A fixed, data-free reason for a request the actor may make."""
 
     REASONS = frozenset({"role_exists", "reserved_name", "state_changed", "not_custom", "role_inactive", "no_change",
-                         "role_in_use", "not_eligible", "protected_account"})
+                         "role_in_use", "not_eligible", "protected_account", "role_active", "has_history"})
 
     def __init__(self, reason):
         self.reason = reason if reason in self.REASONS else "state_changed"
@@ -131,11 +143,34 @@ def custom_role_eligible_codes():
         return frozenset()
 
 
+def _ordinary_mode():
+    try:
+        return ordinary_management_enabled()
+    except DelegationPolicyUnavailable:
+        return None  # a configured but unavailable v2.7 policy admits nothing
+
+
+def custom_role_eligible(permission):
+    """Whether a custom role may hold ``permission``: v2.7 classified ordinary codes, else the v2.4 base-role set."""
+    mode = _ordinary_mode()
+    if mode is None:
+        return False
+    if mode:
+        return permission_class(permission) == "ordinary"
+    if is_governance_permission(permission):
+        return False
+    return permission.permission_code in custom_role_eligible_codes()
+
+
 def custom_role_may_hold(role, permission):
     """Owner decision 3: the ONLY way a custom role becomes a delegation target for a permission."""
     return (custom_delegation_enabled() and is_custom_role(role) and role.is_active
-            and not is_governance_permission(permission)
-            and permission.permission_code in custom_role_eligible_codes())
+            and custom_role_eligible(permission))
+
+
+def ordinary_assignment_mode():
+    """Catalogue v2.7: the actor and School Admin / Technical Super Admin holders are eligible assignment targets."""
+    return _ordinary_mode() is True
 
 
 # ---- Input validation ---------------------------------------------------------------------------------
@@ -229,6 +264,16 @@ def role_referenced(role):
             or RolePermission.objects.using(DEFAULT_DB_ALIAS).filter(role=role).exists())
 
 
+def role_has_references(role):
+    """Whether ANY stored row references the role: every reverse relation of Role (assignments, bindings, override
+    scopes, audit receipts, clearance and registration rows, and any relation added later). Fails closed."""
+    for relation in Role._meta.related_objects:
+        manager = relation.related_model._base_manager.using(DEFAULT_DB_ALIAS)
+        if manager.filter(**{relation.field.name: role.pk}).exists():
+            return True
+    return False
+
+
 # ---- Definitions --------------------------------------------------------------------------------------
 
 def create_custom_role(*, actor, role_name, description, reason):
@@ -312,6 +357,31 @@ def set_custom_role_status(*, actor, role_id, active, expected_active, reason):
     return role.pk
 
 
+def delete_custom_role(*, actor, role_id, expected_role_name, reason):
+    """Delete an inactive custom role that nothing references (no history is ever rewritten)."""
+    role_id, reason = _id(role_id, "role_id"), clean_reason(reason)
+    if type(expected_role_name) is not str:
+        raise CustomRoleInvalid({"expected_role_name": "invalid"})
+    _precheck(actor, write=True)
+    with writer_atomic():
+        reviewer, *_ = _locked_authority(actor)
+        role = _locked_role(role_id)
+        if not is_custom_role(role):
+            raise CustomRoleConflict("not_custom")
+        if role.role_name != expected_role_name:
+            raise CustomRoleConflict("state_changed")
+        if role.is_active:
+            raise CustomRoleConflict("role_active")  # deactivate first
+        if role_has_references(role):
+            raise CustomRoleConflict("has_history")
+        old = _role_state(role)
+        deleted, _ = Role.objects.using(DEFAULT_DB_ALIAS).filter(pk=role.pk, is_active=False).delete()
+        if deleted != 1:
+            raise RoleChangeUnavailable("The role could not be deleted.")
+        record_access_audit_receipt(actor=reviewer, action=DELETE_ACTION, old_value=old, new_value=None, reason=reason)
+    return role_id
+
+
 # ---- Assignment ---------------------------------------------------------------------------------------
 
 def _change_assignment(*, actor, target_id, role_id, assign, expected_present, reason):
@@ -319,8 +389,9 @@ def _change_assignment(*, actor, target_id, role_id, assign, expected_present, r
     if type(expected_present) is not bool or expected_present is assign:
         raise RoleChangeConflict("state_changed")  # assigning confirms absence; revoking confirms presence
     _precheck(actor, write=True)
-    if actor.pk == target_id:
-        raise RoleChangeConflict("protected_account")  # never the actor's own roles
+    ordinary = ordinary_assignment_mode()
+    if actor.pk == target_id and not ordinary:
+        raise RoleChangeConflict("protected_account")  # never the actor's own roles (before catalogue v2.7)
     with writer_atomic():
         reviewer, accounts, assignments, held = _locked_authority(actor, (target_id,))
         target = accounts[target_id]
@@ -332,7 +403,7 @@ def _change_assignment(*, actor, target_id, role_id, assign, expected_present, r
         # Dormant assignments count too: a disabled Admin role is still a protected profile.
         persisted = set(Role.objects.using(DEFAULT_DB_ALIAS).filter(
             pk__in={a.role_id for a in assignments if a.account_id == target_id}).values_list("role_name", flat=True))
-        if persisted & PROTECTED_HOLDER_ROLES:
+        if persisted & PROTECTED_HOLDER_ROLES and not ordinary:
             raise CustomRoleConflict("protected_account")
         if not held[target_id] & BASE_ROLE_NAMES:
             raise CustomRoleConflict("not_eligible")

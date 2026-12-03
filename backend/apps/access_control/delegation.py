@@ -2,6 +2,14 @@
 
 ACCESS_CONTROL_DELEGATION_POLICY is server configuration, never request data.
 No policy or catalogue rows are installed by importing or using this module.
+
+Catalogue v2.7 (owner-authorized 4 Dec 2026, local development only, independent review OPEN): when
+ACCESS_CONTROL_ORDINARY_MANAGEMENT_POLICY equals validation_v2_7.policy_as_settings(), the per-service allowlist is
+replaced by the catalogue classification (validation_v2_7.classify): every stored permission classified "ordinary"
+is manageable with the exact management permission (access_control.role_permissions.manage or
+access_control.account_permissions.manage) through the composite Technical Super Admin profile. Governance, blocked
+and unclassified permissions and the framework-only Technical Super Admin role are never manageable. Absent policy:
+the legacy per-service scopes apply unchanged; any other value refuses (never a silent fallback).
 """
 
 from dataclasses import dataclass
@@ -19,7 +27,9 @@ from .technical_admin import has_technical_authority
 
 ROLE_PERMISSION_MANAGE = "access_control.role_permissions.manage"
 ACCOUNT_PERMISSION_MANAGE = "access_control.account_permissions.manage"
+MANAGEMENT_CODES = frozenset((ROLE_PERMISSION_MANAGE, ACCOUNT_PERMISSION_MANAGE))
 GOVERNANCE_SERVICE = "access_control"
+ORDINARY_MANAGEMENT_SETTING = "ACCESS_CONTROL_ORDINARY_MANAGEMENT_POLICY"
 
 
 class PermissionManagementDenied(PermissionDenied):
@@ -43,7 +53,14 @@ def is_reserved_role(role_name):
     return _normalized(role_name) in {"admin", "superadmin", "technicalsuperadmin"}
 
 
+def is_framework_only_role(role_name):
+    """Catalogue v2.7: roles only the Django framework superuser procedure grants, revokes or configures."""
+    return _normalized(role_name) in {"superadmin", "technicalsuperadmin"}
+
+
 def is_governance_permission(permission):
+    """Legacy (v2.5/v2.6) namespace protection: every accounts and access-control code. Catalogue v2.7 uses
+    permission_class instead, which keeps only the root governance namespaces as a backstop."""
     reserved = {"accesscontrol", "accounts", "auth", "authentication", "authorization", "security", "governance", "admin"}
     return any(_normalized(value) in reserved for value in (
         permission.service.service_code,
@@ -60,6 +77,8 @@ class ApprovedDelegationScope:
     role_names: frozenset[str]
     # None for the service-wide scope; the exact code when approved_scope narrowed it (catalogue v2.6).
     permission_code: str | None = None
+    # Catalogue v2.7: True for a classification scope (authority_permission is then the exact management code).
+    ordinary: bool = False
 
 
 def _policy_error():
@@ -135,6 +154,61 @@ def approved_scope(service_code, permission_code=None):
     return result
 
 
+def ordinary_management_enabled():
+    """Catalogue v2.7 ordinary-permission management is configured and verified.
+
+    False when the setting is absent or empty (the legacy per-service scopes apply). A configured value that is not
+    exactly the reviewed policy, an unvalidated catalogue or owner authorization, or the protected executor raises
+    DelegationPolicyUnavailable: every ordinary change is then refused, never widened or silently narrowed.
+    """
+    configured = getattr(settings, ORDINARY_MANAGEMENT_SETTING, None)
+    if configured is None or configured == {}:
+        return False
+    from .catalogue import validation_v2_7 as v27
+    if type(configured) is not dict or configured != v27.policy_as_settings() or not v27.runtime_authorized():
+        raise DelegationPolicyUnavailable("The reviewed ordinary-permission management policy is unavailable.")
+    from .executor.client import enabled as executor_enabled
+    if executor_enabled():
+        raise DelegationPolicyUnavailable("Ordinary-permission management is not available to the protected executor.")
+    return True
+
+
+def permission_class(permission):
+    """"ordinary", "governance", "blocked" or "unclassified" for a stored permission (v2.7 classification).
+
+    A stored service, module or code prefix in a root governance namespace is governance whatever the catalogue says
+    (backstop); otherwise the validated catalogue's classification of the exact code under the stored service.
+    """
+    from .catalogue import validation_v2_7 as v27
+    if v27.in_governance_namespace(permission.service.service_code, permission.module_name,
+                                   permission.permission_code.split(".", 1)[0]):
+        return "governance"
+    return v27.classify(permission.permission_code, permission.service.service_code)
+
+
+def is_protected_permission(permission, ordinary):
+    """Never manageable in the given mode: v2.7 anything not classified ordinary, else the legacy namespaces."""
+    return permission_class(permission) != "ordinary" if ordinary else is_governance_permission(permission)
+
+
+def ordinary_scope(permission, management_code):
+    """The v2.7 scope of one classified ordinary permission (no actor authority is checked here)."""
+    if management_code not in MANAGEMENT_CODES:
+        raise PermissionManagementDenied("An explicit management permission is required.")
+    if permission_class(permission) != "ordinary":
+        raise PermissionManagementDenied("Only permissions the catalogue classifies as ordinary can be managed.")
+    return ApprovedDelegationScope(permission.service.service_code, management_code,
+                                   frozenset({permission.permission_code}), frozenset(), permission.permission_code,
+                                   ordinary=True)
+
+
+def management_scope(permission, management_code=None):
+    """The scope one change is checked against: the v2.7 classification when enabled, else the legacy policy."""
+    if ordinary_management_enabled():
+        return ordinary_scope(permission, management_code)
+    return approved_scope(permission.service.service_code, permission.permission_code)
+
+
 def require_governance_authority(actor, permission_code):
     """Use the existing evaluator and require the proposed catalogue placement."""
     entry = Permission.objects.using(DEFAULT_DB_ALIAS).select_related("service").filter(permission_code=permission_code).first()
@@ -146,37 +220,72 @@ def require_governance_authority(actor, permission_code):
         raise PermissionManagementDenied("Explicit active management/delegation authority is required.")
 
 
-def require_delegation(actor, permission):
+def require_delegation(actor, permission, management_code=None):
     """Deny-by-default check for one actual permission and its approved service.
 
     Mutation services must additionally lock authorization state and validate
     recipients. This read-only check alone is not permission to perform writes.
+    Under catalogue v2.7 the authority is ``management_code`` itself (required; any other value refuses).
     """
     for value, model in ((actor, Account), (permission, Permission)):
         if not isinstance(value, model) or value._state.adding or value._state.db != DEFAULT_DB_ALIAS or type(value.pk) is not int:
             raise PermissionManagementDenied("Trusted persisted references are required.")
     current = Permission.objects.using(DEFAULT_DB_ALIAS).select_related("service").filter(pk=permission.pk).first()
-    if current is None or not current.service.is_active or is_governance_permission(current):
+    ordinary = ordinary_management_enabled()
+    if current is None or not current.service.is_active or is_protected_permission(current, ordinary):
         raise PermissionManagementDenied("The permission is not eligible for ordinary delegation.")
-    scope = approved_scope(current.service.service_code, current.permission_code)
+    scope = management_scope(current, management_code)
     require_governance_authority(actor, scope.authority_permission)
     return scope
+
+
+# Display only: ordinary account-management codes whose Accounts services ALSO require the actor to hold the active
+# School Admin (Admin) role (apps.accounts.registration_review_api.RegistrationReviewAPI.require_actor, inherited by the
+# account directory and status views). A grant to another role is stored and audited but has no effect there; the UI
+# says so instead of presenting it as working. The service rule itself is unchanged (object-level authorization).
+SCHOOL_ADMIN_SERVICE_CODES = frozenset((
+    "accounts.registration_requests.read", "accounts.registration_requests.approve",
+    "accounts.registration_requests.reject", "accounts.school_accounts.read", "accounts.school_accounts.suspend",
+    "accounts.school_accounts.activate",
+))
+
+
+def requires_role(permission):
+    """The role a service's object-level rule additionally requires for this permission (display only), or None."""
+    return "Admin" if permission.permission_code in SCHOOL_ADMIN_SERVICE_CODES else None
 
 
 # Display-only explanations (never authorization; the locked mutation services decide every write).
 RESTRICTION_REASONS = frozenset({
     "mutations_off", "service_inactive", "governance", "not_delegated", "reserved_role", "inactive_role",
     "own_role", "role_not_eligible", "custom_boundary", "account_not_eligible", "appointment_required",
+    # Catalogue v2.7 ordinary-permission management.
+    "framework_role", "blocked", "unclassified", "no_authority",
 })
 
 
-def delegation_scope_or_reason(actor, permission):
+def ordinary_mode_or_none():
+    """Display helper: True/False for the configured mode, None when a configured v2.7 policy is unavailable."""
+    try:
+        return ordinary_management_enabled()
+    except DelegationPolicyUnavailable:
+        return None
+
+
+def delegation_scope_or_reason(actor, permission, management_code=None):
     """(scope, None) when ``actor`` may delegate ``permission`` under the reviewed policy, else (None, reason)."""
     if not permission.service.is_active:
         return None, "service_inactive"
-    if is_governance_permission(permission):
+    ordinary = ordinary_mode_or_none()
+    if not ordinary and is_governance_permission(permission):
         return None, "governance"
-    try:
-        return require_delegation(actor, permission), None
-    except (PermissionManagementDenied, PermissionManagementValidationError):
+    if ordinary is None:
         return None, "not_delegated"
+    if ordinary:
+        kind = permission_class(permission)
+        if kind != "ordinary":
+            return None, kind if kind in ("governance", "blocked") else "unclassified"
+    try:
+        return require_delegation(actor, permission, management_code), None
+    except (PermissionManagementDenied, PermissionManagementValidationError):
+        return None, "no_authority" if ordinary else "not_delegated"

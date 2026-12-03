@@ -12,6 +12,10 @@ export type AccountPermissionRow = {
   permission_id: number; permission_code: string; permission_name: string;
   service_code: string; effect: 'Grant' | 'Deny' | null;
   scope_role_id: number | null; grant_role_ids: number[];
+  /** Held active roles whose role permissions carry this permission (display only; the server decides access). */
+  inherited_role_ids?: number[];
+  /** A service's own rule also requires this role (display only): the Accounts services require School Admin. */
+  requires_role?: 'Admin' | null;
   restriction?: RestrictionReason | null;
 };
 export type AccountGrantDirectory = {
@@ -57,6 +61,9 @@ export async function getAccountGrantDirectory(accountId: number): Promise<Accou
       || (p.scope_role_id !== null && !id(p.scope_role_id))
       || !Array.isArray(p.grant_role_ids) || p.grant_role_ids.length > 100
       || p.grant_role_ids.some((r: unknown) => !id(r) || !roleIds.has(r))
+      || (p.inherited_role_ids !== undefined && (!Array.isArray(p.inherited_role_ids) || p.inherited_role_ids.length > 100
+        || p.inherited_role_ids.some((r: unknown) => !id(r) || !roleIds.has(r))))
+      || (p.requires_role !== undefined && p.requires_role !== null && p.requires_role !== 'Admin')
       || !isRestrictionField(p.restriction)
       || permissionIds.has(p.permission_id)) throw fail();
     permissionIds.add(p.permission_id); return p as unknown as AccountPermissionRow;

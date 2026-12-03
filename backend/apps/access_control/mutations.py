@@ -17,8 +17,8 @@ from . import audit
 from .delegation import (
     ACCOUNT_PERMISSION_MANAGE, GOVERNANCE_SERVICE, ROLE_PERMISSION_MANAGE,
     DelegationPolicyUnavailable, PermissionManagementDenied,
-    PermissionManagementValidationError, approved_scope, is_governance_permission,
-    is_reserved_role, require_delegation, require_governance_authority,
+    PermissionManagementValidationError, approved_scope, is_framework_only_role, is_protected_permission,
+    is_reserved_role, ordinary_management_enabled, ordinary_scope, require_delegation, require_governance_authority,
 )
 from .models import AccountPermission, AccountPermissionRoleScope, AccountRole, Permission, Role, RolePermission, Service
 from .writer_boundary import WriterBoundaryUnavailable, require_verified_writer, writer_atomic
@@ -56,7 +56,11 @@ def _management_context(actor, permission, management_code, *, role=None, target
     actor_id, permission_id = _pk(actor, Account), _pk(permission, Permission)
     role_id = _pk(role, Role) if role is not None else None
     target_id = _pk(target, Account) if target is not None else None
-    if target_id == actor_id:
+    # Catalogue v2.7: ordinary-permission management by classification (owner-authorized, local development only).
+    # Self-targeted overrides of ordinary codes and changes to the actor's own roles are then allowed; governance,
+    # blocked and unclassified codes and the framework-only Technical Super Admin role never are.
+    ordinary = ordinary_management_enabled()
+    if target_id == actor_id and not ordinary:
         raise PermissionManagementDenied("Self-targeted permission mutations are prohibited.")
 
     with writer_atomic():
@@ -66,9 +70,10 @@ def _management_context(actor, permission, management_code, *, role=None, target
         initial = Permission.objects.using(DEFAULT_DB_ALIAS).select_related("service").filter(pk=permission_id).first()
         if initial is None:
             raise PermissionManagementValidationError("The referenced permission does not exist.")
-        if is_governance_permission(initial):
+        if is_protected_permission(initial, ordinary):
             raise PermissionManagementDenied("Governance permissions cannot be changed through ordinary services.")
-        scope = approved_scope(initial.service.service_code, initial.permission_code)
+        scope = (ordinary_scope(initial, management_code) if ordinary
+                 else approved_scope(initial.service.service_code, initial.permission_code))
         governance = Service.objects.using(DEFAULT_DB_ALIAS).filter(service_code=GOVERNANCE_SERVICE).first()
         if governance is None or governance.service_code != GOVERNANCE_SERVICE:
             raise PermissionManagementDenied("The governance catalogue is unavailable.")
@@ -88,7 +93,7 @@ def _management_context(actor, permission, management_code, *, role=None, target
             raise PermissionManagementDenied("Permission scope changed; reevaluate the operation.")
         current_permission = permissions[0]
         current_permission.service = service
-        if is_governance_permission(current_permission):
+        if is_protected_permission(current_permission, ordinary):
             raise PermissionManagementDenied("Governance permissions are protected.")
         # Lock catalogue definitions of both authority checks, not just their grants.
         list(Permission.objects.using(DEFAULT_DB_ALIAS).select_for_update().filter(
@@ -98,7 +103,7 @@ def _management_context(actor, permission, management_code, *, role=None, target
         account_ids = {actor_id} | ({target_id} if target_id is not None else set())
         accounts = {row.pk: row for row in Account.objects.using(DEFAULT_DB_ALIAS).select_for_update().filter(
             pk__in=account_ids,
-        ).only("account_id", "is_active", "request_status").order_by("account_id")}
+        ).only("account_id", "is_active", "request_status", "is_staff", "is_superuser").order_by("account_id")}
         if set(accounts) != account_ids:
             raise PermissionManagementValidationError("An account reference no longer exists.")
         locked_actor = accounts[actor_id]
@@ -116,7 +121,7 @@ def _management_context(actor, permission, management_code, *, role=None, target
         ).order_by("account_permission_id").values_list("pk", flat=True))
 
         require_governance_authority(locked_actor, management_code)
-        checked_scope = require_delegation(locked_actor, current_permission)
+        checked_scope = require_delegation(locked_actor, current_permission, management_code)
         if checked_scope != scope:
             raise PermissionManagementDenied("Delegation policy changed; reevaluate the operation.")
         locked_role, locked_target = None, None
@@ -126,11 +131,19 @@ def _management_context(actor, permission, management_code, *, role=None, target
                 raise PermissionManagementValidationError("The role reference no longer exists.")
             # MT-03 (owner decision 3): a custom role is a delegation target ONLY for base-role ordinary codes
             # while the reviewed custom-role switch is on; every other check here still applies.
-            from .custom_roles import custom_role_may_hold
-            in_scope = (locked_role.role_name in scope.role_names
-                        or custom_role_may_hold(locked_role, current_permission))
-            if (not locked_role.is_active or is_reserved_role(locked_role.role_name) or not in_scope
-                    or (management_code == ROLE_PERMISSION_MANAGE and role_id in actor_role_ids)):
+            from .custom_roles import custom_role_may_hold, is_custom_role
+            if ordinary:
+                # v2.7: every active role except the framework-only roles, including the actor's own roles; a
+                # custom role holds only classified ordinary codes (custom_role_may_hold).
+                eligible = (locked_role.is_active and not is_framework_only_role(locked_role.role_name)
+                            and (not is_custom_role(locked_role)
+                                 or custom_role_may_hold(locked_role, current_permission)))
+            else:
+                in_scope = (locked_role.role_name in scope.role_names
+                            or custom_role_may_hold(locked_role, current_permission))
+                eligible = not (not locked_role.is_active or is_reserved_role(locked_role.role_name) or not in_scope
+                                or (management_code == ROLE_PERMISSION_MANAGE and role_id in actor_role_ids))
+            if not eligible:
                 raise PermissionManagementDenied("The role is not an eligible independent delegation target.")
         if target_id is not None:
             locked_target = accounts[target_id]
@@ -140,9 +153,15 @@ def _management_context(actor, permission, management_code, *, role=None, target
             from .custom_roles import custom_delegation_enabled, is_custom_role
             custom_names = ({row.role_name for row in target_roles if row.is_active and is_custom_role(row)}
                             if custom_delegation_enabled() else set())
-            if (not locked_target.is_active or locked_target.request_status != "Approved" or not active_names
-                    or not active_names - custom_names or not active_names <= (scope.role_names | custom_names)
-                    or any(is_reserved_role(row.role_name) for row in target_roles)):
+            if ordinary:
+                # v2.7: any approved, active, non-framework account holding an active role, the actor included.
+                refused = (not locked_target.is_active or locked_target.request_status != "Approved"
+                           or locked_target.is_staff or locked_target.is_superuser or not active_names)
+            else:
+                refused = (not locked_target.is_active or locked_target.request_status != "Approved" or not active_names
+                           or not active_names - custom_names or not active_names <= (scope.role_names | custom_names)
+                           or any(is_reserved_role(row.role_name) for row in target_roles))
+            if refused:
                 raise PermissionManagementDenied("The account is not an eligible ordinary delegation target.")
         yield _Context(locked_actor, current_permission, locked_role, locked_target)
 

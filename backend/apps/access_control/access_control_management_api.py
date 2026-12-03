@@ -21,7 +21,10 @@ from apps.accounts.registration_review_api import (
 )
 
 from . import custom_roles as cr
-from .delegation import DelegationPolicyUnavailable, PermissionManagementDenied, approved_scope, is_governance_permission
+from .delegation import (
+    DelegationPolicyUnavailable, PermissionManagementDenied, approved_scope, is_framework_only_role,
+    is_governance_permission, ordinary_mode_or_none, permission_class,
+)
 from .executor.client import enabled as executor_enabled
 from .models import AccountRole, Permission, Role, RolePermission, Service
 from .role_management import RoleChangeConflict, RoleChangeDenied, RoleChangeUnavailable
@@ -103,7 +106,9 @@ def role_payload(role, assigned=None, granted=None):
             "assigned_accounts": assigned if assigned is not None else AccountRole.objects.filter(role=role).count(),
             "active_permissions": granted if granted is not None else
             RolePermission.objects.filter(role=role, is_active=True).count(),
-            "can_rename": custom and not cr.role_referenced(role)}
+            "can_rename": custom and not cr.role_referenced(role),
+            # Display hint: deletable only when inactive and nothing (not even audit history) references it.
+            "deletable": custom and not role.is_active and not cr.role_has_references(role)}
 
 
 # ---- Roles -----------------------------------------------------------------------------------------------
@@ -154,8 +159,36 @@ class RoleCollectionView(_ManagementAPI):
         return Response(role_payload(Role.objects.get(pk=role_id)), status=201)
 
 
+MAX_DETAIL_ROWS = 200
+
+
 class RoleDetailView(_ManagementAPI):
-    http_method_names = ["post", "options"]
+    http_method_names = ["get", "head", "post", "options"]
+
+    def get_throttles(self):
+        return [ReviewListThrottle()] if self.request.method in ("GET", "HEAD", "OPTIONS") else [ReviewBurstThrottle()]
+
+    def get(self, request, role_id):
+        """Read only: the role, the accounts holding it and its active permissions (names first, codes second)."""
+        self.require_reader(request)
+        if request.query_params:
+            raise exceptions.ValidationError("Unsupported query fields.")
+        role = Role.objects.filter(pk=role_id).first()
+        if role is None:
+            raise exceptions.NotFound()
+        holders = list(Account.objects.filter(role_assignments__role=role).select_related("profile").distinct()
+                       .order_by("school_id", "account_id")[:MAX_DETAIL_ROWS + 1])
+        bindings = list(RolePermission.objects.filter(role=role, is_active=True).select_related("permission__service")
+                        .order_by("permission__service__service_name", "permission__permission_name",
+                                  "permission__permission_code")[:MAX_DETAIL_ROWS + 1])
+        payload = role_payload(role)
+        payload["accounts"] = [{"account_id": a.pk, "school_id": a.school_id, "full_name": _full_name(a),
+                                "is_active": a.is_active} for a in holders[:MAX_DETAIL_ROWS]]
+        payload["permissions"] = [{"permission_id": b.permission_id, "permission_code": b.permission.permission_code,
+                                   "permission_name": b.permission.permission_name,
+                                   "service_name": b.permission.service.service_name} for b in bindings[:MAX_DETAIL_ROWS]]
+        payload["truncated"] = len(holders) > MAX_DETAIL_ROWS or len(bindings) > MAX_DETAIL_ROWS
+        return Response(payload)
 
     def post(self, request, role_id):
         actor = self.require_manager(request)
@@ -165,6 +198,17 @@ class RoleDetailView(_ManagementAPI):
                               description=data.get("description"), expected_role_name=data["expected_role_name"],
                               expected_description=data["expected_description"], reason=data["reason"])
         return Response(role_payload(Role.objects.get(pk=role_id)))
+
+
+class RoleDeleteView(_ManagementAPI):
+    http_method_names = ["post", "options"]
+
+    def post(self, request, role_id):
+        actor = self.require_manager(request)
+        data = self.body(request, {"expected_role_name", "reason"}, {"expected_role_name", "reason"})
+        deleted = cr.delete_custom_role(actor=actor, role_id=role_id, expected_role_name=data["expected_role_name"],
+                                        reason=data["reason"])
+        return Response({"role_id": deleted, "deleted": True})
 
 
 class RoleStatusView(_ManagementAPI):
@@ -180,12 +224,13 @@ class RoleStatusView(_ManagementAPI):
 
 # ---- Custom-role assignment ------------------------------------------------------------------------------
 
-def _assignment_row(account, roles_by_account, protected_ids):
+def _assignment_row(account, roles_by_account, protected_ids, actor_id=None):
     roles = roles_by_account.get(account.pk, [])
     names = {r["role_name"] for r in roles if r["is_active"]}
     restriction = ("protected_account" if account.pk in protected_ids
                    else None if names & cr.BASE_ROLE_NAMES else "no_base_role")
     return {"account_id": account.pk, "school_id": account.school_id, "full_name": _full_name(account),
+            "is_self": account.pk == actor_id,
             "is_active": account.is_active, "roles": sorted(r["role_name"] for r in roles if r["is_active"]),
             "custom_roles": sorted(({"role_id": r["role_id"], "role_name": r["role_name"], "is_active": r["is_active"]}
                                     for r in roles if r["custom"]), key=lambda r: r["role_name"]),
@@ -203,8 +248,12 @@ class CustomRoleAssignmentListView(_ManagementAPI):
         if set(params) - self.QUERY:
             raise exceptions.ValidationError("Unsupported query fields.")
         page = self.page(params)
+        # Catalogue v2.7: the actor and School Admin / Technical Super Admin holders are eligible too.
+        ordinary = cr.ordinary_assignment_mode()
         qs = (Account.objects.filter(request_status="Approved", is_staff=False, is_superuser=False)
-              .exclude(pk=actor.pk).filter(Exists(AccountRole.objects.filter(account_id=OuterRef("pk")))))
+              .filter(Exists(AccountRole.objects.filter(account_id=OuterRef("pk")))))
+        if not ordinary:
+            qs = qs.exclude(pk=actor.pk)
         for term in _search_terms(_single(params, "q")):
             match = Q(school_id__istartswith=term)
             for field in NAME_FIELDS:
@@ -218,9 +267,9 @@ class CustomRoleAssignmentListView(_ManagementAPI):
             role = Role(pk=role_id, role_name=name, is_active=active)
             roles_by_account.setdefault(account_id, []).append(
                 {"role_id": role_id, "role_name": name, "is_active": active, "custom": cr.is_custom_role(role)})
-            if name in cr.PROTECTED_HOLDER_ROLES:
+            if name in cr.PROTECTED_HOLDER_ROLES and not ordinary:
                 protected_ids.add(account_id)  # dormant Admin assignments are protected too
-        return Response({"results": [_assignment_row(a, roles_by_account, protected_ids) for a in rows[:PAGE_SIZE]],
+        return Response({"results": [_assignment_row(a, roles_by_account, protected_ids, actor.pk) for a in rows[:PAGE_SIZE]],
                          "page": page, "page_size": PAGE_SIZE, "has_next": len(rows) > PAGE_SIZE})
 
 
@@ -239,29 +288,45 @@ class CustomRoleAssignmentChangeView(_ManagementAPI):
 
 # ---- Permission Catalogue (read only) ----------------------------------------------------------------------
 
-def _catalogue_definitions():
+def _catalogue_definitions(ordinary=False):
+    """(definitions, blocked codes, version) of the catalogue in force: v2.7 under ordinary management, else v2.4."""
     try:
-        from .catalogue import validation_v2_4 as v24
-        data = v24.validate_catalogue().data
+        if ordinary:
+            from .catalogue import validation_v2_7 as module
+        else:
+            from .catalogue import validation_v2_4 as module
+        data = module.validate_catalogue().data
     except Exception:
-        return None, frozenset()
+        return None, frozenset(), None
     definitions = {p["permission_code"]: p for p in data["permissions"]}
     blocked = frozenset(b["permission_code"] for b in data["blocked_permissions"])
-    return definitions, blocked
+    return definitions, blocked, data["manifest_version"]
 
 
-def _delegation(permission, protection, custom_eligible):
+def _not_delegable(reason, model):
+    return {"delegable": False, "roles": [], "custom_roles": False, "reason": reason, "model": model}
+
+
+def _delegation(permission, protection, custom_eligible, ordinary=False, manageable_roles=()):
     """The running reviewed policy for one code (configuration only, never the viewer's authority)."""
+    model = "ordinary_classification" if ordinary else "per_service"
     if not permission.service.is_active:
-        return {"delegable": False, "roles": [], "custom_roles": False, "reason": "service_inactive"}
+        return _not_delegable("service_inactive", model)
     if protection == "governance":
-        return {"delegable": False, "roles": [], "custom_roles": False, "reason": "governance"}
+        return _not_delegable("governance", model)
+    if ordinary:
+        # Catalogue v2.7: the classification decides; every active role except the framework-only roles.
+        if protection != "ordinary":
+            return _not_delegable(protection if protection in ("blocked", "unclassified") else "unclassified", model)
+        return {"delegable": True, "roles": sorted(manageable_roles), "model": model,
+                "custom_roles": custom_eligible and cr.custom_delegation_enabled(), "reason": None}
     try:
         scope = approved_scope(permission.service.service_code, permission.permission_code)
     except (DelegationPolicyUnavailable, PermissionManagementDenied):
-        return {"delegable": False, "roles": [], "custom_roles": False, "reason": "not_delegated"}
+        return _not_delegable("not_delegated", model)
     custom = custom_eligible and cr.custom_delegation_enabled()
-    return {"delegable": True, "roles": sorted(scope.role_names), "custom_roles": custom, "reason": None}
+    return {"delegable": True, "roles": sorted(scope.role_names), "custom_roles": custom, "reason": None,
+            "model": model}
 
 
 class PermissionCatalogueView(_ManagementAPI):
@@ -297,26 +362,34 @@ class PermissionCatalogueView(_ManagementAPI):
         for permission_id, name in (RolePermission.objects.filter(permission_id__in=[p.pk for p in rows], is_active=True)
                                     .values_list("permission_id", "role__role_name")):
             bound.setdefault(permission_id, []).append(name)
-        definitions, blocked = _catalogue_definitions()
-        eligible = cr.custom_role_eligible_codes()
+        ordinary = ordinary_mode_or_none() is True
+        definitions, blocked, version = _catalogue_definitions(ordinary)
+        manageable_roles = (sorted(r.role_name for r in Role.objects.filter(is_active=True)
+                                   if not cr.is_custom_role(r) and not is_framework_only_role(r.role_name))
+                            if ordinary else ())
         results = []
         for p in rows:
             definition = (definitions or {}).get(p.permission_code)
             governance = is_governance_permission(p)
-            protection = ("governance" if governance or (definition and definition["grant_protection"] == "GOV")
-                          else "blocked" if p.permission_code in blocked else "ordinary")
+            if ordinary:
+                protection = permission_class(p)  # ordinary, governance, blocked or unclassified (fails closed)
+            else:
+                protection = ("governance" if governance or (definition and definition["grant_protection"] == "GOV")
+                              else "unclassified" if definition is None or definition["service_code"] != p.service.service_code
+                              else "blocked" if p.permission_code in blocked else "ordinary")
+            custom_eligible = cr.custom_role_eligible(p)
             results.append({
                 "permission_id": p.pk, "permission_code": p.permission_code, "permission_name": p.permission_name,
                 "description": p.description or None, "module_name": p.module_name, "action_name": p.action_name,
                 "service_code": p.service.service_code, "service_name": p.service.service_name,
                 "status": "Active" if p.service.is_active else "Inactive", "roles": sorted(bound.get(p.pk, [])),
-                "protection": protection, "custom_role_eligible": p.permission_code in eligible,
-                "delegation": _delegation(p, protection, p.permission_code in eligible),
+                "protection": protection, "custom_role_eligible": custom_eligible,
+                "delegation": _delegation(p, protection, custom_eligible, ordinary, manageable_roles),
                 "catalogue": None if definition is None else {"readiness": definition["readiness"],
                                                               "scope": definition["scope"],
                                                               "grant_protection": definition["grant_protection"]},
             })
         services = Service.objects.order_by("service_name").values_list("service_code", "service_name", "is_active")
         return Response({"results": results, "total": len(results),
-                         "catalogue_version": None if definitions is None else "catalogue-v2.4",
+                         "catalogue_version": version,
                          "services": [{"service_code": c, "service_name": n, "is_active": a} for c, n, a in services]})

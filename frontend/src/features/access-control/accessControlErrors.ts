@@ -11,6 +11,8 @@ const CONFLICTS: Record<string, string> = {
   role_in_use: 'A role that is assigned or has permissions cannot be renamed. Its description can still be edited.',
   not_eligible: 'This account cannot hold a custom role. It needs an active Student or Instructor role.',
   protected_account: 'School Admin, Technical Super Admin and your own account cannot receive custom roles.',
+  role_active: 'Deactivate the role before deleting it.',
+  has_history: 'This role has assignments, permissions or audit history, so it is kept. Deactivate it to stop its use.',
 };
 
 export function accessErrorText(error: unknown, area = 'access control management'): string {

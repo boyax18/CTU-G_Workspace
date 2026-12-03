@@ -173,3 +173,31 @@ Implemented behind default-off gates and NOT activated: the protected Django-Sup
   review of v2.1–v2.6 stays **OPEN**. Scope, matrix and implications:
   `MT03_V2_6_Consolidated_Approval_Package_2026-12-03.md`.
 - Every management tab now shows the server's reason for an unavailable action (`restriction`); display only.
+
+**Catalogue v2.7 candidate 2 (owner-authorized 4 December 2026 for local development).**
+- One validated overlay on v2.6 (`review_only/access_control_v2_7/`, validator `catalogue/validation_v2_7.py`, delta
+  `a60d64e5…5d0f283`, addendum `d2090f9b…55e44`, effective digest `142fcb13…64b243`): the catalogue classification
+  replaces the per-service, per-code delegation allowlist. Classification: 66 ordinary, 30 governance, 3 blocked
+  (nine school account-management codes reclassified to ordinary). New definitions: the GOV code
+  `access_control.role_assignments.ordinary.manage` (default-bound to Technical Super Admin) and the SSG Advisor role.
+- Policy (LOCAL profile only, marker `CTUG_MT03_ORDINARY_MANAGEMENT_V27_LOCAL_ACK=LOCAL_V27_ORDINARY_MANAGEMENT`,
+  honoured only with the v2.6 marker; launcher feature `mt03.ordinary_management_v27`, R1 check
+  `v27_ordinary_management`; while it fails, v2.6 stays in force). The Technical Super Admin manages every stored
+  ordinary permission, in every registered service and every future one that the catalogue classifies as ordinary:
+  on Student, Instructor, Admin, Treasurer, SSG Advisor and active custom roles (its own roles included), through
+  role-scoped Allow and account-wide Deny overrides on eligible accounts (its own account and School Admin holders
+  included), and through custom-role assignments (self and School Admin holders included). This supersedes the v2.4
+  to v2.6 limits above (Student/Instructor-only eligibility, own-role and self restrictions, per-code allowlists).
+- Never managed: governance (`GOV` and the root governance namespaces, including every `access_control` code),
+  blocked, unclassified or mismatched permissions (fail closed), and the Technical Super Admin role's bindings. Only
+  the Django framework superuser grants or revokes Technical Super Admin. Explicit Deny precedence, active role
+  context, account eligibility, object-level service rules (the Accounts registration and directory services still
+  require the active School Admin role), the last-Technical-Super-Admin protection and fixed audit reason codes are
+  unchanged. Role-assignment changes end the affected sessions; role-permission and override changes take effect on
+  the next request.
+- D-100 (local development only): Treasurer and SSG Advisor appointments are explicit Technical Super Admin decisions
+  (eligibility checks, confirmation, fixed reason code, `account.appointment.decide` receipt). A decision is never
+  recorded or counted as independent verification; self-appointment is refused.
+- Owner record `MT03_V2_7_Owner_Local_Development_Authorization_2026-12-04.md`. Provisioning
+  (`provision_access_control_v2_7_local_dev`): +1 permission, +1 binding, +1 role, +3 receipts; no migration.
+  `require_independent_approval()` still refuses: independent review of v2.1–v2.7 stays **OPEN**.

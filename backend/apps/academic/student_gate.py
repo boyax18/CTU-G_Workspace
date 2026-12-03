@@ -63,7 +63,9 @@ ROUTE_POLICY = {
     "academic-teaching-my-offerings": INSTRUCTOR, "academic-teaching-offering-students": INSTRUCTOR,
 }
 STAFF_PREFIXES = ("registration-review-", "bulk-registration-review", "school-accounts-", "academic-config-", "academic-school-year",
-                  "academic-semester-", "academic-verification-", "academic-historical-", "finance-semester-fee")
+                  "academic-semester-", "academic-verification-", "academic-historical-", "finance-semester-fee",
+                  # MT-03 Access Control Management routes (mounted in -Local only with the launcher marker).
+                  "role-assignments-", "ordinary-appointment-", "wf0302-", "wf0303-", "wf0304-", "access-control-")
 
 
 def route_class(url_name):

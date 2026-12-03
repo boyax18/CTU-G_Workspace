@@ -1,0 +1,28 @@
+{
+  "schema_version": "catalogue-delta-v2.5",
+  "base": {
+    "manifest_version": "catalogue-v2.4",
+    "effective_digest": "a0e54f066a3180c21a00759dbc5d23f959a26cd272ee03a911ddd173d05db177",
+    "addendum_sha256": "2d1b4fa2775a4922a49c29703ec7d6dd3ff651a189632cfb4888c8ef62b1f75b"
+  },
+  "addendum": {
+    "path": "review_only/access_control_v2_5/ADDENDUM_PROPOSED.md",
+    "sha256": "bf03fd6c2a53faf7ce949aa42805acacb05f1c0327509b75d245d31826d5acaf"
+  },
+  "result": {
+    "schema_version": "static-catalogue-v2.5",
+    "manifest_version": "catalogue-v2.5",
+    "source_revision": "v2.5-candidate-1"
+  },
+  "operations": [
+    {
+      "op": "add_default_binding",
+      "role_name": "Technical Super Admin",
+      "permission_code": "access_control.delegate.clearance"
+    }
+  ],
+  "independent_review": {
+    "status": "OPEN",
+    "note": "Candidate only; owner authorization pending; independent governance and pin approval not performed. Provisioning on ctug_workspace NOT_AUTHORIZED."
+  }
+}

@@ -87,14 +87,30 @@ FEATURES = (
             frontend_flags=("VITE_WORKSPACE_ACCOUNT_STATUS_ENABLED",),
             note="Protected status writes stay in the separately acknowledged local-review profile."),
     Feature("wf03.access_governance", "WF-03.01-03.06", "Role assignment, permissions, grants, restrictions, inspector, audit",
-            frontend_flags=("VITE_WORKSPACE_ROLE_ASSIGNMENT_ENABLED", "VITE_WORKSPACE_ORDINARY_ROLE_ASSIGNMENT_ENABLED",
-                            "VITE_WORKSPACE_APPOINTMENT_MANAGEMENT_ENABLED", "VITE_WORKSPACE_WF0302_ROLE_PERMISSIONS_ENABLED",
+            frontend_flags=("VITE_WORKSPACE_ORDINARY_ROLE_ASSIGNMENT_ENABLED", "VITE_WORKSPACE_APPOINTMENT_MANAGEMENT_ENABLED",
+                            "VITE_WORKSPACE_WF0305_EFFECTIVE_ACCESS_INSPECT_ENABLED", "VITE_WORKSPACE_WF0306_AUDIT_HISTORY_ENABLED"),
+            note="Ordinary roles (D-100), appointment evidence, the effective-access inspector and the audit history keep "
+                 "their own acknowledgments and the executor boundary."),
+    # MT-03 Access Control Management (owner-authorized local activation, 3 Dec 2026; loopback LOCAL mode only):
+    # WF-03.01 School Admin assignment, WF-03.02 role permissions, WF-03.03/03.04 Allow and Deny overrides and the
+    # MT-03 custom roles and Permission Catalogue. Requires catalogue v2.4 provisioning on ctug_workspace. Grants of
+    # ordinary permissions also need a reviewed delegation policy, which awaits separate authorization (until then
+    # the server refuses them). Never LAN; the protected executor still refuses every route.
+    Feature("mt03.access_control_management", "MT-03 / WF-03.01-03.04", "Access Control Management (five mini-features)",
+            modes=frozenset({LOCAL}),
+            backend_env={"CTUG_ACCESS_CONTROL_LOCAL_ROUTES_ACK": "LOCAL_MT03_WF0301_WF0304",
+                         "CTUG_ROLE_ASSIGNMENT_LOCAL_ACK": "LOCAL_WF0301_D87",
+                         "CTUG_WF0302_LOCAL_ACK": "LOCAL_WF0302", "CTUG_WF0302_LOCAL_MUTATION_ACK": "LOCAL_WF0302_MUTATIONS",
+                         "CTUG_WF0303_LOCAL_ACK": "LOCAL_WF0303", "CTUG_WF0303_LOCAL_MUTATION_ACK": "LOCAL_WF0303_MUTATIONS",
+                         "CTUG_WF0303_LOCAL_EVALUATION_ACK": "LOCAL_WF0303_EVALUATION",
+                         "CTUG_WF0304_LOCAL_ACK": "LOCAL_WF0304", "CTUG_WF0304_LOCAL_MUTATION_ACK": "LOCAL_WF0304_MUTATIONS",
+                         "CTUG_MT03_LOCAL_ACK": "LOCAL_MT03_CUSTOM_ROLES",
+                         "CTUG_MT03_LOCAL_MUTATION_ACK": "LOCAL_MT03_CUSTOM_ROLE_MUTATIONS",
+                         "CTUG_MT03_CATALOGUE_LOCAL_ACK": "LOCAL_MT03_PERMISSION_CATALOGUE"},
+            frontend_flags=("VITE_WORKSPACE_ROLE_ASSIGNMENT_ENABLED", "VITE_WORKSPACE_WF0302_ROLE_PERMISSIONS_ENABLED",
                             "VITE_WORKSPACE_WF0303_ACCOUNT_GRANTS_ENABLED", "VITE_WORKSPACE_WF0304_ACCOUNT_RESTRICTIONS_ENABLED",
-                            "VITE_WORKSPACE_WF0305_EFFECTIVE_ACCESS_INSPECT_ENABLED", "VITE_WORKSPACE_WF0306_AUDIT_HISTORY_ENABLED",
-                            # MT-03 (2 Dec 2026): Roles / custom-role assignment and the read-only Permission Catalogue.
                             "VITE_WORKSPACE_CUSTOM_ROLES_ENABLED", "VITE_WORKSPACE_PERMISSION_CATALOGUE_ENABLED"),
-            note="Protected Access Control Management keeps its own acknowledgments and executor boundary. MT-03 custom "
-                 "roles need catalogue v2.4 provisioning (owner approval for ctug_workspace pending)."),
+            note="Needs catalogue v2.4 provisioning; permission grants also need the separately authorized delegation policy."),
     # WF-11.01 Academic Settings PHASE 1 (owner-approved 26 Nov 2026): School Admin Draft periods,
     # courses/subjects/sections and the read-only current period, approved for the loopback LOCAL mode
     # only (LAN stays unapproved). The seven Academic Settings migrations are applied to ctug_workspace
@@ -195,10 +211,11 @@ FEATURES = (
             frontend_flags=("VITE_WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED",),
             requires=("wf05.student_onboarding",),
             note="Requires the two stored Instructor clearance read bindings."),
-    # MT-04 (2 Dec 2026): registered, NOT approved for any mode. Needs migrations signatures.0001 and
-    # clearance.0002 and the clearance.signatures.self.manage bindings on ctug_workspace (owner approval pending).
-    # Clearance signing itself has no route until WF-06.03 (WORKSPACE_CLEARANCE_SIGNING_ENABLED stays off).
+    # MT-04 (owner-authorized local activation, 3 Dec 2026; LOCAL mode only). Needs migrations signatures.0001
+    # and clearance.0002 and the clearance.signatures.self.manage bindings on ctug_workspace (applied in the
+    # coordinated maintenance window). Clearance signing has no route until WF-06.03 and stays off.
     Feature("mt04.signatures", "MT-04 / WF-06 dependency", "My signature (draw or upload, versions, deactivate)",
+            modes=frozenset({LOCAL}),
             backend_env={"WORKSPACE_SIGNATURES_ENABLED": "1"},
             frontend_flags=("VITE_WORKSPACE_SIGNATURES_ENABLED",),
             note="Permission-based (clearance.signatures.self.manage); images are private to their owner."),

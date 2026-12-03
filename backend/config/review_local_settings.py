@@ -168,3 +168,17 @@ WORKSPACE_WF0305_EFFECTIVE_ACCESS_INSPECT_ENABLED = (
 WORKSPACE_WF0306_AUDIT_HISTORY_ENABLED = (
     os.environ.get("CTUG_WF0306_AUDIT_LOCAL_ACK") == "LOCAL_WF0306_AUDIT_READ"
 )
+
+# MT-03 Access Control Management (owner-authorized local activation, 3 Dec 2026): custom roles and their
+# assignment, and the read-only Permission Catalogue. Separate process-only markers, default OFF; the
+# composite Technical Super Admin profile and access_control.roles.custom.manage still decide every request.
+WORKSPACE_CUSTOM_ROLES_ENABLED = os.environ.get("CTUG_MT03_LOCAL_ACK") == "LOCAL_MT03_CUSTOM_ROLES"
+WORKSPACE_CUSTOM_ROLE_MUTATIONS_ENABLED = (
+    os.environ.get("CTUG_MT03_LOCAL_MUTATION_ACK") == "LOCAL_MT03_CUSTOM_ROLE_MUTATIONS"
+)
+WORKSPACE_PERMISSION_CATALOGUE_ENABLED = (
+    os.environ.get("CTUG_MT03_CATALOGUE_LOCAL_ACK") == "LOCAL_MT03_PERMISSION_CATALOGUE"
+)
+# Custom roles may receive ordinary permissions only through a reviewed delegation policy, which does not exist
+# yet (the delegation provisioning plan awaits separate owner authorization). Both stay OFF/empty here.
+ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED = False

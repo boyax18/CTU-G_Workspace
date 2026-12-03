@@ -8,6 +8,7 @@ import {
 import type { AccountMatch, RestrictionAction, RestrictionDirectory, RestrictionPermission } from './accountRestrictionApi.ts';
 import type { AuditReason } from './accessControlManagementConfig.ts';
 import { ReasonSelect } from './accessControlUi.tsx';
+import { restrictionText } from './restrictionReasons.ts';
 
 const btn = 'dashboard-panel min-h-11 rounded-lg border px-3 py-2 text-sm font-medium';
 const actionButton = 'dashboard-primary-link min-h-11 rounded-lg px-4 py-2 text-sm font-semibold';
@@ -126,7 +127,8 @@ export default function AccountRestrictionsPanel({permissions}: {permissions: re
             {p.can_deny && <button type="button" className={btn} disabled={busy} onClick={() => setPending({permission:p,action:'deny'})}>Deny</button>}
             {p.can_revoke_grant && <button type="button" className={btn} disabled={busy} onClick={() => setPending({permission:p,action:'revoke_grant'})}>Revoke Grant</button>}
             {p.can_remove_deny && <button type="button" className={btn} disabled={busy} onClick={() => setPending({permission:p,action:'remove_deny'})}>Remove Deny</button>}
-            {!p.can_deny && !p.can_revoke_grant && !p.can_remove_deny && <span className="dashboard-muted text-xs">Read only</span>}
+            {!p.can_deny && !p.can_revoke_grant && !p.can_remove_deny
+              && <span className="dashboard-muted max-w-xs text-right text-xs">{restrictionText(p.restriction)}</span>}
           </div>}
         </li>)}
       </ul>

@@ -8,6 +8,7 @@ import {
 import type { AccountMatch, AccountGrantDirectory, AccountPermissionRow } from './accountGrantApi.ts';
 import type { AuditReason } from './accessControlManagementConfig.ts';
 import { ReasonSelect } from './accessControlUi.tsx';
+import { restrictionText } from './restrictionReasons.ts';
 
 const btn = 'dashboard-outline-button min-h-11 rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-50';
 const action = 'dashboard-primary-link min-h-11 rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50';
@@ -128,7 +129,8 @@ export default function AccountGrantsPanel({ permissions }: { permissions: reado
               {p.grant_role_ids.map(id => <option key={id} value={id}>{directory.account.roles.find(r => r.role_id === id)?.role_name}</option>)}
             </select>
             <button type="button" className={btn} disabled={busy} onClick={() => { setReason(''); setReasonError(''); setPending({permission:p, roleId:chosen[p.permission_id] ?? p.grant_role_ids[0]}); }}>Grant</button>
-          </div> : <span className="dashboard-muted text-xs">Read only</span>}
+          </div> : <span className="dashboard-muted max-w-xs text-right text-xs">{locked ? 'Read only'
+            : p.effect ? 'Has an override: manage it under Deny and revoke.' : restrictionText(p.restriction)}</span>}
         </li>)}
       </ul>
       {locked && <p className="dashboard-muted mt-3 text-sm">Updates paused until a successful refresh.</p>}

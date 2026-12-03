@@ -3,6 +3,8 @@ import { ApiError, getJSON, postJSON } from '../../api/client.ts';
 import { ROLE_PERMISSION_API_ROOT, ROLE_PERMISSION_MANAGEMENT_ENABLED } from './rolePermissionConfig.ts';
 import { isAuditReason } from './accessControlManagementConfig.ts';
 import type { AuditReason } from './accessControlManagementConfig.ts';
+import { isRestrictionField } from './restrictionReasons.ts';
+import type { RestrictionReason } from './restrictionReasons.ts';
 
 /** MT-03 adds kind (system/custom), service_name, description and protection; older servers omit them. */
 export interface RoleChoice { role_id: number; role_name: string; is_active: boolean; protected: boolean; kind?: 'system' | 'custom' }
@@ -17,6 +19,8 @@ export interface PermissionChoice {
   assigned: boolean;
   change_allowed: boolean;
   protection?: PermissionProtection | null;
+  /** Why no change is offered (server-computed display hint); absent on older servers. */
+  restriction?: RestrictionReason | null;
 }
 export interface PermissionDirectory { role_id: number; role_name: string; permissions: PermissionChoice[] }
 
@@ -60,6 +64,7 @@ export async function getRolePermissions(roleId: number): Promise<PermissionDire
       || (value.description !== undefined && value.description !== null && !str(value.description, 1000))
       || (value.protection !== undefined && value.protection !== null
         && !['governance', 'custom_boundary', 'restricted'].includes(value.protection as string))
+      || !isRestrictionField(value.restriction)
       || seen.has(value.permission_id)) throw fail();
     seen.add(value.permission_id);
     permissions.push(value as unknown as PermissionChoice);

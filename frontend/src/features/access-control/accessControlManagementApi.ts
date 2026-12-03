@@ -24,6 +24,12 @@ export interface CatalogueEntry {
   module_name: string; action_name: string; service_code: string; service_name: string; status: 'Active' | 'Inactive';
   roles: string[]; protection: CatalogueProtection; custom_role_eligible: boolean;
   catalogue: { readiness: string; scope: string; grant_protection: string } | null;
+  /** The running reviewed delegation policy for this code (configuration, not the viewer's authority). */
+  delegation?: CatalogueDelegation;
+}
+export interface CatalogueDelegation {
+  delegable: boolean; roles: string[]; custom_roles: boolean;
+  reason: 'service_inactive' | 'governance' | 'not_delegated' | null;
 }
 export interface CatalogueService { service_code: string; service_name: string; is_active: boolean }
 export interface Catalogue { results: CatalogueEntry[]; services: CatalogueService[]; catalogue_version: string | null }
@@ -34,6 +40,10 @@ const count = (v: unknown): v is number => typeof v === 'number' && Number.isInt
 const str = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;
 const optStr = (v: unknown, max: number) => v === null || str(v, max);
 const bool = (v: unknown): v is boolean => typeof v === 'boolean';
+const delegation = (v: unknown): v is CatalogueDelegation => rec(v) && bool(v.delegable) && bool(v.custom_roles)
+  && Array.isArray(v.roles) && v.roles.length <= 10 && v.roles.every((r: unknown) => str(r, 50))
+  && (v.delegable ? v.reason === null : ['service_inactive', 'governance', 'not_delegated'].includes(v.reason as string))
+  && (v.delegable || (v.roles.length === 0 && v.custom_roles === false));
 const fail = (): ApiError => new ApiError('Unexpected access control response.', 0, 'invalid_response');
 const unknownOutcome = (): ApiError =>
   new ApiError('The outcome is uncertain. Reload before trying again.', 0, 'outcome_unknown', {}, { outcomeUnknown: true });
@@ -167,6 +177,7 @@ export async function getPermissionCatalogue(filters: { q?: string; service?: st
       || !['governance', 'blocked', 'ordinary'].includes(v.protection as string) || !bool(v.custom_role_eligible)
       || (v.catalogue !== null && !(rec(v.catalogue) && str(v.catalogue.readiness, 20) && str(v.catalogue.scope, 20)
         && str(v.catalogue.grant_protection, 20)))
+      || (v.delegation !== undefined && !delegation(v.delegation))
       || seen.has(v.permission_id)) throw fail();
     seen.add(v.permission_id);
     return v as unknown as CatalogueEntry;

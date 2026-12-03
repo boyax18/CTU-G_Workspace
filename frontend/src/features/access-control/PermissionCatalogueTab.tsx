@@ -6,7 +6,7 @@ import { DataTable, DetailsDialog, Field, SearchableSelect, StatusBadge } from '
 import { useDebounced } from '../academic/config/configHooks.ts';
 import { badgeClass, compactButton, fieldClass, secondaryButton } from '../academic/academicStyles.ts';
 import { cleanSearch, getPermissionCatalogue } from './accessControlManagementApi.ts';
-import type { CatalogueEntry, CatalogueProtection } from './accessControlManagementApi.ts';
+import type { CatalogueDelegation, CatalogueEntry, CatalogueProtection } from './accessControlManagementApi.ts';
 import { useKeyedLoad } from './useKeyedLoad.ts';
 import { accessErrorText } from './accessControlErrors.ts';
 
@@ -19,6 +19,20 @@ const PROTECTION: Record<CatalogueProtection, { label: string; mark: string; ton
 export function ProtectionBadge({ protection }: { protection: CatalogueProtection }) {
   const p = PROTECTION[protection];
   return <span className={`${badgeClass} ${p.tone}`}><span aria-hidden="true">{p.mark}</span>{p.label}</span>;
+}
+
+const NOT_DELEGABLE: Record<NonNullable<CatalogueDelegation['reason']>, string> = {
+  service_inactive: 'Not delegable: the service is inactive',
+  governance: 'Not delegable: governance',
+  not_delegated: 'Not delegable: outside the approved delegation scope',
+};
+
+/** The delegation restriction in words; undefined when the server predates the field. */
+function delegationText(d: CatalogueDelegation | undefined): string | undefined {
+  if (!d) return undefined;
+  if (!d.delegable) return NOT_DELEGABLE[d.reason ?? 'not_delegated'];
+  const holders = [...d.roles, ...(d.custom_roles ? ['custom roles'] : [])];
+  return holders.length ? `Delegable to ${holders.join(', ')}` : 'Delegable, but to no role in this configuration';
 }
 
 export default function PermissionCatalogueTab() {
@@ -41,7 +55,8 @@ export default function PermissionCatalogueTab() {
   return (
     <div className="space-y-4">
       <p className="dashboard-muted max-w-3xl text-sm">The reviewed permission catalogue, read only. Governance permissions are protected and cannot be
-        given to custom roles or by account overrides. “Custom-role eligible” marks the ordinary permissions a custom role may hold.
+        given to custom roles or by account overrides. “Custom-role eligible” marks the ordinary permissions a custom role may hold;
+        “Delegation” shows which roles the approved delegation policy lets the Technical Super Admin change.
         {data?.catalogue_version ? ` Catalogue: ${data.catalogue_version}.` : ''}</p>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <Field id={`${ids}-q`} label="Search permissions" error={searchProblem}>
@@ -78,6 +93,7 @@ export default function PermissionCatalogueTab() {
             { header: 'Protection', cell: (p) => <span className="flex flex-col items-start gap-1"><ProtectionBadge protection={p.protection} />
               {p.custom_role_eligible && <span className={`${badgeClass} dashboard-accent`}><span aria-hidden="true">●</span>Custom-role eligible</span>}</span> },
             { header: 'Associated roles', cell: (p) => p.roles.length ? p.roles.join(', ') : 'None' },
+            { header: 'Delegation', cell: (p) => <span className="dashboard-muted block max-w-[14rem] text-xs">{delegationText(p.delegation) ?? '—'}</span> },
           ]}
           actions={(p) => <button type="button" className={compactButton} onClick={() => setViewing(p)}>View<span className="sr-only"> {p.permission_code}</span></button>} />
       )}
@@ -91,6 +107,7 @@ export default function PermissionCatalogueTab() {
           { label: 'Custom-role eligible', value: viewing.custom_role_eligible ? 'Yes' : 'No' },
           { label: 'Catalogue scope · readiness', value: viewing.catalogue ? `${viewing.catalogue.scope} · ${viewing.catalogue.readiness}` : 'Not in the reviewed catalogue' },
           { label: 'Associated roles', value: viewing.roles.length ? viewing.roles.join(', ') : 'None' },
+          { label: 'Delegation', value: delegationText(viewing.delegation) ?? '—' },
           { label: 'Description', value: viewing.description ?? '—' },
         ]} />
       )}

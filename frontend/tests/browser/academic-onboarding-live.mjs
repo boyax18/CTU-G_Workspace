@@ -232,7 +232,10 @@ async function adminPhase() {
   await evidence(page, 'live-03b-curriculum-created');
 
   // AC-V03: Subject offerings are no longer a mini-feature.
-  assert.deepEqual(await page.getByRole('tab').allTextContents(), TABS);
+  // UI-09: the module tablist also lists its sibling features (school years, organizational fee).
+  const academicTabs = await page.getByRole('tablist', { name: 'Academic configuration', exact: true }).getByRole('tab').allTextContents();
+  assert.deepEqual(academicTabs.filter((tab) => TABS.includes(tab)), TABS);
+  assert.ok(!academicTabs.some((tab) => /offering/i.test(tab)), academicTabs.join(', '));
   await evidence(page, 'live-ac-v03-academic-configuration-tabs', { region: page.getByRole('tablist', { name: 'Academic configuration' }) });
   for (const removed of ['offerings/generate/', 'offerings/candidates/', 'offerings/preview/', 'offerings/curricula/']) {
     assert.equal((await api(page, 'POST', `${CONFIG}${removed}`, {})).status, 404, removed);

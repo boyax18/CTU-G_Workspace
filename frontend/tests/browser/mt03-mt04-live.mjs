@@ -42,6 +42,8 @@ let browser;
 async function evidence(page, name) {
   if (!EVIDENCE) return;
   mkdirSync(EVIDENCE, { recursive: true });
+  // A full-page capture re-runs the sidebar width transition (UI-08); reduced motion captures the settled layout.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.mouse.move(1, 1); // no hover styling in the capture
   await page.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); });
   await page.waitForFunction(() => document.getAnimations().length === 0);
@@ -128,7 +130,10 @@ async function tsaPhase() {
   assert.ok(sidebar.includes('access control management') && !sidebar.includes('role permissions'), sidebar); // one item
   await page.getByRole('link', { name: /Access control management/ }).click();
   await page.getByRole('heading', { name: 'Access control management', level: 1 }).waitFor();
-  assert.deepEqual(await page.getByRole('tablist', { name: 'Access control management' }).getByRole('tab').allInnerTexts(), TABS);
+  // UI-09/UI-11: the shell's module navigation is a separate tablist, and the panel loads lazily, so wait for it.
+  const managementTabs = page.getByRole('tablist', { name: 'Access control management', exact: true });
+  await managementTabs.getByRole('tab', { name: 'Roles', exact: true }).waitFor();
+  assert.deepEqual(await managementTabs.getByRole('tab').allInnerTexts(), TABS);
   // Step 2: every mini-feature loads real data.
   await page.getByRole('table', { name: 'Roles' }).waitFor();
   assert.match(await page.getByRole('table', { name: 'Roles' }).innerText(), /Technical Super Admin[\s\S]*System · Protected/);

@@ -172,7 +172,9 @@ class InstructorRegistrationLiveAcceptance(LiveServerTestCase):
         rows = response.json()["results"]
         self.assertEqual([row["account_id"] for row in rows], [applicant.pk])
         self.assertEqual(rows[0]["requested_role"], "Instructor")
-        self.assertEqual(set(rows[0]), {"account_id", "school_id", "requested_role", "created_at"})
+        # D-32 as amended 24 Nov 2026: permitted fields plus the applicant's email (same set as test_wf0201_pending_list).
+        self.assertEqual(set(rows[0]), {"account_id", "school_id", "full_name", "requested_role", "created_at",
+                                        "email_verified", "email"})
         self.assertIn("no-store", response["Cache-Control"])
         with override_settings(WORKSPACE_REGISTRATION_REVIEW_API_ENABLED=False):
             self.assertEqual(review.get("/__wf0102__/review/").status_code, 503)

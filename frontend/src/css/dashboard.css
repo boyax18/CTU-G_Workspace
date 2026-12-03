@@ -1,3 +1,10 @@
+/* Paint the Glass canvas once, behind the entire shell and footer. */
+:root[data-style="glass"]:has(.dashboard-app) {
+  background-color: var(--bg-from);
+  background-image: var(--appearance-atmosphere);
+  background-attachment: fixed;
+}
+
 /* Dashboard roles derive from the site's palette and stay scoped to the dashboard. */
 .dashboard-app {
   --db-background: var(--appearance-atmosphere),
@@ -35,6 +42,7 @@
   --db-sidebar-active-fg: var(--sidebar-active-fg);
   --db-sidebar-bar: var(--sidebar-marker);
   --db-scrim: var(--scrim);
+  --db-field: var(--appearance-input);
   --db-success-bg: var(--appearance-success);
   --db-success-edge: var(--success-edge);
   --db-error-bg: var(--appearance-error);
@@ -50,7 +58,7 @@
   color: var(--db-text);
 }
 .dashboard-app[data-sidebar-collapsed="true"] { --workspace-sidebar-width: var(--db-sidebar-collapsed); }
-:root[data-style="glass"] .dashboard-app { background-attachment: fixed; }
+:root[data-style="glass"] .dashboard-app { background: transparent; }
 
 .dashboard-workspace { padding: 1rem; }
 @media (width >= 40rem) { .dashboard-workspace { padding: 1.5rem; } }
@@ -67,7 +75,7 @@
 @layer base {
   .dashboard-app *, .dashboard-app ::before, .dashboard-app ::after { border-color: var(--db-edge); }
   .dashboard-app :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) {
-    background-color: var(--appearance-input);
+    background-color: var(--db-field);
   }
 }
 
@@ -165,12 +173,6 @@
 .dashboard-panel:where(section, article, div):not(:where(.dashboard-panel .dashboard-panel)) {
   -webkit-backdrop-filter: var(--appearance-panel-filter);
   backdrop-filter: var(--appearance-panel-filter);
-}
-/* Dense records and forms need a stable, opaque fill. */
-.dashboard-panel:not(.dashboard-dialog):has(:is(table, form, input:not([type="hidden"]), select, textarea)) {
-  background-color: var(--appearance-table);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 .dashboard-app table { background-color: var(--appearance-table); }
 .dashboard-glass {
@@ -284,7 +286,7 @@
   font-weight: var(--weight-regular);
 }
 .dashboard-app :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea).dashboard-panel {
-  background: var(--appearance-input);
+  background: var(--db-field);
 }
 .dashboard-app :is(input, textarea)::placeholder { color: var(--db-muted); }
 .dashboard-app :is(fieldset, form) { min-width: 0; }
@@ -299,6 +301,111 @@
   font-size: var(--type-interface);
 }
 .dashboard-app :is(th, td) { line-height: var(--leading-copy); }
+
+@supports (color: color-mix(in srgb, white, transparent)) and ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-style="glass"] .dashboard-app {
+    --db-header-opacity: 48%;
+    --db-header-scrolled-opacity: 80%;
+    --db-sidebar-ink: var(--hero-depth);
+    --db-sidebar-opacity: 78%;
+    --db-panel-opacity: 36%;
+    --db-card-opacity: 34%;
+    --db-field-opacity: 60%;
+    --db-menu-opacity: 74%;
+    --db-dialog-opacity: 69%;
+    --db-glass-light: 28%;
+    --db-glass-edge: 8%;
+    --db-glass-face: linear-gradient(145deg,
+      color-mix(in srgb, var(--light-white) var(--db-glass-light), transparent),
+      transparent 54%,
+      color-mix(in srgb, var(--bg-from) var(--db-glass-edge), transparent));
+    --db-sidebar: color-mix(in srgb, var(--db-sidebar-ink) var(--db-sidebar-opacity), transparent);
+    --db-panel: color-mix(in srgb, var(--surface-panel) var(--db-panel-opacity), transparent);
+    --db-glass: color-mix(in srgb, var(--glass-card-ink) var(--db-card-opacity), transparent);
+    --db-field: color-mix(in srgb, var(--surface-panel) var(--db-field-opacity), transparent);
+    --db-menu: color-mix(in srgb, var(--surface-panel) var(--db-menu-opacity), transparent);
+    --db-dialog: color-mix(in srgb, var(--surface-panel) var(--db-dialog-opacity), transparent);
+  }
+
+  :root.dark[data-style="glass"] .dashboard-app {
+    --db-header-opacity: 57%;
+    --db-header-scrolled-opacity: 88%;
+    --db-sidebar-opacity: 55%;
+    --db-panel-opacity: 46%;
+    --db-card-opacity: 45%;
+    --db-field-opacity: 67%;
+    --db-menu-opacity: 80%;
+    --db-dialog-opacity: 76%;
+    --db-glass-light: 5%;
+    --db-glass-edge: 18%;
+  }
+
+  /* The header finish is a sibling of its menus. Each can sample the canvas. */
+  :root[data-style="glass"] .dashboard-topbar {
+    background: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :root[data-style="glass"] .dashboard-topbar::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    content: "";
+    pointer-events: none;
+    background: var(--db-glass-face), color-mix(in srgb, var(--surface-header) var(--db-header-opacity), transparent);
+    box-shadow: var(--appearance-sheen), 0 7px 22px -9px var(--shadow-ink);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+  }
+
+  :root[data-style="glass"] .dashboard-topbar.is-scrolled {
+    --db-header-opacity: var(--db-header-scrolled-opacity);
+  }
+
+  :root[data-style="glass"] .dashboard-sidebar {
+    --db-field: color-mix(in srgb, var(--surface-panel) 80%, transparent);
+    background-image: linear-gradient(155deg,
+      color-mix(in srgb, var(--sidebar-fg) 6%, transparent),
+      transparent 38%,
+      color-mix(in srgb, var(--hero-depth) 24%, transparent));
+    box-shadow: inset -1px 0 0 var(--db-sidebar-edge), var(--appearance-sheen), 10px 0 26px -14px var(--shadow-ink);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+  }
+
+  :root[data-style="glass"] .dashboard-sidebar-card {
+    background-color: color-mix(in srgb, var(--db-sidebar-hover) 43%, transparent);
+    box-shadow: inset 0 1px 0 var(--db-sidebar-edge), 0 5px 15px var(--shadow-contact);
+  }
+
+  :root[data-style="glass"] .dashboard-app :is(
+    .dashboard-panel:where(section, article, div),
+    .dashboard-glass, .dashboard-account-menu, .appearance-menu, .dashboard-dialog
+  ) { background-image: var(--db-glass-face); }
+
+  :root[data-style="glass"] .dashboard-app :is(.dashboard-account-menu, .appearance-menu) {
+    background-color: var(--db-menu);
+  }
+
+  :root[data-style="glass"] .dashboard-dialog {
+    background-color: var(--db-dialog);
+  }
+
+  :root[data-style="glass"] .dashboard-dialog::backdrop {
+    background-color: color-mix(in srgb, var(--db-scrim) 77%, transparent);
+  }
+
+  :root[data-style="glass"] .dashboard-app :is(.dashboard-account-menu, .appearance-menu, .dashboard-dialog) {
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+  }
+
+  :root[data-style="glass"] .dashboard-app :is(.dashboard-data-surface, select option) {
+    background-color: var(--appearance-table);
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   :is(.dashboard-account-menu, .dashboard-dialog[open], .dashboard-success, .dashboard-info) { animation: none; }

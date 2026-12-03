@@ -9,7 +9,10 @@ process.env.VITE_WORKSPACE_REGISTRATION_REVIEW_LIST_ENABLED = '1';
 const READ = 'accounts.registration_requests.read';
 const LIST = '/api/v1/admin/registration-requests/';
 const anonymous = { authenticated: false };
-const account = { authenticated: true, account: { school_id: '7241001', roles: ['Admin'] }, permissions: [READ] };
+const account = {
+  authenticated: true, account: { school_id: '7241001', roles: ['Admin', 'Instructor'] }, permissions: [READ],
+  role_context: { enabled: true, active_role_id: 1, choices: [{ role_id: 1, role_name: 'Admin' }, { role_id: 2, role_name: 'Instructor' }] },
+};
 const fixture = ({ path, respond, route }) => {
   if (path.endsWith('/session/')) return respond(account);
   if (path === LIST) return respond({
@@ -114,17 +117,17 @@ const palettes = [
 ];
 const evidence = process.env.CTUG_APPEARANCE_EVIDENCE_DIR;
 
-async function measure(page, selector) {
-  return page.locator(selector).first().evaluate((node) => {
-    const { backgroundColor, backdropFilter, animationName, transitionDuration } = getComputedStyle(node);
+async function measure(page, selector, pseudo = null) {
+  return page.locator(selector).first().evaluate((node, pseudo) => {
+    const { backgroundColor, backgroundImage, backdropFilter, animationName, transitionDuration } = getComputedStyle(node, pseudo);
     const alpha = Number(backgroundColor.match(/[\d.]+/g)?.[3] ?? 1);
-    return { alpha, backdropFilter, animationName, transitionDuration };
-  });
+    return { alpha, backgroundImage, backdropFilter, animationName, transitionDuration };
+  }, pseudo);
 }
-async function assertSurface(page, selector, style, blur, glassAlphaCeiling) {
-  const layer = await measure(page, selector);
+async function assertSurface(page, selector, style, blur, glassAlphaCeiling, pseudo) {
+  const layer = await measure(page, selector, pseudo);
   if (style === 'glass') {
-    assert.equal(layer.backdropFilter, `blur(${blur}px)`, selector);
+    assert.equal(layer.backdropFilter, blur ? `blur(${blur}px)` : 'none', selector);
     assert.ok(layer.alpha > 0 && layer.alpha <= glassAlphaCeiling, `${selector} opacity ${layer.alpha}`);
   } else {
     assert.equal(layer.backdropFilter, 'none', selector);
@@ -164,7 +167,7 @@ test('all six appearances keep the public hero, login, registration and dashboar
           await assertContrast(page, '.appearance-title, .appearance-label, .appearance-option, .appearance-description');
           await page.keyboard.press('Escape');
 
-          for (const width of [360, 768, 1440]) {
+          for (const width of [360, 768, 1024, 1440]) {
             await page.setViewportSize({ width, height: 900 });
             assert.ok(await withinViewport(page), 'public overflow at ' + width);
             const intro = await page.locator('.public-hero-intro').boundingBox();
@@ -180,7 +183,7 @@ test('all six appearances keep the public hero, login, registration and dashboar
 
           await page.goto(new URL('/register', page.url()).href);
           assert.equal((await rootAppearance(page))[1], style);
-          for (const width of [360, 768, 1440]) {
+          for (const width of [360, 768, 1024, 1440]) {
             await page.setViewportSize({ width, height: 900 });
             assert.ok(await withinViewport(page), 'registration overflow at ' + width);
             await assertContrast(page, '.public-auth-panel h1, .public-auth-panel label, .public-auth-panel .btn-primary');
@@ -191,18 +194,29 @@ test('all six appearances keep the public hero, login, registration and dashboar
           await page.getByRole('heading', { name: 'Dashboard', level: 1 }).waitFor();
           const expectedLinks = await page.getByRole('navigation', { name: 'Dashboard navigation' }).getByRole('link').allTextContents();
           assert.deepEqual(expectedLinks.map((label) => label.trim()), ['Dashboard', 'Applicant reviews']);
-          await assertSurface(page, '.dashboard-sidebar', style, 16, 0.82);
-          const header = await assertSurface(page, '.dashboard-topbar', style, 16, 0.84);
-          await assertSurface(page, '.dashboard-module-card', style, 14, 0.71);
+          const glass = style === 'glass';
+          const headerLayer = glass ? '::before' : null;
+          await assertSurface(page, '.dashboard-sidebar', style, 20, 0.78);
+          await assertSurface(page, '.dashboard-sidebar-card', style, 0, 0.43);
+          await assertSurface(page, '#workspace-role-context', style, 0, 0.80);
+          const header = await assertSurface(page, '.dashboard-topbar', style, 20, 0.57, headerLayer);
+          await assertSurface(page, '.dashboard-module-card', style, 14, 0.45);
           await trigger(page).click();
-          const openHeader = await measure(page, '.dashboard-topbar');
-          assert.equal(openHeader.alpha, header.alpha);
-          assert.equal(openHeader.backdropFilter, 'none');
-          await assertSurface(page, '.appearance-menu', style, 18, 0.88);
+          assert.deepEqual(await measure(page, '.dashboard-topbar', headerLayer), header);
+          await assertSurface(page, '.appearance-menu', style, 20, 0.80);
+          await assertContrast(page, '.appearance-title, .appearance-label, .appearance-option, .appearance-description');
           await page.keyboard.press('Escape');
           assert.equal((await measure(page, '.dashboard-app')).animationName, 'none');
           assert.equal((await measure(page, '.dashboard-sidebar')).transitionDuration, '0s');
-          for (const width of [360, 768, 1440]) {
+          if (glass) {
+            assert.match((await measure(page, 'html')).backgroundImage, /linear-gradient/);
+            for (const selector of ['.dashboard-app', '.dashboard-content', '#workspace-main', 'footer']) {
+              const layer = await measure(page, selector);
+              assert.equal(layer.alpha, 0, selector);
+              assert.equal(layer.backgroundImage, 'none', selector);
+            }
+          }
+          for (const width of [360, 768, 1024, 1440]) {
             await page.setViewportSize({ width, height: 900 });
             assert.ok(await withinViewport(page), 'dashboard overflow at ' + width);
             await assertContrast(page, 'main h1, main h2, .dashboard-module-card span');
@@ -213,18 +227,36 @@ test('all six appearances keep the public hero, login, registration and dashboar
               await page.keyboard.press('Escape');
               await page.getByRole('button', { name: 'Open navigation' }).click();
               assert.equal(await page.locator('#workspace-sidebar').evaluate((node) => Math.round(node.getBoundingClientRect().width)), 252);
-              await assertContrast(page, '#workspace-sidebar .dashboard-nav-link span');
+              await assertContrast(page, '#workspace-sidebar .dashboard-nav-link span, .dashboard-sidebar-card label, .dashboard-sidebar-card p');
               await page.keyboard.press('Escape');
             }
           }
           if (evidence) await page.screenshot({ path: join(evidence, palette.slug + '-' + style + '-dashboard.png') });
+          if (glass) {
+            await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+            await page.locator('.dashboard-topbar.is-scrolled').waitFor();
+            const scrolledHeader = await assertSurface(page, '.dashboard-topbar', style, 20, 0.88, headerLayer);
+            assert.ok(scrolledHeader.alpha > header.alpha);
+            await page.evaluate(() => {
+              const root = document.documentElement;
+              const behindHeader = root.classList.contains('dark') ? 'white' : 'black';
+              root.style.setProperty('--appearance-atmosphere', `linear-gradient(${behindHeader}, ${behindHeader})`);
+            });
+            await assertContrast(page, '.dashboard-topbar p, .dashboard-identity span');
+            await page.evaluate(() => document.documentElement.style.removeProperty('--appearance-atmosphere'));
+          }
           await page.getByRole('link', { name: 'My profile' }).click();
           await page.getByRole('heading', { name: 'Account details' }).waitFor();
-          await assertSurface(page, '[aria-labelledby="profile-details"]', style, 14, 0.75);
+          await assertSurface(page, '[aria-labelledby="profile-details"]', style, 14, 0.46);
           await page.getByRole('navigation', { name: 'Dashboard navigation' }).getByRole('link', { name: 'Applicant reviews' }).click();
           await page.getByRole('table').waitFor();
-          await assertSurface(page, '.dashboard-panel:has(table)', 'solid');
+          const queue = await assertSurface(page, '.dashboard-panel:has(table)', style, 14, 0.46);
+          if (glass) assert.match(queue.backgroundImage, /linear-gradient/);
+          await assertSurface(page, '.dashboard-panel input[type="search"]', style, 0, 0.67);
           await assertSurface(page, 'table', 'solid');
+          await page.setViewportSize({ width: 360, height: 900 });
+          assert.equal((await measure(page, '.dashboard-data-surface')).alpha, glass ? 1 : 0);
+          await page.setViewportSize({ width: 1440, height: 900 });
           assert.equal(await page.getByRole('button', { name: /^(approve|reject)/i }).count(), 0);
           await assertContrast(page, 'table th, table td, main label');
           const reviewUrl = page.url();
@@ -244,7 +276,7 @@ test('all six appearances keep the public hero, login, registration and dashboar
 test('Glass falls back to opaque surfaces when the backdrop support branch is unavailable', async () => {
   await scene(fixture, async (page) => {
     await page.getByRole('heading', { name: 'Dashboard', level: 1 }).waitFor();
-    await assertSurface(page, '.dashboard-sidebar', 'glass', 16, 0.82);
+    await assertSurface(page, '.dashboard-sidebar', 'glass', 20, 0.78);
     const removed = await page.evaluate(() => {
       let count = 0;
       for (const sheet of document.styleSheets) {

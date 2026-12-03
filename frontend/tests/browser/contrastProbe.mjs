@@ -21,8 +21,9 @@ function probe({ selector, extraLayers }) {
     const sorted = [...list].sort((a, b) => lum(a) - lum(b));
     return sorted.length > 2 ? [sorted[0], sorted.at(-1)] : sorted;
   };
-  const layers = (element) => {
-    const style = getComputedStyle(element);
+  const layers = (element, pseudo = null) => {
+    const style = getComputedStyle(element, pseudo);
+    if (pseudo && style.content === 'none') return [];
     const result = [];
     const color = parse(style.backgroundColor);
     if (color[3] > 0) result.push({ kind: 'color', colors: [color] });
@@ -56,7 +57,9 @@ function probe({ selector, extraLayers }) {
     }
     let candidates = [[255, 255, 255]];
     for (const node of nodes) {
-      for (const layer of layers(node)) {
+      const backgrounds = layers(node);
+      if (node.matches('.dashboard-topbar')) backgrounds.push(...layers(node, '::before'));
+      for (const layer of backgrounds) {
         if (layer.kind === 'image') { candidates = [[255, 255, 255], [0, 0, 0]]; continue; }
         const next = [];
         for (const base of candidates) for (const color of layer.colors) next.push(over(color, base));

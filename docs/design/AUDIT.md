@@ -27,6 +27,6 @@ Severity uses **High** for accessibility failures or visible defects, **Medium**
 | A-19 | Low | Resolved | Public fields use opaque or recessed palette fills and the muted placeholder token. Keep visible labels with both styles. |
 | A-20 | Low | Resolved | The field focus border and outline share `--fg-focus`. The tinted ring is a supplemental cue. |
 | A-21 | High | Resolved | Public and dashboard primary actions use paired foregrounds and rest/hover/active fills. The minimum contrast across these states is 7.61:1. |
-| A-22 | Medium | Resolved | Glass sidebar, panels and menus had 94% fills, and an open menu forced the header opaque. Lower-opacity fills, palette-specific static backdrops and stronger edge and shadow separation distinguish Glass from Solid. The header keeps its tint when the menu takes over the blur. Matched public and Admin dashboard captures cover all six appearances. |
+| A-22 | Medium | Resolved | Glass content containers became opaque whenever they contained a table or field. The old sidebar-card fill also concealed the rail beneath it. The outer queue, fields and role card now show their backdrops while the table and mobile records use the opaque fill. The header background and menus filter independently, and one root gradient continues through the footer. |
 
 Appearance verification covers six palette/style combinations, confined mobile menus, exact rail dimensions, native dialog styling and an opaque fallback simulated without the backdrop support branch. Physical campus LAN and the comprehensive UI-12 regression remain open.

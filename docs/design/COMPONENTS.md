@@ -91,7 +91,7 @@ className="dashboard-outline-button inline-flex min-h-11 items-center justify-ce
 | --- | --- | --- |
 | Public card | `surface-glass` with feature padding or `public-auth-panel` | Solid uses the panel base. Glass uses the translucent card fill and 14px blur. Covers public sections and public authentication cards |
 | Lift card (public) | add `lift` | Clickable or showcase cards only |
-| Dashboard panel | `dashboard-panel rounded-2xl border p-5` / `p-4 sm:p-6` / `p-6 sm:p-8` | Forms, filters, administrative screens and informational states. In Glass, standalone informational panels use the tinted panel fill and 14px blur. Tables and panels containing a table or form controls use the opaque data fill |
+| Dashboard panel | `dashboard-panel rounded-2xl border p-5` / `p-4 sm:p-6` / `p-6 sm:p-8` | Outer forms, filters, administrative screens and informational states. In Glass, outer panels use a tinted fill, diagonal highlight and 14px blur. Their tables and inner `dashboard-data-surface` records keep the opaque data fill |
 | Dashboard glass | `dashboard-glass rounded-2xl p-5` (border, `--db-sheen` + `--db-glass-shadow` are built in) | **Overview only.** Solid uses the opaque raised fill. Glass uses the translucent card fill and 14px blur |
 | Module card (dashboard) | `dashboard-glass dashboard-module-card group rounded-2xl p-5 text-left transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)]` on a `<button>` | Clickable navigation card on the dashboard overview |
 | Stat card | `dashboard-panel rounded-2xl border p-5` → label `dashboard-muted text-xs font-semibold uppercase tracking-wide`, value `dashboard-heading type-statistic mt-3`, note `dashboard-muted mt-1 text-xs` | Overview metrics |
@@ -116,7 +116,7 @@ Hover is never the only affordance. Clickable cards are `<button>` or `<a>` elem
 
 **`Modal` spec** (implemented as written; a reused dialog must keep it):
 - Native `<dialog>` opened with `showModal()` (it provides inert background, Escape and top-layer stacking). Otherwise use z-index `70` with a focus trap.
-- The `--db-scrim` scrim uses 8px backdrop blur in Glass. The panel uses `--appearance-dialog` with an 18px blur, a translucent border and a layered shadow in Glass. Solid uses an opaque fill and level-4 shadow. The panel classes are `dashboard-panel rounded-2xl border p-5 sm:p-6 w-[min(32rem,calc(100vw-2rem))]`.
+- Glass uses a tinted and blurred scrim at 8px and a separate dialog tint at 20px blur, with a translucent panel border and layered shadow. Solid uses an opaque panel fill and level-4 shadow. The panel classes are `dashboard-panel rounded-2xl border p-5 sm:p-6 w-[min(32rem,calc(100vw-2rem))]`.
 - Enter with a 220ms fade, lift and scale. Reduced motion removes the entrance. Escape and Cancel act immediately.
 - Structure: H3 title phrased as a question ("Confirm rejection?"), a consequence sentence ("This is a real account action and will be audited."), any required inputs, then actions right-aligned with `gap-3`: **Cancel (secondary, first in DOM)**, then confirm. The confirm button uses the destructive style for destructive actions and primary otherwise.
 - Focus goes to the first field, or to Cancel for destructive actions. Escape and Cancel close it. Focus returns to the trigger.

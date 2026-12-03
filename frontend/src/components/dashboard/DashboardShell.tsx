@@ -22,6 +22,7 @@ import { ACADEMIC_CATALOGUE_ENABLED, CATALOGUE_CODE, getCurrentPeriod } from '..
 import type { CurrentPeriod } from '../../features/academic/academicCatalogueApi';
 import { getDashboardItem, getVisibleNavGroups } from '../../features/dashboard/navigation';
 import AppearanceControl from '../common/AppearanceControl';
+import { useScrollHeader } from '../../hooks/useScrollHeader';
 import logo from '../../assets/logo.png';
 import DashboardNavigation, { DashboardNavLink } from './DashboardNavigation';
 import DashboardIcon from './DashboardIcon';
@@ -94,6 +95,7 @@ export default function DashboardShell({
   // Desktop expand/collapse lives in memory. Appearance is persisted separately.
   const [collapsed, setCollapsed] = useState(false);
   const desktop = useSyncExternalStore(subscribeToDesktop, isDesktop);
+  const { scrolled } = useScrollHeader();
   const drawerOpen = !desktop && mobileOpen;
   const menuButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -160,7 +162,7 @@ export default function DashboardShell({
       <a href="#workspace-main" className="dashboard-skip-link" inert={drawerOpen}>Skip to main content</a>
 
       <header inert={drawerOpen}
-        className="dashboard-topbar sticky top-0 z-30 flex items-center justify-between gap-2 border-b px-3 sm:gap-3 sm:px-5">
+        className={`dashboard-topbar sticky top-0 z-30 flex items-center justify-between gap-2 border-b px-3 sm:gap-3 sm:px-5 ${scrolled ? 'is-scrolled' : ''}`}>
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <button
             ref={menuButton}

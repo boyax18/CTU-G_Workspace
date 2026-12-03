@@ -727,7 +727,7 @@ export default function PendingApplicationsPanel() {
               </div>
               <ul className="space-y-3 md:hidden" aria-label={`Pending applications, page ${page}`}>
                 {tableRows.map((item) => (
-                  <li key={item.account_id} className="rounded-xl border p-4">
+                  <li key={item.account_id} className="dashboard-data-surface rounded-xl border p-4">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       {selectionEnabled ? (
                         <label className="dashboard-heading flex min-h-11 min-w-0 items-center gap-3 font-semibold break-words">

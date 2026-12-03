@@ -171,7 +171,7 @@
 }
 
 /* Keep the header tint while the menu samples the surface behind it. */
-:is(.surface-header, .dashboard-topbar):has(.appearance-menu, .mobile-menu[data-open="true"], .dashboard-account-menu) {
+.surface-header:has(.appearance-menu, .mobile-menu[data-open="true"]) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }

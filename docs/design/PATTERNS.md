@@ -30,7 +30,7 @@ The hero uses `.public-hero-layout` and the styled `#login` panel. Sign In scrol
   </section>
 </div>
 ```
-**Current surfaces.** The dashboard uses the shared Ivory, Emerald or Midnight palette. Use `.dashboard-panel` for informational panels, forms, filters and administrative screens. Tables and panels containing tables or form controls use the opaque data fill in both styles. Use `.dashboard-glass` for raised overview cards and the appearance menu and dialog tokens for overlays. Let the static Glass canvas show through the rail, cards and standalone informational panels. Keep the campus photo in the dashboard welcome banner and on the public pages. Verify composited contrast where text sits over photography or translucent surfaces.
+**Current surfaces.** The dashboard uses the shared Ivory, Emerald or Midnight palette. Use `.dashboard-panel` for outer workspace panels and `.dashboard-glass` for raised overview cards. In Glass, the outer panels show the same static canvas as the rail and footer. Applicant reviews keeps its filter area translucent and uses an opaque fill on the table and mobile records. Apply `.dashboard-data-surface` at the dense record level. Keep campus photography in the dashboard welcome banner and on public pages. Verify composited contrast where text sits over photography or translucent surfaces.
 
 The shell (Dashboard Shell v0.1) supplies the global header, the breadcrumb/context row and the page `h1` from the navigation registry (label and description), plus the `<main>`. Views never render their own page title: they start at `h2` for their sections. Use `.dashboard-eyebrow` only for small group labels inside a view (for example the module groups on the dashboard).
 

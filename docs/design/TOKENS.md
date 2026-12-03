@@ -116,7 +116,7 @@ Campus photography remains on the public surface. The tinted photo sits behind p
 | Navigation | `--db-sidebar` → `var(--appearance-sidebar)`, `--db-sidebar-solid` → `var(--sidebar-bg)`, `--db-sidebar-edge` → `var(--appearance-sidebar-border)`, `--db-sidebar-text` → `var(--sidebar-fg)`, `--db-sidebar-strong` → `var(--sidebar-fg)`, `--db-sidebar-muted` → `var(--sidebar-muted)`, `--db-sidebar-hover` → `var(--sidebar-hover)`, `--db-sidebar-active` → `var(--sidebar-active)`, `--db-sidebar-active-fg` → `var(--sidebar-active-fg)`, `--db-sidebar-bar` → `var(--sidebar-marker)`, `--db-scrim` → `var(--scrim)` |
 | Feedback | `--db-error` and `--db-warning-fg` alias the semantic foregrounds. `--db-success-bg`, `--db-error-bg`, `--db-warning-bg` and `--db-info-bg` alias their matching appearance fills. The matching `--db-*-edge` tokens alias the semantic edges. |
 
-The `.dashboard-glass` compatibility class uses the selected card surface for overview cards. Use `.dashboard-panel` for tables, forms, financial and administrative screens. Keep photo imagery in the existing welcome banner. The sidebar locally maps `--db-focus` to `--sidebar-focus` and `--db-error` to `--sidebar-error`. The welcome banner uses `--hero-*`, a 95% tint over the photo at the lighter stop, and the shared decorative ring. Support feedback with a label or icon.
+The `.dashboard-glass` compatibility class uses the selected card surface for overview cards. Use `.dashboard-panel` for outer panels and reserve the opaque data fill for tables and dense record surfaces. The sidebar locally maps `--db-focus` to `--sidebar-focus` and `--db-error` to `--sidebar-error`. Keep campus photography in the existing welcome banner and support feedback with a label or icon.
 
 ### 1.5 Contrast (Standard)
 
@@ -133,7 +133,7 @@ Target WCAG AA at 4.5:1 for ordinary text, 3:1 for large text and essential non-
 | `--appearance-public-card`, `--appearance-card`, `--appearance-card-filter` | Panel base on public cards, raised base on overview cards, no blur | 54% white in Ivory. In Emerald and Midnight, 71% opacity of the raised surface mixed with 8% foreground. Card blur is 14px |
 | `--appearance-panel`, `--appearance-panel-filter` | Panel base, no blur | 67% panel fill in Ivory, 75% in Emerald and Midnight. Standalone informational panels use 14px blur |
 | `--appearance-menu`, `--appearance-dialog`, `--appearance-overlay-filter` | Panel base, no blur | Menu and dialog fill are 78% and 84% in Ivory, respectively. Both use 88% in Emerald and Midnight. Overlay blur is 18px |
-| `--appearance-input`, `--appearance-table` | Panel base for inputs and dense content | Opaque input fill mixed with 15% canvas. Tables and administrative panels containing tables or form controls use the opaque data fill |
+| `--appearance-input`, `--appearance-table` | Panel base for inputs and dense content | Public input fill mixed with 15% canvas. The workspace uses its own field tint and retains the opaque data fill on tables |
 | `--appearance-success`, `--appearance-warning`, `--appearance-error`, `--appearance-info` | Opaque semantic fills | 96% semantic fills, without another blur layer |
 | `--appearance-border`, `--appearance-sidebar-border` | Surface and sidebar edge colors | 74% surface edge and 35% sidebar foreground. Borders remain 1px |
 | `--appearance-highlight`, `--appearance-sheen` | Subtle white edge at 7% and an inset 1px sheen | Inset 1px sheen at 72% white in Ivory and 30% foreground in Emerald and Midnight |
@@ -142,7 +142,24 @@ Target WCAG AA at 4.5:1 for ordinary text, 3:1 for large text and essential non-
 | `--appearance-atmosphere`, `--appearance-photo-veil` | No additional layer | A static 126° dashboard gradient. Ivory mixes 22% forest, 34% gold and 72% panel into its canvas at successive stops. Both dark palettes mix 54% selected-sidebar color and 23% accent into their canvas, then fade to the base canvas. The public veil layers 42% of the first stop and 36% of the middle stop over the existing photo tint, with a transparent center |
 | `--appearance-banner-opacity`, `--appearance-banner-shadow` | 95% photo tint at the lighter stop, no extra shadow | 86% photo tint at the lighter stop, with an inset sheen and card shadow |
 
-Use one backdrop-filter layer per local surface. A header retains its translucent tint while an open menu takes over the blur. Keep text and semantic action colors independent of surface opacity. Dashboards keep photography in the welcome banner. Decorative orbs, moving atmospheric lighting and blur animation are prohibited.
+Use one backdrop filter per local surface. The public header retains its translucent tint while an open menu takes over the blur. Keep text and semantic action colors independent of surface opacity. Decorative orbs, moving atmospheric lighting and blur animation are prohibited.
+
+### 1.7 Dashboard Glass layers (Current)
+
+The root paints the same static atmospheric gradient continuously behind the dashboard, main content and footer. The workspace overrides these fills in Glass when backdrop filters are available. Each percentage is the opacity of the base tint before highlights.
+
+| Component | Ivory | Emerald and Midnight | Finish |
+| --- | --- | --- | --- |
+| Header | 48% header base, 80% while scrolled | 57% header base, 88% while scrolled | 20px blur on the header's background layer. Menus blur independently while open |
+| Sidebar | 78% deep banner tint | 55% deep banner tint | 20px blur, translucent rail edge and directional shade |
+| Sidebar cards | 43% sidebar hover color | 43% sidebar hover color | Inset highlight and contact shadow over the frosted rail |
+| Workspace panels | 36% panel base | 46% panel base | 14px blur on outer panels and a diagonal highlight |
+| Overview cards | 34% card tint | 45% card tint | 14px blur, translucent border and layered shadows |
+| Fields | 60% panel base | 67% panel base | 80% in the rail. Field outlines retain their control-edge token and native option fills stay opaque |
+| Menus | 74% panel base | 80% panel base | 20px blur and layered shadows |
+| Native dialogs | 69% panel base | 76% panel base | 20px blur and an 8px blurred scrim at 77% of the theme scrim opacity |
+
+The Glass finish uses a diagonal highlight over header, panel, card and overlay tints. Use the opaque table fill on the actual table or apply `.dashboard-data-surface` to dense record blocks such as the mobile applicant cards. Search fields, labels and surrounding panels keep their own treatments.
 
 ## 2. Typography
 

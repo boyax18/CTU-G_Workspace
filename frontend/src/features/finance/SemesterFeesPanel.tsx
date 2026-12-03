@@ -44,7 +44,7 @@ const IMPACT_TEXT: Record<string, string> = {
 };
 
 function StateBadge({ state }: { state: FeeState }) {
-  const tone = state === 'approved' || state === 'approved_with_draft' ? 'dashboard-accent' : state === 'draft' ? 'dashboard-heading' : 'dashboard-muted border-dashed';
+  const tone = state === 'approved' || state === 'approved_with_draft' ? 'dashboard-success' : state === 'draft' ? 'dashboard-heading' : 'dashboard-muted border-dashed';
   return <span className={`${badgeClass} ${tone}`}><span aria-hidden="true">{state === 'not_configured' ? '○' : state === 'draft' ? '◐' : '●'}</span>{STATE_TEXT[state]}</span>;
 }
 

@@ -155,7 +155,7 @@ function SubjectPicker({ semesterId, section, selected, onChange }: { semesterId
         <p id={`${ids}-selected`} className="dashboard-muted text-xs font-medium">Selected subjects</p>
         {selected.length === 0 ? <p className="dashboard-muted text-xs">None yet.</p> : (
           <div className="relative mt-1 overflow-x-auto">
-            <table className="w-full min-w-[480px] text-left text-sm" aria-labelledby={`${ids}-selected`}>
+            <table className="dashboard-record-table w-full min-w-[480px] text-left text-sm" aria-labelledby={`${ids}-selected`}>
               <thead><tr className="dashboard-muted border-b text-xs uppercase tracking-wide">
                 <th scope="col" className="px-2 py-2">MIS Code</th><th scope="col" className="px-2 py-2">Subject Code</th>
                 <th scope="col" className="px-2 py-2">Title / Description</th><th scope="col" className="px-2 py-2 text-right">Action</th></tr></thead>

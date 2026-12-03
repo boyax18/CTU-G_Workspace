@@ -13,20 +13,21 @@
  * Search and Alerts from the wireframe are omitted until their workflows exist (v0.1 §5: an
  * unfinished module must not look like a working feature).
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { AuthenticatedWorkspaceSession } from '../../features/auth/session';
-import type { DashboardSubpage } from '../../contexts/DashboardContext';
-import type { DashboardView } from '../../features/dashboard/navigation';
+import type { DashboardContextValue, DashboardSubpage } from '../../contexts/DashboardContext';
+import type { AcademicTab, DashboardFeature, DashboardView } from '../../features/dashboard/navigation';
 import { ACADEMIC_CATALOGUE_ENABLED, CATALOGUE_CODE, getCurrentPeriod } from '../../features/academic/academicCatalogueApi';
 import type { CurrentPeriod } from '../../features/academic/academicCatalogueApi';
-import { getDashboardItem, getVisibleNavGroups } from '../../features/dashboard/navigation';
+import { getActiveDashboardFeature, getDashboardHref, getDashboardItem, getVisibleDashboardModules, getVisibleNavGroups } from '../../features/dashboard/navigation';
 import AppearanceControl from '../common/AppearanceControl';
 import { useScrollHeader } from '../../hooks/useScrollHeader';
 import logo from '../../assets/logo.png';
 import DashboardNavigation, { DashboardNavLink } from './DashboardNavigation';
 import DashboardIcon from './DashboardIcon';
 import PageHeader, { Breadcrumbs } from './PageHeader';
+import MiniFeatureTabs from './MiniFeatureTabs';
 import UserMenu from './UserMenu';
 import RoleContextSwitcher from './RoleContextSwitcher';
 import SidebarRailTooltip from './SidebarRailTooltip';
@@ -36,12 +37,13 @@ interface Props {
   children: ReactNode;
   session: AuthenticatedWorkspaceSession;
   view: DashboardView;
+  search: string;
   /** Whether the session may open `view`; a denied view gets a neutral title. */
   viewPermitted: boolean;
   /** A page inside the view (fourth breadcrumb and description), or null. */
   subpage: DashboardSubpage | null;
-  openSubpage: (params: Record<string, string> | null) => void;
-  navigate: (next: DashboardView) => void;
+  openSubpage: DashboardContextValue['openSubpage'];
+  navigate: DashboardContextValue['navigate'];
   signOut: () => Promise<void>;
   signingOut: boolean;
   signOutError: string;
@@ -88,7 +90,7 @@ function useCurrentPeriod(permissions: readonly string[]): PeriodState {
 }
 
 export default function DashboardShell({
-  children, session, view, viewPermitted, subpage, openSubpage, navigate, signOut, signingOut, signOutError,
+  children, session, view, search, viewPermitted, subpage, openSubpage, navigate, signOut, signingOut, signOutError,
   switchingRole, roleSwitchError, switchRole,
 }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -102,6 +104,12 @@ export default function DashboardShell({
   const sidebar = useRef<HTMLElement>(null);
   const returnFocus = useRef(false);
   const item = getDashboardItem(view);
+  const tabId = useId();
+  const modules = getVisibleDashboardModules(session.permissions);
+  const activeModule = viewPermitted ? modules.find((module) => module.features.some((feature) => feature.view === view)) : undefined;
+  const features = activeModule?.features ?? [];
+  const activeFeature = getActiveDashboardFeature(features, view, search);
+  const showFeatures = features.length > 1 && activeFeature !== undefined;
   const period = useCurrentPeriod(session.permissions);
   const active = session.role_context?.choices.find((r) => r.role_id === session.role_context?.active_role_id);
   const roles = active ? (active.role_name === 'Admin' ? 'School Admin' : active.role_name) : session.account.roles.join(' · ') || 'Assigned account';
@@ -149,13 +157,17 @@ export default function DashboardShell({
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
   };
 
-  const goTo = (next: DashboardView) => {
-    navigate(next);
+  const goTo = (next: DashboardView, tab?: AcademicTab) => {
+    navigate(next, { tab });
     closeDrawer(false);
   };
 
   const rail = desktop && collapsed;
-  const title = viewPermitted ? item.label : 'Section unavailable';
+  const title = viewPermitted ? activeModule?.label ?? item.label : 'Section unavailable';
+  const featureLabel = activeFeature?.label ?? item.label;
+  const findFeature = (id: string): DashboardFeature => features.find((feature) => feature.id === id) ?? features[0];
+  const directoryCategory = view === 'account-directory' && new URLSearchParams(search).get('category') === 'instructor'
+    ? { category: 'instructor' } : null;
 
   return (
     <div className="dashboard-app min-h-screen" data-sidebar-collapsed={rail}>
@@ -252,7 +264,8 @@ export default function DashboardShell({
                 error={roleSwitchError} onSwitch={switchRole} />
             </div>
           )}
-        <DashboardNavigation permissions={session.permissions} active={view} navigate={goTo} collapsed={rail} />
+        <DashboardNavigation modules={modules} active={view}
+          navigate={({ view, tab }) => goTo(view, tab)} collapsed={rail} />
 
         <div className="dashboard-sidebar-divider mt-auto border-t pt-4">
           <div role="group" aria-label="Account" className="mb-3 space-y-1">
@@ -284,18 +297,35 @@ export default function DashboardShell({
           <div className="space-y-3">
             {/* Breadcrumb / context row (v0.1 §2): location plus the academic-period context. */}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Breadcrumbs view={viewPermitted ? view : 'overview'} navigate={goTo}
-                subpage={viewPermitted ? subpage?.label ?? null : null} onViewCrumb={() => openSubpage(null)} />
+              <Breadcrumbs view={viewPermitted ? view : 'overview'} navigate={goTo} moduleLabel={activeModule?.label} featureLabel={featureLabel}
+                subpage={viewPermitted ? subpage?.label ?? null : null} onViewCrumb={() => openSubpage(directoryCategory)} />
               <AcademicPeriod state={period} className="flex md:hidden" />
             </div>
             <PageHeader
               title={title}
               description={viewPermitted ? subpage?.description ?? item.description : undefined}
-              status={viewPermitted && item.integration === 'planned'
+              status={viewPermitted && item.integration === 'planned' && !showFeatures
                 ? <span className="dashboard-muted rounded-full border px-2 py-0.5 text-xs font-medium">Soon</span> : undefined}
             />
           </div>
-          {children}
+          {showFeatures ? (
+            <>
+              <MiniFeatureTabs idBase={tabId} label={activeModule?.id === 'access-control' ? 'Access control management features' : title}
+                tabs={features.map((feature) => ({ ...feature,
+                  label: feature.integration === 'planned' ? `${feature.label} (Soon)` : feature.label }))}
+                selected={activeFeature.id} hrefFor={(id) => {
+                  const feature = findFeature(id);
+                  return getDashboardHref(feature.view, feature.tab);
+                }} onSelect={(id) => {
+                  if (id === activeFeature.id && !subpage) return;
+                  const feature = findFeature(id);
+                  goTo(feature.view, feature.tab);
+                }} />
+              <div id={`${tabId}-panel`} role="tabpanel" aria-labelledby={`${tabId}-tab-${activeFeature.id}`} className="min-w-0">
+                {children}
+              </div>
+            </>
+          ) : children}
         </main>
         <footer className="dashboard-muted px-4 pb-6 text-center text-xs sm:px-6">
           CTU-G Workspace · Shared campus dashboard

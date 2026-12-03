@@ -2,7 +2,7 @@
 ## Dashboard Shell and Role-Based Navigation Design
 **Document type:** UI/UX and Frontend Design Specification\
 **Version:** 0.1 (revised 3 December 2026)\
-**Status:** The visual foundation and shell are current. Master module groupings remain proposed.\
+**Status:** The visual foundation, dashboard shell, module catalogue and shared component standards are current.\
 **Date:** December 3, 2026\
 **Recommended repository path:** `docs/design/CTU-G_Workspace_Dashboard_Shell_and_Role-Based_Navigation_Design_v0.1.md`
 
@@ -11,7 +11,7 @@
 ## 1. Purpose, Scope, and Authority
 This design defines a consistent authenticated dashboard shell, suggested navigation hierarchy for Student, Instructor, Treasurer, School Admin, and Super Admin, plus responsive, accessibility, security, and acceptance requirements. It covers interface architecture and navigation presentation, not creation of new backend privileges or approval of pending workflows.
 
-**Authority and dependencies:** the current System Workflow Catalogue, SRS, approved ERD, access-control implementation, and any approved architecture decisions take precedence where they conflict with this proposal. Menu labels below are proposed information architecture, not evidence that routes/APIs already exist or that a user has permission.
+**Authority and dependencies:** the current System Workflow Catalogue, SRS, approved ERD, access-control implementation, and any approved architecture decisions take precedence where they conflict with this proposal. Section 2 records the current presentation. Section 3 preserves the original role proposals and carries no access authority.
 
 ## 2. Single Reusable Dashboard Shell
 **Shell regions**
@@ -57,20 +57,30 @@ All users share these components. The shell changes its menu and content by capa
 
 **Current shell.** At 1024px and above, the sticky header sits over a 252px sidebar that collapses to a 64px rail. Rail labels remain available to assistive technology and appear as tooltips on hover or keyboard focus. Below 1024px, the sidebar is a scroll-contained drawer with a scrim, trapped focus and Escape dismissal. The workspace uses 16px, 24px and 32px gutters across the mobile, tablet and desktop breakpoints.
 
-**Current navigation.** The shell uses the shared capability-filtered registry. `MiniFeatureTabs.tsx` already serves tabbed views within implemented modules. The following hierarchy is the standard for UI-09.
+**Current navigation.** The sidebar shows primary modules. The workspace shows horizontal secondary buttons for modules with multiple visible destinations. A module with one destination opens it directly. Optional tertiary tabs use an active underline. Keep functional actions with the controls they operate.
 
-1. Level 1 is the primary sidebar for modules.
-2. Level 2 is horizontal mini-feature navigation.
-3. Level 3 is optional category and sub-feature tabs.
+| Primary module | Existing secondary destinations |
+| --- | --- |
+| Dashboard | Dashboard overview |
+| Account management | Applicant reviews, Account directory, Appointment evidence |
+| Academic configuration | School years & semesters, Courses, Subjects, Class sections, Curriculum, Instructor subject assignments, Set organizational fee |
+| Enrollment verification | Student enrollment verification and Student enrollment records for administrative verification |
+| Academic services | My semester, My classes, Student lists |
+| Group rating | Group rating, with its existing assigned-read permission and Soon state |
+| Clearance | My clearance, Clearance reviews, Clearance monitoring |
+| Financial management | Payments & receipts, Fee obligations, Student fee records, Payments, Receipts, Expenses |
+| Announcements | Announcements, Notifications |
+| Reports | Financial reports, with its existing Soon state |
+| Access control management | Access control, Service management, Access audit logs, Access reviews, System health |
 
-Place functional action buttons beside the relevant content or page controls, separate from the three navigation levels.
+Account directory keeps Student and Instructor tabs. Enrollment history lists only school years returned by the existing records API. Access control keeps Roles, Role assignments, Role permissions, Account overrides and Permission catalogue. Assignment type and Allow/Deny selectors stay with their respective operations.
 
-**Proposed master modules.** Dashboard, Account Management, Academic Configuration, Enrollment Verification, Academic Services, Clearance, Financial Management, Announcements, Reports and Access Control Management.
+Existing dashboard routes and applicant/account detail links retain their query parameters. Directory categories, enrollment school years and Access control operation choices also retain their selection in the address. Academic records also accept a shareable tab on the existing academic references route. Former Access control addresses resolve to their existing tabs. After a confirmed role switch, the shell retains a permitted view and clears record-specific query parameters from the previous scope. The server still authorizes each read and action.
 
-Reconcile the proposed groupings against the existing navigation registry and reuse `MiniFeatureTabs.tsx` where applicable. Preserve every route and capability, effective permission checks, active role context and explicit deny precedence. Support existing and dynamically created roles. Hide unauthorized modules and actions, respect availability gates and retain independent backend authorization.
+The header account menu retains My profile, My signature and Account settings according to current permissions, plus sign-out. The existing sidebar utilities and active role selector remain available. Appearance stays in its own header control.
 
 ## 3. Role Navigation Proposals
-The groups below indicate default organization, subject to workflow and permission reconciliation. Navigation labels use sentence case, as required by `docs/design/PATTERNS.md` §9 (for example "Account operations", "Applicant reviews"); proper names and established institutional terms (CTU-G Workspace, School Admin, Super Admin, Student, Instructor, Treasurer) keep their capitals. Global items (My profile, Account settings, Logout) appear for every authenticated user, with their actions still validated by the backend.
+The groups below indicate default organization, subject to workflow and permission reconciliation. Navigation labels use sentence case, as required by `docs/design/PATTERNS.md` §9 (for example "Account operations", "Applicant reviews"); proper names and established institutional terms (CTU-G Workspace, School Admin, Super Admin, Student, Instructor, Treasurer) keep their capitals. This section preserves the original role proposals. Current Account utilities follow the permissions in the shared navigation registry.
 
 ### 3.1 Student
 **Purpose:** Help students monitor academic-period requirements, subjects used for clearance, organizational fees, and campus notices.
@@ -197,6 +207,10 @@ Clash Grotesk is the primary family at weights 400, 500 and 600. Geist Mono is u
 
 Keep keyboard navigation, descriptive labels, visible focus, screen-reader announcements and responsive tables and forms. Provide clear loading, empty and error states with text or icons. Respect reduced motion and maintain visible focus in both styles.
 
+Management actions use primary filled, secondary outlined, tertiary low-emphasis and destructive red treatments. Standard buttons use 40px on a fine-pointer desktop and 44px on touch layouts, with 8px corners, Clash Grotesk at 14px/600 and 150ms state transitions. Secondary navigation and tertiary underlines use 180ms. Tables use 13px/600 headers and 14px body text. Use Geist Mono for identifiers, codes and financial amounts.
+
+Both appearances use the same controls and routes. Glass keeps the outer panels, fields and overlays translucent where appropriate, with the opaque data fill on tables and dense records. Reduced motion suppresses decorative transitions. Forms, confirmations and error text retain their existing workflow contracts.
+
 ## 7. Navigation States and Error Handling
 | Situation | Expected behavior |
 |---|---|
@@ -227,13 +241,13 @@ Keep keyboard navigation, descriptive labels, visible focus, screen-reader annou
 
 **Open decisions:** exact route URLs and permission codes; which instructor-specific workflows are approved; what appears in production for disabled modules; semester onboarding details; notification scope; access-audit and system-health UI permissions; whether search and workspace switcher are needed initially.
 
-UI-09 owns module regrouping and full secondary and tertiary navigation motion. UI-10 owns the remaining shared-component overhaul. UI-11 is reserved for its own brief. UI-12 covers comprehensive UI and accessibility regression.
+UI-09 implements module regrouping and secondary and tertiary navigation. UI-10 standardizes management controls and states across Solid and Glass. UI-11 is reserved for its own brief. UI-12 covers comprehensive UI and accessibility regression.
 
 ## 10. Document Control
 | Field | Value |
 |---|---|
 | Owner | CTU-G Workspace design/development team |
-| Status | The visual foundation and shell are current. Master module groupings remain proposed. |
+| Status | The visual foundation, dashboard shell, module catalogue and shared component standards are current. |
 | Version | v0.1 |
 | Scope of approval | UI shell and navigation information architecture only, not new workflow privileges |
 | Change policy | Revise after reconciliation; preserve the workflow catalogue and ERD as separate sources of truth |
@@ -242,6 +256,7 @@ UI-09 owns module regrouping and full secondary and tertiary navigation motion. 
 | Revision | 17 November 2026: §6 colour-depth refinement (gradients, layered surfaces, shadow and sheen tokens). Colour only; no layout, structure, permission or workflow change. |
 | Revision | 2 December 2026: Batch 1 applied the approved palettes and typography. Approved dimensions and proposed module groupings are recorded for later shell and navigation work. |
 | Revision | 3 December 2026: UI-07 and UI-08 implemented the shared Appearance control, both visual styles, responsive public layouts and the updated universal dashboard shell. |
+| Revision | 3 December 2026: UI-09 and UI-10 implemented the primary module catalogue, feature and category navigation, and shared management controls. |
 
 ---
 *End of design proposal.*

@@ -31,30 +31,18 @@ Rules:
 - **There is no destructive variant (Proposed).** Add `danger` to `Button.tsx` when the first destructive public action is needed. Class `.btn-danger`: bg `#b91c1c`, hover `#991b1b`, white text (6.47:1), same focus ring. On the dashboard, see §2.
 - Use the dashboard action classes in §2 within `.dashboard-app`.
 
-## 2. Button: dashboard surface — Current classes, Standard composition
+## 2. Functional actions on the dashboard (Current)
 
-There is no dashboard button component yet. Copy these strings exactly. The shared classes provide a focus outline and reusable color states. Legacy actions are tracked in AUDIT A-05.
+Combine `.dashboard-action` with one variant.
 
-```tsx
-// Primary
-className="dashboard-primary-link inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)] disabled:cursor-not-allowed disabled:opacity-50"
-// Secondary (outline, matches the public .btn-outline)
-className="dashboard-outline-button inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)] disabled:cursor-not-allowed disabled:opacity-50"
-// Compact (table row actions): replace px-4 py-2 text-sm with px-3 py-2 text-xs
-```
-
-| State | Primary | Secondary |
+| Category | Variant | Typical actions |
 | --- | --- | --- |
-| Default | bg `--db-button` with `--db-button-fg` text | `--db-accent` text, `--db-outline-border` border |
-| Hover | bg `--db-button-hover` (= `--accent-hover`) | bg `--db-accent-soft` |
-| Active | `--db-button-active` | `--accent-pressed-surface` |
-| Focus-visible | 2px `--db-focus` outline, offset 2px, in every theme and in the sidebar. Write it as `outline-[color:var(--db-focus)]`; without the `color:` hint Tailwind does not apply it | same |
-| Disabled | `--disabled-bg` and `--disabled-fg` on shared classes. Retain `disabled:cursor-not-allowed` | same |
-| Loading | disable the button and change its label ("Approving…"). Optionally add `<LoadingSpinner />` before the text | same |
+| Primary | `.dashboard-primary-link` | Create, Save, Submit, Approve |
+| Secondary | `.dashboard-outline-button` | Edit, Apply filters, Refresh, Export |
+| Tertiary | `.dashboard-tertiary-button` | View, Back, Cancel |
+| Destructive | `.dashboard-destructive-button` | Confirm deletion, rejection or revocation |
 
-**Destructive (Current since WF-02.04, `features/admin/ApplicantRejectionPanel.tsx`):** `bg-[#b91c1c] text-white hover:bg-[#991b1b]` (white on `#b91c1c` is about 6.5:1) + the same focus and disabled classes. Use it for the confirm button of reject, delete and deactivate actions, never for the button that opens the dialog.
-
-**On-hero button (Current):** `dashboard-hero-button border px-4 py-2.5` uses the hero color tokens, an 8px radius, 14px/600 type and a focus outline that matches banner text. Use it only on `.dashboard-hero`.
+All use the shared 40px desktop or 44px touch height, 8px radius, 14px/600 title and 150ms color transition. The disabled foreground and fill stay legible. Keep the existing disabled state and loading label while a request runs. Icon-only controls retain an accessible name. Preserve the confirm step and audit wording for sensitive actions. The special `.dashboard-hero-button` uses the banner's foreground and focus tokens.
 
 ## 3. Text input (`components/common/Input.tsx`) — Current
 
@@ -81,7 +69,7 @@ className="dashboard-outline-button inline-flex min-h-11 items-center justify-ce
 
 **Select (Current):** a native `<select>` with the same `field w-full rounded-lg px-3 py-2.5` with 16px/400 input type, a separate `<label>` and the same error pattern (see the "Register as" select in `features/auth/RegisterPage.tsx`).
 
-**Dashboard field (Current):** `<label className="dashboard-muted flex flex-col gap-1 text-xs">Search<input className="dashboard-panel w-52 rounded-lg border px-3 py-2 text-sm" … /></label>`. **Standard addition:** `focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)]`.
+**Dashboard fields.** Use `.dashboard-panel.dashboard-field`, a visible `.dashboard-field-label` above the control and the existing help/error association. `DashboardSearchField` adds the shared leading search icon to a native search input and passes its ref and input attributes through. The tinted field stays separate from the enclosing Glass panel. Invalid fields use the semantic error edge. Disabled and read-only controls use the raised opaque fill.
 
 **OTP code field (Current, `VerifyEmailPage.tsx`):** `inputMode="numeric"`, `autoComplete="one-time-code"`, `pattern="[0-9]{6}"`, **no `maxLength`** (so pasted "123-456" still works). Normalize to digits in `onChange`.
 
@@ -130,15 +118,19 @@ Hover is never the only affordance. Clickable cards are `<button>` or `<a>` elem
 | Public mobile menu | Hamburger below 1152px (`icon-btn size-11 rounded-lg`, `aria-expanded`, `aria-controls`). `.mobile-menu[data-open]` dropdown. Closes on outside pointer-down, Escape or item choice |
 | Dashboard shell layout (`components/dashboard/DashboardShell.tsx`, Dashboard Shell v0.1) | One shell for every role: a **full-width global header** on top, the sidebar below it on the left, and the main column (breadcrumb/context row, page header, module outlet, footer) on the right |
 | Global header | `dashboard-topbar sticky top-0 z-30 border-b`: drawer button (<1024px) or collapse toggle (≥1024px, `aria-expanded`, `aria-controls="workspace-sidebar"`), logo + "CTU-G Workspace" / "Ginatilan Campus", academic-period context (≥768px in the header, in the breadcrumb row below; "not yet configured" until academic periods exist), Appearance at all widths, user menu. Search and Alerts from the v0.1 wireframe are **not shown** until their workflows exist |
-| User menu (`components/dashboard/UserMenu.tsx`) | Menu button (`aria-haspopup="menu"`, `aria-expanded`) with a user icon, CTU-G ID and roles (≥768px). `role="menu"` panel at `z-[60]`: the Account utility links (My profile, Account settings when permitted) and "Sign out of Workspace". Enter/Space/ArrowDown open on the first item, ArrowUp on the last; arrows, Home and End move; Escape closes and returns focus; Tab or an outside click closes |
-| Dashboard sidebar (`components/dashboard/DashboardNavigation.tsx`) | 252px pinned below the header at 1024px and up. The 64px icon rail keeps accessible link labels and shows tooltips on hover or focus. At smaller widths, the scroll-contained drawer shows full labels. Groups come from the registry and render as `role="group"` with a `.dashboard-nav-group` label (12px/500 in sentence case); a group with no permitted link is not rendered. Links use `dashboard-nav-link type-nav min-h-11 rounded-xl px-3 py-2.5`; the active one gets `.dashboard-nav-active` (`--db-sidebar-active` tint, `--db-sidebar-active-fg` text, 3px inset bar `--db-sidebar-bar`) and `aria-current="page"`. The sidebar and mobile drawer use the style-aware `--db-sidebar` fill; its text uses `--db-sidebar-text`, `.dashboard-sidebar-strong` and `.dashboard-nav-group`. Unfinished modules carry a `.dashboard-nav-soon` "Soon" badge. The footer holds the Account utility links, the identity card and Sign out |
+| User menu (`components/dashboard/UserMenu.tsx`) | Menu button (`aria-haspopup="menu"`, `aria-expanded`) with a user icon, CTU-G ID and roles (≥768px). `role="menu"` panel at `z-[60]`: the Account utility links (My profile, My signature and Account settings when permitted) and "Sign out of Workspace". Enter/Space/ArrowDown open on the first item, ArrowUp on the last; arrows, Home and End move; Escape closes and returns focus; Tab or an outside click closes |
+| Dashboard sidebar | `DashboardNavigation` renders one link per permitted primary module. The 252px expanded rail, 64px collapsed rail and mobile drawer retain their keyboard and tooltip behavior. Planned modules keep the Soon badge. |
 | Dashboard drawer behavior | Opening focuses the close button ("Close navigation"). Tab and Shift+Tab are trapped inside the drawer; the header and main column are `inert` and document scrolling is locked. Escape, the close button or the scrim closes it and focus returns to "Open navigation"; choosing a link closes it; widening to ≥1024px closes it. The scrim is a `<button aria-label="Close navigation overlay">` |
 | Breadcrumbs and page header (`components/dashboard/PageHeader.tsx`) | `<nav aria-label="Breadcrumb">` with an `<ol>`: Dashboard (link) / group label (text) / page (`aria-current="page"`). `PageHeader` renders the view's **only `h1`** (`.type-module`), the registry description (`.dashboard-muted.type-copy`), an optional status badge ("Soon") and an optional quick-action slot |
 | Shared states (`components/dashboard/DashboardStates.tsx`) | `DashboardState` (panel + icon chip + `h2` + muted text + optional secondary button) and its presets: `AccessDenied` ("This section is unavailable"), `ModuleUnavailable` ("This module is not available yet", for "Soon" modules) and `NoModules` ("No modules are available to your account yet") |
-| Overview widgets (`features/dashboard/SessionDashboardPage.tsx`) | "At a glance" shows only permitted, **working** widgets and never counts the API does not provide (today: the Pending applications link card). "Your modules" lists every permitted module by group as cards with an "Available" or "Soon" text badge |
+| Overview widgets (`features/dashboard/SessionDashboardPage.tsx`) | "At a glance" shows only permitted, **working** widgets and never counts the API does not provide (today: the Pending applications link card). "Your modules" lists one card per permitted primary module with an "Available" or "Soon" text badge |
 | Skip link | `.dashboard-skip-link` → `#workspace-main` (main has `tabIndex={-1}`) |
 
 Add new dashboard views only through the registry in `features/dashboard/navigation.ts`: a `DASHBOARD_NAV_ITEMS` entry with its group, label, icon, one-sentence description, exact catalogue permission code(s) and `integration` (`'shell'` when the page works, `'planned'` otherwise). Every code must exist in `backend/apps/access_control/catalogue/v2_0.json` (unit-tested); a proposed link with no catalogue code is left out, not invented.
+
+**Secondary and tertiary tabs.** Reuse `MiniFeatureTabs`. At module level it renders real links with selection and one tab stop. Arrow keys wrap, Home and End jump, and the active panel is labelled by its tab. The small variant adds the active underline for category or operation choices. A single direct route skips the module tab row.
+
+**Records and feedback.** `.dashboard-record-table` sets consistent cells and separators over the opaque data fill. `.dashboard-pagination` arranges the existing controls and retains accessible names. `.dashboard-status-label` takes a semantic status tone. `DashboardState`, native dialogs, account menus and the rail tooltip retain their roles and focus behavior.
 
 ## 8. Small components
 

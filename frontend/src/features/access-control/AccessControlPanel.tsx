@@ -7,7 +7,7 @@
  * and every governance rule on every request. Legacy `?view=` links (role-assignments, role-permissions,
  * account-overrides, account-restrictions, permission-catalogue) open the matching tab (navigation.ts).
  */
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import type { ReactNode } from 'react';
 import MiniFeatureTabs from '../../components/dashboard/MiniFeatureTabs.tsx';
 import type { MiniFeatureTab } from '../../components/dashboard/MiniFeatureTabs.tsx';
@@ -65,16 +65,16 @@ function visibleAccessControlTabs(permissions: readonly string[]) {
 
 export default function AccessControlPanel() {
   const ids = useId();
-  const { session, search } = useDashboardContext();
+  const { session, search, openSubpage } = useDashboardContext();
   const { permissions } = session;
   const { areas, assignments, overrides } = visibleAccessControlTabs(permissions);
   const requested = accessControlTabFromSearch(search);
-  const [active, setActive] = useState<AccessControlTab | null>(
-    areas.find((a) => a.id === requested)?.id ?? areas[0]?.id ?? null);
-  const [assignmentTab, setAssignmentTab] = useState<AssignmentTab | null>(assignments[0]?.id ?? null);
-  const legacyDeny = new URLSearchParams(search).get('view') === 'account-restrictions';
-  const [overrideTab, setOverrideTab] = useState<OverrideTab | null>(
-    (legacyDeny ? overrides.find((t) => t.id === 'deny')?.id : undefined) ?? overrides[0]?.id ?? null);
+  const active = areas.find((area) => area.id === requested)?.id ?? areas[0]?.id;
+  const params = new URLSearchParams(search);
+  const operation = params.get('operation');
+  const assignmentTab = assignments.find((tab) => tab.id === operation)?.id ?? assignments[0]?.id;
+  const requestedOverride = params.get('view') === 'account-restrictions' ? 'deny' : operation;
+  const overrideTab = overrides.find((tab) => tab.id === requestedOverride)?.id ?? overrides[0]?.id;
 
   if (!active || areas.length === 0) {
     return (
@@ -86,25 +86,27 @@ export default function AccessControlPanel() {
   }
 
   const select = (id: AccessControlTab) => {
-    setActive(id);
-    // Keep the address shareable without adding history entries for every tab change.
-    const url = new URL(window.location.href);
-    url.searchParams.set('view', 'access-control');
-    url.searchParams.set(ACCESS_CONTROL_TAB_PARAM, id);
-    window.history.replaceState(null, '', `${url.pathname}?${url.searchParams.toString()}`);
+    if (id !== active) openSubpage({ [ACCESS_CONTROL_TAB_PARAM]: id }, { scroll: false });
+  };
+  const selectOperation = (id: AssignmentTab | OverrideTab) => {
+    if (id !== (active === 'assignments' ? assignmentTab : overrideTab)) {
+      openSubpage({ [ACCESS_CONTROL_TAB_PARAM]: active, operation: id }, { scroll: false });
+    }
   };
   const current = AREAS.find((a) => a.id === active);
   return (
     <div className="space-y-4">
-      <MiniFeatureTabs label="Access control management" idBase={`${ids}-area`} tabs={areas} selected={active} onSelect={select} />
-      <div role="tabpanel" id={`${ids}-area-panel`} aria-labelledby={`${ids}-area-tab-${active}`} className="space-y-4">
+      {areas.length > 1 && <MiniFeatureTabs size="sm" label="Access control management" idBase={`${ids}-area`}
+        tabs={areas} selected={active} onSelect={select} />}
+      <div role={areas.length > 1 ? 'tabpanel' : undefined} id={`${ids}-area-panel`}
+        aria-labelledby={areas.length > 1 ? `${ids}-area-tab-${active}` : undefined} className="space-y-4">
         <header>
           <h2 className="dashboard-heading text-lg font-semibold">{current?.label}</h2>
           <p className="dashboard-muted mt-1 text-sm">{current?.description}</p>
         </header>
         {active === 'roles' && <RolesTab />}
         {active === 'assignments' && assignmentTab && (
-          <SubTabs label="Role assignment type" idBase={`${ids}-assign`} tabs={assignments} selected={assignmentTab} onSelect={setAssignmentTab}>
+          <SubTabs label="Role assignment type" idBase={`${ids}-assign`} tabs={assignments} selected={assignmentTab} onSelect={selectOperation}>
             {assignmentTab === 'school-admin' && <RoleAssignmentsPanel permissions={permissions} embedded />}
             {assignmentTab === 'ordinary' && <OrdinaryRoleAssignmentsPanel />}
             {assignmentTab === 'custom' && <CustomRoleAssignmentsTab />}
@@ -112,7 +114,7 @@ export default function AccessControlPanel() {
         )}
         {active === 'permissions' && <RolePermissionsPanel permissions={permissions} />}
         {active === 'overrides' && overrideTab && (
-          <SubTabs label="Account override type" idBase={`${ids}-override`} tabs={overrides} selected={overrideTab} onSelect={setOverrideTab}>
+          <SubTabs label="Account override type" idBase={`${ids}-override`} tabs={overrides} selected={overrideTab} onSelect={selectOperation}>
             {overrideTab === 'allow' && <AccountGrantsPanel permissions={permissions} />}
             {overrideTab === 'deny' && <AccountRestrictionsPanel permissions={permissions} />}
           </SubTabs>

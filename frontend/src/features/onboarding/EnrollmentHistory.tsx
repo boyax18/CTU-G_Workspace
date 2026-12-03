@@ -8,6 +8,7 @@
  */
 import { useEffect, useId, useState } from 'react';
 import MiniFeatureTabs from '../../components/dashboard/MiniFeatureTabs';
+import { useDashboardContext } from '../../hooks/useDashboardContext';
 import { badgeClass, secondaryButton } from '../academic/academicStyles.ts';
 import { getMyEnrollments, onboardingErrorText } from './onboardingApi.ts';
 import type { EnrollmentHistory as History, EnrollmentRecord } from './onboardingApi.ts';
@@ -42,7 +43,7 @@ function SemesterRecord({ label, schoolYear, record }: { label: string; schoolYe
               ? 'Matched a verified CTU record' : 'Confirmed by you'}</span></dd></div>
       </dl>
       <div className="relative overflow-x-auto">
-        <table className="w-full min-w-[580px] text-left text-sm">
+        <table className="dashboard-record-table w-full min-w-[580px] text-left text-sm">
           <caption className="sr-only">Enrolled subjects, {label}, S.Y. {schoolYear}</caption>
           <thead><tr className="dashboard-muted border-b text-xs uppercase tracking-wide">
             {HEADERS.map((h) => <th key={h} scope="col" className={`px-2 py-3${h === 'Units' ? ' text-right' : ''}`}>{h}</th>)}</tr></thead>
@@ -64,10 +65,11 @@ function SemesterRecord({ label, schoolYear, record }: { label: string; schoolYe
 
 export default function EnrollmentHistory() {
   const ids = useId();
+  const { search, openSubpage } = useDashboardContext();
   const [history, setHistory] = useState<History | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
   const [reload, setReload] = useState(0);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const chosen = new URLSearchParams(search).get('schoolYear');
   useEffect(() => {
     let cancelled = false;
     getMyEnrollments().then((h) => { if (!cancelled) { setHistory(h); setFailure(null); } })
@@ -94,7 +96,8 @@ export default function EnrollmentHistory() {
       {history === null && failure === null && <p role="status" className="dashboard-muted text-sm">Loading your enrollment records…</p>}
       {history !== null && years.length === 0 && <p className="dashboard-muted text-sm">No completed enrollment records yet.</p>}
       {selected && (<>
-        <MiniFeatureTabs label="School years" idBase={base} selected={String(selected.school_year_id)} onSelect={setChosen}
+        <MiniFeatureTabs label="School years" size="sm" idBase={base} selected={String(selected.school_year_id)}
+          onSelect={(id) => { if (id !== String(selected.school_year_id)) openSubpage({ schoolYear: id }, { scroll: false }); }}
           tabs={years.map((y) => ({ id: String(y.school_year_id), label: `S.Y. ${y.label}` }))} />
         <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-tab-${selected.school_year_id}`} tabIndex={0}
           className="space-y-4 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)]">

@@ -11,9 +11,7 @@ import Modal from '../../components/common/Modal';
 import { startAssistedRecovery } from './assistedRecoveryApi.ts';
 import type { AssistedRecoveryError } from './assistedRecoveryApi.ts';
 
-const ring = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)] disabled:cursor-not-allowed disabled:opacity-50';
-const secondaryButton = `dashboard-outline-button inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors ${ring}`;
-const primaryButton = `dashboard-primary-link inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${ring}`;
+const primaryButton = 'dashboard-action dashboard-primary-link';
 
 const REASON_TEXT: Record<string, string> = {
   own_account: 'You cannot start recovery for your own account.',
@@ -91,7 +89,7 @@ export default function AssistedRecoverySection({ accountId, name, idLabel, scho
       <Modal open={open} title="Send an account recovery code?" busy={busy} onClose={() => { if (!busy) setOpen(false); }}
         actions={(
           <>
-            <button type="button" className={secondaryButton} disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+            <button type="button" className="dashboard-action dashboard-tertiary-button" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
             <button type="button" className={primaryButton} disabled={busy || !attested} onClick={() => { void confirm(); }}>
               {busy ? 'Queuing…' : 'Send recovery code'}
             </button>

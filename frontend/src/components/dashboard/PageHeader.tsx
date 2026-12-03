@@ -8,12 +8,15 @@ interface BreadcrumbsProps {
   /** Optional fourth crumb for a page inside the view; the view crumb then links back. */
   subpage?: string | null;
   onViewCrumb?: () => void;
+  moduleLabel?: string;
+  featureLabel?: string;
 }
 
 /** Dashboard › Group › Page. The group is context text, not a link (groups have no page). */
-export function Breadcrumbs({ view, navigate, subpage = null, onViewCrumb }: BreadcrumbsProps) {
+export function Breadcrumbs({ view, navigate, subpage = null, onViewCrumb, moduleLabel, featureLabel }: BreadcrumbsProps) {
   const item = getDashboardItem(view);
   const group = getDashboardGroup(view);
+  const label = featureLabel ?? item.label;
   const plainClick = (event: MouseEvent<HTMLAnchorElement>) =>
     event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
   const follow = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -40,14 +43,14 @@ export function Breadcrumbs({ view, navigate, subpage = null, onViewCrumb }: Bre
                 Dashboard
               </a>
             </li>
-            {group.id !== 'overview' && (
-              <li className="flex items-center gap-1.5"><span aria-hidden="true">/</span>{group.label}</li>
+            {group.id !== 'overview' && (moduleLabel ?? group.label) !== label && (
+              <li className="flex items-center gap-1.5"><span aria-hidden="true">/</span>{moduleLabel ?? group.label}</li>
             )}
             {subpage ? (
               <>
                 <li className="flex items-center gap-1.5">
                   <span aria-hidden="true">/</span>
-                  <a href={getDashboardHref(view)} onClick={backToView} className={linkClass}>{item.label}</a>
+                  <a href={getDashboardHref(view)} onClick={backToView} className={linkClass}>{label}</a>
                 </li>
                 <li aria-current="page" className="dashboard-heading flex items-center gap-1.5 font-medium">
                   <span aria-hidden="true" className="dashboard-muted font-normal">/</span>{subpage}
@@ -55,7 +58,7 @@ export function Breadcrumbs({ view, navigate, subpage = null, onViewCrumb }: Bre
               </>
             ) : (
               <li aria-current="page" className="dashboard-heading flex items-center gap-1.5 font-medium">
-                <span aria-hidden="true" className="dashboard-muted font-normal">/</span>{item.label}
+                <span aria-hidden="true" className="dashboard-muted font-normal">/</span>{label}
               </li>
             )}
           </>

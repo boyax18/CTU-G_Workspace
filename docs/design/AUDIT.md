@@ -1,6 +1,6 @@
 # UI consistency audit
 
-Baseline inspected 16 November 2026. Revalidated for UI-07 and UI-08 on 3 December 2026. **Resolved** entries were checked in the visual foundation or shell scope. **Partial** and **Open** entries still apply. Ratios below use the WCAG 2.x relative-luminance formula.
+Baseline inspected 16 November 2026. Revalidated for UI-09 and UI-10 on 3 December 2026. **Resolved** entries were checked in the visual foundation or shell scope. **Partial** and **Open** entries still apply. Ratios below use the WCAG 2.x relative-luminance formula.
 
 Severity uses **High** for accessibility failures or visible defects, **Medium** for inconsistencies and **Low** for polish.
 
@@ -10,7 +10,7 @@ Severity uses **High** for accessibility failures or visible defects, **Medium**
 | A-02 | High | Resolved | Public `--fg-error` uses the error foreground. The error foreground on the three notice surfaces measures 6.56:1, 8.19:1 and 7.92:1. |
 | A-03 | Medium | Resolved | System-dark muted text is 6.70:1 on the raised panel. Against the maximum public photo overlay under a white image pixel it remains above 5:1. |
 | A-04 | Medium | Resolved | The default keyboard outline is 2px with a 2px offset. Public actions and fields use `--fg-focus`. Dashboard controls use `--db-focus` and the sidebar sets a local contrast pair. |
-| A-05 | Medium | Partial | Shared dashboard actions have focus, disabled colors and press states. Legacy dashboard action sizes and some disabled treatments still vary. |
+| A-05 | Medium | Partial | Shared actions now use four documented variants with 40px desktop and 44px touch sizes. Review, directory, academic configuration, enrollment and governance controls reuse the variants. Some gated legacy screens still use local classes. |
 | A-06 | High | Partial | Native `Modal.tsx` handles focus and Escape for mounted confirmations. Inline confirmations in gated `RegistrationReviewLivePanel.tsx` still need migration before activation. |
 | A-07 | Medium | Resolved | Error, warning, success and information each have distinct semantic colors. `ApiErrorNotice` now uses the error surface and keeps its existing copy, live announcement, focus and recovery controls. |
 | A-08 | Medium | Open | Mixed capitalization remains in existing public and registration labels. New text follows sentence case, and approved messages keep their wording. |
@@ -28,5 +28,6 @@ Severity uses **High** for accessibility failures or visible defects, **Medium**
 | A-20 | Low | Resolved | The field focus border and outline share `--fg-focus`. The tinted ring is a supplemental cue. |
 | A-21 | High | Resolved | Public and dashboard primary actions use paired foregrounds and rest/hover/active fills. The minimum contrast across these states is 7.61:1. |
 | A-22 | Medium | Resolved | Glass content containers became opaque whenever they contained a table or field. The old sidebar-card fill also concealed the rail beneath it. The outer queue, fields and role card now show their backdrops while the table and mobile records use the opaque fill. The header background and menus filter independently, and one root gradient continues through the footer. |
+| A-23 | Medium | Resolved | Primary links now represent modules. Academic configuration has seven destinations, Group rating has a separate primary link when authorized, and account categories and school years use underlined tabs. Focused tests exercise the route map, exact permission hints, legacy links, keyboard states and browser history. |
 
-Appearance verification covers six palette/style combinations, confined mobile menus, exact rail dimensions, native dialog styling and an opaque fallback simulated without the backdrop support branch. Physical campus LAN and the comprehensive UI-12 regression remain open.
+Appearance verification includes all six palette/style combinations, mobile menus, exact rail dimensions, native dialogs and the simulated opaque fallback. The captured School Admin, Student and Technical Super Admin screens use mocked sessions and data. The capability comparison against `093c9df` covered all 33 route entries and five legacy Access control aliases. All 323 frontend tests and the 133-test focused browser run passed. A separate applicant-detail run also passed the added role-switch record-scope check. Physical campus LAN and the comprehensive UI-12 regression remain open.

@@ -193,7 +193,7 @@ test('all six appearances keep the public hero, login, registration and dashboar
           await page.goto(new URL('/dashboard', page.url()).href);
           await page.getByRole('heading', { name: 'Dashboard', level: 1 }).waitFor();
           const expectedLinks = await page.getByRole('navigation', { name: 'Dashboard navigation' }).getByRole('link').allTextContents();
-          assert.deepEqual(expectedLinks.map((label) => label.trim()), ['Dashboard', 'Applicant reviews']);
+          assert.deepEqual(expectedLinks.map((label) => label.trim()), ['Dashboard', 'Account management']);
           const glass = style === 'glass';
           const headerLayer = glass ? '::before' : null;
           await assertSurface(page, '.dashboard-sidebar', style, 20, 0.78);
@@ -248,7 +248,7 @@ test('all six appearances keep the public hero, login, registration and dashboar
           await page.getByRole('link', { name: 'My profile' }).click();
           await page.getByRole('heading', { name: 'Account details' }).waitFor();
           await assertSurface(page, '[aria-labelledby="profile-details"]', style, 14, 0.46);
-          await page.getByRole('navigation', { name: 'Dashboard navigation' }).getByRole('link', { name: 'Applicant reviews' }).click();
+          await page.getByRole('navigation', { name: 'Dashboard navigation' }).getByRole('link', { name: 'Account management' }).click();
           await page.getByRole('table').waitFor();
           const queue = await assertSurface(page, '.dashboard-panel:has(table)', style, 14, 0.46);
           if (glass) assert.match(queue.backgroundImage, /linear-gradient/);

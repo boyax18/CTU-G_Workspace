@@ -20,11 +20,10 @@ type Listing = { status: 'loading' } | { status: 'failed'; code: string } | { st
 interface Pending { item: RoleAssignmentItem; action: SchoolAdminAction }
 interface Problem { code: string; title: string; detail: string; reload: boolean }
 
-const ring = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)] disabled:cursor-not-allowed disabled:opacity-50';
-const fieldClass = `dashboard-panel min-h-11 rounded-lg border px-3 py-2 text-sm ${ring}`;
-const primaryButton = `dashboard-primary-link inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${ring}`;
-const secondaryButton = `dashboard-outline-button inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors ${ring}`;
-const destructiveButton = `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#b91c1c] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#991b1b] ${ring}`;
+const fieldClass = 'dashboard-panel dashboard-field';
+const primaryButton = 'dashboard-action dashboard-primary-link';
+const secondaryButton = 'dashboard-action dashboard-outline-button';
+const destructiveButton = 'dashboard-action dashboard-destructive-button';
 
 const errorCode = (error: unknown) => error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : '';
 
@@ -226,7 +225,7 @@ export default function RoleAssignmentsPanel({ permissions, embedded = false }: 
         title={pending?.action === 'revoke' ? 'Remove School Admin?' : 'Make this account a School Admin?'}
         actions={(
           <>
-            <button type="button" className={secondaryButton} disabled={busy} onClick={() => setPending(null)}>Cancel</button>
+            <button type="button" className="dashboard-action dashboard-tertiary-button" disabled={busy} onClick={() => setPending(null)}>Cancel</button>
             <button type="button" className={pending?.action === 'revoke' ? destructiveButton : primaryButton} disabled={busy} onClick={confirm}>
               {busy ? (pending?.action === 'revoke' ? 'Removing…' : 'Assigning…') : (pending?.action === 'revoke' ? 'Confirm removal' : 'Confirm School Admin')}
             </button>

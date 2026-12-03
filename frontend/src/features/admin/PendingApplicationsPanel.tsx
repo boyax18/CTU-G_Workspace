@@ -18,6 +18,7 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import type { FormEvent, MouseEvent } from 'react';
 import { useDashboardContext } from '../../hooks/useDashboardContext';
+import DashboardSearchField from '../../components/dashboard/DashboardSearchField';
 import Modal from '../../components/common/Modal';
 import ApplicantDetailPanel from './ApplicantDetailPanel';
 import { approveApplication, decideBulkApplications, listPendingApplications, rejectApplication } from './registrationReviewApi.ts';
@@ -89,12 +90,11 @@ const SORT_LABELS: Record<PendingApplicationSort, string> = {
   '-school_id': 'CTU-G ID, descending',
 };
 
-const fieldClass = 'dashboard-panel min-h-11 rounded-lg border px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)]';
-const primaryButton = 'dashboard-primary-link inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)] disabled:cursor-not-allowed disabled:opacity-50';
-const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)]';
+const fieldClass = 'dashboard-panel dashboard-field';
+const primaryButton = 'dashboard-action dashboard-primary-link';
 // Same destructive confirm style as ApplicantRejectionPanel (PATTERNS.md §4: destructive confirm for reject).
-const destructiveButton = `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#b91c1c] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#991b1b] disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
-const secondaryButton = 'dashboard-outline-button inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)] disabled:cursor-not-allowed disabled:opacity-50';
+const destructiveButton = 'dashboard-action dashboard-destructive-button';
+const secondaryButton = 'dashboard-action dashboard-outline-button';
 
 function toQuery(filters: Filters): PendingApplicationsQuery {
   const query: PendingApplicationsQuery = {};
@@ -146,7 +146,7 @@ function Submitted({ value }: { value: string }) {
   return <time dateTime={value} title={formatTimestamp(value)}>{formatDate(value)}</time>;
 }
 
-const reviewLinkClass = 'dashboard-accent inline-flex min-h-11 items-center gap-1 rounded-lg px-1 text-sm font-semibold underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)]';
+const reviewLinkClass = 'dashboard-action dashboard-tertiary-button underline-offset-2 hover:underline';
 
 /** A real link (new tab works); a plain click opens the detail inside this view. */
 function ReviewLink({ item, onOpen }: { item: PendingRegistrationItem; onOpen: (id: number) => void }) {
@@ -518,16 +518,15 @@ export default function PendingApplicationsPanel() {
 
         <form role="search" aria-label="Pending applications" noValidate onSubmit={submitSearch}
           className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))]">
-          <label className="dashboard-muted flex min-w-0 flex-col gap-1 text-xs font-medium sm:col-span-2 lg:col-span-1">
+          <label className="dashboard-field-label sm:col-span-2 lg:col-span-1">
             Search CTU-G ID or name
-            <input ref={searchRef} type="search" value={draft.q} maxLength={PENDING_APPLICATION_SEARCH_MAX}
+            <DashboardSearchField ref={searchRef} value={draft.q} maxLength={PENDING_APPLICATION_SEARCH_MAX}
               autoComplete="off" spellCheck={false} placeholder="e.g. 7240001 or Santos"
               aria-describedby={searchError ? `${searchErrorId} ${searchHint}` : searchHint}
               aria-invalid={searchError ? true : undefined}
-              onChange={(event) => { setDraft({ ...draft, q: event.target.value }); if (searchError) setSearchError(''); }}
-              className={`${fieldClass} w-full`} />
+              onChange={(event) => { setDraft({ ...draft, q: event.target.value }); if (searchError) setSearchError(''); }} />
           </label>
-          <label className="dashboard-muted flex min-w-0 flex-col gap-1 text-xs font-medium">
+          <label className="dashboard-field-label">
             Requested role
             <select value={draft.role} className={fieldClass}
               onChange={(event) => setDraft({ ...draft, role: event.target.value as Filters['role'] })}>
@@ -536,7 +535,7 @@ export default function PendingApplicationsPanel() {
               <option value="Instructor">Instructor</option>
             </select>
           </label>
-          <label className="dashboard-muted flex min-w-0 flex-col gap-1 text-xs font-medium">
+          <label className="dashboard-field-label">
             Sort by
             <select value={draft.sort} className={fieldClass}
               onChange={(event) => setDraft({ ...draft, sort: event.target.value as PendingApplicationSort })}>
@@ -681,7 +680,7 @@ export default function PendingApplicationsPanel() {
               className={refreshing ? 'pointer-events-none opacity-60 transition-opacity motion-reduce:transition-none' : 'transition-opacity motion-reduce:transition-none'}>
               <p className="sr-only" role="status">Showing {tableRows.length} pending {tableRows.length === 1 ? 'application' : 'applications'} on page {page}.</p>
               <div className="hidden overflow-x-auto md:block">
-                <table className="w-full min-w-[580px] text-left text-sm">
+                <table className="dashboard-record-table w-full min-w-[580px] text-left text-sm">
                   <caption className="sr-only">Pending applications, page {page}</caption>
                   <thead>
                     <tr className="dashboard-muted border-b text-xs uppercase tracking-wide">
@@ -756,7 +755,7 @@ export default function PendingApplicationsPanel() {
           )}
         </div>
 
-        <nav aria-label="Pending applications pages" className="mt-4 flex items-center justify-center gap-4 border-t pt-3 text-sm">
+        <nav aria-label="Pending applications pages" className="dashboard-pagination border-t pt-3 text-sm">
           <button type="button" className={secondaryButton} disabled={loading || bulkSubmitting || page <= 1} aria-label="Previous page" title="Previous page"
             onClick={() => load({ page: page - 1 }, false, true)}><span aria-hidden="true">{'<'}</span></button>
           <span className="dashboard-muted">Page {page}</span>
@@ -777,7 +776,7 @@ export default function PendingApplicationsPanel() {
           : (count === 1 ? 'Confirm rejection?' : `Confirm rejection of ${count} applicants?`)}
         busy={bulkSubmitting} onClose={closeConfirmation} actions={(
           <>
-            <button type="button" className={secondaryButton} disabled={bulkSubmitting} onClick={closeConfirmation}>
+            <button type="button" className="dashboard-action dashboard-tertiary-button" disabled={bulkSubmitting} onClick={closeConfirmation}>
               Cancel
             </button>
             <button type="button" className={bulkAction === 'reject' ? destructiveButton : primaryButton}

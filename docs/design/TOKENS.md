@@ -118,6 +118,8 @@ Campus photography remains on the public surface. The tinted photo sits behind p
 
 The `.dashboard-glass` compatibility class uses the selected card surface for overview cards. Use `.dashboard-panel` for outer panels and reserve the opaque data fill for tables and dense record surfaces. The sidebar locally maps `--db-focus` to `--sidebar-focus` and `--db-error` to `--sidebar-error`. Keep campus photography in the existing welcome banner and support feedback with a label or icon.
 
+Shared destructive actions use `--destructive-action` (`#b91c1c`) and `--destructive-action-hover` (`#991b1b`) with white text in each appearance. These are the existing confirmation colors and do not depend on the palette accent.
+
 ### 1.5 Contrast (Standard)
 
 Target WCAG AA at 4.5:1 for ordinary text, 3:1 for large text and essential non-text boundaries. Check the real backing surface, including image overlays, focus outlines, pressed and hovered controls. Use the accent foreground token on primary fills. The minimum flat primary-label contrast across rest, hover and pressed is 10.00:1 in Ivory, 7.85:1 in Emerald and 7.61:1 in Midnight. The selected sidebar label is 7.00:1, 5.20:1 and 8.61:1 respectively. The selected edge marker meets 3:1 against the selected fill in all three palettes.
@@ -191,7 +193,7 @@ Geist Mono comes from Vercel's v1.9.2 release. The OFL 1.1 notice is in `fronten
 | Card heading | 18px | 600 | `.type-card` |
 | Navigation, all levels | 14 / 14 / 15px | 500, active 600 | `.type-nav`, existing tabs |
 | Ordinary body | 16px | 400 | `.type-copy`, default base scale |
-| Action | 14px | 600 | Dashboard action classes |
+| Action | 14px | 600 | `.dashboard-action` with a semantic variant |
 | Table header | 13px | 600 | `th`, sentence case |
 | Table content | 14px | 400 | `td`, with technical roles below |
 | Form input | 14 / 16 / 16px | 400 | Dashboard text fields, selects and text areas |
@@ -223,6 +225,8 @@ Mobile is below 768px, tablet is 768–1023px and desktop starts at 1024px. Head
 **Fixed sizes:** public header `h-16` (64px). Dashboard global header `h-16` (64px; the sidebar starts below it at ≥1024px). Sidebar 252px, collapsed rail 64px. The drawer uses up to 252px below 1024px. Icon chips `h-10 w-10` (public) and `h-11 w-11`/`h-12 w-12` (dashboard). Logo `h-9 w-9` (header, footer) and `h-10 w-10` (sidebar).
 
 **Standard.** `--db-sidebar-expanded` is 252px and `--db-sidebar-collapsed` is 64px. The shell applies these tokens to the sidebar and content offset. `--db-header-height` is 64px. Desktop public button minimums use `--button-height-sm` (36px) and `--button-height` (40px). The `--touch-target` standard is 44px and applies to public action buttons below 768px or with a coarse pointer. Existing dashboard action sizes and sidebar widths are recorded above.
+
+Standard dashboard actions, fields and feature buttons use a 40px minimum height at 1024px and above with a fine pointer, and a 44px minimum elsewhere. Action horizontal padding is 16px, and field padding is 12px. Record table cells use 10px vertical and 12px horizontal padding. Pagination uses the same action geometry.
 
 ## 4. Border radius
 
@@ -289,7 +293,7 @@ Use only these values. Dropdowns inside page content need no z-index above `10`,
 | `--motion-notification` | 250ms | Existing status and success feedback |
 | `--motion-fast`, `--motion-control` | 150ms, 200ms | Existing generic control timings |
 
-Use `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`) for movement and `ease` for color or shadows. Entrance animations run on first entry and leave static content readable. Actions, navigation and authorization run immediately. Reduced motion disables nonessential entrances, transitions and lifts while keeping loading labels and status feedback. Secondary and tertiary navigation motion follows UI-09.
+Use `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`) for movement and `ease` for color or shadows. Entrance animations run on first entry and leave static content readable. Actions, navigation and authorization run immediately. Reduced motion disables nonessential entrances, transitions and lifts while keeping loading labels and status feedback. Secondary button states and the tertiary active underline use the 180ms navigation token. Functional actions use 150ms.
 
 ## 9. Breakpoints (mobile-first)
 

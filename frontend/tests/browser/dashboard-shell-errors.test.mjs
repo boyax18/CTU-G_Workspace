@@ -24,16 +24,13 @@ function server(session) {
   };
 }
 
-const sidebarGroups = (page) => page.locator('nav[aria-label="Dashboard navigation"] [role="group"] > p')
-  .evaluateAll((nodes) => nodes.map((node) => node.textContent.trim()));
 const sidebarLinks = (page) => page.locator('nav[aria-label="Dashboard navigation"] a')
   .evaluateAll((nodes) => nodes.map((node) => node.textContent.replace('Soon', '').trim()));
 
-test('School Admin: one shell, Overview and Account management only, no governance links', async () => {
+test('School Admin: one shell, Dashboard and Account management only, no governance links', async () => {
   await scene(server(schoolAdmin), async (page) => {
     await page.getByRole('heading', { name: 'Dashboard', level: 1 }).waitFor();
-    assert.deepEqual(await sidebarGroups(page), ['Overview', 'Account management']);
-    assert.deepEqual(await sidebarLinks(page), ['Dashboard', 'Applicant reviews']);
+    assert.deepEqual(await sidebarLinks(page), ['Dashboard', 'Account management']);
     for (const name of ['Role permissions', 'Account overrides', 'Permission catalogue', 'Access audit logs', 'System health']) {
       assert.equal(await page.getByRole('link', { name }).count(), 0, name);
     }
@@ -49,20 +46,21 @@ test('School Admin: one shell, Overview and Account management only, no governan
     const widget = page.locator('article').filter({ hasText: 'Pending applications' });
     assert.ok(!/\d/.test(await widget.innerText()));
     await widget.getByRole('button', { name: 'Open applicant reviews' }).click();
-    await page.getByRole('heading', { name: 'Applicant reviews', level: 1 }).waitFor();
+    await page.getByRole('heading', { name: 'Account management', level: 1 }).waitFor();
     const crumbs = await page.getByRole('navigation', { name: 'Breadcrumb' }).innerText();
     assert.equal(crumbs.replace(/\s+/g, ' ').trim(), 'Dashboard / Account management / Applicant reviews');
     const current = await page.locator('nav[aria-label="Breadcrumb"] [aria-current="page"]').innerText();
     assert.equal(current.replace(/[\s/]+/g, ' ').trim(), 'Applicant reviews');
+    assert.equal(await page.getByRole('tablist', { name: 'Account management' }).count(), 0);
+    assert.equal(new URL(page.url()).searchParams.get('view'), 'registration-review');
   }, '/dashboard');
 });
 
 test('Super Admin inherits School Admin operations and adds governance groups through permissions', async () => {
   await scene(server(superAdmin), async (page) => {
     await page.getByRole('heading', { name: 'Dashboard', level: 1 }).waitFor();
-    assert.deepEqual(await sidebarGroups(page),
-      ['Overview', 'Account management', 'Access control', 'Security & audit', 'System operations']);
     const links = await sidebarLinks(page);
+    assert.deepEqual(links, ['Dashboard', 'Account management', 'Access control management']);
     assert.equal(new Set(links).size, links.length, 'deduplicated');
     // Unfinished governance modules are labelled and open a not-available page, never a working one.
     // MT-03: one Access control management item (its tabs replace the former separate links).
@@ -70,7 +68,9 @@ test('Super Admin inherits School Admin operations and adds governance groups th
     assert.ok((await roleLink.innerText()).includes('Soon'));
     await roleLink.click();
     await page.getByRole('heading', { name: 'This module is not available yet' }).waitFor();
-    assert.ok((await page.locator('main').innerText()).includes('Soon'));
+    const features = page.getByRole('tablist', { name: 'Access control management' });
+    assert.deepEqual(await features.getByRole('tab').allTextContents(),
+      ['Access control (Soon)', 'Access audit logs (Soon)', 'Access reviews (Soon)', 'System health (Soon)']);
   }, '/dashboard');
 });
 
@@ -88,7 +88,7 @@ test('a direct URL to a module without permission is denied without revealing it
 test('an account with no modules sees the explanatory empty state', async () => {
   await scene(server(student), async (page) => {
     await page.getByRole('heading', { name: 'No modules are available to your account yet' }).waitFor();
-    assert.deepEqual(await sidebarGroups(page), ['Overview']);
+    assert.deepEqual(await sidebarLinks(page), ['Dashboard']);
     assert.equal(await page.getByRole('heading', { name: 'At a glance' }).count(), 0);
   }, '/dashboard');
 });
@@ -131,8 +131,8 @@ test('mobile drawer traps focus, closes on Escape and returns focus to the menu 
     assert.equal(await open.getAttribute('aria-expanded'), 'false');
     // Navigating from the drawer closes it.
     await open.click();
-    await page.getByRole('link', { name: 'Applicant reviews' }).click();
-    await page.getByRole('heading', { name: 'Applicant reviews', level: 1 }).waitFor();
+    await page.getByRole('link', { name: 'Account management' }).click();
+    await page.getByRole('heading', { name: 'Account management', level: 1 }).waitFor();
     assert.equal(await open.getAttribute('aria-expanded'), 'false');
   }, '/dashboard');
 });
@@ -147,22 +147,22 @@ test('desktop sidebar collapses to an icon rail and keeps accessible names', asy
     assert.equal(await expand.getAttribute('aria-expanded'), 'false');
     const width = (value) => page.waitForFunction((expected) => Math.round(document.querySelector('#workspace-sidebar').getBoundingClientRect().width) === expected, value);
     await width(64);
-    const applicantLink = page.getByRole('link', { name: 'Applicant reviews' });
+    const applicantLink = page.getByRole('link', { name: 'Account management' });
     await applicantLink.focus();
-    const tooltip = page.getByRole('tooltip', { name: 'Applicant reviews' });
+    const tooltip = page.getByRole('tooltip', { name: 'Account management' });
     await tooltip.waitFor();
     await page.keyboard.press('Escape');
     await tooltip.waitFor({ state: 'hidden' });
     assert.ok(await applicantLink.evaluate(element => element === document.activeElement));
     await applicantLink.click();
-    await page.getByRole('heading', { name: 'Applicant reviews', level: 1 }).waitFor();
+    await page.getByRole('heading', { name: 'Account management', level: 1 }).waitFor();
     await expand.click();
     await width(252);
     await toggle.click();
     await width(64);
     await page.setViewportSize({ width: 360, height: 900 });
     await page.getByRole('button', { name: 'Open navigation' }).click();
-    await applicantLink.getByText('Applicant reviews').waitFor();
+    await applicantLink.getByText('Account management').waitFor();
     await width(252);
   }, '/dashboard');
 });
@@ -273,7 +273,7 @@ test('keyboard focus rings are visible (3:1) on the sidebar, header and content 
       await page.reload();
       await page.getByRole('heading', { name: 'Dashboard', level: 1 }).waitFor();
       for (const target of [
-        page.getByRole('link', { name: 'Applicant reviews' }),
+        page.getByRole('link', { name: 'Account management' }),
         page.getByRole('button', { name: 'Collapse sidebar' }),
         page.getByRole('button', { name: 'Open applicant reviews' }),
       ]) {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { DashboardContext } from '../contexts/DashboardContext';
-import type { DashboardSubpage } from '../contexts/DashboardContext';
+import type { DashboardContextValue, DashboardSubpage } from '../contexts/DashboardContext';
 import DashboardShell from '../components/dashboard/DashboardShell';
 import { getWorkspaceSession, switchWorkspaceRole } from '../features/auth/session';
 import { ApiError } from '../api/client';
@@ -10,7 +10,9 @@ import { signOutMessage, signOutWorkspace } from '../features/auth/signOut';
 import { useSessionRevalidation } from '../hooks/useSessionRevalidation';
 import type { AuthenticatedWorkspaceSession } from '../features/auth/session';
 import {
+  accessControlTabFromSearch,
   canOpenDashboardView,
+  getAcademicTab,
   getDashboardHref,
   getDashboardView,
 } from '../features/dashboard/navigation';
@@ -57,9 +59,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('popstate', onHistory);
   }, []);
 
-  const navigate = useCallback((next: DashboardView, options?: { replace?: boolean }) => {
+  const navigate = useCallback<DashboardContextValue['navigate']>((next, options) => {
     if (state.status !== 'ready' || !canOpenDashboardView(next, state.session.permissions)) return;
-    const nextUrl = getDashboardHref(next);
+    const nextUrl = getDashboardHref(next, options?.tab);
     // A routing redirect replaces the entry, so Back never returns to a view that redirects again.
     if (options?.replace) window.history.replaceState(null, '', nextUrl);
     else window.history.pushState(null, '', nextUrl);
@@ -71,14 +73,14 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
   // A page inside the current view (WF-02.02 applicant detail). Only adds query parameters to
   // the same, already-permitted view; the view itself and every API call stay server-checked.
-  const openSubpage = useCallback((params: Record<string, string> | null) => {
+  const openSubpage = useCallback<DashboardContextValue['openSubpage']>((params, options) => {
     const base = getDashboardHref(view);
     const extra = params ? new URLSearchParams(params).toString() : '';
     const nextUrl = extra ? `${base}${base.includes('?') ? '&' : '?'}${extra}` : base;
     window.history.pushState(null, '', nextUrl);
     setSearch(window.location.search);
     if (!params) setSubpage(null);
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    if (options?.scroll !== false) window.scrollTo({ top: 0, behavior: 'auto' });
   }, [view]);
 
   // WF-01.04 P-02/P-03/P-04: re-read the server session when another tab signs
@@ -123,8 +125,19 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       const updated = await switchWorkspaceRole(roleId);
       // Use only freshly returned server permission hints after a confirmed switch.
       setState({ status: 'ready', session: updated });
-      window.history.replaceState(null, '', getDashboardHref('overview'));
-      setView('overview');
+      const latestSearch = window.location.search;
+      const current = getDashboardView(latestSearch);
+      if (!canOpenDashboardView(current, updated.permissions)) {
+        window.history.replaceState(null, '', getDashboardHref('overview'));
+        setView('overview');
+      } else {
+        // Keep the permitted view, dropping record-specific parameters from the previous scope.
+        const tab = current === 'academic-references' ? getAcademicTab(latestSearch, updated.permissions)?.id : undefined;
+        const nextHref = getDashboardHref(current, tab);
+        const accessTab = current === 'access-control' ? accessControlTabFromSearch(latestSearch) : null;
+        window.history.replaceState(null, '', accessTab ? `${nextHref}&tab=${accessTab}` : nextHref);
+        setView(current);
+      }
       setSearch(window.location.search);
       setSubpage(null);
     } catch (error) {
@@ -187,6 +200,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       <DashboardShell
         session={session}
         view={view}
+        search={search}
         viewPermitted={canOpenDashboardView(view, session.permissions)}
         subpage={subpage}
         openSubpage={openSubpage}

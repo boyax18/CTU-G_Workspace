@@ -7,9 +7,31 @@ import { contrastReport, DASHBOARD_TEXT } from './contrastProbe.mjs';
 
 process.env.VITE_WORKSPACE_ACCOUNT_STATUS_ENABLED = '1';
 
+test('tertiary account categories keep a shareable URL and restore the selected category', async () => {
+  await scene(server({ permissions: [READ, REVIEW] }).handle, async (page) => {
+    const module = page.getByRole('navigation', { name: 'Dashboard navigation' }).getByRole('link', { name: 'Account management' });
+    const secondary = page.getByRole('tablist', { name: 'Account management' });
+    const directory = secondary.getByRole('tab', { name: 'Account directory' });
+    const categories = page.getByRole('tablist', { name: 'Account categories' });
+    const instructor = categories.getByRole('tab', { name: 'Instructor' });
+    assert.equal(await module.getAttribute('aria-current'), 'page');
+    assert.equal(await directory.getAttribute('aria-selected'), 'true');
+    assert.equal(await instructor.getAttribute('aria-selected'), 'true');
+    await page.getByRole('table').getByText('0012345', { exact: true }).waitFor();
+    await categories.getByRole('tab', { name: 'Student' }).click();
+    await page.getByRole('table').getByText('BSIT - 3A', { exact: true }).waitFor();
+    await page.goBack();
+    assert.equal(await instructor.getAttribute('aria-selected'), 'true');
+    await page.reload();
+    assert.equal(await instructor.getAttribute('aria-selected'), 'true');
+    await page.getByRole('table').getByText('0012345', { exact: true }).waitFor();
+  }, VIEW + '&category=instructor');
+});
+
 const READ = 'accounts.school_accounts.read';
 const SUSPEND = 'accounts.school_accounts.suspend';
 const ACTIVATE = 'accounts.school_accounts.activate';
+const REVIEW = 'accounts.registration_requests.read';
 const API = '/api/v1/admin/school-accounts/';
 const VIEW = '/dashboard?view=account-directory';
 const session = (permissions) => ({ authenticated: true, account: { school_id: 'ADMIN-001', roles: ['Admin'] }, permissions });

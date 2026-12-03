@@ -1,6 +1,6 @@
 # CTU-G Workspace — Design Reference (for AI agents and frontend developers)
 
-_Updated 3 December 2026 for UI-07 and UI-08. React 19 and Tailwind CSS 4 use plain-CSS palette and typography tokens._
+_Updated 3 December 2026 for UI-09 and UI-10. React 19 and Tailwind CSS 4 use plain-CSS palette and typography tokens._
 
 This folder is the single design source for UI work. It records **what the current UI actually uses** (exact values, class names, file paths) and the **rules for new work**, so every screen looks and behaves the same no matter who or what builds it.
 
@@ -13,7 +13,7 @@ Agents: follow the exact values and class names here. Do not interpret adjective
 | [TOKENS.md](TOKENS.md) | Ivory, Emerald and Midnight palettes for public and dashboard surfaces, type scale, spacing, radius, elevation, z-index, icons, motion, breakpoints |
 | [COMPONENTS.md](COMPONENTS.md) | Existing components and canonical class strings, with every state (default, hover, active, focus-visible, disabled, loading, error) |
 | [PATTERNS.md](PATTERNS.md) | Layouts, responsive behavior, forms and validation, feedback, loading, empty and error states, tables, permission-gated UI, accessibility, microcopy |
-| [Dashboard shell and navigation](CTU-G_Workspace_Dashboard_Shell_and_Role-Based_Navigation_Design_v0.1.md) | Approved visual foundation, subsequent shell standards and proposed role navigation |
+| [Dashboard shell and navigation](CTU-G_Workspace_Dashboard_Shell_and_Role-Based_Navigation_Design_v0.1.md) | Approved visual foundation, current module catalogue and historical role navigation proposals |
 | [AUDIT.md](AUDIT.md) | Inconsistencies and defects found in the current UI, with proposed fixes. Read it before touching an affected area |
 
 ## Status labels used in these docs
@@ -33,7 +33,7 @@ The app has two visual surfaces with **surface-specific components with shared c
 | Routes | `/`, `/register`, `/register/verify`, `/forgot-password`, `/reset-password`, 404 | `/dashboard` (all `?view=` pages) |
 | Layout | `layouts/PublicLayout.tsx` | `layouts/DashboardLayout.tsx` → `components/dashboard/DashboardShell.tsx` |
 | Tokens and classes | `css/theme.css`: `--fg-*`, `--accent*`, `.surface-glass`, `.fg-*`, `.btn-*`, `.field` | `css/dashboard.css`: `--db-*`, `.dashboard-panel`, `.dashboard-heading`, `.dashboard-muted`, `.dashboard-eyebrow` |
-| Look | Tinted campus photo, responsive hero and form panels | Color-backed data surfaces, raised overview cards and a distinct sidebar |
+| Look | Tinted campus photo, responsive hero and form panels | Primary modules in the sidebar, horizontal feature buttons, underlined category tabs and readable data surfaces |
 | Motion | One-time entrance, menu and focus feedback | Drawer, rail, menu, card and dialog motion |
 
 New authenticated module pages (clearance, SSG finance, announcements and the rest) belong on the **dashboard surface**.

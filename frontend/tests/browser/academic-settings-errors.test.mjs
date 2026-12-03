@@ -265,15 +265,42 @@ test('exactly five interfaces, each shown only for its exact permission code; Su
   const full = server();
   await scene(full.handle, async (page) => {
     await page.getByRole('tablist', { name: 'Academic configuration' }).waitFor();
-    assert.deepEqual(await page.getByRole('tab').allTextContents(), TABS);
+    assert.deepEqual(await page.getByRole('tab').allTextContents(), ['School years & semesters (Soon)', ...TABS]);
     assert.equal(await page.getByRole('tab', { name: 'Subject offerings' }).count(), 0); // AC-V03
     assert.equal(await page.getByRole('tab', { name: 'Instructor assignments', exact: true }).count(), 0); // AC-V05 rename
   }, VIEW);
   const subjectsOnly = server({ permissions: ['clearance.subjects.manage'] });
   await scene(subjectsOnly.handle, async (page) => {
-    await page.getByRole('tablist', { name: 'Academic configuration' }).waitFor();
-    assert.deepEqual(await page.getByRole('tab').allTextContents(), ['Subjects']);
+    await page.getByRole('heading', { name: 'Subjects', level: 2 }).waitFor();
+    assert.equal(await page.getByRole('tablist', { name: 'Academic configuration' }).count(), 0);
+    await page.getByRole('table', { name: 'Subjects' }).waitFor();
+    assert.equal(await page.getByRole('link', { name: 'Academic configuration' }).getAttribute('href'),
+      '/dashboard?view=academic-references&tab=subjects');
   }, VIEW);
+});
+
+test('the academic module keeps tab URLs, keyboard focus, history and reload', async () => {
+  const fake = server();
+  await scene(fake.handle, async (page) => {
+    const nav = page.getByRole('navigation', { name: 'Dashboard navigation' });
+    const module = nav.getByRole('link', { name: 'Academic configuration' });
+    assert.equal(await module.getAttribute('aria-current'), 'page');
+    const tabs = page.getByRole('tablist', { name: 'Academic configuration' });
+    const subjects = tabs.getByRole('tab', { name: 'Subjects', exact: true });
+    await subjects.focus();
+    await subjects.press('ArrowRight');
+    const sections = tabs.getByRole('tab', { name: 'Class sections', exact: true });
+    assert.equal(await sections.getAttribute('aria-selected'), 'true');
+    assert.equal(await sections.evaluate((element) => element === document.activeElement), true);
+    assert.equal(new URL(page.url()).searchParams.get('tab'), 'sections');
+    await page.goBack();
+    assert.equal(await subjects.getAttribute('aria-selected'), 'true');
+    await page.goForward();
+    assert.equal(await sections.getAttribute('aria-selected'), 'true');
+    await page.reload();
+    assert.equal(await sections.getAttribute('aria-selected'), 'true');
+    await page.getByRole('table', { name: 'Class sections' }).waitFor();
+  }, VIEW + '&tab=subjects');
 });
 
 test('courses: table, fixed conflict copy, view, delete of an unused course and retire of a used one', async () => {

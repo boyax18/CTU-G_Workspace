@@ -25,10 +25,9 @@ import type { AccountStatusAction, SchoolAccountDetail, StatusHistoryEntry } fro
 
 const SUSPEND = 'accounts.school_accounts.suspend';
 const ACTIVATE = 'accounts.school_accounts.activate';
-const ring = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)] disabled:cursor-not-allowed disabled:opacity-50';
-const secondaryButton = `dashboard-outline-button inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors ${ring}`;
-const primaryButton = `dashboard-primary-link inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${ring}`;
-const destructiveButton = `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#b91c1c] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#991b1b] ${ring}`;
+const secondaryButton = 'dashboard-action dashboard-outline-button';
+const primaryButton = 'dashboard-action dashboard-primary-link';
+const destructiveButton = 'dashboard-action dashboard-destructive-button';
 
 type Loaded = { status: 'loading' } | { status: 'failed'; code: string } | { status: 'ready'; data: SchoolAccountDetail };
 type Phase = 'idle' | 'confirming' | 'submitting';
@@ -353,7 +352,7 @@ export default function AccountDetailPanel({ raw, onBack, onChanged }: Props) {
         onClose={() => setPhase('idle')}
         actions={(
           <>
-            <button type="button" className={secondaryButton} disabled={busy} onClick={() => setPhase('idle')}>Cancel</button>
+            <button type="button" className="dashboard-action dashboard-tertiary-button" disabled={busy} onClick={() => setPhase('idle')}>Cancel</button>
             <button type="button" className={data.is_active ? destructiveButton : primaryButton} disabled={busy} onClick={confirm}>
               {busy ? (data.is_active ? 'Deactivating…' : 'Reactivating…') : (data.is_active ? 'Confirm deactivation' : 'Confirm reactivation')}
             </button>

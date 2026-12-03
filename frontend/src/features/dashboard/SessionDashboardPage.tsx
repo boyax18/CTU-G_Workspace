@@ -2,8 +2,8 @@
  * The shell renders the breadcrumbs and the page h1; views start their sections at h2.
  */
 import { useDashboardContext } from '../../hooks/useDashboardContext';
-import { canOpenDashboardView, getDashboardItem, getVisibleNavGroups } from './navigation';
-import type { DashboardNavItem, DashboardView } from './navigation';
+import { canOpenDashboardView, getDashboardItem, getModuleEntry, getVisibleDashboardModules } from './navigation';
+import type { DashboardView, VisibleDashboardModule } from './navigation';
 import type { CSSProperties } from 'react';
 import campusPhoto from '../../assets/campus-building.jpg';
 import DashboardIcon from '../../components/dashboard/DashboardIcon';
@@ -65,8 +65,9 @@ function getWidgets(permissions: readonly string[]): Widget[] {
   return widgets;
 }
 
-function ModuleCard({ item, onOpen }: { item: DashboardNavItem; onOpen: () => void }) {
-  const soon = item.integration === 'planned';
+function ModuleCard({ module, onOpen }: { module: VisibleDashboardModule; onOpen: () => void }) {
+  const entry = getModuleEntry(module);
+  const soon = entry.integration === 'planned';
   return (
     <button
       type="button"
@@ -75,14 +76,16 @@ function ModuleCard({ item, onOpen }: { item: DashboardNavItem; onOpen: () => vo
     >
       <span className="flex w-full items-start justify-between gap-3">
         <span className="dashboard-placeholder-icon flex h-11 w-11 items-center justify-center rounded-xl">
-          <DashboardIcon name={item.icon} />
+          <DashboardIcon name={module.icon} />
         </span>
         <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${soon ? 'dashboard-muted' : 'dashboard-heading'}`}>
           {soon ? 'Soon' : 'Available'}
         </span>
       </span>
-      <span className="dashboard-heading type-card mt-4">{item.label}</span>
-      <span className="dashboard-muted mt-1 text-sm leading-relaxed">{item.description}</span>
+      <span className="dashboard-heading type-card mt-4">{module.label}</span>
+      <span className="dashboard-muted mt-1 text-sm leading-relaxed">
+        {module.features.length === 1 ? entry.description : 'Open the module to see its available features.'}
+      </span>
     </button>
   );
 }
@@ -95,7 +98,7 @@ function Overview() {
   );
   const displayRole = currentRole?.role_name === 'Admin' ? 'School Admin' : currentRole?.role_name;
   const widgets = getWidgets(permissions);
-  const groups = getVisibleNavGroups(permissions, 'main').filter((group) => group.id !== 'overview');
+  const modules = getVisibleDashboardModules(permissions).filter((module) => module.id !== 'overview');
 
   return (
     <div className="space-y-8">
@@ -140,18 +143,12 @@ function Overview() {
           <h2 id="dashboard-modules" className="dashboard-heading type-section">Your modules</h2>
           <p className="dashboard-muted text-xs">Shown from your effective permissions, never from role names.</p>
         </div>
-        {groups.length === 0 ? <NoModules /> : (
-          <div className="space-y-6">
-            {groups.map((group) => (
-              <section key={group.id} aria-labelledby={`modules-${group.id}`}>
-                <h3 id={`modules-${group.id}`} className="dashboard-eyebrow mb-3">{group.label}</h3>
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {group.items.map((item) => (
-                    <ModuleCard key={item.id} item={item} onOpen={() => navigate(item.id)} />
-                  ))}
-                </div>
-              </section>
-            ))}
+        {modules.length === 0 ? <NoModules /> : (
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {modules.map((module) => {
+              const entry = getModuleEntry(module);
+              return <ModuleCard key={module.id} module={module} onOpen={() => navigate(entry.view, { tab: entry.tab })} />;
+            })}
           </div>
         )}
       </section>

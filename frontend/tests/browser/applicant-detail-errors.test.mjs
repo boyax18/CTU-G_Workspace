@@ -61,6 +61,33 @@ async function until(check, label) {
 }
 const crumbs = async (page) => (await page.getByRole('navigation', { name: 'Breadcrumb' }).innerText()).replace(/\s+/g, ' ').trim();
 
+test('a confirmed role switch retains only the permitted view and clears the previous record scope', async () => {
+  const fake = server();
+  const choices = [{ role_id: 1, role_name: 'Admin' }, { role_id: 2, role_name: 'Records assistant' },
+    { role_id: 3, role_name: 'Instructor' }];
+  fake.state.session = { ...admin, account: { ...admin.account, roles: choices.map((role) => role.role_name) },
+    role_context: { enabled: true, active_role_id: 1, choices } };
+  await scene((args) => {
+    if (!args.path.endsWith('/role-context/')) return fake.handle(args);
+    const { role_id } = args.request.postDataJSON();
+    fake.state.session = { ...fake.state.session, permissions: role_id === 2 ? [READ] : [],
+      role_context: { enabled: true, active_role_id: role_id, choices } };
+    return args.respond(fake.state.session);
+  }, async (page, seen) => {
+    await page.getByRole('heading', { name: 'Maria Luz Santos' }).waitFor();
+    const role = page.getByRole('combobox', { name: 'Active role' });
+    await role.selectOption('2');
+    await page.waitForURL(`**${VIEW}`);
+    await page.getByRole('table').waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Maria Luz Santos' }).count(), 0);
+    assert.equal(await page.getByRole('link', { name: 'Account management' }).getAttribute('aria-current'), 'page');
+    await role.selectOption('3');
+    await page.waitForURL('**/dashboard');
+    assert.equal(await page.getByRole('link', { name: 'Account management' }).count(), 0);
+    assert.deepEqual(seen.mutations.map(({ body }) => body.role_id), [2, 3]);
+  }, VIEW + '&applicant=5001');
+});
+
 test('a reviewer opens one application read-only: three panels, exact evidence wording, no decision controls', async () => {
   const fake = server();
   await scene(fake.handle, async (page) => {
@@ -69,7 +96,7 @@ test('a reviewer opens one application read-only: three panels, exact evidence w
     await page.getByRole('heading', { name: 'Maria Luz Santos', level: 2 }).waitFor();
     assert.ok(page.url().endsWith('applicant=5001'));
     assert.equal(await crumbs(page), 'Dashboard / Account management / Applicant reviews / CTU-G ID 7240001');
-    assert.equal(await page.locator('h1').innerText(), 'Applicant reviews');
+    assert.equal(await page.locator('h1').innerText(), 'Account management');
     // Focus moves to the applicant heading for keyboard and screen-reader users.
     assert.ok(await page.getByRole('heading', { name: 'Maria Luz Santos', level: 2 }).evaluate((el) => el === document.activeElement));
     const main = await page.locator('main').innerText();

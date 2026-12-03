@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import Modal from '../../components/common/Modal.tsx';
+import DashboardSearchField from '../../components/dashboard/DashboardSearchField';
 import { ApiError } from '../../api/client.ts';
 import { Field, SearchableSelect } from '../academic/config/configUi.tsx';
 import { badgeClass, fieldClass } from '../academic/academicStyles.ts';
@@ -16,8 +17,8 @@ import type { RoleChoice, PermissionChoice, PermissionDirectory, PermissionProte
 import type { AuditReason } from './accessControlManagementConfig.ts';
 import { ReasonSelect } from './accessControlUi.tsx';
 
-const button = 'dashboard-outline-button min-h-11 rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)]';
-const primary = 'dashboard-primary-link min-h-11 rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)]';
+const button = 'dashboard-action dashboard-outline-button';
+const primary = 'dashboard-action dashboard-primary-link';
 type Pending = { permission: PermissionChoice; action: 'grant' | 'revoke' };
 const PROTECTION: Record<PermissionProtection, string> = {
   governance: 'Governance · Protected',
@@ -178,7 +179,7 @@ export default function RolePermissionsPanel({ permissions }: { permissions: rea
         {chosen.kind === 'custom' && <p className="dashboard-muted mt-3 text-sm">Custom role: only ordinary permissions that the reviewed catalogue gives Students or Instructors can be granted. Governance and administration permissions are never available.</p>}
         <div className="mt-4 grid gap-3 md:grid-cols-3">
           <Field id={`${ids}-filter`} label="Filter permissions">
-            <input id={`${ids}-filter`} type="search" value={query} maxLength={100} onChange={e => setQuery(e.target.value)}
+            <DashboardSearchField id={`${ids}-filter`} value={query} maxLength={100} onChange={e => setQuery(e.target.value)}
               placeholder="Permission code, name, or service" className={fieldClass} />
           </Field>
           <Field id={`${ids}-service`} label="Service">
@@ -217,7 +218,7 @@ export default function RolePermissionsPanel({ permissions }: { permissions: rea
       </section>}
       <Modal open={pending !== null} busy={busy} onClose={() => setPending(null)}
         title={pending?.action === 'grant' ? 'Grant permission?' : 'Revoke permission?'}
-        actions={<><button type="button" className={button} disabled={busy} onClick={() => setPending(null)}>Cancel</button>
+        actions={<><button type="button" className="dashboard-action dashboard-tertiary-button" disabled={busy} onClick={() => setPending(null)}>Cancel</button>
           <button type="button" className={primary} disabled={busy} onClick={confirm}>{busy ? 'Saving…' : 'Confirm change'}</button></>}>
         <p className="dashboard-heading break-all text-sm">{pending?.permission.permission_code} — {chosen?.role_name}</p>
         <p className="dashboard-muted mt-2 text-sm">This change affects accounts holding the role. The server will recheck authorization and record the change and reason in the access audit log.</p>

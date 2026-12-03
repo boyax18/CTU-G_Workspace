@@ -1,5 +1,7 @@
 /* Shared palette and surface roles. ThemeProvider controls the compatibility classes. */
 :root {
+  --destructive-action: #b91c1c;
+  --destructive-action-hover: #991b1b;
   color-scheme: light;
   --light-ivory: #F5F3ED;
   --light-white: #FFFFFF;

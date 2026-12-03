@@ -188,8 +188,9 @@ test('AC-V06: one editable decimal Units input replaces lecture and laboratory u
   const ui = readFileSync(new URL('../src/features/academic/config/configUi.tsx', import.meta.url), 'utf8');
   assert.match(ui, /validate=\{props\.validate\}/);
   assert.match(tsx, /validate=\{subjectFieldErrors\}/);
-  const panel = readFileSync(new URL('../src/features/academic/AcademicSettingsPanel.tsx', import.meta.url), 'utf8');
-  const labels = [...panel.matchAll(/\{ id: '([a-z]+)', label: '([^']+)'/g)].map((m) => m[2]);
+  const registry = readFileSync(new URL('../src/features/dashboard/navigation.ts', import.meta.url), 'utf8');
+  const academicTabs = registry.split('const ACADEMIC_TABS = [')[1].split('] as const')[0];
+  const labels = [...academicTabs.matchAll(/\{ id: '([a-z]+)', label: '([^']+)'/g)].map((m) => m[2]);
   // CHANGED EXPECTATION (AC-V03/AC-V05): Subject offerings removed; Instructor assignments renamed.
   assert.deepEqual(labels, ['Courses', 'Subjects', 'Class sections', 'Curriculum', 'Instructor subject assignments']);
 });

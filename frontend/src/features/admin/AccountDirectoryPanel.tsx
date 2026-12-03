@@ -10,6 +10,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, MouseEvent } from 'react';
 import MiniFeatureTabs from '../../components/dashboard/MiniFeatureTabs';
+import DashboardSearchField from '../../components/dashboard/DashboardSearchField';
 import { useDashboardContext } from '../../hooks/useDashboardContext';
 import AccountDetailPanel from './AccountDetailPanel';
 import AccountStatusBadge from './AccountStatusBadge';
@@ -32,9 +33,8 @@ const SEARCH_LABEL: Record<AccountCategory, string> = {
   student: 'Search CTU-G ID, name or class section', instructor: 'Search CTU-G ID or name',
 };
 const ring = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)]';
-const fieldClass = `dashboard-panel min-h-11 rounded-lg border px-3 py-2 text-sm ${ring}`;
-const primaryButton = `dashboard-primary-link inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${ring} disabled:cursor-not-allowed disabled:opacity-50`;
-const secondaryButton = `dashboard-outline-button inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors ${ring} disabled:cursor-not-allowed disabled:opacity-50`;
+const fieldClass = 'dashboard-panel dashboard-field';
+const secondaryButton = 'dashboard-action dashboard-outline-button';
 
 function failureMessage(code: string): { title: string; detail: string; retry: boolean } {
   switch (code) {
@@ -77,17 +77,30 @@ export default function AccountDirectoryPanel() {
   const ids = useId();
   const base = `${ids.replace(/:/g, '')}-accounts`;
   const { search, openSubpage } = useDashboardContext();
-  const accountParam = new URLSearchParams(search).get('account');
+  const params = new URLSearchParams(search);
+  const accountParam = params.get('account');
+  const category: AccountCategory = params.get('category') === 'instructor' ? 'instructor' : 'student';
+  const categoryParams = category === 'instructor' ? { category } : null;
   const lastOpened = useRef<number | null>(null);
   const openedFromList = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
-  const [category, setCategory] = useState<AccountCategory>('student');
+  const [previousCategory, setPreviousCategory] = useState(category);
   const [draft, setDraft] = useState<Filters>(DEFAULT);
   const [applied, setApplied] = useState<Filters>(DEFAULT);
   const [page, setPage] = useState(1);
   const [version, setVersion] = useState(0);
   const [listing, setListing] = useState<Listing>({ status: 'loading' });
   const [searchError, setSearchError] = useState('');
+
+  if (previousCategory !== category) {
+    // Switching the URL category resets search and pagination, keeping the status filter.
+    setPreviousCategory(category);
+    setDraft({ ...draft, q: '' });
+    setApplied({ ...applied, q: '' });
+    setSearchError('');
+    setListing({ status: 'loading' });
+    setPage(1);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -117,23 +130,17 @@ export default function AccountDirectoryPanel() {
   }
 
   function choose(next: AccountCategory) {
-    if (next === category) return;
-    // Each table has its own search fields: the search starts empty; the status filter carries over.
-    const filters = { ...applied, q: '' };
-    setCategory(next);
-    setDraft({ ...draft, q: '' });
-    setSearchError('');
-    reload({ filters, page: 1 });
+    if (next !== category) openSubpage(next === 'instructor' ? { category: next } : null, { scroll: false });
   }
 
   function openAccount(id: number) {
     lastOpened.current = id;
     openedFromList.current = true;
-    openSubpage({ account: String(id) });
+    openSubpage({ ...categoryParams, account: String(id) });
   }
 
   function backToList() {
-    if (openedFromList.current) { openedFromList.current = false; window.history.back(); } else openSubpage(null);
+    if (openedFromList.current) { openedFromList.current = false; window.history.back(); } else openSubpage(categoryParams);
   }
 
   function apply(event: FormEvent<HTMLFormElement>) {
@@ -164,28 +171,26 @@ export default function AccountDirectoryPanel() {
 
   return (
     <div className="space-y-5">
+      <MiniFeatureTabs size="sm" label="Account categories" idBase={base} tabs={CATEGORIES} selected={category} onSelect={choose} />
       <section className="dashboard-panel rounded-2xl border p-4 sm:p-6" aria-labelledby={`${ids}-title`} aria-busy={loading}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-tab-${category}`}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 id={`${ids}-title`} className="dashboard-heading text-lg font-semibold">School accounts</h2>
             <p className="dashboard-muted mt-1 text-xs">Approved accounts you may manage, by Student or Instructor role. Every other assigned role
               is shown in the Roles column. Administrator accounts are not listed. Up to 20 are shown per page.</p>
           </div>
           <button type="button" className={secondaryButton} disabled={loading} onClick={() => reload()}>Refresh list</button>
-        </div>
-        <div className="mt-4">
-          <MiniFeatureTabs label="Account categories" idBase={base} tabs={CATEGORIES} selected={category} onSelect={choose} />
-        </div>
-        <div role="tabpanel" id={`${base}-panel`} aria-labelledby={`${base}-tab-${category}`}>
+          </div>
           <form role="search" aria-label={`${noun} accounts`} noValidate onSubmit={apply}
             className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-end">
-            <label className="dashboard-muted flex min-w-0 flex-col gap-1 text-xs font-medium">
+            <label className="dashboard-field-label">
               {SEARCH_LABEL[category]}
-              <input ref={searchRef} type="search" value={draft.q} maxLength={ACCOUNT_SEARCH_MAX} autoComplete="off" spellCheck={false}
+              <DashboardSearchField ref={searchRef} value={draft.q} maxLength={ACCOUNT_SEARCH_MAX} autoComplete="off" spellCheck={false}
                 aria-invalid={searchError ? true : undefined} aria-describedby={searchError ? `${ids}-search-error` : undefined}
-                onChange={(e) => { setDraft({ ...draft, q: e.target.value }); setSearchError(''); }} className={`${fieldClass} w-full`} />
+                onChange={(e) => { setDraft({ ...draft, q: e.target.value }); setSearchError(''); }} />
             </label>
-            <label className="dashboard-muted flex min-w-0 flex-col gap-1 text-xs font-medium">
+            <label className="dashboard-field-label">
               Status
               <select value={draft.status} className={`${fieldClass} w-full`}
                 onChange={(e) => setDraft({ ...draft, status: e.target.value as Filters['status'] })}>
@@ -195,7 +200,7 @@ export default function AccountDirectoryPanel() {
               </select>
             </label>
             <div className="flex flex-wrap gap-2">
-              <button type="submit" className={primaryButton} disabled={loading}>Apply filters</button>
+              <button type="submit" className={secondaryButton} disabled={loading}>Apply filters</button>
               {filtered && <button type="button" className={secondaryButton} disabled={loading}
                 onClick={() => { setDraft(DEFAULT); setSearchError(''); reload({ filters: DEFAULT, page: 1 }); }}>Clear</button>}
             </div>
@@ -225,7 +230,7 @@ export default function AccountDirectoryPanel() {
           )}
           {data && rows.length > 0 && (
             <div className="relative mt-4 overflow-x-auto">
-              <table className="w-full min-w-[580px] text-left text-sm">
+              <table className="dashboard-record-table w-full min-w-[580px] text-left text-sm">
                 <caption className="sr-only">{noun} accounts</caption>
                 <thead><tr className="dashboard-muted border-b text-xs uppercase tracking-wide">
                   {COLUMNS[category].map((h) => <th key={h} scope="col" className="px-2 py-3">{h}</th>)}</tr></thead>
@@ -242,7 +247,7 @@ export default function AccountDirectoryPanel() {
             </div>
           )}
           {data && (page > 1 || data.has_next) && (
-            <nav aria-label="Pages" className="mt-4 flex items-center justify-between gap-3">
+            <nav aria-label="Pages" className="dashboard-pagination">
               <button type="button" className={secondaryButton} disabled={page <= 1} onClick={() => reload({ page: page - 1 })}>Previous</button>
               <span className="dashboard-muted text-sm">Page {page}</span>
               <button type="button" className={secondaryButton} disabled={!data.has_next} onClick={() => reload({ page: page + 1 })}>Next</button>

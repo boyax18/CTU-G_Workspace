@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import DashboardIcon from './DashboardIcon';
 
-const secondaryButton = 'dashboard-outline-button inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)]';
+const secondaryButton = 'dashboard-action dashboard-outline-button';
 
 interface StateProps {
   icon?: 'shield' | 'clipboard' | 'list';

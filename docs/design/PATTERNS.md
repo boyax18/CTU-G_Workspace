@@ -22,7 +22,7 @@ The hero uses `.public-hero-layout` and the styled `#login` panel. Sign In scrol
 ### 1.3 Dashboard view (Current: `features/dashboard/SessionDashboardPage.tsx`)
 
 ```tsx
-// The shell renders <Breadcrumbs/> and <PageHeader title={item.label} description={item.description}/>.
+// The shell renders <Breadcrumbs/> and <PageHeader title={activeModule.label} description={item.description}/>.
 <div className="space-y-5">
   <section className="dashboard-panel rounded-2xl border p-4 sm:p-6" aria-labelledby="…">
     <h2 id="…" className="dashboard-heading type-section">Pending applications</h2>
@@ -52,7 +52,7 @@ Touch targets: new controls are **at least 44×44px** on touch layouts (`min-h-1
 
 Test at 360, 768, 1024 and 1440px. No horizontal page scroll at 360px. Only tables may scroll horizontally, inside their wrapper.
 
-**Standard for UI-09 navigation.** The current sidebar widths are 252px expanded and 64px collapsed. Level 1 is the primary module sidebar. Level 2 is horizontal mini-feature navigation. Level 3 is for optional categories and sub-features. Keep functional actions separate and reuse the existing registry and `MiniFeatureTabs.tsx` where applicable. The master module groupings in the dashboard shell design are **Proposed**.
+**Current management flow.** The H1 names the active module. Follow it with secondary feature buttons, any existing tertiary category tabs, the search/filter toolbar and permitted actions, records or forms, then pagination. Omit the secondary row for a single destination. Use wrapping navigation on small screens. Keep long tables inside their scroll wrapper or reuse their mobile record list. Keep selection, validation and request behavior with the feature that owns it.
 
 ## 3. Forms and validation (Standard, matching the current registration and login forms)
 

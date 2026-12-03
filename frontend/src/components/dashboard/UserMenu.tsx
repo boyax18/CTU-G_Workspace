@@ -99,7 +99,7 @@ export default function UserMenu({ schoolId, roles, items, navigate, signOut, si
           {items.map((item) => (
             <button key={item.id} type="button" role="menuitem" tabIndex={-1}
               onClick={() => choose(item.id)}
-              className="dashboard-heading flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-[var(--db-accent-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--db-focus)]">
+              className="dashboard-account-menu-item">
               <DashboardIcon name={item.icon} />
               <span className="flex-1">{item.label}</span>
               {item.integration === 'planned' && <span className="dashboard-muted text-xs">Soon</span>}
@@ -108,7 +108,7 @@ export default function UserMenu({ schoolId, roles, items, navigate, signOut, si
           <div role="separator" className="my-1 border-t border-[var(--db-edge)]" />
           <button type="button" role="menuitem" tabIndex={-1} disabled={signingOut}
             onClick={() => { close(false); signOut(); }}
-            className="dashboard-heading flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-[var(--db-accent-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--db-focus)] disabled:cursor-not-allowed disabled:opacity-50">
+            className="dashboard-account-menu-item">
             <DashboardIcon name="signout" />
             {signingOut ? 'Signing out…' : 'Sign out of Workspace'}
           </button>

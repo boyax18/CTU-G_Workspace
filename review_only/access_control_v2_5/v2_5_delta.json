@@ -7,12 +7,12 @@
   },
   "addendum": {
     "path": "review_only/access_control_v2_5/ADDENDUM_PROPOSED.md",
-    "sha256": "bf03fd6c2a53faf7ce949aa42805acacb05f1c0327509b75d245d31826d5acaf"
+    "sha256": "0c0e015cdd286fba64ecf21c4f8b36a9d3c2323274a52cd32df295f7b3ebb982"
   },
   "result": {
     "schema_version": "static-catalogue-v2.5",
     "manifest_version": "catalogue-v2.5",
-    "source_revision": "v2.5-candidate-1"
+    "source_revision": "v2.5-candidate-2"
   },
   "operations": [
     {
@@ -23,6 +23,6 @@
   ],
   "independent_review": {
     "status": "OPEN",
-    "note": "Candidate only; owner authorization pending; independent governance and pin approval not performed. Provisioning on ctug_workspace NOT_AUTHORIZED."
+    "note": "Candidate 2 (custom roles only). Owner local-development authorization recorded separately; independent governance and pin approval not performed. Provisioning on ctug_workspace needs a separate instruction."
   }
 }

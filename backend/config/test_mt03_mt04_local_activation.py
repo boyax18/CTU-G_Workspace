@@ -9,6 +9,7 @@ Run: python manage.py test config.test_mt03_mt04_local_activation --settings=con
   unfinished clearance signing switch is never read from the environment.
 """
 
+import ast
 import importlib
 import re
 from pathlib import Path
@@ -54,12 +55,27 @@ def api_routes(urlconf):
     return list(walk(get_resolver(urlconf).url_patterns))
 
 
+READY = {"mt03_access_control": [], "mt04_signatures": [], "v25_clearance_delegation": []}
+
+
 class LauncherRegistryTests(SimpleTestCase):
+    def test_without_verified_database_prerequisites_nothing_is_set(self):
+        local = registry.mode_environment("local", env={})  # R1: unverified -> fail closed
+        status = {f["key"]: f["status"] for f in local["features"]}
+        self.assertEqual((status["mt03.access_control_management"], status["mt04.signatures"],
+                          status["mt03.custom_role_delegation"]), ("blocked", "blocked", "blocked"))
+        for name in (*MARKERS, "WORKSPACE_SIGNATURES_ENABLED", "CTUG_MT03_DELEGATION_LOCAL_ACK"):
+            self.assertNotIn(name, local["backend_env"], name)
+        for flag in FLAGS:
+            self.assertEqual(local["frontend_env"][flag], "0", flag)
+
     def test_local_mode_sets_exactly_the_authorized_markers_and_lan_sets_none(self):
-        local = registry.mode_environment("local", env={})
-        lan = registry.mode_environment("lan", lan_ip="192.168.7.20", env={})
+        local = registry.mode_environment("local", env={}, database={**READY, "v25_clearance_delegation": ["x"]})
+        lan = registry.mode_environment("lan", lan_ip="192.168.7.20", env={}, database=READY)
         status = {f["key"]: f["status"] for f in local["features"]}
         self.assertEqual((status["mt03.access_control_management"], status["mt04.signatures"]), ("available", "available"))
+        self.assertEqual(status["mt03.custom_role_delegation"], "blocked")
+        self.assertNotIn("CTUG_MT03_DELEGATION_LOCAL_ACK", local["backend_env"])
         for name, value in MARKERS.items():
             self.assertEqual(local["backend_env"].get(name), value, name)
             self.assertNotIn(name, lan["backend_env"], name)
@@ -84,7 +100,14 @@ class DefaultsTests(SimpleTestCase):
                                 ("WORKSPACE_CUSTOM_ROLE_MUTATIONS_ENABLED", "CTUG_MT03_LOCAL_MUTATION_ACK"),
                                 ("WORKSPACE_PERMISSION_CATALOGUE_ENABLED", "CTUG_MT03_CATALOGUE_LOCAL_ACK")):
             self.assertRegex(source, rf'{setting} = \(?\s*os\.environ\.get\("{marker}"\) == "LOCAL_MT03_[A-Z_]+"', setting)
-        self.assertIn("ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED = False", source)
+        # v2.5 delegation (custom roles only): its own process-only marker; OFF and an empty policy by default.
+        self.assertIn('os.environ.get("CTUG_MT03_DELEGATION_LOCAL_ACK") == "LOCAL_V25_CLEARANCE_CUSTOM_ROLES"', source)
+        self.assertIn("ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED = _V25_CLEARANCE_DELEGATION", source)
+        self.assertIn("} if _V25_CLEARANCE_DELEGATION else {}", source)
+        self.assertEqual(source.count("ACCESS_CONTROL_DELEGATION_POLICY ="), 1)
+        from apps.access_control.catalogue import validation_v2_5 as v25
+        policy = re.search(r"ACCESS_CONTROL_DELEGATION_POLICY = (\{.*?\}) if _V25", source, re.DOTALL).group(1)
+        self.assertEqual(ast.literal_eval(policy), v25.policy_as_settings())  # exactly the reviewed policy
         decision = (CONFIG / "review_decision_local_settings.py").read_text(encoding="utf-8")
         self.assertIn('os.environ.get("CTUG_ACCESS_CONTROL_LOCAL_ROUTES_ACK") == "LOCAL_MT03_WF0301_WF0304"', decision)
         base = (CONFIG / "settings.py").read_text(encoding="utf-8")

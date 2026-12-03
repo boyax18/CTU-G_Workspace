@@ -15,8 +15,9 @@ state_changed. The Technical Super Admin role and its six governance permissions
 as catalogue v2 defines them (composition.application_super_admin, bound only to Technical Super
 Admin) on the first grant, and verified on every later grant; inconsistent state is refused, never
 repaired. MT-03 (owner-approved 3 Dec 2026): the role may additionally hold ONLY the explicitly authorized
-governance bindings in AUTHORIZED_EXTRA_BINDINGS, each verified against the validated, owner-authorized
-pinned catalogue (v2.4); they are never created here, and any other extra binding is still refused. The last effective Technical Super Admin is never removed (D-88).
+governance bindings in AUTHORIZED_EXTRA_BINDINGS, each verified against its own validated, owner-authorized
+pinned catalogue revision (v2.4 custom roles; v2.5 clearance delegation, 3 Dec 2026); they are never created
+here, and any other extra binding is still refused. The last effective Technical Super Admin is never removed (D-88).
 
 Targets (default deny, checked before any data read): the disposable MySQL test database, or the local
 development database through the D-93/D-95 development gate (owner-authorized implementation 19 Nov 2026;
@@ -40,6 +41,7 @@ from apps.accounts.models import Account
 
 from .audit import record_access_audit_receipt
 from .catalogue import validation_v2_4 as v24
+from .catalogue import validation_v2_5 as v25
 from .catalogue.validation_v2 import validate_manifest
 from .models import AccountRole, Permission, Role, RolePermission, Service
 from .role_management import (
@@ -71,8 +73,13 @@ ROLE_CREATE = "framework.role.create"
 BINDING_CREATE = "framework.role_binding.create"
 # Exact governance codes the Technical Super Admin role may hold beyond the six catalogue v2 codes, and the
 # validated catalogue that must define each one as a GOV access_control code default-bound ONLY to that role.
-# Adding a code here requires its own owner authorization and pinned catalogue revision.
-AUTHORIZED_EXTRA_BINDINGS = {v24.CUSTOM_ROLES_CODE: "catalogue-v2.4"}
+# Adding a code here requires its own owner authorization and pinned catalogue revision. Each code is verified
+# against ITS revision only: catalogue v2.4 (owner, 2 Dec 2026) and v2.5 (owner, 3 Dec 2026, clearance delegation
+# for custom roles only), both for local development with independent review OPEN.
+AUTHORIZED_EXTRA_BINDINGS = {v24.CUSTOM_ROLES_CODE: "catalogue-v2.4",
+                             v25.DELEGATE_CLEARANCE_CODE: "catalogue-v2.5"}
+_AUTHORIZED_CATALOGUES = {"catalogue-v2.4": (v24, v24.CatalogueV24ValidationError),
+                          "catalogue-v2.5": (v25, v25.CatalogueV25ValidationError)}
 
 
 def _development_configuration():
@@ -248,25 +255,36 @@ def _governance_definitions():
     return codes, {code: permissions[code] for code in codes}, role
 
 
-def _authorized_extra_definitions(core_codes):
-    """Definitions of the authorized extra bindings, or {} (fail closed) if the pinned v2.4 chain or the owner's
-    local-development authorization does not validate, or a definition differs from the authorized shape."""
+def _authorized_catalogue(revision):
+    """The validated, owner-authorized catalogue data of one revision, or None (fail closed)."""
+    entry = _AUTHORIZED_CATALOGUES.get(revision)
+    if entry is None:
+        return None
+    module, error = entry
     try:
-        v24.require_local_development_authorization()
-        data = v24.validate_catalogue().data
-    except v24.CatalogueV24ValidationError:
-        return {}
-    permissions = {p["permission_code"]: p for p in data["permissions"]}
-    bound = {}
-    for b in data["default_bindings"]:
-        bound.setdefault(b["permission_code"], set()).add(b["role_name"])
-    blocked = {b["permission_code"] for b in data["blocked_permissions"]}
-    result = {}
-    for code in AUTHORIZED_EXTRA_BINDINGS:
-        definition = permissions.get(code)
-        if (code in core_codes or definition is None or code in blocked or bound.get(code) != {TECHNICAL}
+        module.require_local_development_authorization()
+        return module.validate_catalogue().data
+    except error:
+        return None
+
+
+def _authorized_extra_definitions(core_codes):
+    """Definitions of the authorized extra bindings. A code is left out (fail closed: a stored binding of it is
+    then refused as unauthorized) when its own pinned catalogue revision or the owner's local-development
+    authorization for it does not validate, or its definition differs from the authorized shape."""
+    catalogues, result = {}, {}
+    for code, revision in AUTHORIZED_EXTRA_BINDINGS.items():
+        if revision not in catalogues:
+            catalogues[revision] = _authorized_catalogue(revision)
+        data = catalogues[revision]
+        if data is None:
+            continue
+        definition = next((p for p in data["permissions"] if p["permission_code"] == code), None)
+        bound = {b["role_name"] for b in data["default_bindings"] if b["permission_code"] == code}
+        blocked = {b["permission_code"] for b in data["blocked_permissions"]}
+        if (code in core_codes or definition is None or code in blocked or bound != {TECHNICAL}
                 or definition["service_code"] != "access_control" or definition["grant_protection"] != "GOV"):
-            return {}
+            continue
         result[code] = definition
     return result
 

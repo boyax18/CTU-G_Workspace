@@ -22,6 +22,14 @@ features that are not approved for a mode get their frontend flags set to "0".
 
 Finishing a future module = add one ``Feature`` (backend env gate, frontend build
 flags, modes). No launcher change is needed.
+
+Database prerequisites (R1, owner-authorized 3 Dec 2026): a feature may name
+read-only database checks (``database_prerequisites``; migrations, catalogue
+definitions, role bindings, provisioning receipts and the owner's local-development
+authorization) that apps.access_control.activation_readiness evaluates after Django
+setup. They are FAIL-CLOSED: unless the preflight supplies a result for every named
+check and every result is empty (ready), the feature is blocked, none of its backend
+environment is set and its frontend flags are "0", with the reasons in the report.
 """
 
 import base64
@@ -53,6 +61,8 @@ class Feature:
     # Background commands (manage.py arguments) the launcher runs while this feature is available.
     workers: tuple = ()
     note: str = ""
+    # Read-only database checks (apps.access_control.activation_readiness.CHECKS); fail-closed, see above.
+    database_prerequisites: tuple = ()
 
 
 FEATURES = (
@@ -94,10 +104,13 @@ FEATURES = (
     # MT-03 Access Control Management (owner-authorized local activation, 3 Dec 2026; loopback LOCAL mode only):
     # WF-03.01 School Admin assignment, WF-03.02 role permissions, WF-03.03/03.04 Allow and Deny overrides and the
     # MT-03 custom roles and Permission Catalogue. Requires catalogue v2.4 provisioning on ctug_workspace. Grants of
-    # ordinary permissions also need a reviewed delegation policy, which awaits separate authorization (until then
-    # the server refuses them). Never LAN; the protected executor still refuses every route.
+    # ordinary permissions also need a reviewed delegation policy (mt03.custom_role_delegation; until it is available
+    # the server refuses them). Never LAN; the protected executor still refuses every route. R1: the launcher enables
+    # it only after the read-only checks verify the migrations, the v2.4 definitions, the Technical Super Admin
+    # bindings, the provisioning receipts and the owner's local-development authorization.
     Feature("mt03.access_control_management", "MT-03 / WF-03.01-03.04", "Access Control Management (five mini-features)",
             modes=frozenset({LOCAL}),
+            database_prerequisites=("mt03_access_control",),
             backend_env={"CTUG_ACCESS_CONTROL_LOCAL_ROUTES_ACK": "LOCAL_MT03_WF0301_WF0304",
                          "CTUG_ROLE_ASSIGNMENT_LOCAL_ACK": "LOCAL_WF0301_D87",
                          "CTUG_WF0302_LOCAL_ACK": "LOCAL_WF0302", "CTUG_WF0302_LOCAL_MUTATION_ACK": "LOCAL_WF0302_MUTATIONS",
@@ -218,8 +231,25 @@ FEATURES = (
             modes=frozenset({LOCAL}),
             backend_env={"WORKSPACE_SIGNATURES_ENABLED": "1"},
             frontend_flags=("VITE_WORKSPACE_SIGNATURES_ENABLED",),
+            database_prerequisites=("mt04_signatures",),
             note="Permission-based (clearance.signatures.self.manage); images are private to their owner."),
+    # Catalogue v2.5 clearance delegation (owner decision 3 Dec 2026: CUSTOM ROLES ONLY; local development only;
+    # independent review OPEN). Sets the process-only marker that turns on the reviewed policy in
+    # review_local_settings: the Technical Super Admin may grant or revoke exactly clearance.signatures.self.manage
+    # on active custom roles; predefined role bindings and account overrides stay refused. Available only after
+    # provision_access_control_v2_5_delegation_local_dev has run in an approved window and the checks pass.
+    Feature("mt03.custom_role_delegation", "MT-03 / catalogue v2.5", "Signature Management delegation to custom roles",
+            modes=frozenset({LOCAL}),
+            backend_env={"CTUG_MT03_DELEGATION_LOCAL_ACK": "LOCAL_V25_CLEARANCE_CUSTOM_ROLES"},
+            requires=("mt03.access_control_management", "mt04.signatures"),
+            database_prerequisites=("v25_clearance_delegation",),
+            note="Custom roles only; needs catalogue v2.5 provisioning (separate instruction)."),
 )
+
+UNVERIFIED = "database prerequisites not verified (kept off)"
+# Used ONLY by the preflight to load Django settings with every candidate switch so its system checks cover them.
+# Never returned to the launcher: the final environment is always computed from the verified results.
+SETTINGS_CHECK_CANDIDATE = object()
 
 # One-time, explicit opt-in for real email in -Local mode (all three, in backend/.env).
 LOCAL_EMAIL_FLAGS = ("WORKSPACE_EMAIL_SMTP_ENABLED", "WORKSPACE_LOCAL_EMAIL_DELIVERY",
@@ -264,8 +294,38 @@ def _prerequisite_failures(item, env):
     return failures
 
 
-def mode_environment(mode, *, lan_ip=None, env=None):
-    """Return {settings_module, backend_env, frontend_env, frontend_args, url, features}."""
+def database_prerequisite_names(mode):
+    """The read-only database checks the features approved for ``mode`` declare, in registry order."""
+    names = []
+    for item in FEATURES:
+        if mode in item.modes:
+            names += [name for name in item.database_prerequisites if name not in names]
+    return tuple(names)
+
+
+def _database_failures(item, database):
+    """Fail closed: a missing, malformed or non-empty result blocks the feature."""
+    if not item.database_prerequisites or database is SETTINGS_CHECK_CANDIDATE:
+        return []
+    if database is None:
+        return [UNVERIFIED]
+    failures = []
+    for name in item.database_prerequisites:
+        result = database.get(name) if isinstance(database, dict) else None
+        if type(result) not in (list, tuple) or any(type(reason) is not str or not reason for reason in result):
+            failures.append(f"{name}: {UNVERIFIED}")
+        else:
+            failures += [f"{name}: {reason}" for reason in result]
+    return failures
+
+
+def mode_environment(mode, *, lan_ip=None, env=None, database=None):
+    """Return {settings_module, backend_env, frontend_env, frontend_args, url, features}.
+
+    ``database`` maps each database prerequisite name to its failure reasons (an empty list means ready), as
+    apps.access_control.activation_readiness.evaluate() returns it. None (the default) means not verified: every
+    feature with database prerequisites is blocked.
+    """
     if mode not in MODES:
         raise ValueError(f"Unknown launch mode {mode!r}.")
     env = dict(os.environ if env is None else env)
@@ -314,6 +374,7 @@ def mode_environment(mode, *, lan_ip=None, env=None):
             continue
         reasons = _prerequisite_failures(item, merged)
         reasons += [f"requires {req}" for req in item.requires if req not in available]
+        reasons += _database_failures(item, database)
         if not reasons:
             available.add(item.key)
             backend.update(item.backend_env)

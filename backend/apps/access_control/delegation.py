@@ -64,8 +64,8 @@ def _policy_error():
     raise DelegationPolicyUnavailable("An explicit reviewed delegation scope is required.")
 
 
-def _strings(value, limit, max_length):
-    if type(value) not in (list, tuple, frozenset) or not 1 <= len(value) <= limit:
+def _strings(value, limit, max_length, *, allow_empty=False):
+    if type(value) not in (list, tuple, frozenset) or not (0 if allow_empty else 1) <= len(value) <= limit:
         _policy_error()
     if any(type(item) is not str or not item.strip() or len(item) > max_length for item in value):
         _policy_error()
@@ -79,6 +79,10 @@ def approved_scope(service_code):
 
     Required entry: authority_permission, permission_codes, role_names.
     A catalogue row or permission possession alone never creates a scope.
+
+    An EMPTY role_names list (catalogue v2.5, owner decision 3 Dec 2026: custom roles only) names no predefined
+    role and therefore makes no predefined role binding and no account an eligible target; only an active custom
+    role may then receive a listed code, through custom_roles.custom_role_may_hold. It only narrows a scope.
     """
     registry = getattr(settings, "ACCESS_CONTROL_DELEGATION_POLICY", {})
     if type(registry) is not dict or not registry or len(registry) > 128:
@@ -93,7 +97,7 @@ def approved_scope(service_code):
         if type(authority) is not str or authority != f"access_control.delegate.{code}" or len(authority) > 150:
             _policy_error()
         permissions = _strings(entry["permission_codes"], 1024, 150)
-        roles = _strings(entry["role_names"], 100, 50)
+        roles = _strings(entry["role_names"], 100, 50, allow_empty=True)
         if any(not re.fullmatch(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+", item) for item in permissions):
             _policy_error()
         if any(is_reserved_role(name) for name in roles):

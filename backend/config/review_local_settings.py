@@ -179,6 +179,16 @@ WORKSPACE_CUSTOM_ROLE_MUTATIONS_ENABLED = (
 WORKSPACE_PERMISSION_CATALOGUE_ENABLED = (
     os.environ.get("CTUG_MT03_CATALOGUE_LOCAL_ACK") == "LOCAL_MT03_PERMISSION_CATALOGUE"
 )
-# Custom roles may receive ordinary permissions only through a reviewed delegation policy, which does not exist
-# yet (the delegation provisioning plan awaits separate owner authorization). Both stay OFF/empty here.
-ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED = False
+# Custom roles may receive ordinary permissions only through a reviewed delegation policy. Catalogue v2.5
+# (owner decision 3 Dec 2026, local development only, independent review OPEN): exactly
+# clearance.signatures.self.manage, to active custom roles ONLY (no predefined role is named, so predefined role
+# bindings and account overrides stay refused). Process-only marker, default OFF; the launcher sets it only after
+# the read-only readiness check verifies the v2.5 provisioning. The value equals validation_v2_5.DELEGATION_POLICY.
+_V25_CLEARANCE_DELEGATION = (
+    os.environ.get("CTUG_MT03_DELEGATION_LOCAL_ACK") == "LOCAL_V25_CLEARANCE_CUSTOM_ROLES"
+)
+ACCESS_CONTROL_DELEGATION_POLICY = {
+    "clearance": {"authority_permission": "access_control.delegate.clearance",
+                  "permission_codes": ["clearance.signatures.self.manage"], "role_names": []},
+} if _V25_CLEARANCE_DELEGATION else {}
+ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED = _V25_CLEARANCE_DELEGATION

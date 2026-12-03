@@ -1,8 +1,9 @@
 # MT-03 delegation provisioning (catalogue v2.5): decision and prepared implementation
 
-3 December 2026. **Owner decision recorded: custom roles only. Prepared and tested on disposable MySQL; NOT
-provisioned on `ctug_workspace`** (that needs the owner's separate instruction and a maintenance window). Independent
-catalogue review stays **OPEN**; this is not an independent review or a production approval.
+3 December 2026. **Owner decision recorded: custom roles only. Tested on disposable MySQL and, on the owner's
+instruction, provisioned on `ctug_workspace` in the 3 Dec 2026 maintenance window** (rehearsed first on an
+independently restored backup; see the activation runbook, section 10). Locally active in LOCAL mode only.
+Independent catalogue review stays **OPEN**; this is not an independent review or a production approval.
 
 ## Why delegation is needed
 
@@ -61,6 +62,7 @@ mutation probe with the candidate-1 policy made the predefined-role and account-
 
 ## Remaining steps
 
-1. Owner instruction to provision v2.5 on `ctug_workspace` (runbook step 6b), after MT-03/MT-04 are live.
-2. Rehearsal on the window's fresh backup, then provisioning, then `-CheckOnly` shows the delegation available.
+1. ~~Owner instruction to provision v2.5 on `ctug_workspace`~~ Done 3 Dec 2026 (+1 permission, +1 binding, +2
+   receipts; VERIFIED).
+2. ~~Rehearsal, provisioning, `-CheckOnly`~~ Done: the launcher reports the delegation available.
 3. Independent review of v2.1–v2.5 (still OPEN) before any production use.

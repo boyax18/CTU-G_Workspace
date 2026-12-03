@@ -352,6 +352,12 @@ and [Test Results](../testing/TEST_RESULTS.md#2-december-2026--mt-01-enrollment-
   signature and an explicit confirmed action. It records the requirement, approver, role context, decision, time and
   exact signature version. The signing screen itself belongs to WF-06.03 and is not yet implemented.
 
+- **Local activation and delegation (3 Dec 2026).** Both are active in local development on `ctug_workspace` (LOCAL
+  launcher mode only). A Technical Super Admin may give `clearance.signatures.self.manage` to, or remove it from, an
+  active custom role (catalogue v2.5, custom roles only); predefined role bindings and account overrides of that code
+  cannot be changed that way. Clearance signing (WF-06.03) is still not exposed. Human Approval, independent catalogue
+  review and physical campus LAN acceptance remain pending.
+
 Implementation evidence is recorded in [WF-03](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-03--access-control-management-1),
 [WF-06.03](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-0603--review-and-decide-assigned-clearance-items)
 and [Test Results](../testing/TEST_RESULTS.md#2-december-2026--mt-03-access-control-management-and-mt-04-signatures).

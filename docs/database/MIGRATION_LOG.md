@@ -667,8 +667,8 @@ exist; `clearance_requirements` had no sign-off record). Neither changes an exis
 
 | App / migration | Slice | Tables and columns | Depends on | Isolated test result | Applied to `ctug_workspace` |
 | --- | --- | --- | --- | --- | --- |
-| `signatures.0001_signatures` | MT-04 account signatures with versions | New `signatures` (`account_id` FK PROTECT; `version`; private `image` LONGBLOB; `content_type` CHECK `image/png`; `sha256`; `byte_size` CHECK 1–300000; `width` 60–1000 and `height` 20–400 CHECK; `source` ENUM drawn/uploaded; `is_active`, `active_slot`, `deactivated_at` with a state-consistency CHECK; UNIQUE (`account_id`, `version`) and UNIQUE (`account_id`, `active_slot`) = at most one active version). New append-only `signature_audit_logs` (actor, account, signature, previous signature, action ENUM created/replaced/deactivated, version, sha256, acting role). All foreign keys PROTECT | `accounts` (AUTH_USER_MODEL) | Applied on every isolated run; `apps.signatures.test_mt04_migrations` 2/2, `test_mt04_signatures` 9/9 | **No**: not applied, not authorized (no connection made for migrations) |
-| `clearance.0002_requirement_signoffs` | MT-04 signing integration (WF-06 dependency) | New `clearance_requirement_signoffs` (`requirement_id` OneToOne PROTECT; `signer_account_id`; nullable `acting_role_id` FK `roles`; `decision` ENUM `approved` with CHECK; `signature_id` FK PROTECT to the exact version used; `signature_sha256`; `signed_at`) | `clearance.0001`, `signatures.0001`, `access_control.0005` | Applied on every isolated run (same suites) | **No**: not applied, not authorized |
+| `signatures.0001_signatures` | MT-04 account signatures with versions | New `signatures` (`account_id` FK PROTECT; `version`; private `image` LONGBLOB; `content_type` CHECK `image/png`; `sha256`; `byte_size` CHECK 1–300000; `width` 60–1000 and `height` 20–400 CHECK; `source` ENUM drawn/uploaded; `is_active`, `active_slot`, `deactivated_at` with a state-consistency CHECK; UNIQUE (`account_id`, `version`) and UNIQUE (`account_id`, `active_slot`) = at most one active version). New append-only `signature_audit_logs` (actor, account, signature, previous signature, action ENUM created/replaced/deactivated, version, sha256, acting role). All foreign keys PROTECT | `accounts` (AUTH_USER_MODEL) | Applied on every isolated run; `apps.signatures.test_mt04_migrations` 2/2, `test_mt04_signatures` 9/9 | **Yes**, 3 Dec 2026 21:09:51 +08:00 (see below) |
+| `clearance.0002_requirement_signoffs` | MT-04 signing integration (WF-06 dependency) | New `clearance_requirement_signoffs` (`requirement_id` OneToOne PROTECT; `signer_account_id`; nullable `acting_role_id` FK `roles`; `decision` ENUM `approved` with CHECK; `signature_id` FK PROTECT to the exact version used; `signature_sha256`; `signed_at`) | `clearance.0001`, `signatures.0001`, `access_control.0005` | Applied on every isolated run (same suites) | **Yes**, 3 Dec 2026 21:09:51 +08:00 (see below) |
 
 **Rollback guard.** MySQL DDL is not transactional, so each migration ends with a `RunPython` whose reverse runs
 first and refuses before any DDL: `clearance.0002` while any sign-off exists (`SignoffRollbackRefused`), and
@@ -690,6 +690,34 @@ never discard signature history or a recorded approval. Forward, both are pure t
 The schema reconciliation now also covers the `signatures` app, Full Schema was regenerated from it, and the
 Django autodetector reports zero drift.
 
-**Not applied.** Neither migration has been applied to `ctug_workspace`; the owner's instruction was not to
-apply migrations there without separate authorization. Until both are applied (and `clearance.signatures.self.manage`
-is bound by the provisioning command), the default-off signature switch must stay off on `ctug_workspace`.
+**Not applied (as of 2 Dec 2026).** Superseded by the 3 December maintenance window below.
+
+## MT-03 / MT-04 activation on `ctug_workspace` — 3 December 2026
+
+Owner-authorized local maintenance window (runbook `docs/operations/MT03_MT04_Activation_Runbook_2026-12-03.md`).
+Only `signatures.0001_signatures` and `clearance.0002_requirement_signoffs` were authorized and applied; no reset, no
+other migration, no change to existing rows. Code: `ronald` at `086ed0d` (merge of `mt03-mt04-activation`).
+
+| Step | Result |
+| --- | --- |
+| Inspect (read-only) | MySQL 8.4.13, server `572f22ac…`, TLS; ledger 43, 46 tables; plan exactly the two migrations (file SHA-256 and operations pinned; DDL SHA-256 `4988f40f…64980`); nothing provisioned; actor account 3 = active approved Admin without Technical Super Admin; no other client, no open transaction |
+| Stop writers | Verified launcher server trees stopped (Django, Vite, delivery worker); the launcher removed its record |
+| Fresh backup | `wf11-mt0304-20261203-210620-1daa1e3b` (DPAPI, 169,638 bytes, SHA-256 `8691334a…231c5`); integrity 104 FKs, 95 unique indexes, 77 CHECKs, 0 violations; source write counters unchanged during the dump |
+| Independent restore | Disposable named-pipe `mysqld` (UUID `ab9ebd92…`): snapshot equal to the baseline (46 tables, 43 ledger rows), 0 violations; directory removed afterwards |
+| Rehearsal on the copy | Both migrations; both provisionings; preservation, integrity and relationship checks; launcher readiness; real-stack smoke under the actual LOCAL settings and v2.5 policy (synthetic accounts in the copy only) |
+| Apply (live) | Applied 21:09:51 +08:00; verified 21:09:53. Results identical to the rehearsal |
+
+**Verified on `ctug_workspace` after applying:**
+- Ledger 43 → 45; tables 46 → 49 (`signatures`, `signature_audit_logs`, `clearance_requirement_signoffs`, all empty);
+  9 new foreign keys and 13 new CHECK constraints, all on the new tables; every existing table's definition and rows
+  unchanged; Django `post_migrate` appended 3 content types and 12 framework permissions without changing existing rows.
+- Integrity after provisioning: 113 foreign keys, 101 unique indexes, 90 enforced CHECKs, 0 violations. `check` and
+  `makemigrations --check` clean; no pending migrations.
+- Provisioning (both commands NOT_STARTED → ACTIVATED → VERIFIED): MT-03/MT-04 +2 permissions, +4 bindings
+  (Technical Super Admin → `access_control.roles.custom.manage`; Instructor, Treasurer, Admin →
+  `clearance.signatures.self.manage`), +6 receipts; v2.5 +1 permission, +1 binding (Technical Super Admin →
+  `access_control.delegate.clearance`), +2 receipts. Receipts use the fixed reason `permission_change`. No other row
+  in `permissions`, `role_permissions` or `access_audit_logs` changed.
+
+**Rollback.** Restore the fresh backup above (verified restorable), or use the guarded reverse migrations while the new
+tables are empty. Both refuse once a signature or sign-off exists.

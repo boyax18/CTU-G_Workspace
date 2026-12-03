@@ -1,6 +1,41 @@
 ﻿# Test Results and Evidence — CTU-G Workspace
 
-**As of 2 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
+**As of 3 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
+
+## 3 December 2026 — Final UI/UX (UI-11, UI-12) and MT-03/MT-04 local activation
+
+Commits on `ronald`: `02754a6` (UI-11/UI-12), `086ed0d` (merge of `mt03-mt04-activation`: R1 fail-closed launcher
+prerequisites and catalogue v2.5 custom-role delegation), then this record. Mutating checks used disposable MySQL
+(`test_ctug_registration_<16 hex>`) or an independently restored copy; `ctug_workspace` received only the authorized
+migrations and provisioning (Migration Log, 3 Dec) and read-only smoke checks. Delegation policies differ by
+context: the isolated suites and `verify_mt03_mt04_live.py` use **test-only** policies (`ISOLATED` and focused
+fixtures); the rehearsal smoke and `ctug_workspace` use the **actual local v2.5 policy** (custom roles only, one code).
+
+| Check | Result | Exit / retries |
+| --- | --- | --- |
+| Frontend before the merge (UI-12): `tsc -b`, ESLint, `npm test`, mocked browser, `vite build` | tsc 0; lint 0; unit 323/323; browser 237/237; build 0 (entry 339.94 kB, gzip 102.69) | All 0; no retries |
+| Backend focused after the merge (R1, activation, readiness, v2.5) | 37/37 | 0 |
+| Backend full suite, 161 modules, disposable MySQL | 2,639 run in 1,392.6 s: 2,638 passed, 1 error | 1. The error was the harness: `scripts.test_registration_review_profile` imports its sibling script by plain name and cannot load as a package module; run from `backend/scripts` as written it passes 10/10 |
+| Model/migration drift | None | 0 |
+| Frontend after the merge: tsc, ESLint, unit, build, `npm ls --all` | tsc 0; lint 0; unit 323/323; build 0 with byte-identical bundle hashes (the merge changed no frontend file); dependency tree valid | All 0 |
+| Mocked browser after the merge | 235/237; the two failures were the first `page.goto` of `applicant-detail-errors` and `applicant-rejection-errors` timing out at 30 s while the full backend suite ran concurrently | 1; re-run of both files alone 19/19 (0) |
+| Real stack `verify_mt03_mt04_live.py` (six phases) | Pass, 13 screenshots in `docs/testing/evidence/2026-12-03-final-mt03-mt04/real-stack/` | Attempts 1–2 failed in the driver (stale non-exact tablist name now also matching the UI-09 module navigation; no wait for the lazily loaded panel); fixed in the driver; attempt 3 passed (73.4 s); attempt 4 passed (48.7 s) after capturing evidence with reduced motion |
+| Real stack `verify_mt01_mt02_live.py` (six phases) | Pass (61.3 s) | 0, first attempt |
+| Real stack `verify_academic_onboarding_live.py` (six phases) | Pass (92.4 s) | Attempts 1–2 failed on a stale assertion counting every tab on the page (UI-09 adds the module navigation and sibling features); fixed in the driver; attempt 3 passed |
+| Real stack `verify_instructor_registration_live.py` | Pass (13.1 s) | Attempt 1 failed on a stale pending-row field set (D-32 as amended 24 Nov adds `full_name`, `email`, `email_verified`, already asserted by the unit suites); aligned; attempt 2 passed |
+| Window rehearsal on the restored fresh backup (migrations, both provisionings, integrity, readiness, real-stack smoke under the actual LOCAL settings and v2.5 policy) | Pass | Attempts 1–2 stopped in the new smoke script (nonexistent `Permission.is_active` filter; non-exact tablist match); product code unchanged; attempt 3 passed. Each attempt used a new disposable restore |
+| Live apply on `ctug_workspace` | Identical to the rehearsal; integrity 0 violations; drift clean | 0 |
+| Read-only live smoke (no sign-in, no writes) | Anonymous module and signature APIs 401; signing routes 404; provisioning VERIFIED ×2; readiness clean; effective access correct; new tables empty; global insert/update/delete counters unchanged | 0 (one probe retry: the root page needs `Accept: text/html`) |
+
+**Product code** did not change after `02754a6` except by the reviewed merge. The driver fixes above touch test
+drivers only (`mt03-mt04-live.mjs`, `academic-onboarding-live.mjs`, `verify_instructor_registration_live.py`).
+
+**Screenshots.** The full-page captures re-run the sidebar width transition (UI-08); a viewport capture and the
+mocked shell probe measured the sidebar at 252 px at 900–1450 px heights, so this affects captures only. Evidence is
+taken with reduced motion. The fixed header appears where the viewport ended, as in full-page captures generally.
+
+**Pending, not claimed:** Human Approval; independent review of catalogue v2.1–v2.5; physical campus LAN acceptance
+(AUDIT A-27). LAN mode and production remain off.
 
 ## 2 December 2026 — MT-03 Access Control Management and MT-04 signatures
 

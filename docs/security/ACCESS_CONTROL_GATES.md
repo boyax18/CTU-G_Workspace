@@ -136,5 +136,24 @@ Implemented behind default-off gates and NOT activated: the protected Django-Sup
   `ctug_workspace:MT-03-MT-04:CUSTOM-ROLES-AND-SIGNATURES`) binds the new code to Technical Super Admin and
   `clearance.signatures.self.manage` to Instructor, Treasurer and Admin. It refuses for a Technical Super Admin actor,
   with any switch on, or outside local settings.
-- **Not done on `ctug_workspace`.** The command has not been run there, and migrations `signatures.0001` and
-  `clearance.0002` are not applied there. Both need separate owner approval.
+- **Local activation (3 Dec 2026, owner-authorized window).** On `ctug_workspace` only: migrations `signatures.0001`
+  and `clearance.0002` applied; the command above run with Admin actor 3 (no Technical Super Admin); catalogue v2.5
+  provisioned. Rehearsed first on an independently restored copy of a fresh encrypted backup.
+- **Launcher gate (R1, fail-closed).** `Start-CTUG-LAN.ps1 -Local` sets the MT-03, MT-04 and delegation markers only
+  when read-only checks pass: migrations applied, catalogue revision valid and authorized, exact definitions,
+  bindings and receipts, the composite Technical Super Admin profile and (delegation) the exact configured policy.
+  Unverifiable or failing checks keep them off. LAN mode never sets them.
+
+**Catalogue v2.5 candidate 2 (3 December 2026, local development; provisioned on `ctug_workspace`).**
+- One validated overlay on v2.4 (`review_only/access_control_v2_5/`, validator `catalogue/validation_v2_5.py`, delta
+  `a0a6d807…a8299`, addendum `0c0e015c…bb982`, effective digest `8b34f74e…d4f82`): exactly one new default binding,
+  Technical Super Admin → `access_control.delegate.clearance` (99 permissions, 111 bindings).
+- Policy (LOCAL profile only, marker `CTUG_MT03_DELEGATION_LOCAL_ACK=LOCAL_V25_CLEARANCE_CUSTOM_ROLES`):
+  `{"clearance": {"authority_permission": "access_control.delegate.clearance", "permission_codes":
+  ["clearance.signatures.self.manage"], "role_names": []}}` with `ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED`.
+  Empty `role_names` names no predefined role and no account: only custom-role bindings of that one code can change.
+- The framework superuser profile accepts the code only as verified against v2.5 and its authorization record.
+- Explicit Deny, protected boundaries, D-100, active role context and fixed audit reason codes are unchanged.
+  Owner record `MT03_V2_5_Owner_Local_Development_Authorization_2026-12-03.md`; `require_independent_approval()`
+  still refuses, so independent review of v2.1–v2.5 stays **OPEN**. Test policies in the isolated suites
+  (`ISOLATED`, candidate-1 probes) are test-only and differ from this local policy.

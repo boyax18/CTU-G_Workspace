@@ -718,7 +718,7 @@ Ref: registration_bulk_job_items.decision_audit_log_id > access_audit_logs.acces
 // (CHECK academic_subjects_units_range 0.0-30.0); the exclusivity CHECK was removed after an exact conversion.
 // MT-04 (signatures.0001, clearance.0002): signatures keeps every version of an account's signature (at most one
 // active: UNIQUE account_id/active_slot); clearance_requirement_signoffs binds one approved decision to the exact
-// signature version and its SHA-256. Neither migration is applied to ctug_workspace yet.
+// signature version and its SHA-256. Both migrations were applied to ctug_workspace on 3 Dec 2026 (local development).
 
 Table school_years {
   school_year_id int [pk, increment, not null]

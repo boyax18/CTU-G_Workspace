@@ -1928,8 +1928,18 @@ WF-03.01–03.04 and adds custom roles and a read-only catalogue. Every route st
   (`docs/security/MT03_MT04_Owner_Local_Development_Authorization_2026-12-02.md`). Independent review stays **OPEN**.
   The local-only command `provision_access_control_mt03_mt04_local_dev` binds it to Technical Super Admin and binds
   `clearance.signatures.self.manage` to Instructor, Treasurer and Admin (their pinned catalogue defaults).
-  **It has not been run on `ctug_workspace`**: that needs separate owner approval. Until then the MT-03 switches stay off
-  there.
+- **Local activation (3 Dec 2026, owner-authorized maintenance window).** On `ctug_workspace` (local development
+  only): migrations `signatures.0001` and `clearance.0002` applied (ledger 43 → 45); the command above run by an Admin
+  actor without Technical Super Admin (+2 permissions, +4 bindings, +6 receipts); catalogue v2.5 provisioned (below).
+  The launcher (`Start-CTUG-LAN.ps1 -Local`) enables MT-03, MT-04 and the delegation only when its read-only database
+  prerequisite checks pass (fail-closed R1). **Status:** implemented, tested, migrated, provisioned and locally active
+  in LOCAL mode only; not in LAN mode or production; Human Approval and independent catalogue review remain open.
+- **Delegation (catalogue v2.5 candidate 2, custom roles only).** `access_control.delegate.clearance` is bound to
+  Technical Super Admin only. The local policy lets the Technical Super Admin grant or revoke exactly
+  `clearance.signatures.self.manage` on active custom roles. Predefined role bindings (Student, Instructor, Treasurer,
+  SSG Advisor, Admin, Technical Super Admin) and Allow/Deny account overrides of that code are refused through
+  delegation; every other code and service is refused. Owner record
+  `docs/security/MT03_V2_5_Owner_Local_Development_Authorization_2026-12-03.md`; independent review **OPEN**.
 
 #### WF-03.01 — Assign or revoke account roles
 

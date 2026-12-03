@@ -16,6 +16,9 @@ dependencies or the live database:
 **Needs a coordinated maintenance window:** everything that stops the launcher, changes shared dependencies, merges
 into `ronald` or writes to `ctug_workspace`.
 
+**Executed 3 December 2026** (owner instruction "Final UI/UX, MT-03 and MT-04 Completion"): see section 10. MT-03,
+MT-04 and the v2.5 delegation are migrated, provisioned and locally active in LOCAL mode.
+
 ## 1. Readiness (read-only inspection, 3 Dec 2026)
 
 - **Identity.** `ctug_workspace` on MySQL 8.4.13, server UUID `572f22ac-f59d-11f0-9fed-47ab84955e15`.
@@ -54,7 +57,7 @@ flags are `"0"`, features that require it are blocked too, and the launcher prin
 
 The shared launcher picks this up only after the merge and a restart (step 7 below).
 
-## 3. Catalogue v2.5 clearance delegation (prepared, NOT provisioned)
+## 3. Catalogue v2.5 clearance delegation (provisioned on `ctug_workspace` 3 Dec 2026; see section 10)
 
 - **Owner decision (3 Dec 2026): custom roles only.** Policy
   `{"clearance": {"authority_permission": "access_control.delegate.clearance", "permission_codes":
@@ -216,3 +219,33 @@ signing switch (no route before WF-06.03); MT-05, WF-06, WF-07, WF-08; any LAN o
   `provision_access_control_mt03_mt04_local_dev` in verify mode reports "bindings incomplete, foreign or
   unattributed" (it expects exactly its four bindings). The R1 check (`mt04_signatures`) accepts custom-role bindings
   and is the ongoing verification; the command is only needed once.
+
+## 10. Execution record (3 December 2026)
+
+Followed sections 5–7. Tooling (local only, not committed): `.local/mt03-mt04-activation/window_mt03_mt04.py`
+(stages `inspect`, `backup`, `rehearse`, `apply`, each refusing unless the previous one succeeded) and
+`isolated_smoke_mt03_mt04.py/.mjs` (rehearsal smoke).
+
+| Step | Outcome |
+| --- | --- |
+| 1. Pause | One peer Claude session, idle; no other repository process. UI-11/UI-12 committed first (`02754a6`) |
+| 2. Dependencies | Launcher server trees stopped by verified PID and start time (worker first; the launcher then stopped Vite and Django and removed `servers.json`; its window stayed open). Removed only `@tailwindcss/.node-vKmiMUub` and `@tailwindcss/.oxide-win32-x64-msvc-YKOlCs0C` (plain directories, no links). `node_modules` matches `package-lock.json` (173 packages exact, 46 optional platform packages absent; `npm ls --all` exit 0): no `npm ci` needed |
+| 3. Merge | `git merge --no-ff mt03-mt04-activation` → `086ed0d`, no conflicts; tree identical to the `merge-tree` prediction; 0 frontend, design or dependency files changed |
+| 4. Post-merge checks | Focused backend 37/37; `-CheckOnly`: MT-03, MT-04 and delegation blocked with exact R1 reasons |
+| 5. Backup and rehearsal | Fresh DPAPI backup `wf11-mt0304-20261203-210620-1daa1e3b`; independent restore; migrations, both provisionings and a real-stack smoke under the actual LOCAL settings and v2.5 policy passed on the copy. Two smoke-script defects (a nonexistent `Permission.is_active` filter; a non-exact tablist match that also matched the UI-09 module navigation) were fixed in the script; product code unchanged; each attempt used a new disposable copy |
+| 6/6b. Apply | Migrations, MT-03/MT-04 and v2.5 provisioning on `ctug_workspace`, identical to the rehearsal (see Migration Log) |
+| 7. Restart | `-CheckOnly`: 20 of 20 LOCAL features available. `.\Start-CTUG-LAN.ps1 -Local` started in its own window |
+| 8. Read-only smoke | No sign-in, no writes (global insert/update/delete counters unchanged): module and signature APIs 401 anonymously; signing routes 404; both provisioning commands VERIFIED; readiness clean; effective access correct for the real Technical Super Admin, Instructor and Student contexts; new tables empty |
+
+**Rehearsal smoke (restored copy, synthetic accounts only).** One Access control management module whose five tabs
+loaded real data; custom role created; `clearance.signatures.self.manage` granted to it through the v2.5 delegation;
+the same code refused (403) for the Student role grant, an Instructor role revoke, another code to the custom role and
+an account Allow override; the role assigned to a Student account. That account drew, previewed and saved a
+signature, replaced it by upload, saw two versions, retrieved its own private image (PNG, `no-store`, sandbox CSP) and
+deactivated it; an Instructor saved a signature and got 404 for another account's image; signing routes 404; a
+School Admin and anonymous requests were refused. Database: only the custom role gained the code; predefined bindings
+unchanged; no account override; no sign-off; audit reasons fixed codes.
+
+**Status.** Implemented · tested · migrated · provisioned · locally active (LOCAL mode only). Restricted: no LAN or
+production; signing routes not exposed (WF-06.03); delegation limited to custom roles and one code. Awaiting Human
+Approval; awaiting independent catalogue review (v2.1–v2.5); awaiting physical campus LAN acceptance (UI).

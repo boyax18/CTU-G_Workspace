@@ -16,6 +16,7 @@ import { getRoleChoices, getRolePermissions, setRolePermission } from './rolePer
 import type { RoleChoice, PermissionChoice, PermissionDirectory, PermissionProtection } from './rolePermissionApi.ts';
 import type { AuditReason } from './accessControlManagementConfig.ts';
 import { ReasonSelect } from './accessControlUi.tsx';
+import { restrictionText } from './restrictionReasons.ts';
 
 const button = 'dashboard-action dashboard-outline-button';
 const primary = 'dashboard-action dashboard-primary-link';
@@ -209,7 +210,7 @@ export default function RolePermissionsPanel({ permissions }: { permissions: rea
               {permission.change_allowed && !locked ? <button type="button" disabled={busy} className={button}
                 onClick={() => open({ permission, action: permission.assigned ? 'revoke' : 'grant' })}>
                 {permission.assigned ? 'Revoke' : 'Grant'}<span className="sr-only"> {permission.permission_code}</span></button> :
-                <span className="dashboard-muted text-xs">Read only</span>}
+                <span className="dashboard-muted max-w-xs text-right text-xs">{locked ? 'Read only' : restrictionText(permission.restriction)}</span>}
             </li>)}
           </ul>
         </section>)}

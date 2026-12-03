@@ -1,0 +1,28 @@
+{
+  "schema_version": "catalogue-delta-v2.6",
+  "base": {
+    "manifest_version": "catalogue-v2.5",
+    "effective_digest": "8b34f74e8c4798438e2952ec9e58d01624907e04eefafc51131dc8da322d4f82",
+    "addendum_sha256": "0c0e015cdd286fba64ecf21c4f8b36a9d3c2323274a52cd32df295f7b3ebb982"
+  },
+  "addendum": {
+    "path": "review_only/access_control_v2_6/ADDENDUM_PROPOSED.md",
+    "sha256": "921b044d3452db61b6aab2123e4e656eea36ed24360d9229ee7bc58f719ba5e0"
+  },
+  "result": {
+    "schema_version": "static-catalogue-v2.6",
+    "manifest_version": "catalogue-v2.6",
+    "source_revision": "v2.6-candidate-1"
+  },
+  "operations": [
+    {
+      "op": "add_default_binding",
+      "role_name": "Technical Super Admin",
+      "permission_code": "access_control.delegate.academic"
+    }
+  ],
+  "independent_review": {
+    "status": "OPEN",
+    "note": "Candidate 1 (per-code delegation of ordinary self-service codes in academic and clearance). Owner approval of the consolidated scope pending; independent governance and pin approval not performed."
+  }
+}

@@ -155,6 +155,17 @@ test('the permission catalogue is read only and parses protection and eligibilit
   await withFetch(() => [200, { ...body, results: [{ ...entry, protection: 'admin' }] }], async () => {
     await assert.rejects(acm.getPermissionCatalogue(), (e) => e.code === 'invalid_response');
   });
+  // MT-03 final: the running delegation restriction per code; contradictory or unknown shapes fail closed.
+  const delegable = { delegable: true, roles: ['Student'], custom_roles: true, reason: null };
+  await withFetch(() => [200, { ...body, results: [{ ...entry, delegation: delegable }] }], async () => {
+    assert.deepEqual((await acm.getPermissionCatalogue()).results[0].delegation, delegable);
+  });
+  for (const bad of [{ ...delegable, reason: 'governance' }, { delegable: false, roles: ['Student'], custom_roles: false, reason: 'governance' },
+    { delegable: false, roles: [], custom_roles: false, reason: 'wildcard' }, { ...delegable, roles: 'Student' }]) {
+    await withFetch(() => [200, { ...body, results: [{ ...entry, delegation: bad }] }], async () => {
+      await assert.rejects(acm.getPermissionCatalogue(), (e) => e.code === 'invalid_response');
+    });
+  }
   const api = src('features/access-control/accessControlManagementApi.ts');
   assert.equal((api.match(/permission-catalogue\//g) ?? []).length, 1);
   assert.doesNotMatch(api.slice(api.indexOf('export async function getPermissionCatalogue')), /postJSON/);
@@ -166,5 +177,17 @@ test('flags are explicit Vite values, off unless the build sets them', () => {
   const backendRegistry = readFileSync(new URL('../../backend/config/dev_features.py', import.meta.url), 'utf8');
   for (const flag of ['VITE_WORKSPACE_CUSTOM_ROLES_ENABLED', 'VITE_WORKSPACE_PERMISSION_CATALOGUE_ENABLED']) {
     assert.ok(backendRegistry.includes(flag), flag);
+  }
+});
+
+test('restriction reasons shown by the five tabs are exactly the codes the server can send', () => {
+  const reasons = src('features/access-control/restrictionReasons.ts');
+  const frontend = [...reasons.matchAll(/^  ([a-z_]+): '/gm)].map((m) => m[1]).sort();
+  const delegation = readFileSync(new URL('../../backend/apps/access_control/delegation.py', import.meta.url), 'utf8');
+  const block = delegation.slice(delegation.indexOf('RESTRICTION_REASONS = frozenset({'));
+  const backend = [...block.slice(0, block.indexOf('})')).matchAll(/"([a-z_]+)"/g)].map((m) => m[1]).sort();
+  assert.deepEqual(frontend, backend);
+  for (const panel of ['RolePermissionsPanel.tsx', 'AccountGrantsPanel.tsx', 'AccountRestrictionsPanel.tsx']) {
+    assert.match(src(`features/access-control/${panel}`), /restrictionText\(/, panel);
   }
 });

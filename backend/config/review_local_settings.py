@@ -191,4 +191,28 @@ ACCESS_CONTROL_DELEGATION_POLICY = {
     "clearance": {"authority_permission": "access_control.delegate.clearance",
                   "permission_codes": ["clearance.signatures.self.manage"], "role_names": []},
 } if _V25_CLEARANCE_DELEGATION else {}
+# Catalogue v2.6 (MT-03 final functional completion; owner approval of the consolidated scope required, independent
+# review OPEN): explicit ordinary self-service codes of the academic and clearance services, with explicit predefined
+# roles per code (code_role_names only narrows); never a governance code, a reserved or appointment role, or a code
+# whose runtime authorization also needs the School Admin role. Process-only marker, default OFF, honoured only
+# together with the v2.5 marker; the launcher sets it only after the v2.6 readiness check passes. The value equals
+# validation_v2_6.policy_as_settings().
+_V26_ORDINARY_DELEGATION = _V25_CLEARANCE_DELEGATION and (
+    os.environ.get("CTUG_MT03_DELEGATION_V26_LOCAL_ACK") == "LOCAL_V26_ORDINARY_DELEGATION"
+)
+if _V26_ORDINARY_DELEGATION:
+    ACCESS_CONTROL_DELEGATION_POLICY = {
+        "clearance": {"authority_permission": "access_control.delegate.clearance",
+                      "permission_codes": ["clearance.signatures.self.manage", "clearance.assignments.self.read",
+                                           "clearance.requests.assigned.read"],
+                      "role_names": ["Student", "Instructor"],
+                      "code_role_names": {"clearance.assignments.self.read": ["Instructor"],
+                                          "clearance.requests.assigned.read": ["Instructor"]}},
+        "academic": {"authority_permission": "access_control.delegate.academic",
+                     "permission_codes": ["academic.catalogue.read", "academic.profile.self.read",
+                                          "academic.semester_onboarding.self.submit"],
+                     "role_names": ["Student", "Instructor"],
+                     "code_role_names": {"academic.profile.self.read": ["Student"],
+                                         "academic.semester_onboarding.self.submit": ["Student"]}},
+    }
 ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED = _V25_CLEARANCE_DELEGATION

@@ -16,7 +16,8 @@ as catalogue v2 defines them (composition.application_super_admin, bound only to
 Admin) on the first grant, and verified on every later grant; inconsistent state is refused, never
 repaired. MT-03 (owner-approved 3 Dec 2026): the role may additionally hold ONLY the explicitly authorized
 governance bindings in AUTHORIZED_EXTRA_BINDINGS, each verified against its own validated, owner-authorized
-pinned catalogue revision (v2.4 custom roles; v2.5 clearance delegation, 3 Dec 2026); they are never created
+pinned catalogue revision (v2.4 custom roles; v2.5 clearance delegation; v2.6 academic delegation, each only
+once the owner's authorization of that revision is recorded); they are never created
 here, and any other extra binding is still refused. The last effective Technical Super Admin is never removed (D-88).
 
 Targets (default deny, checked before any data read): the disposable MySQL test database, or the local
@@ -42,6 +43,7 @@ from apps.accounts.models import Account
 from .audit import record_access_audit_receipt
 from .catalogue import validation_v2_4 as v24
 from .catalogue import validation_v2_5 as v25
+from .catalogue import validation_v2_6 as v26
 from .catalogue.validation_v2 import validate_manifest
 from .models import AccountRole, Permission, Role, RolePermission, Service
 from .role_management import (
@@ -77,9 +79,11 @@ BINDING_CREATE = "framework.role_binding.create"
 # against ITS revision only: catalogue v2.4 (owner, 2 Dec 2026) and v2.5 (owner, 3 Dec 2026, clearance delegation
 # for custom roles only), both for local development with independent review OPEN.
 AUTHORIZED_EXTRA_BINDINGS = {v24.CUSTOM_ROLES_CODE: "catalogue-v2.4",
-                             v25.DELEGATE_CLEARANCE_CODE: "catalogue-v2.5"}
+                             v25.DELEGATE_CLEARANCE_CODE: "catalogue-v2.5",
+                             v26.DELEGATE_ACADEMIC_CODE: "catalogue-v2.6"}
 _AUTHORIZED_CATALOGUES = {"catalogue-v2.4": (v24, v24.CatalogueV24ValidationError),
-                          "catalogue-v2.5": (v25, v25.CatalogueV25ValidationError)}
+                          "catalogue-v2.5": (v25, v25.CatalogueV25ValidationError),
+                          "catalogue-v2.6": (v26, v26.CatalogueV26ValidationError)}
 
 
 def _development_configuration():

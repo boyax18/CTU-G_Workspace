@@ -3,6 +3,8 @@ import { ApiError, getJSON, postJSON } from '../../api/client.ts';
 import { ACCOUNT_GRANTS_ENABLED, ACCOUNT_GRANTS_ROOT } from './accountGrantConfig.ts';
 import { isAuditReason } from './accessControlManagementConfig.ts';
 import type { AuditReason } from './accessControlManagementConfig.ts';
+import { isRestrictionField } from './restrictionReasons.ts';
+import type { RestrictionReason } from './restrictionReasons.ts';
 
 export type AccountMatch = { account_id: number; ctug_id: string; full_name: string };
 export type AccountRoleOption = { role_id: number; role_name: string };
@@ -10,6 +12,7 @@ export type AccountPermissionRow = {
   permission_id: number; permission_code: string; permission_name: string;
   service_code: string; effect: 'Grant' | 'Deny' | null;
   scope_role_id: number | null; grant_role_ids: number[];
+  restriction?: RestrictionReason | null;
 };
 export type AccountGrantDirectory = {
   account: AccountMatch & { roles: AccountRoleOption[] }; permissions: AccountPermissionRow[];
@@ -54,6 +57,7 @@ export async function getAccountGrantDirectory(accountId: number): Promise<Accou
       || (p.scope_role_id !== null && !id(p.scope_role_id))
       || !Array.isArray(p.grant_role_ids) || p.grant_role_ids.length > 100
       || p.grant_role_ids.some((r: unknown) => !id(r) || !roleIds.has(r))
+      || !isRestrictionField(p.restriction)
       || permissionIds.has(p.permission_id)) throw fail();
     permissionIds.add(p.permission_id); return p as unknown as AccountPermissionRow;
   });

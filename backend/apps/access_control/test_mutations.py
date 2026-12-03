@@ -1,5 +1,6 @@
 """Trusted permission mutation policy and real MySQL transaction tests."""
 
+import dataclasses
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from threading import Barrier
@@ -332,7 +333,9 @@ class PermissionMutationTests(_Helpers, TestCase):
     def test_delegation_interface_is_read_only_and_validates_references(self):
         before = self.state()
         scope = require_delegation(self.actor, self.read)
-        self.assertEqual(scope, approved_scope("test_records"))
+        # Catalogue v2.6: the scope is narrowed to the exact code; without code_role_names it equals the service scope.
+        self.assertEqual(scope, approved_scope("test_records", self.read.permission_code))
+        self.assertEqual(dataclasses.replace(scope, permission_code=None), approved_scope("test_records"))
         self.assertEqual(scope.permission_codes, frozenset(POLICY["test_records"]["permission_codes"]))
         self.assertEqual(self.state(), before)
         self.assert_denied_unchanged(lambda: require_delegation(None, self.read))

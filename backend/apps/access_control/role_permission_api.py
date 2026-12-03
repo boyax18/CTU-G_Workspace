@@ -16,7 +16,7 @@ from apps.accounts.registration_review_api import (
 from .delegation import (
     ROLE_PERMISSION_MANAGE, DelegationPolicyUnavailable, PermissionManagementDenied,
     PermissionManagementValidationError, is_governance_permission,
-    is_reserved_role, require_delegation,
+    delegation_scope_or_reason, is_reserved_role,
 )
 from .executor.client import enabled as executor_enabled
 from .models import AccountRole, Permission, Role, RolePermission
@@ -49,18 +49,27 @@ def _get_permission(permission_id):
     return permission
 
 
+def _change_state(actor, role, permission, actor_role_ids, allow_mutation):
+    """UI hint only: (change_allowed, restriction reason). The mutation service reauthorizes inside its locks."""
+    if not allow_mutation:
+        return False, 'mutations_off'
+    if is_reserved_role(role.role_name):
+        return False, 'reserved_role'
+    if not role.is_active:
+        return False, 'inactive_role'
+    if role.pk in actor_role_ids:
+        return False, 'own_role'
+    scope, reason = delegation_scope_or_reason(actor, permission)
+    if scope is None:
+        return False, reason
+    # MT-03: a custom role is eligible only for base-role ordinary codes under the reviewed switch.
+    if role.role_name in scope.role_names or custom_role_may_hold(role, permission):
+        return True, None
+    return False, 'custom_boundary' if is_custom_role(role) else 'role_not_eligible'
+
+
 def _change_allowed(actor, role, permission, actor_role_ids, allow_mutation):
-    """UI hint only; the mutation service must reauthorize inside its locks."""
-    if (not allow_mutation or not role.is_active or is_reserved_role(role.role_name)
-            or role.pk in actor_role_ids or not permission.service.is_active
-            or is_governance_permission(permission)):
-        return False
-    try:
-        scope = require_delegation(actor, permission)
-        # MT-03: a custom role is eligible only for base-role ordinary codes under the reviewed switch.
-        return role.role_name in scope.role_names or custom_role_may_hold(role, permission)
-    except (PermissionManagementDenied, PermissionManagementValidationError):
-        return False
+    return _change_state(actor, role, permission, actor_role_ids, allow_mutation)[0]
 
 
 def _protection(role, permission, change_allowed):
@@ -143,13 +152,13 @@ class RolePermissionListView(RolePermissionAPI):
         allow_mutation = getattr(settings, 'WORKSPACE_WF0302_ROLE_PERMISSION_MUTATIONS_ENABLED', False) is True
         results = []
         for permission in all_permissions:
-            allowed = _change_allowed(actor, role, permission, actor_role_ids, allow_mutation)
+            allowed, restriction = _change_state(actor, role, permission, actor_role_ids, allow_mutation)
             results.append({
                 'permission_id': permission.pk, 'permission_code': permission.permission_code,
                 'permission_name': permission.permission_name, 'service_code': permission.service.service_code,
                 'service_name': permission.service.service_name, 'description': permission.description or None,
                 'assigned': permission.pk in bound_ids, 'change_allowed': allowed,
-                'protection': _protection(role, permission, allowed)})
+                'protection': _protection(role, permission, allowed), 'restriction': restriction})
         return Response({'role_id': role.pk, 'role_name': role.role_name, 'permissions': results})
 
 

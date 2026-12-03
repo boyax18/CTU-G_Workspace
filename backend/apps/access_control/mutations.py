@@ -68,7 +68,7 @@ def _management_context(actor, permission, management_code, *, role=None, target
             raise PermissionManagementValidationError("The referenced permission does not exist.")
         if is_governance_permission(initial):
             raise PermissionManagementDenied("Governance permissions cannot be changed through ordinary services.")
-        scope = approved_scope(initial.service.service_code)
+        scope = approved_scope(initial.service.service_code, initial.permission_code)
         governance = Service.objects.using(DEFAULT_DB_ALIAS).filter(service_code=GOVERNANCE_SERVICE).first()
         if governance is None or governance.service_code != GOVERNANCE_SERVICE:
             raise PermissionManagementDenied("The governance catalogue is unavailable.")

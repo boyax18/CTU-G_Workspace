@@ -16,7 +16,7 @@ from apps.accounts.registration_review_api import (
 from .delegation import (
     ACCOUNT_PERMISSION_MANAGE, DelegationPolicyUnavailable,
     PermissionManagementDenied, PermissionManagementValidationError,
-    is_governance_permission, is_reserved_role, require_delegation,
+    delegation_scope_or_reason, is_reserved_role,
 )
 from .executor.client import enabled as executor_enabled
 from .models import (
@@ -60,25 +60,48 @@ def _role_names_and_instances(target):
     ).order_by("role_name", "role_id"))
 
 
+def _grant_state(actor, target, role, permission, target_all_role_names):
+    """UI hint only: (allowed, restriction reason) for an Allow of ``permission`` scoped to ``role``."""
+    if role is None or is_reserved_role(role.role_name):
+        return False, "reserved_role"
+    scope, reason = delegation_scope_or_reason(actor, permission)
+    if scope is None:
+        return False, reason
+    custom = _custom_names(target_all_role_names)
+    if (not target_all_role_names - custom or not target_all_role_names <= (scope.role_names | custom)):
+        return False, "account_not_eligible"
+    if role.role_name not in scope.role_names and not custom_role_may_hold(role, permission):
+        return False, "role_not_eligible"
+    if role.role_name in ORDINARY_ROLE_NAMES and (
+        not runtime_enforcement_enabled()
+        or role.role_name not in verified_ordinary_roles_for(target.pk)
+    ):
+        return False, "appointment_required"
+    return True, None
+
+
 def _grant_allowed(actor, target, role, permission, target_all_role_names):
-    if (role is None or is_reserved_role(role.role_name)
-            or not permission.service.is_active or is_governance_permission(permission)):
-        return False
-    try:
-        scope = require_delegation(actor, permission)
-        custom = _custom_names(target_all_role_names)
-        if (not target_all_role_names - custom or not target_all_role_names <= (scope.role_names | custom)):
-            return False
-        if role.role_name not in scope.role_names and not custom_role_may_hold(role, permission):
-            return False
-        if role.role_name in ORDINARY_ROLE_NAMES and (
-            not runtime_enforcement_enabled()
-            or role.role_name not in verified_ordinary_roles_for(target.pk)
-        ):
-            return False
-        return True
-    except (PermissionManagementDenied, PermissionManagementValidationError):
-        return False
+    return _grant_state(actor, target, role, permission, target_all_role_names)[0]
+
+
+def _row_restriction(actor, target, active_roles, permission, all_names, can_write):
+    """The first reason no Allow can be offered for this permission (display only)."""
+    if not can_write:
+        return [], "mutations_off"
+    if not active_roles:
+        return [], "account_not_eligible"
+    allowed, reasons = [], []
+    for role in active_roles:
+        ok, why = _grant_state(actor, target, role, permission, all_names)
+        if ok:
+            allowed.append(role.pk)
+        else:
+            reasons.append(why)
+    if allowed:
+        return allowed, None
+    order = ("service_inactive", "governance", "not_delegated", "account_not_eligible", "appointment_required",
+             "role_not_eligible", "reserved_role")
+    return [], next(r for r in order if r in reasons)
 
 
 class AccountGrantAPI(RegistrationReviewAPI):
@@ -164,8 +187,8 @@ class AccountGrantDetailView(AccountGrantAPI):
         for permission in permissions:
             binding = active.get(permission.pk)
             scope_role_id = scopes.get(binding.pk) if binding is not None else None
-            allowed_role_ids = [role.pk for role in active_roles if can_write and binding is None
-                and _grant_allowed(actor, target, role, permission, all_names)]
+            allowed_role_ids, restriction = ([], None) if binding is not None else _row_restriction(
+                actor, target, active_roles, permission, all_names, can_write)
             rows.append({
                 "permission_id": permission.pk,
                 "permission_code": permission.permission_code,
@@ -174,6 +197,7 @@ class AccountGrantDetailView(AccountGrantAPI):
                 "effect": binding.effect if binding is not None else None,
                 "scope_role_id": scope_role_id,
                 "grant_role_ids": allowed_role_ids,
+                "restriction": restriction,
             })
         return Response({"account": {
             "account_id": target.pk, "ctug_id": target.school_id,

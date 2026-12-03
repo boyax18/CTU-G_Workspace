@@ -17,7 +17,7 @@ from apps.accounts.registration_review_api import (
 from .delegation import (
     ACCOUNT_PERMISSION_MANAGE, DelegationPolicyUnavailable,
     PermissionManagementDenied, PermissionManagementValidationError,
-    is_governance_permission, require_delegation,
+    delegation_scope_or_reason,
 )
 from .executor.client import enabled as executor_enabled
 from .models import AccountPermission, AccountPermissionRoleScope, AccountRole, Permission, Role
@@ -43,19 +43,23 @@ def eligible_target(actor, account_id):
     return target
 
 
+def restriction_state(actor, target, permission):
+    """UI hint and early refusal: (eligible, restriction reason) for Deny/revoke of ``permission`` on ``target``."""
+    scope, reason = delegation_scope_or_reason(actor, permission)
+    if scope is None:
+        return False, reason
+    # Respect all role assignments, including inactive and reserved roles,
+    # just as the locked mutation writer does.
+    names = set(AccountRole.objects.filter(account=target).values_list("role__role_name", flat=True))
+    # MT-03: custom roles keep an account an ordinary target while the reviewed switch is on.
+    custom = ({n for n in names if is_custom_role(Role(role_name=n))} if custom_delegation_enabled() else set())
+    if bool(names - custom) and names <= (scope.role_names | custom):
+        return True, None
+    return False, "account_not_eligible"
+
+
 def eligible_permission(actor, target, permission):
-    if not permission.service.is_active or is_governance_permission(permission):
-        return False
-    try:
-        scope = require_delegation(actor, permission)
-        # Respect all role assignments, including inactive and reserved roles,
-        # just as the locked mutation writer does.
-        names = set(AccountRole.objects.filter(account=target).values_list("role__role_name", flat=True))
-        # MT-03: custom roles keep an account an ordinary target while the reviewed switch is on.
-        custom = ({n for n in names if is_custom_role(Role(role_name=n))} if custom_delegation_enabled() else set())
-        return bool(names - custom) and names <= (scope.role_names | custom)
-    except (PermissionManagementDenied, PermissionManagementValidationError):
-        return False
+    return restriction_state(actor, target, permission)[0]
 
 
 class RestrictionAPI(RegistrationReviewAPI):
@@ -139,7 +143,8 @@ class RestrictionDetailView(RestrictionAPI):
             override = overrides.get(permission.pk)
             effect = override.effect if override else None
             scope_id = scopes.get(override.pk) if override and effect == "Grant" else None
-            eligible = write_enabled and eligible_permission(actor, target, permission)
+            eligible, restriction = (restriction_state(actor, target, permission) if write_enabled
+                                     else (False, "mutations_off"))
             rows.append({
                 "permission_id": permission.pk,
                 "permission_code": permission.permission_code,
@@ -150,6 +155,7 @@ class RestrictionDetailView(RestrictionAPI):
                 "can_deny": bool(eligible and effect != "Deny"),
                 "can_revoke_grant": bool(eligible and effect == "Grant"),
                 "can_remove_deny": bool(eligible and effect == "Deny"),
+                "restriction": restriction,
             })
         return Response({"account": {
             "account_id": target.pk, "ctug_id": target.school_id,

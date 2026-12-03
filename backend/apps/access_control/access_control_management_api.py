@@ -21,7 +21,7 @@ from apps.accounts.registration_review_api import (
 )
 
 from . import custom_roles as cr
-from .delegation import is_governance_permission
+from .delegation import DelegationPolicyUnavailable, PermissionManagementDenied, approved_scope, is_governance_permission
 from .executor.client import enabled as executor_enabled
 from .models import AccountRole, Permission, Role, RolePermission, Service
 from .role_management import RoleChangeConflict, RoleChangeDenied, RoleChangeUnavailable
@@ -250,6 +250,20 @@ def _catalogue_definitions():
     return definitions, blocked
 
 
+def _delegation(permission, protection, custom_eligible):
+    """The running reviewed policy for one code (configuration only, never the viewer's authority)."""
+    if not permission.service.is_active:
+        return {"delegable": False, "roles": [], "custom_roles": False, "reason": "service_inactive"}
+    if protection == "governance":
+        return {"delegable": False, "roles": [], "custom_roles": False, "reason": "governance"}
+    try:
+        scope = approved_scope(permission.service.service_code, permission.permission_code)
+    except (DelegationPolicyUnavailable, PermissionManagementDenied):
+        return {"delegable": False, "roles": [], "custom_roles": False, "reason": "not_delegated"}
+    custom = custom_eligible and cr.custom_delegation_enabled()
+    return {"delegable": True, "roles": sorted(scope.role_names), "custom_roles": custom, "reason": None}
+
+
 class PermissionCatalogueView(_ManagementAPI):
     http_method_names = ["get", "head", "options"]
     throttle_classes = [ReviewListThrottle]
@@ -297,6 +311,7 @@ class PermissionCatalogueView(_ManagementAPI):
                 "service_code": p.service.service_code, "service_name": p.service.service_name,
                 "status": "Active" if p.service.is_active else "Inactive", "roles": sorted(bound.get(p.pk, [])),
                 "protection": protection, "custom_role_eligible": p.permission_code in eligible,
+                "delegation": _delegation(p, protection, p.permission_code in eligible),
                 "catalogue": None if definition is None else {"readiness": definition["readiness"],
                                                               "scope": definition["scope"],
                                                               "grant_protection": definition["grant_protection"]},

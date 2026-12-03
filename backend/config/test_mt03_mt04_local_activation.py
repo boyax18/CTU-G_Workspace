@@ -104,10 +104,17 @@ class DefaultsTests(SimpleTestCase):
         self.assertIn('os.environ.get("CTUG_MT03_DELEGATION_LOCAL_ACK") == "LOCAL_V25_CLEARANCE_CUSTOM_ROLES"', source)
         self.assertIn("ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED = _V25_CLEARANCE_DELEGATION", source)
         self.assertIn("} if _V25_CLEARANCE_DELEGATION else {}", source)
-        self.assertEqual(source.count("ACCESS_CONTROL_DELEGATION_POLICY ="), 1)
+        self.assertEqual(source.count("ACCESS_CONTROL_DELEGATION_POLICY ="), 2)
         from apps.access_control.catalogue import validation_v2_5 as v25
+        from apps.access_control.catalogue import validation_v2_6 as v26
         policy = re.search(r"ACCESS_CONTROL_DELEGATION_POLICY = (\{.*?\}) if _V25", source, re.DOTALL).group(1)
         self.assertEqual(ast.literal_eval(policy), v25.policy_as_settings())  # exactly the reviewed policy
+        # v2.6: its own marker, honoured only together with the v2.5 marker; exactly the reviewed v2.6 policy.
+        self.assertIn("_V26_ORDINARY_DELEGATION = _V25_CLEARANCE_DELEGATION and (", source)
+        self.assertIn('os.environ.get("CTUG_MT03_DELEGATION_V26_LOCAL_ACK") == "LOCAL_V26_ORDINARY_DELEGATION"', source)
+        policy = re.search(r"if _V26_ORDINARY_DELEGATION:\n    ACCESS_CONTROL_DELEGATION_POLICY = (\{.*?\n    \})\n",
+                           source.replace("\r\n", "\n"), re.DOTALL).group(1)
+        self.assertEqual(ast.literal_eval(policy), v26.policy_as_settings())
         decision = (CONFIG / "review_decision_local_settings.py").read_text(encoding="utf-8")
         self.assertIn('os.environ.get("CTUG_ACCESS_CONTROL_LOCAL_ROUTES_ACK") == "LOCAL_MT03_WF0301_WF0304"', decision)
         base = (CONFIG / "settings.py").read_text(encoding="utf-8")

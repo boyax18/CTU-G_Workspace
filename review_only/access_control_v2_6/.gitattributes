@@ -1,0 +1,4 @@
+# Candidate integrity evidence must survive Windows checkout byte-for-byte (pinned by SHA-256 in
+# validation_v2_6). Not approved catalogue pins.
+ADDENDUM_PROPOSED.md -text
+v2_6_delta.json -text

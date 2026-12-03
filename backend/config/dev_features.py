@@ -244,6 +244,18 @@ FEATURES = (
             requires=("mt03.access_control_management", "mt04.signatures"),
             database_prerequisites=("v25_clearance_delegation",),
             note="Custom roles only; needs catalogue v2.5 provisioning (separate instruction)."),
+    # Catalogue v2.6 per-code delegation of ordinary self-service codes (MT-03 final functional completion; LOCAL
+    # only; independent review OPEN). Sets the process-only marker that switches review_local_settings to the
+    # reviewed v2.6 policy: explicit academic and clearance codes, explicit predefined roles per code, custom roles,
+    # Allow/Deny overrides for eligible Student/Instructor accounts. Available only after the owner approves the
+    # consolidated scope, provision_access_control_v2_6_delegation_local_dev has run in an approved window and the
+    # read-only v2.6 check passes; otherwise the v2.5 custom-roles-only policy stays in force.
+    Feature("mt03.ordinary_delegation_v26", "MT-03 / catalogue v2.6", "Delegation of ordinary self-service permissions",
+            modes=frozenset({LOCAL}),
+            backend_env={"CTUG_MT03_DELEGATION_V26_LOCAL_ACK": "LOCAL_V26_ORDINARY_DELEGATION"},
+            requires=("mt03.custom_role_delegation",),
+            database_prerequisites=("v26_ordinary_delegation",),
+            note="Needs the owner's approval of the v2.6 scope and v2.6 provisioning (approved window)."),
 )
 
 UNVERIFIED = "database prerequisites not verified (kept off)"

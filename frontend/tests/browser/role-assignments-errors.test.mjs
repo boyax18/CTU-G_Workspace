@@ -48,13 +48,13 @@ async function until(check, label) {
 test('the Technical Super Admin sees Access control → Role assignments with roles and restrictions in words', async () => {
   const fake = server();
   await scene(fake.handle, async (page) => {
-    // MT-03: Access control management → Role assignments (the only visible tab here) → School Admin assignments.
+    // The single authorized destination opens directly under Access control management.
     await page.getByRole('heading', { name: 'Role assignments', level: 2 }).waitFor();
     await page.getByRole('heading', { name: 'School Admin assignments', level: 3 }).waitFor();
-    // Group labels are CSS-uppercased, so compare case-insensitively.
-    const nav = (await page.locator('#workspace-sidebar').innerText()).toLowerCase();
-    assert.ok(nav.includes('access control') && nav.includes('access control management') && nav.includes('applicant reviews'), nav);
-    assert.equal(await page.getByRole('tab', { name: 'Role assignments' }).getAttribute('aria-selected'), 'true');
+    const nav = page.getByRole('navigation', { name: 'Dashboard navigation' });
+    assert.ok(await nav.getByRole('link', { name: 'Access control management' }).isVisible());
+    assert.ok(await nav.getByRole('link', { name: 'Account management' }).isVisible());
+    assert.equal(await page.getByRole('tablist', { name: 'Access control management' }).count(), 0);
     const list = await page.getByRole('list', { name: 'Accounts and roles' }).innerText();
     for (const text of ['Teacher 9101 Reyes', 'Roles: Instructor', 'Roles: Admin, Instructor',
       'Only the Django Superuser manages this account’s administrator roles', 'Protected School Admin account']) assert.ok(list.includes(text), text);
@@ -143,11 +143,10 @@ test('refusals show fixed messages, change nothing and are sent once; an uncerta
 test('a School Admin never sees Access control and the page is not reachable for them (TC-020)', async () => {
   const fake = server({ permissions: SCHOOL });
   await scene(fake.handle, async (page) => {
-    await page.locator('#workspace-sidebar').waitFor();
-    await page.waitForLoadState('networkidle');
-    const nav = (await page.locator('#workspace-sidebar').innerText()).toLowerCase();  // case-insensitive: labels are uppercased
-    assert.ok(nav.includes('applicant reviews'), nav);  // the School Admin's own items are there
-    assert.ok(!nav.includes('access control') && !nav.includes('role assignments'), nav);
+    await page.getByRole('heading', { name: 'This section is unavailable' }).waitFor();
+    const nav = page.getByRole('navigation', { name: 'Dashboard navigation' });
+    assert.ok(await nav.getByRole('link', { name: 'Account management' }).isVisible());
+    assert.equal(await nav.getByRole('link', { name: /access control|role assignments/i }).count(), 0);
     assert.equal(await page.getByRole('heading', { name: 'Role assignments', level: 2 }).count(), 0);
     assert.equal(fake.state.lists.length, 0);  // no role-assignment request at all
     assert.equal(await page.getByRole('button', { name: /School Admin/ }).count(), 0);

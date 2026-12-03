@@ -216,7 +216,7 @@ export default function AccountDirectoryPanel() {
               {others} eligible {others === 1 ? 'account holds' : 'accounts hold'} neither the Student nor the Instructor role, so {others === 1
                 ? 'it is' : 'they are'} not listed in either table. Roles are managed in Access Control Management.</p>)}
 
-          {loading && <p role="status" className="dashboard-muted py-8 text-sm">Loading {noun.toLowerCase()} accounts…</p>}
+          {loading && <p role="status" className="dashboard-muted dashboard-route-status py-8 text-sm">Loading {noun.toLowerCase()} accounts…</p>}
           {failure && (
             <div role="alert" className="mt-5">
               <p className="dashboard-heading font-semibold">{failure.title}</p>
@@ -229,7 +229,7 @@ export default function AccountDirectoryPanel() {
               : `There are no ${noun.toLowerCase()} accounts to show.`}</p>
           )}
           {data && rows.length > 0 && (
-            <div className="relative mt-4 overflow-x-auto">
+            <div className="dashboard-table-scroll relative mt-4 overflow-x-auto" role="region" aria-label={`${noun} account records`} tabIndex={0}>
               <table className="dashboard-record-table w-full min-w-[580px] text-left text-sm">
                 <caption className="sr-only">{noun} accounts</caption>
                 <thead><tr className="dashboard-muted border-b text-xs uppercase tracking-wide">

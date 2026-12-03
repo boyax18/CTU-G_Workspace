@@ -23,13 +23,14 @@ export default function PublicLayout({ children, home = true }: { children: Reac
   }, [home]);
   return (
     <div className="app-bg relative isolate flex min-h-screen flex-col overflow-x-clip">
+      <a href="#public-main" className="skip-link">Skip to main content</a>
       {/* One continuous campus photo behind the whole page, independent of the content */}
       <div aria-hidden className="site-bg">
         <div className="site-bg-photo" style={{ backgroundImage: `url(${campusImage})` }} />
         <div className="site-bg-overlay" />
       </div>
       <Navbar />
-      <main className="flex-1">{children}</main>
+      <main id="public-main" className="flex-1" tabIndex={-1}>{children}</main>
       <Footer />
       <ScrollToTop />
     </div>

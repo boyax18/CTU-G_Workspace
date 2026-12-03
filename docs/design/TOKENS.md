@@ -228,6 +228,8 @@ Mobile is below 768px, tablet is 768–1023px and desktop starts at 1024px. Head
 
 Standard dashboard actions, fields and feature buttons use a 40px minimum height at 1024px and above with a fine pointer, and a 44px minimum elsewhere. Action horizontal padding is 16px, and field padding is 12px. Record table cells use 10px vertical and 12px horizontal padding. Pagination uses the same action geometry.
 
+Public password visibility buttons and footer links use `--touch-target` with a coarse pointer. The footer links have a 24px minimum in each dimension with a fine pointer. Focused table scroll regions use the dashboard's 2px outline with a 2px offset. Dashboard route, review queue, directory and shared academic loading states reserve an 8rem minimum block size.
+
 ## 4. Border radius
 
 | Token (Tailwind) | px | Use |
@@ -264,7 +266,7 @@ The dashboard state panels (loading, signed-out) use Tailwind `shadow-lg`. The `
 | `60` | Dropdowns and menus anchored to the header | Appearance, mobile and account menus, rail tooltips |
 | `70` | Modal scrim + dialog. The **Current** `Modal` is a native `<dialog>` in the browser top layer, so it needs no z-index; keep `70` for any non-native overlay | `components/common/Modal.tsx` (top layer) |
 | `80` | **Proposed:** toasts | (new Toast) |
-| `100` | Skip link (always on top) | `.dashboard-skip-link` |
+| `100` | Skip link while focused | `.skip-link` |
 
 Use only these values. Dropdowns inside page content need no z-index above `10`, unless they overlap the sticky header (then use `60`).
 

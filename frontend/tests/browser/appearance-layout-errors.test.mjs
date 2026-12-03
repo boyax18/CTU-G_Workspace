@@ -167,7 +167,7 @@ test('all six appearances keep the public hero, login, registration and dashboar
           await assertContrast(page, '.appearance-title, .appearance-label, .appearance-option, .appearance-description');
           await page.keyboard.press('Escape');
 
-          for (const width of [360, 768, 1024, 1440]) {
+          for (const width of [320, 360, 768, 1024, 1440]) {
             await page.setViewportSize({ width, height: 900 });
             assert.ok(await withinViewport(page), 'public overflow at ' + width);
             const intro = await page.locator('.public-hero-intro').boundingBox();
@@ -182,8 +182,9 @@ test('all six appearances keep the public hero, login, registration and dashboar
           if (evidence) await page.screenshot({ path: join(evidence, palette.slug + '-' + style + '-public.png') });
 
           await page.goto(new URL('/register', page.url()).href);
+          await page.locator('.public-auth-panel h1').waitFor();
           assert.equal((await rootAppearance(page))[1], style);
-          for (const width of [360, 768, 1024, 1440]) {
+          for (const width of [320, 360, 768, 1024, 1440]) {
             await page.setViewportSize({ width, height: 900 });
             assert.ok(await withinViewport(page), 'registration overflow at ' + width);
             await assertContrast(page, '.public-auth-panel h1, .public-auth-panel label, .public-auth-panel .btn-primary');
@@ -216,7 +217,7 @@ test('all six appearances keep the public hero, login, registration and dashboar
               assert.equal(layer.backgroundImage, 'none', selector);
             }
           }
-          for (const width of [360, 768, 1024, 1440]) {
+          for (const width of [320, 360, 768, 1024, 1440]) {
             await page.setViewportSize({ width, height: 900 });
             assert.ok(await withinViewport(page), 'dashboard overflow at ' + width);
             await assertContrast(page, 'main h1, main h2, .dashboard-module-card span');

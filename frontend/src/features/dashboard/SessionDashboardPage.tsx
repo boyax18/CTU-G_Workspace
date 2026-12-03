@@ -7,39 +7,41 @@ import type { DashboardView, VisibleDashboardModule } from './navigation';
 import type { CSSProperties } from 'react';
 import campusPhoto from '../../assets/campus-building.jpg';
 import DashboardIcon from '../../components/dashboard/DashboardIcon';
-import EmailVerificationCard from './EmailVerificationCard';
 import { AccessDenied, ModuleUnavailable, NoModules } from '../../components/dashboard/DashboardStates';
-import RegistrationReviewLivePanel from '../admin/RegistrationReviewLivePanel';
 import { REGISTRATION_REVIEW_LIVE_API_ENABLED } from '../admin/registrationReviewApiGate';
-import PendingApplicationsPanel from '../admin/PendingApplicationsPanel';
 import { PENDING_APPLICATIONS_LIST_ENABLED } from '../admin/pendingApplicationsConfig';
-import AccountDirectoryPanel from '../admin/AccountDirectoryPanel';
 import { ACCOUNT_DIRECTORY_ENABLED } from '../admin/accountStatusConfig';
-import AccessControlPanel from '../access-control/AccessControlPanel';
-import EffectiveAccessPanel from '../access-control/EffectiveAccessPanel';
 import { EFFECTIVE_ACCESS_INSPECT_ENABLED } from '../access-control/effectiveAccessConfig';
-import AccessAuditPanel from '../access-control/AccessAuditPanel';
 import { ACCESS_AUDIT_ENABLED } from '../access-control/accessAuditConfig';
-import AppointmentManagementPanel from '../access-control/AppointmentManagementPanel';
 import { APPOINTMENT_MANAGEMENT_ENABLED } from '../access-control/appointmentManagementConfig';
-import MySignaturePanel from '../signatures/MySignaturePanel';
 import { SIGNATURES_ENABLED } from '../signatures/signatureConfig';
-import RegistrationReviewPreview from '../admin/RegistrationReviewPreview';
-import SchoolPeriodsPanel from '../academic/SchoolPeriodsPanel';
 import { ACADEMIC_PERIODS_ENABLED } from '../academic/academicPeriodsConfig';
-import AcademicSettingsPanel from '../academic/AcademicSettingsPanel';
 import { ACADEMIC_CONFIGURATION_ENABLED } from '../academic/academicConfigurationConfig';
-import SemesterFeesPanel from '../finance/SemesterFeesPanel';
 import { SEMESTER_FEE_CONFIGURATION_ENABLED } from '../finance/semesterFeesConfig';
 import { REGISTRATION_REVIEW_UI_PREVIEW_ENABLED } from '../admin/registrationReviewPreviewGate';
-import StudentOnboardingPanel from '../onboarding/StudentOnboardingPanel';
-import MySemesterPanel from '../onboarding/MySemesterPanel';
-import EnrollmentVerificationPanel from '../onboarding/EnrollmentVerificationPanel';
-import MyClassesPanel from '../onboarding/MyClassesPanel';
 import OnboardingNotice from '../onboarding/OnboardingNotice';
 import { GATE_TARGET, guardFor, useStudentGate } from '../onboarding/studentGateRules';
-import { useEffect } from 'react';
+import { lazy, useEffect } from 'react';
+import RouteContent from '../../components/common/RouteContent';
 import { ENROLLMENT_VERIFICATION_ENABLED, INSTRUCTOR_CLASS_LISTS_ENABLED, STUDENT_ONBOARDING_ENABLED } from '../onboarding/onboardingConfig';
+
+const EmailVerificationCard = lazy(() => import('./EmailVerificationCard'));
+const RegistrationReviewLivePanel = lazy(() => import('../admin/RegistrationReviewLivePanel'));
+const PendingApplicationsPanel = lazy(() => import('../admin/PendingApplicationsPanel'));
+const AccountDirectoryPanel = lazy(() => import('../admin/AccountDirectoryPanel'));
+const AccessControlPanel = lazy(() => import('../access-control/AccessControlPanel'));
+const EffectiveAccessPanel = lazy(() => import('../access-control/EffectiveAccessPanel'));
+const AccessAuditPanel = lazy(() => import('../access-control/AccessAuditPanel'));
+const AppointmentManagementPanel = lazy(() => import('../access-control/AppointmentManagementPanel'));
+const MySignaturePanel = lazy(() => import('../signatures/MySignaturePanel'));
+const RegistrationReviewPreview = lazy(() => import('../admin/RegistrationReviewPreview'));
+const SchoolPeriodsPanel = lazy(() => import('../academic/SchoolPeriodsPanel'));
+const AcademicSettingsPanel = lazy(() => import('../academic/AcademicSettingsPanel'));
+const SemesterFeesPanel = lazy(() => import('../finance/SemesterFeesPanel'));
+const StudentOnboardingPanel = lazy(() => import('../onboarding/StudentOnboardingPanel'));
+const MySemesterPanel = lazy(() => import('../onboarding/MySemesterPanel'));
+const EnrollmentVerificationPanel = lazy(() => import('../onboarding/EnrollmentVerificationPanel'));
+const MyClassesPanel = lazy(() => import('../onboarding/MyClassesPanel'));
 
 const primaryLink = 'dashboard-primary-link inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)]';
 
@@ -210,6 +212,18 @@ export default function SessionDashboardPage() {
       <DashboardStateNotice onRetry={gate.refresh} />
     );
   }
+  return (
+    <RouteContent key={view} dashboard>
+      <DashboardOutlet view={view} permissions={permissions} onBack={back} />
+    </RouteContent>
+  );
+}
+
+function DashboardOutlet({ view, permissions, onBack }: {
+  view: DashboardView;
+  permissions: readonly string[];
+  onBack: () => void;
+}) {
   if (view === 'overview') return <Overview />;
   if (view === 'account') return <Profile />;
 
@@ -250,5 +264,5 @@ export default function SessionDashboardPage() {
   // WF-05.04 minimum: School Admin in-person CTU verification; Django authorizes every request.
   if (view === 'student-verification' && ENROLLMENT_VERIFICATION_ENABLED) return <EnrollmentVerificationPanel />;
 
-  return <ModuleUnavailable onBack={back} />;
+  return <ModuleUnavailable onBack={onBack} />;
 }

@@ -58,7 +58,7 @@ test('all six subflows have exact permission hints and only gated screen compone
       assert.match(nav, rx(`integration: ${gate} ? 'shell' : planned`), `${id} view gate missing`);
       assert.match(page, rx(`view === '${view}' && ${gate}`), `${id} page gate missing`);
       assert.match(page, rx(`<${panel} permissions={permissions} />`), `${id} panel not mounted`);
-      assert.match(page, rx(`from '../access-control/${panel}'`), `${id} component import absent`);
+      assert.match(page, rx(`const ${panel} = lazy(() => import('../access-control/${panel}'))`), `${id} lazy component import absent`);
     }
     assert.match(src(`features/access-control/${configFile}`), /import\.meta\.env\?\./,
       `${id} feature switch must be an explicit Vite value`);

@@ -184,6 +184,10 @@
   backdrop-filter: var(--appearance-card-filter);
 }
 .dashboard-account-menu {
+  inline-size: min(16rem, calc(100vw - 1.5rem));
+  max-block-size: calc(100dvh - var(--db-header-height) - 1rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--appearance-menu);
   border-color: var(--appearance-border);
   box-shadow: var(--db-sheen), var(--appearance-menu-shadow);
@@ -308,8 +312,7 @@
   border-color: var(--db-outline-border);
   box-shadow: var(--db-sheen), var(--shadow-overlay);
 }
-.dashboard-skip-link { position: fixed; z-index: 100; top: -100px; left: 1rem; background: var(--db-panel); color: var(--db-text); padding: .75rem 1rem; border-radius: var(--radius-button); }
-.dashboard-skip-link:focus { top: .8rem; }
+:root:has(.dashboard-app) { scroll-padding-block-start: calc(var(--db-header-height) + var(--focus-offset)); }
 
 .dashboard-app :is(a[href], button, input, select, textarea, summary):focus-visible {
   outline: var(--focus-width) solid var(--db-focus);
@@ -350,6 +353,11 @@
   margin-block-start: 1rem;
 }
 .dashboard-pagination .dashboard-action { min-inline-size: 44px; }
+.dashboard-route-status { min-block-size: 8rem; }
+.dashboard-table-scroll:focus-visible {
+  outline: var(--focus-width) solid var(--db-focus);
+  outline-offset: var(--focus-offset);
+}
 .dashboard-status-label {
   display: inline-flex;
   align-items: center;

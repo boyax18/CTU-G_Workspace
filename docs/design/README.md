@@ -1,6 +1,6 @@
 # CTU-G Workspace — Design Reference (for AI agents and frontend developers)
 
-_Updated 3 December 2026 for UI-09 and UI-10. React 19 and Tailwind CSS 4 use plain-CSS palette and typography tokens._
+_Updated 3 December 2026 for UI-11 and UI-12. React 19 and Tailwind CSS 4 use plain-CSS palette and typography tokens._
 
 This folder is the single design source for UI work. It records **what the current UI actually uses** (exact values, class names, file paths) and the **rules for new work**, so every screen looks and behaves the same no matter who or what builds it.
 
@@ -14,7 +14,7 @@ Agents: follow the exact values and class names here. Do not interpret adjective
 | [COMPONENTS.md](COMPONENTS.md) | Existing components and canonical class strings, with every state (default, hover, active, focus-visible, disabled, loading, error) |
 | [PATTERNS.md](PATTERNS.md) | Layouts, responsive behavior, forms and validation, feedback, loading, empty and error states, tables, permission-gated UI, accessibility, microcopy |
 | [Dashboard shell and navigation](CTU-G_Workspace_Dashboard_Shell_and_Role-Based_Navigation_Design_v0.1.md) | Approved visual foundation, current module catalogue and historical role navigation proposals |
-| [AUDIT.md](AUDIT.md) | Inconsistencies and defects found in the current UI, with proposed fixes. Read it before touching an affected area |
+| [AUDIT.md](AUDIT.md) | Findings, verification results, the UI-01–UI-12 completion catalogue and pending physical campus LAN acceptance |
 
 ## Status labels used in these docs
 

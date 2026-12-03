@@ -48,9 +48,9 @@ The shell (Dashboard Shell v0.1) supplies the global header, the breadcrumb/cont
 | Appearance | Header control with a viewport-clamped dropdown | Header control with its dropdown aligned to the trigger |
 | Typography | Below 768px, public hero 40px and dashboard module title 28px | From 768px, 52px and 30px. From 1024px, 64px and 32px. See TOKENS.md §2 for other roles |
 
-Touch targets: new controls are **at least 44×44px** on touch layouts (`min-h-11`, as the sidebar links already are). Public `Button` uses a 44px minimum on touch layouts. Appearance rows and triggers use a 44px minimum. Several compact legacy controls retain their previous geometry (AUDIT A-11).
+Aim for 44×44px touch targets. Public buttons, footer actions, password visibility toggles, Appearance controls and dashboard actions use the touch minimum. Check the applicable 24px minimum and spacing for compact controls (AUDIT A-11).
 
-Test at 360, 768, 1024 and 1440px. No horizontal page scroll at 360px. Only tables may scroll horizontally, inside their wrapper.
+Check representative pages from 320 CSS pixels, including short landscape and desktop. Keep horizontal scrolling local to content that needs two dimensions. Provide a visible keyboard focus outline and an accessible name on table scroll regions. The account dropdown scrolls within the space below the sticky header.
 
 **Current management flow.** The H1 names the active module. Follow it with secondary feature buttons, any existing tertiary category tabs, the search/filter toolbar and permitted actions, records or forms, then pagination. Omit the secondary row for a single destination. Use wrapping navigation on small screens. Keep long tables inside their scroll wrapper or reuse their mobile record list. Keep selection, validation and request behavior with the feature that owns it.
 
@@ -87,19 +87,9 @@ Test at 360, 768, 1024 and 1440px. No horizontal page scroll at 360px. Only tabl
 ## 5. Loading, empty, error and edge states (required for every data view)
 
 ### 5.1 Loading
-- **Current:** text-only status lines (`role="status"`: "Loading pending requests…", "Checking your session…").
-- **Standard for new views:** a skeleton that matches the real layout (same panel, same row count and heights, line widths of 60–90%), so nothing shifts when data arrives. **Proposed** CSS for `dashboard.css`:
-  ```css
-  .skeleton { background: var(--db-edge); border-radius: .375rem; position: relative; overflow: hidden; }
-  .skeleton::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%);
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent);
-    animation: skeleton-shimmer 1.4s ease-in-out infinite; }
-  .dark .skeleton::after { background: linear-gradient(90deg, transparent, rgba(255,255,255,.06), transparent); }
-  @keyframes skeleton-shimmer { to { transform: translateX(100%); } }
-  @media (prefers-reduced-motion: reduce) { .skeleton::after { animation: none; } }
-  ```
-  Put `aria-hidden="true"` on the skeleton, with a visually hidden `role="status"` "Loading …" next to it.
-- Use a spinner only inside buttons, or for waits expected to be under about 300ms.
+- Use a `role="status"` line. The dashboard route, review queue, school directory and shared academic record loaders reserve at least 8rem to keep surrounding content stable during the initial wait. An existing compact status line can remain during an in-place refresh.
+- Keep the shell visible while a route loads. `RouteContent` gives a failed route an alert and a Reload page action. The session, permission, workflow availability and student gate checks run before their protected feature is rendered.
+- Use static placeholders where a view needs further space reservation. Keep any decorative placeholder out of the accessibility tree and use one status announcement.
 
 ### 5.2 Empty
 `dashboard-panel rounded-2xl border p-6` + an optional icon chip + an `h4` (`dashboard-heading font-semibold`) + one muted sentence explaining why it is empty + a primary action **only if the user is permitted to take one**. Filtered-empty and truly-empty states are different: "No matching pending registrations on this page." vs "No additional module spaces yet".
@@ -108,7 +98,7 @@ Test at 360, 768, 1024 and 1440px. No horizontal page scroll at 360px. Only tabl
 Say in plain language what failed and offer a recovery action ("We could not verify your session." + **Try again**). Show the request reference when one exists. Never show raw codes, exceptions or backend text.
 
 ### 5.4 Permission denied or unavailable (Current)
-"This section is unavailable" + "Your current session does not report the required module permission." + **Return to overview**. Don't reveal what the permission would unlock.
+"This section is unavailable" + "Your current session does not report the required module permission." + **Return to dashboard**. Keep the message neutral.
 
 ### 5.5 Overflow and formatting
 - Long single-line values (names, IDs, roles in the sidebar and topbar): `truncate` + `min-w-0` on the flex child. Add a `title` attribute when the full value is otherwise unavailable.
@@ -153,7 +143,8 @@ The key column is first and `font-semibold`. Dates are muted. Actions are compac
 - Live regions: `role="alert"` (assertive) for errors that need action, and `role="status"` / `aria-live="polite"` for confirmations. Announce once: don't pair a summary alert with per-field alerts.
 - Icon-only buttons need an `aria-label`, and toggles use `aria-pressed` or `aria-expanded`. A button's visible text must equal (or start) its accessible name (WCAG 2.5.3). Put countdowns in `aria-describedby`, not in the label.
 - Images: give meaningful ones `alt` text. Decorative images and logos next to the brand name get `alt=""`. Decorative SVGs are `aria-hidden`.
-- Keep the dashboard skip link working and add `tabIndex={-1}` to new focus targets that are not controls.
+- Keep the public and dashboard skip links first in their tab order and focus the main landmark on activation. Keep focus targets clear of the sticky header. Use `tabIndex={-1}` on programmatic focus targets that are outside the sequential tab order.
+- Check visible focus, target size, zoom and reflow in addition to composited text contrast in both Solid and Glass. Use the applicable WCAG 2.2 Level AA criteria. [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
 - Contrast and reduced motion: see TOKENS.md §1.5 and §8.
 
 ## 9. Content and microcopy

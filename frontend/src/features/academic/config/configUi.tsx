@@ -111,7 +111,8 @@ export function DataTable<T>({ caption, columns, rows, keyOf, actions, dimmed = 
   caption: string; columns: Column<T>[]; rows: T[]; keyOf: (item: T) => number; actions?: (item: T) => ReactNode; dimmed?: boolean;
 }) {
   return (
-    <div className={`relative mt-4 overflow-x-auto ${dimmed ? 'pointer-events-none opacity-60' : ''}`} aria-busy={dimmed}>
+    <div className={`dashboard-table-scroll relative mt-4 overflow-x-auto ${dimmed ? 'pointer-events-none opacity-60' : ''}`}
+      role="region" aria-label={`${caption} records`} tabIndex={0} aria-busy={dimmed}>
       <table className="dashboard-record-table w-full min-w-[580px] text-left text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead><tr className="dashboard-muted border-b text-xs uppercase tracking-wide">
@@ -345,7 +346,7 @@ export function RecordManager<T>(props: RecordManagerProps<T>) {
           </div>
         </div>
         {updating && listing.status === 'ready' && <p role="status" className="dashboard-muted mt-3 text-xs">Updating results…</p>}
-        {listing.status === 'loading' && <p role="status" className="dashboard-muted mt-4 text-sm">Loading {props.title.toLowerCase()}…</p>}
+        {listing.status === 'loading' && <p role="status" className="dashboard-muted dashboard-route-status mt-4 text-sm">Loading {props.title.toLowerCase()}…</p>}
         {listing.status === 'failed' && <LoadFailure error={listing.error} onRetry={reload} />}
         {listing.status === 'ready' && rows.length === 0 && (
           <p className="dashboard-muted mt-4 rounded-xl border border-dashed p-4 text-center text-sm">

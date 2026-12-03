@@ -241,6 +241,29 @@ html.dark.theme-black {
 }
 
 html { scroll-behavior: smooth; background: var(--bg-from); }
+.skip-link {
+  position: fixed;
+  z-index: 100;
+  inset-block-start: .75rem;
+  inset-inline-start: 1rem;
+  padding: .75rem 1rem;
+  border-radius: var(--radius-button);
+  background: var(--surface-panel);
+  color: var(--fg-strong);
+}
+.skip-link:not(:focus) { clip-path: inset(50%); }
+.skip-link:focus-visible { outline: var(--focus-width) solid var(--fg-focus); outline-offset: var(--focus-offset); }
+#public-main, .app-bg main :is(a[href], button, input, select, textarea) {
+  scroll-margin-block-start: calc(var(--db-header-height) + var(--focus-offset));
+}
+.public-footer-link { min-inline-size: 24px; min-block-size: 24px; }
+.field.field-with-adornment { padding-inline-end: 2.5rem; }
+@media (pointer: coarse) {
+  .public-footer-link { min-inline-size: var(--touch-target); min-block-size: var(--touch-target); }
+  .app-bg .field, .field-adornment button { min-block-size: var(--touch-target); }
+  .field-adornment button { min-inline-size: var(--touch-target); }
+  .field.field-with-adornment { padding-inline-end: calc(var(--touch-target) + .5rem); }
+}
 @media (width >= 64rem) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   html:has(.public-hero-layout) { scroll-snap-type: y proximity; }
 }

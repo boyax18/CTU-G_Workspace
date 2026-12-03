@@ -649,7 +649,7 @@ export default function PendingApplicationsPanel() {
 
         <div className="mt-5 border-t pt-4">
           {loading && !refreshing && (
-            <p role="status" className="dashboard-muted py-8 text-sm">Loading pending applications…</p>
+            <p role="status" className="dashboard-muted dashboard-route-status py-8 text-sm">Loading pending applications…</p>
           )}
           {refreshing && (
             <p role="status" className="dashboard-muted pb-3 text-xs">Updating results…</p>
@@ -679,7 +679,7 @@ export default function PendingApplicationsPanel() {
             <div aria-busy={refreshing}
               className={refreshing ? 'pointer-events-none opacity-60 transition-opacity motion-reduce:transition-none' : 'transition-opacity motion-reduce:transition-none'}>
               <p className="sr-only" role="status">Showing {tableRows.length} pending {tableRows.length === 1 ? 'application' : 'applications'} on page {page}.</p>
-              <div className="hidden overflow-x-auto md:block">
+              <div className="dashboard-table-scroll hidden overflow-x-auto md:block" role="region" aria-label="Pending application records" tabIndex={0}>
                 <table className="dashboard-record-table w-full min-w-[580px] text-left text-sm">
                   <caption className="sr-only">Pending applications, page {page}</caption>
                   <thead>

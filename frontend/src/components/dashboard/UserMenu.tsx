@@ -58,7 +58,7 @@ export default function UserMenu({ schoolId, roles, items, navigate, signOut, si
     else if (event.key === 'Home') move(0);
     else if (event.key === 'End') move(list.length - 1);
     else if (event.key === 'Escape') { event.preventDefault(); close(true); }
-    else if (event.key === 'Tab') close(false);
+    else if (event.key === 'Tab') close(true);
   };
 
   const choose = (view: DashboardView) => { close(false); navigate(view); };
@@ -90,7 +90,7 @@ export default function UserMenu({ schoolId, roles, items, navigate, signOut, si
           role="menu"
           aria-label="Account"
           onKeyDown={onMenuKey}
-          className="dashboard-account-menu absolute right-0 z-[60] mt-2 w-64 rounded-xl border p-2"
+          className="dashboard-account-menu absolute right-0 z-[60] mt-2 rounded-xl border p-2"
         >
           <div className="border-b px-3 pb-2 pt-1 md:hidden" role="none">
             <p className="dashboard-heading type-id">{schoolId}</p>

@@ -159,7 +159,7 @@ export default function VerifyEmailPage() {
               {(recovery === 'retry' || needsStatus || recovery === 'check_status') && <Button type="button" disabled={busy} onClick={() => void checkStatus()}>Check registration status</Button>}
             </ApiErrorNotice>}
             {notice && <p role="status" aria-live="polite" className="fg-body mt-4 text-sm">{notice}</p>}
-            {checking && <p role="status" className="fg-body mt-4">Checking your registration...</p>}
+            {checking && <p role="status" className="fg-body mt-4">Checking your registration…</p>}
             {uncertainWrite && <p role="status" className="fg-body mt-4 text-sm">We could not confirm whether the earlier registration completed. Check its status before submitting again; a missing verification session alone does not confirm the outcome.</p>}
             {verification && !expired && !checking && !needsStatus && (
               <>

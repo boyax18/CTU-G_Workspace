@@ -97,7 +97,9 @@ test('one sidebar item opens five mini-features; former links open their tab', a
     for (const gone of ['Role permissions', 'Account overrides', 'Account restrictions', 'Permission catalogue']) {
       assert.ok(!sidebar.includes(gone), `${gone} must be a tab, not a sidebar link`);
     }
-    const tabs = await page.getByRole('tablist', { name: 'Access control management' }).getByRole('tab').allInnerTexts();
+    const managementTabs = page.getByRole('tablist', { name: 'Access control management' });
+    await managementTabs.waitFor();
+    const tabs = await managementTabs.getByRole('tab').allInnerTexts();
     assert.deepEqual(tabs, ['Roles', 'Role assignments', 'Role permissions', 'Account overrides', 'Permission catalogue']);
     // Keyboard: arrows move the selection; the sub-tabs are a third level.
     await page.getByRole('tab', { name: 'Roles' }).focus();

@@ -2,7 +2,7 @@
 ## Dashboard Shell and Role-Based Navigation Design
 **Document type:** UI/UX and Frontend Design Specification\
 **Version:** 0.1 (revised 3 December 2026)\
-**Status:** The visual foundation, dashboard shell, module catalogue and shared component standards are current.\
+**Status:** The frontend modernization is implemented. Physical campus LAN acceptance is pending.\
 **Date:** December 3, 2026\
 **Recommended repository path:** `docs/design/CTU-G_Workspace_Dashboard_Shell_and_Role-Based_Navigation_Design_v0.1.md`
 
@@ -18,11 +18,11 @@ This design defines a consistent authenticated dashboard shell, suggested naviga
 
 | Region | Purpose |
 |---|---|
-| Global header | CTU-G Workspace identity; active school year and semester context; search (if enabled); notifications; user menu. |
+| Global header | CTU-G Workspace identity, academic period, Appearance and the account menu. |
 | Sidebar navigation | Permission-filtered groups and links; active state; collapsed/expanded behavior. |
 | Breadcrumb / context row | Current module/page, academic period context, and important workflow notices. |
 | Main content outlet | Shared layout area that renders each module page, cards, tables, forms and empty states. |
-| Footer / utilities | Profile, Account settings, Logout; support and accessibility affordances as appropriate. |
+| Footer / utilities | The footer continues the workspace canvas. Account utilities live in the header. |
 
 **Desktop wireframe (conceptual)**
 ```text
@@ -40,7 +40,7 @@ This design defines a consistent authenticated dashboard shell, suggested naviga
 │ Logout           │                                                     │
 └──────────────────┴─────────────────────────────────────────────────────┘
 ```
-* Search is optional and must respect data-access permissions.
+* Search and alerts in the wireframe are conceptual. Future search must respect data-access permissions.
 
 ### 2.1 Shared component model
 - `DashboardShell`: authenticated page frame, responsive layout and focus handling.
@@ -207,6 +207,8 @@ Clash Grotesk is the primary family at weights 400, 500 and 600. Geist Mono is u
 
 Keep keyboard navigation, descriptive labels, visible focus, screen-reader announcements and responsive tables and forms. Provide clear loading, empty and error states with text or icons. Respect reduced motion and maintain visible focus in both styles.
 
+Both shells lead with a keyboard skip link to their main landmark. Keep focus visible below sticky headers. The account menu stays within the viewport and scrolls internally in short landscape windows. The directory, review queue and shared academic record tables have labelled keyboard-scrollable wrappers. Small-screen review cards preserve the available data and actions. Public password visibility controls and footer actions use the 44px coarse-pointer target.
+
 Management actions use primary filled, secondary outlined, tertiary low-emphasis and destructive red treatments. Standard buttons use 40px on a fine-pointer desktop and 44px on touch layouts, with 8px corners, Clash Grotesk at 14px/600 and 150ms state transitions. Secondary navigation and tertiary underlines use 180ms. Tables use 13px/600 headers and 14px body text. Use Geist Mono for identifiers, codes and financial amounts.
 
 Both appearances use the same controls and routes. Glass keeps the outer panels, fields and overlays translucent where appropriate, with the opaque data fill on tables and dense records. Reduced motion suppresses decorative transitions. Forms, confirmations and error text retain their existing workflow contracts.
@@ -239,15 +241,17 @@ Both appearances use the same controls and routes. Glass keeps the outer panels,
 ## 9. Dependencies, Decisions Pending and Implementation Order
 **Dependencies:** current System Workflow Catalogue and human approvals; approved use cases/SRS; permission catalogue and evaluator behavior; active service rules; academic-period and finance-clearance workflows; implemented frontend route map and backend endpoints.
 
-**Open decisions:** exact route URLs and permission codes; which instructor-specific workflows are approved; what appears in production for disabled modules; semester onboarding details; notification scope; access-audit and system-health UI permissions; whether search and workspace switcher are needed initially.
+The current route registry defines the URLs, permission hints and enabled destinations. Workflow and feature releases still follow the existing approval and server authorization rules. Search, alerts and the workspace switcher in the conceptual wireframe remain proposals.
 
-UI-09 implements module regrouping and secondary and tertiary navigation. UI-10 standardizes management controls and states across Solid and Glass. UI-11 is reserved for its own brief. UI-12 covers comprehensive UI and accessibility regression.
+UI-09 provides the current primary, secondary and tertiary navigation. UI-10 standardizes management controls and states across Solid and Glass. UI-11 improves reflow, keyboard and touch access, and defers route code. The shell and access checks remain available during downloads. UI-12 exercises navigation, legacy URLs, authorization, existing workflows and the six appearances using local mocks.
+
+The production entry fell from 631.59 kB (166.56 kB gzip) to 339.94 kB (102.69 kB gzip). Including the preloaded shared runtime, initial JavaScript is 348.21 kB (105.81 kB gzip). The final audit in AUDIT.md records the exact regression results, the 320 CSS pixel and 200% Edge zoom checks, and the outstanding physical campus LAN acceptance.
 
 ## 10. Document Control
 | Field | Value |
 |---|---|
 | Owner | CTU-G Workspace design/development team |
-| Status | The visual foundation, dashboard shell, module catalogue and shared component standards are current. |
+| Status | Frontend implementation complete. Physical campus LAN acceptance pending. |
 | Version | v0.1 |
 | Scope of approval | UI shell and navigation information architecture only, not new workflow privileges |
 | Change policy | Revise after reconciliation; preserve the workflow catalogue and ERD as separate sources of truth |
@@ -257,6 +261,7 @@ UI-09 implements module regrouping and secondary and tertiary navigation. UI-10 
 | Revision | 2 December 2026: Batch 1 applied the approved palettes and typography. Approved dimensions and proposed module groupings are recorded for later shell and navigation work. |
 | Revision | 3 December 2026: UI-07 and UI-08 implemented the shared Appearance control, both visual styles, responsive public layouts and the updated universal dashboard shell. |
 | Revision | 3 December 2026: UI-09 and UI-10 implemented the primary module catalogue, feature and category navigation, and shared management controls. |
+| Revision | 3 December 2026: UI-11 and UI-12 completed responsive and accessibility refinements, route code splitting and local regression. |
 
 ---
-*End of design proposal.*
+*End of design reference.*

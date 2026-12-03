@@ -171,7 +171,7 @@ export default function DashboardShell({
 
   return (
     <div className="dashboard-app min-h-screen" data-sidebar-collapsed={rail}>
-      <a href="#workspace-main" className="dashboard-skip-link" inert={drawerOpen}>Skip to main content</a>
+      <a href="#workspace-main" className="skip-link" inert={drawerOpen}>Skip to main content</a>
 
       <header inert={drawerOpen}
         className={`dashboard-topbar sticky top-0 z-30 flex items-center justify-between gap-2 border-b px-3 sm:gap-3 sm:px-5 ${scrolled ? 'is-scrolled' : ''}`}>
@@ -239,7 +239,7 @@ export default function DashboardShell({
         className="dashboard-sidebar fixed bottom-0 left-0 top-0 z-50 flex flex-col overflow-y-auto py-4"
       >
         {/* Drawer header (below lg only): the global header holds the brand on desktop. */}
-        <div className="mb-6 flex items-center gap-3 px-2 lg:hidden">
+        <div className="mb-6 flex items-center gap-2 px-1 lg:hidden">
           <img src={logo} alt="" className="h-10 w-10 shrink-0 rounded-xl bg-white object-contain p-1" />
           <div className="min-w-0 flex-1">
             <p className="dashboard-sidebar-strong type-brand">CTU-G Workspace</p>

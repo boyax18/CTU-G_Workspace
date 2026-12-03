@@ -13,9 +13,8 @@ config.review_local_settings sets exactly this value behind its own process-only
 check compares the running settings against it.
 
 INDEPENDENT_APPROVAL stays None until a separately authorized change records an independent reviewer's completed
-sign-off. OWNER_LOCAL_AUTHORIZATION stays None until the project owner approves the consolidated v2.6 scope for
-LOCAL DEVELOPMENT; require_local_development_authorization() refuses until then, so neither the provisioning command
-nor the launcher feature can run.
+sign-off. OWNER_LOCAL_AUTHORIZATION records the project owner's approval of the consolidated v2.6 scope for LOCAL
+DEVELOPMENT only (3 December 2026); it never satisfies require_independent_approval().
 """
 
 from collections import Counter
@@ -72,7 +71,11 @@ ADMIN_STRUCTURAL_EXCLUSIONS = frozenset((
 PROHIBITED_ROLES = frozenset(("Admin", TECHNICAL, "Treasurer", "SSG Advisor"))
 
 INDEPENDENT_APPROVAL = None
-OWNER_LOCAL_AUTHORIZATION = None
+OWNER_LOCAL_AUTHORIZATION = {
+    "delta_sha256": "77a36dd62ef0c581e3202189a47d8ebfd5752897b053dbd57002cb28adcd835a",
+    "addendum_sha256": "921b044d3452db61b6aab2123e4e656eea36ed24360d9229ee7bc58f719ba5e0",
+    "record": "docs/security/MT03_V2_6_Owner_Local_Development_Authorization_2026-12-03.md",
+}
 SIGN_OFF_ROOT = ROOT
 SIGN_OFF_DIRECTORY = "docs/security/"
 SIGN_OFF_DECISIONS = v25.SIGN_OFF_DECISIONS + ("v2.6 decision: APPROVED",)

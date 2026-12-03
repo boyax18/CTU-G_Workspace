@@ -3,8 +3,9 @@
 Run: python manage.py test apps.access_control.test_v26_ordinary_delegation --settings=config.test_settings --noinput
 
 Disposable MySQL only. Covers:
-- the pinned v2.6 catalogue (exactly one Technical Super Admin academic delegation binding; owner authorization NOT
-  recorded, so provisioning and the launcher feature refuse; independent approval OPEN);
+- the pinned v2.6 catalogue (exactly one Technical Super Admin academic delegation binding; the owner's
+  local-development authorization is recorded for exactly these pins; without it provisioning and the launcher
+  feature refuse; independent approval OPEN);
 - per-code narrowing in delegation.approved_scope (only narrows; malformed, broader or reserved entries fail closed);
 - the reviewed v2.6 policy through the real HTTP routes: predefined Student/Instructor bindings per code, custom roles,
   role-scoped Allow and Deny overrides, Explicit Deny wins, removal restores access, and the server-computed
@@ -57,7 +58,7 @@ AUTHORIZED = {"delta_sha256": v26.DELTA_SHA256, "addendum_sha256": v26.ADDENDUM_
 
 
 def owner_approved():
-    """Test stand-in for the owner's (not yet recorded) v2.6 local-development authorization."""
+    """Test stand-in for the owner's v2.6 local-development authorization (independent of the recorded file)."""
     return patch.object(v26, "require_local_development_authorization", return_value=AUTHORIZED)
 
 
@@ -76,11 +77,14 @@ class CatalogueV26Tests(SimpleTestCase):
         self.assertFalse(any(b["role_name"] == "Admin" and b["permission_code"].startswith("access_control.")
                              for b in data["default_bindings"]))
 
-    def test_owner_and_independent_approval_are_not_recorded(self):
-        self.assertIsNone(v26.OWNER_LOCAL_AUTHORIZATION)
-        for check in (v26.require_local_development_authorization, v26.require_independent_approval):
-            with self.subTest(check=check.__name__), self.assertRaises(v26.CatalogueV26ValidationError):
-                check()
+    def test_owner_local_authorization_is_recorded_and_independent_approval_stays_open(self):
+        self.assertEqual(v26.require_local_development_authorization()["record"],
+                         v26.OWNER_LOCAL_AUTHORIZATION["record"])
+        with self.assertRaises(v26.CatalogueV26ValidationError):
+            v26.require_independent_approval()
+        with patch.object(v26, "OWNER_LOCAL_AUTHORIZATION", None), \
+                self.assertRaises(v26.CatalogueV26ValidationError):
+            v26.require_local_development_authorization()
         # A record must cover exactly these pins.
         with self.assertRaises(v26.CatalogueV26ValidationError):
             v26.require_local_development_authorization({**AUTHORIZED, "delta_sha256": "0" * 64})
@@ -134,9 +138,9 @@ class CatalogueV26Tests(SimpleTestCase):
     def test_framework_allowlist_names_the_v26_authority_with_its_own_revision(self):
         self.assertEqual(framework_roles.AUTHORIZED_EXTRA_BINDINGS[DELEGATE_ACADEMIC], "catalogue-v2.6")
         self.assertNotIn("access_control.delegate.finance", framework_roles.AUTHORIZED_EXTRA_BINDINGS)
-        self.assertNotIn(DELEGATE_ACADEMIC, framework_roles._authorized_extra_definitions(frozenset()))  # not approved
-        with owner_approved():
-            self.assertIn(DELEGATE_ACADEMIC, framework_roles._authorized_extra_definitions(frozenset()))
+        with patch.object(v26, "OWNER_LOCAL_AUTHORIZATION", None):  # without the owner's record: refused
+            self.assertNotIn(DELEGATE_ACADEMIC, framework_roles._authorized_extra_definitions(frozenset()))
+        self.assertIn(DELEGATE_ACADEMIC, framework_roles._authorized_extra_definitions(frozenset()))  # recorded
 
 
 class V26World(World):
@@ -380,7 +384,8 @@ class ReadinessAndProvisioningV26Tests(TestCase):
         return run_command("provision_access_control_v2_6_delegation_local_dev", actor or self.w.actor, confirm)
 
     def test_provisioning_refuses_until_the_owner_approves_and_v25_is_verified(self):
-        with self.assertRaisesMessage(CommandError, "not recorded"):
+        with patch.object(v26, "OWNER_LOCAL_AUTHORIZATION", None), \
+                self.assertRaisesMessage(CommandError, "not recorded"):
             self.provision(confirm=provision.TEST_CONFIRM)
         with owner_approved():
             with self.assertRaisesMessage(CommandError, "v2.5 must be provisioned and verified first"):
@@ -426,8 +431,11 @@ class ReadinessAndProvisioningV26Tests(TestCase):
                                    ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED=True):
                 self.assertIn("the configured delegation policy is not exactly the reviewed v2.6 policy",
                               readiness.check("v26_ordinary_delegation"))
-        self.assertIn("catalogue v2.6 or the owner's local-development authorization does not validate",
-                      readiness.check("v26_ordinary_delegation"))  # without the owner's record: off
+        with patch.object(v26, "OWNER_LOCAL_AUTHORIZATION", None), \
+                override_settings(ACCESS_CONTROL_DELEGATION_POLICY=v26.policy_as_settings(),
+                                  ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED=True):
+            self.assertIn("catalogue v2.6 or the owner's local-development authorization does not validate",
+                          readiness.check("v26_ordinary_delegation"))  # without the owner's record: off
 
     def test_mt04_tolerates_only_audited_delegated_instructor_changes(self):
         binding = RolePermission.objects.get(permission__permission_code=SIGNATURE, role__role_name="Instructor")

@@ -18,4 +18,6 @@ From the repository root in PowerShell (uses `backend/.env`, i.e. `ctug_workspac
 
 Feature availability comes from `backend/config/dev_features.py`, never from editing the launcher.
 Details and troubleshooting: `docs/operations/LOCAL_SETUP_RELEASE_RUNBOOK_DRAFT.md` §2A.
-§2A.
+
+For complete first-time setup, database initialization, both bootstrap methods and
+Technical Super Admin elevation, see [Development Setup](docs/setup/DEVELOPMENT_SETUP.md).

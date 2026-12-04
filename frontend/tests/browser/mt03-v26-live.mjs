@@ -133,7 +133,9 @@ async function tsaSetup() {
 
   // Step 2: configure permissions. Unavailable actions carry the server's reason, never a bare "read only".
   await selectRolePermissions(page, desk.role_id, DATA.custom_role);
-  const accessList = page.getByRole('list', { name: 'Access Control permissions' });
+  // ACM-03: protected permissions are listed in their own expandable section, never offered for change.
+  await page.getByText(/^Protected and unavailable permissions \(\d+\)$/).click();
+  const accessList = page.getByRole('list', { name: 'Access Control protected permissions' });
   await accessList.waitFor();
   assert.equal(await accessList.getByRole('button').count(), 0);
   assert.match(await accessList.innerText(), /Protected governance permission: never changed here\./);
@@ -142,7 +144,7 @@ async function tsaSetup() {
   await page.getByRole('button', { name: `Grant ${DATA.manage}`, exact: true }).click();
   await page.getByRole('combobox', { name: /Reason/ }).selectOption('permission_change');
   await page.getByRole('button', { name: 'Confirm change' }).click();
-  await page.getByRole('status').filter({ hasText: `Granted ${DATA.manage}.` }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Granted ' }).filter({ hasText: `(${DATA.manage}).` }).waitFor();
   await evidence(page, 'v26-02-permission-granted');
   // Predefined roles: per-code eligibility and protections, as the UI shows them.
   const student = await api(page, 'GET', `${RP}roles/${DATA.student_role_id}/permissions/`);
@@ -169,7 +171,7 @@ async function tsaSetup() {
   await openTab(page, 'Permission catalogue');
   const catalogue = await page.getByRole('table', { name: 'Permission catalogue' }).innerText();
   assert.match(catalogue, /Delegable to Instructor, Student, custom roles/);
-  assert.match(catalogue, /Not delegable: governance/);
+  assert.match(catalogue, /Not manageable: protected governance permission/);
   await evidence(page, 'v26-05-permission-catalogue');
   results.custom_role_id = desk.role_id;
   await context.close();
@@ -216,7 +218,7 @@ async function tsaRevoke() {
   await page.getByRole('button', { name: `Revoke ${DATA.manage}`, exact: true }).click();
   await page.getByRole('combobox', { name: /Reason/ }).selectOption('access_review');
   await page.getByRole('button', { name: 'Confirm change' }).click();
-  await page.getByRole('status').filter({ hasText: `Revoked ${DATA.manage}.` }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Revoked ' }).filter({ hasText: `(${DATA.manage}).` }).waitFor();
   await evidence(page, 'v26-11-role-permission-revoked');
   await context.close();
 }

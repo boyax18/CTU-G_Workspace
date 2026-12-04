@@ -17,7 +17,9 @@ export interface Course { course_id: number; code: string; name: string; status:
   in_use: boolean; can_delete: boolean; references: { curricula: number; sections: number; offerings: number } }
 /** AC-V06: ``units`` is one optional, unclassified decimal ("3.0"); ``null`` means not recorded, never zero. */
 export interface SubjectRef { subject_id: number; code: string; title: string; units: string | null; status: DefinitionStatus }
-export interface Subject extends SubjectRef { mis_code: string | null; version: number; in_use: boolean; can_delete: boolean;
+/** A reusable Subject: code, title / description and optional units. MT-05: it has NO MIS code; the MIS code
+ * belongs to each class (``Offering.mis_code``). */
+export interface Subject extends SubjectRef { version: number; in_use: boolean; can_delete: boolean;
   references: { curriculum_entries: number; offerings: number } }
 export interface SectionRef { section_id: number; name: string; short_name: string; year_level: number;
   section_letter: string; course_id: number; course_code: string }
@@ -38,17 +40,21 @@ export interface Instructor { account_id: number; ctug_id: string; full_name: st
   workload?: { offering_count: number; subject_count: number } }
 export interface Assignment { assignment_id: number; status: 'Active' | 'Ended'; instructor: Instructor; eligible: boolean;
   assigned_at: string | null; ended_at: string | null; end_reason: string | null }
-/** One internal class record (a subject of one class section in one semester; AC-V03). Its MIS code is the
- * Subject's (AC-V05), or a preserved historical code. Created only by Instructor Subject Assignments. */
+/** One internal class record (a subject of one class section in one semester; AC-V03), created only by Instructor
+ * Subject Assignments. MT-05: ``mis_code`` is the class's own code (null: a legacy class without one), entered in the
+ * assignment batch and fixed once a Student record references the class (``mis_code_editable`` false). */
 export interface Offering { offering_id: number; mis_code: string | null; semester: SemesterRef; section: SectionRef;
   subject: SubjectRef; curriculum: { curriculum_id: number; label: string }; assignment: Assignment | null;
   assignment_status: AssignmentStatus; ready_for_confirmation: boolean; can_change_assignment: boolean;
+  mis_code_editable: boolean;
   /** Pending clearance requirements bound to this class (a count only). */
   unresolved_requirements: number }
 export type SubjectOptionState = 'available' | 'assigned' | 'unavailable';
-/** A curriculum subject of the chosen class section and semester, for the assignment form (AC-V05). */
+/** A curriculum subject of the chosen class section and semester, for the assignment form (AC-V05). MT-05:
+ * ``mis_code`` is the recorded code of the class when it already exists (reused, read only); null means the
+ * code is entered in the batch. ``mis_code_locked``: a legacy class without a code that Students reference. */
 export interface SubjectOption extends SubjectRef { mis_code: string | null; curriculum_subject_id: number;
-  state: SubjectOptionState; problem: 'inactive' | 'mis_code_missing' | null; offering_id: number | null;
+  state: SubjectOptionState; problem: 'inactive' | 'mis_code_locked' | null; offering_id: number | null;
   instructor: Instructor | null }
 export interface SubjectOptions { semester: SemesterRef; section: SectionRef; curriculum: { curriculum_id: number; label: string } | null;
   blocker: string | null; results: SubjectOption[] }
@@ -109,14 +115,16 @@ export const REASON_TEXT: Record<string, string> = {
   no_curriculum: "No published curriculum applies to this class section's course and year level.",
   ambiguous_curriculum: 'More than one published curriculum applies to this class section. Retire the older version first.',
   not_in_curriculum: "A selected subject is not in this class section's curriculum for the semester.",
-  mis_code_missing: 'A selected subject has no valid MIS code. Add it in Subjects first.',
-  mis_code_immutable: 'A recorded MIS code cannot be changed or removed.',
+  mis_code_missing: 'Enter the MIS code of each new class.',
+  mis_code_exists: 'This MIS code is already used by another class this semester.',
+  mis_code_recorded: 'This class already has a recorded MIS code. Reload to reuse it.',
+  mis_code_locked: 'Students already selected or enrolled in this class, so its MIS code stays as recorded.',
   period_mismatch: 'The semester does not belong to the selected school year.',
 };
 const REASONS = Object.keys(REASON_TEXT);
 const FIELD_NAMES = ['code', 'name', 'title', 'units', 'label', 'year_level', 'section_letter', 'term',
   'status', 'expected_version', 'confirmed', 'reason_code', 'q', 'page', 'assignment', 'mis_code',
-  'first_term_subject_ids', 'second_term_subject_ids', 'subject_ids', 'course_id', 'subject_id', 'section_id', 'semester_id',
+  'first_term_subject_ids', 'second_term_subject_ids', 'subjects', 'course_id', 'subject_id', 'section_id', 'semester_id',
   'school_year_id', 'curriculum_id', 'curriculum_subject_id', 'offering_id', 'instructor_account_id', 'expected_assignment_id',
   'adviser_account_id'];
 const SAFE_FIELD_TEXT = new Set(['Use 1 to 20 letters, digits, spaces, dots, hyphens or slashes.',
@@ -127,7 +135,7 @@ const SAFE_FIELD_TEXT = new Set(['Use 1 to 20 letters, digits, spaces, dots, hyp
   'Confirm the change to continue.', 'Choose a reason.', 'Use up to 50 plain characters.', 'Invalid page.',
   'Choose assigned or unassigned.', 'Enter the official MIS code: 1 to 20 letters, digits or hyphens.',
   'Use 1 to 20 ASCII letters, digits or internal hyphens for the official MIS code.', 'Choose an eligible Instructor.',
-  'Choose up to 30 different subjects.', 'Choose 1 to 30 different subjects.',
+  'Choose up to 30 different subjects.', 'Choose 1 to 30 different subjects, each with the MIS code of its class.',
   'Choose a valid item.', 'Enter a name.', 'Enter a title or description.', 'Enter a version label.',
   'Enter the official MIS code.', 'Choose at least one First semester subject.',
   'Choose at least one Second semester subject.', 'Use at most one decimal place, for example 1.5.',
@@ -300,8 +308,8 @@ export function parseSubjectRef(value: unknown): SubjectRef {
 
 export function parseSubject(value: unknown): Subject {
   const v = rec(value); const r = rec(v.references);
-  if ('classification' in v) throw invalid(); // retired
-  return { ...parseSubjectRef(v), mis_code: misCode(v.mis_code, true), version: id(v.version),
+  if ('classification' in v || 'mis_code' in v) throw invalid(); // retired (MT-05: the MIS code belongs to the class)
+  return { ...parseSubjectRef(v), version: id(v.version),
     in_use: bool(v.in_use), can_delete: bool(v.can_delete),
     references: { curriculum_entries: count(r.curriculum_entries), offerings: count(r.offerings) } };
 }
@@ -379,7 +387,7 @@ export function parseOffering(value: unknown): Offering {
     assignment: v.assignment === null ? null : parseAssignment(v.assignment),
     assignment_status: oneOf(v.assignment_status, ['assigned', 'unassigned', 'ineligible'] as const),
     ready_for_confirmation: bool(v.ready_for_confirmation), can_change_assignment: bool(v.can_change_assignment),
-    unresolved_requirements: count(v.unresolved_requirements) };
+    mis_code_editable: bool(v.mis_code_editable), unresolved_requirements: count(v.unresolved_requirements) };
 }
 
 export function parseFeatures(value: unknown): Features {
@@ -413,7 +421,7 @@ export const deleteCourse = async (courseId: number, expectedVersion: number) =>
   deleted('course_id', courseId)(await configPost(`courses/${courseId}/delete/`, { expected_version: expectedVersion }));
 
 /** One optional Units value (AC-V06); ``null`` means not recorded (never zero). */
-export interface SubjectBody { code: string; title: string; units: string | null; mis_code?: string | null }
+export interface SubjectBody { code: string; title: string; units: string | null }
 export const listSubjects = async (query: ListQuery = {}) => parsePage(await configGet('subjects/', query), parseSubject);
 export const createSubject = async (body: SubjectBody) => parseSubject(await configPost('subjects/', body));
 export const updateSubject = async (subjectId: number, body: Partial<SubjectBody> & { expected_version: number }) =>
@@ -518,8 +526,11 @@ export async function instructorOfferings(semesterId: number, instructorAccountI
 
 // ---- Instructor Subject Assignments (AC-V05) -------------------------------------------------
 
+/** MT-05: each selected subject carries the MIS code of its class: entered for a new class; ``null`` reuses the
+ * recorded code of an existing class (never re-sent or changed here). */
+export interface AssignSubjectItem { subject_id: number; mis_code: string | null }
 export interface AssignSubjectsBody { instructor_account_id: number; school_year_id: number; semester_id: number;
-  section_id: number; subject_ids: number[] }
+  section_id: number; subjects: AssignSubjectItem[] }
 /** One atomic request: every selected subject is assigned, or nothing is (the server creates the class records). */
 export async function assignSubjects(body: AssignSubjectsBody) {
   const v = rec(await configPost('assignments/', body));
@@ -546,11 +557,13 @@ export function parseSubjectOptions(value: unknown): SubjectOptions {
       const state = oneOf(o.state, ['available', 'assigned', 'unavailable'] as const);
       const instructor = o.instructor === null ? null : parseInstructor(o.instructor);
       if ((state === 'assigned') !== (instructor !== null)) throw invalid();
-      if (state === 'available' && (o.mis_code === null || o.problem !== null)) throw invalid(); // only MIS-coded subjects are assignable
-      return { ...parseSubjectRef(o), mis_code: misCode(o.mis_code, state === 'available'),
+      if (state === 'available' && o.problem !== null) throw invalid();
+      const offeringId = o.offering_id === null ? null : id(o.offering_id);
+      if (o.mis_code !== null && offeringId === null) throw invalid(); // only an existing class has a code
+      return { ...parseSubjectRef(o), mis_code: misCode(o.mis_code, false),
         curriculum_subject_id: id(o.curriculum_subject_id), state,
-        problem: o.problem === null ? null : oneOf(o.problem, ['inactive', 'mis_code_missing'] as const),
-        offering_id: o.offering_id === null ? null : id(o.offering_id), instructor };
+        problem: o.problem === null ? null : oneOf(o.problem, ['inactive', 'mis_code_locked'] as const),
+        offering_id: offeringId, instructor };
     }, 60) };
 }
 /** The curriculum subjects of one class section for one semester, searchable by MIS code, code or title. */
@@ -562,6 +575,11 @@ export async function searchAssignmentSections(q: string): Promise<SectionRef[]>
   const value = rec(await configGet('assignments/sections/', { q: q.trim() || undefined }));
   return list(value.results, parseSectionRef, 40);
 }
+/** MT-05: enter or correct ONE class's MIS code while no Student record references it. ``expectedMisCode`` is the
+ * code the School Admin saw (null when missing); a changed class is refused (``assignment_changed``). */
+export const correctMisCode = async (offeringId: number, misCode: string, expectedMisCode: string | null) =>
+  parseOffering(await configPost(`offerings/${offeringId}/mis-code/`,
+    { mis_code: misCode, expected_mis_code: expectedMisCode }));
 export const assignInstructor = async (offeringId: number, instructorAccountId: number, expectedAssignmentId: number | null) =>
   parseOffering(await configPost(`offerings/${offeringId}/instructor/`,
     { instructor_account_id: instructorAccountId, expected_assignment_id: expectedAssignmentId }));

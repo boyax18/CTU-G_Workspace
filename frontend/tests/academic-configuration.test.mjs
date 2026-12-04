@@ -41,14 +41,14 @@ const posts = (calls) => calls.filter((c) => c.method === 'POST');
 const course = (overrides = {}) => ({ course_id: 3, code: 'BSIT', name: 'Information Technology', status: 'Active', version: 1,
   in_use: false, can_delete: true, references: { curricula: 0, sections: 0, offerings: 0 }, created_at: null, updated_at: null,
   ...overrides });
-const subject = (overrides = {}) => ({ subject_id: 5, code: 'IT 101', title: 'Introduction', units: '2.0', mis_code: null,
+const subject = (overrides = {}) => ({ subject_id: 5, code: 'IT 101', title: 'Introduction', units: '2.0',
   status: 'Active', version: 1, in_use: false, can_delete: true, references: { curriculum_entries: 0, offerings: 0 }, ...overrides });
 const semester = { semester_id: 9, term: 'first', label: 'First semester', status: 'Draft', school_year_id: 2, school_year_label: '2026–2027' };
 const sectionRef = { section_id: 4, name: 'BSIT - 1A', short_name: '1A', year_level: 1, section_letter: 'A', course_id: 3, course_code: 'BSIT' };
 const offering = (overrides = {}) => ({ offering_id: 11, mis_code: '010024', semester, section: sectionRef,
   subject: { subject_id: 5, code: 'IT 101', title: 'Introduction', units: '3.0', status: 'Active' },
   curriculum: { curriculum_id: 7, label: '2024' }, assignment: null, assignment_status: 'unassigned', ready_for_confirmation: false,
-  can_change_assignment: true, unresolved_requirements: 0, created_at: null, ...overrides });
+  can_change_assignment: true, mis_code_editable: true, unresolved_requirements: 0, created_at: null, ...overrides });
 
 test('every switch is off by default and the navigation item stays "Soon"', () => {
   for (const name of ['ACADEMIC_CONFIGURATION_ENABLED', 'ACADEMIC_CURRICULUM_WRITES_ENABLED',
@@ -89,14 +89,14 @@ test('strict parsing accepts the server shape and rejects anything else', () => 
   assert.equal(api.parseSubject(subject()).units, '2.0');
   assert.equal(api.parseSubject(subject({ units: null })).units, null); // not recorded: NULL, never zero
   assert.equal(api.parseSubject(subject({ units: '0.0' })).units, '0.0'); // a recorded zero
-  assert.equal(api.parseSubject(subject()).mis_code, null);
+  assert.equal('mis_code' in api.parseSubject(subject()), false); // MT-05: the MIS code belongs to the class
   for (const bad of [course({ status: 'Deleted' }), course({ course_id: 0 }), course({ references: null }), course({ code: '' }),
     course({ can_delete: 'yes' })]) {
     assert.throws(() => api.parseCourse(bad));
   }
   for (const bad of [subject({ units: 3 }), subject({ units: '3' }), subject({ units: '100.0' }), subject({ units: '1.55' }),
-    subject({ lecture_units: '1.0' }), subject({ lab_units: null }), subject({ classification: 'GE' }), subject({ mis_code: 1 }),
-    subject({ mis_code: '１' })]) {
+    subject({ lecture_units: '1.0' }), subject({ lab_units: null }), subject({ classification: 'GE' }), subject({ mis_code: null }),
+    subject({ mis_code: '010021' })]) {
     assert.throws(() => api.parseSubject(bad));
   }
   assert.equal(api.parseOffering(offering()).mis_code, '010024'); // leading zero preserved as text
@@ -104,7 +104,7 @@ test('strict parsing accepts the server shape and rejects anything else', () => 
   assert.equal(api.parseOffering(offering({ semester: { ...semester, status: 'Deactivated' } })).semester.status, 'Deactivated');
   for (const bad of [offering({ semester: { ...semester, status: 'Reopened' } }), offering({ mis_code: 'has space', ready_for_confirmation: true }),
     offering({ mis_code: 10024 }), offering({ assignment_status: 'maybe' }), offering({ section: { ...sectionRef, section_letter: 'E' } }),
-    offering({ can_change_assignment: 'yes' })]) {
+    offering({ can_change_assignment: 'yes' }), offering({ mis_code_editable: undefined })]) {
     assert.throws(() => api.parseOffering(bad));
   }
   assert.deepEqual(api.parseFeatures({ curriculum_writes: 'true', offering_writes: true, teaching_assignments: true }),
@@ -124,18 +124,20 @@ test('refusals use allowlisted codes, reasons, record codes and field text only'
   assert.equal(api.parseConfigError(403, { error: { code: 'access_denied', reason: 'admin_context_required' } }).reason,
     'admin_context_required');
   const fields = api.parseConfigError(400, { error: { fields: { code: ['<img src=x>'], name: ['Enter a name.'], password: ['x'],
-    adviser_account_id: ['Choose an eligible Instructor.'], subject_ids: ['Choose 1 to 30 different subjects.'],
+    adviser_account_id: ['Choose an eligible Instructor.'], subjects: ['Choose 1 to 30 different subjects, each with the MIS code of its class.'],
     'rows.1.mis_code': ['Enter the official MIS code: 1 to 20 letters, digits or hyphens.'] } } }).fields;
   assert.deepEqual(fields, { code: 'Check this value.', name: 'Enter a name.',
-    adviser_account_id: 'Choose an eligible Instructor.', subject_ids: 'Choose 1 to 30 different subjects.' });
+    adviser_account_id: 'Choose an eligible Instructor.', subjects: 'Choose 1 to 30 different subjects, each with the MIS code of its class.' });
   assert.equal(api.configErrorText(new api.ConfigApiError('x', conflict)),
     'This change is unavailable while the record is in use.');
   const taken = api.parseConfigError(409, { error: { reason: 'already_assigned', details: ['010021', '<script>'] } });
   assert.equal(api.configErrorText(new api.ConfigApiError('x', taken)),
     'A selected subject already has an instructor in this class section. Use Reassign for it. (010021)'); // unsafe detail dropped
-  for (const reason of ['not_in_curriculum', 'mis_code_missing', 'no_curriculum', 'ambiguous_curriculum', 'period_mismatch']) {
+  for (const reason of ['not_in_curriculum', 'mis_code_missing', 'mis_code_exists', 'mis_code_recorded', 'mis_code_locked',
+    'no_curriculum', 'ambiguous_curriculum', 'period_mismatch']) {
     assert.equal(api.parseConfigError(409, { error: { reason } }).reason, reason);
   }
+  assert.equal(api.parseConfigError(409, { error: { reason: 'mis_code_immutable' } }).reason, ''); // retired with MT-05
   assert.equal(api.parseConfigError(409, { error: { reason: 'incomplete_batch' } }).reason, ''); // generation removed (AC-V03)
   const units = api.parseConfigError(400, { error: { fields: { units: ['Enter units as a number from 0 to 30, or leave it empty.'],
     lecture_units: ['Enter lecture units as a number from 0 to 30, or leave it empty.'] } } });
@@ -187,7 +189,7 @@ test('AC-V06: one editable decimal Units input replaces lecture and laboratory u
   // Creation and editing share the same checks.
   const ui = readFileSync(new URL('../src/features/academic/config/configUi.tsx', import.meta.url), 'utf8');
   assert.match(ui, /validate=\{props\.validate\}/);
-  assert.match(tsx, /validate=\{subjectFieldErrors\}/);
+  assert.match(tsx, /validate=\{subjectUnitErrors\}/);
   const registry = readFileSync(new URL('../src/features/dashboard/navigation.ts', import.meta.url), 'utf8');
   const academicTabs = registry.split('const ACADEMIC_TABS = [')[1].split('] as const')[0];
   const labels = [...academicTabs.matchAll(/\{ id: '([a-z]+)', label: '([^']+)'/g)].map((m) => m[2]);
@@ -195,16 +197,17 @@ test('AC-V06: one editable decimal Units input replaces lecture and laboratory u
   assert.deepEqual(labels, ['Courses', 'Subjects', 'Class sections', 'Curriculum', 'Instructor subject assignments']);
 });
 
-test('Subject MIS codes and class-section advisers use their nullable record contracts', async () => {
+test('MT-05: class MIS codes are required, trimmed and case-preserving; advisers keep their nullable contract', async () => {
   const helpers = await loadHelpers();
-  for (const mis_code of ['', '\u3000', ' 010021 ', '\u0085Ab-01\u00a0']) {
-    assert.deepEqual(helpers.subjectFieldErrors({ mis_code }), {});
-    assert.equal(api.parseSubject(subject({ mis_code: normalizeMis(mis_code) || null })).mis_code, normalizeMis(mis_code) || null);
+  for (const mis_code of [' 010021 ', '\u0085Ab-01\u00a0', 'GT61', '0']) {
+    assert.equal(helpers.classMisCodeError(mis_code), null, mis_code);
+    assert.equal(normalizeMis(mis_code), mis_code.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, ''));
   }
-  for (const mis_code of ['A'.repeat(21), 'ab‐102', '０１００２１', '\uFEFF010021']) {
-    assert.ok(helpers.subjectFieldErrors({ mis_code }).mis_code, mis_code);
-    assert.throws(() => api.parseSubject(subject({ mis_code })));
+  for (const mis_code of ['', '\u3000']) assert.equal(helpers.classMisCodeError(mis_code), 'Enter the MIS code of this class.');
+  for (const mis_code of ['A'.repeat(21), 'ab‐102', '０１００２１', '\uFEFF010021', '-GT61', 'GT 61']) {
+    assert.equal(helpers.classMisCodeError(mis_code), 'Use 1 to 20 ASCII letters, digits or internal hyphens.', mis_code);
   }
+  assert.equal(helpers.subjectFieldErrors, undefined); // the Subject form has no MIS field any more
   const section = { ...sectionRef, course: course(), adviser: null, legacy_name: null, status: 'Active', version: 1, in_use: false,
     can_delete: true, references: { offerings: 0, onboardings: 0, participations: 0 } };
   const adviser = { account_id: 8, ctug_id: '007', full_name: 'Sample Instructor' };
@@ -246,19 +249,22 @@ test('MIS input trims Unicode whitespace and preserves every character of a vali
 
 test('AC-V03/AC-V05: subjects are assigned directly; the table shows MIS code, subject code and title separately', () => {
   const option = (overrides = {}) => ({ subject_id: 21, code: 'CC-101', title: 'Introduction to Computing', units: '3.0',
-    status: 'Active', mis_code: '010021', curriculum_subject_id: 31, state: 'available', problem: null,
+    status: 'Active', mis_code: null, curriculum_subject_id: 31, state: 'available', problem: null,
     offering_id: null, instructor: null, ...overrides });
+  // MT-05: a new class has no code yet (entered in the batch); an existing class brings its recorded code.
   const body = { semester, section: sectionRef, curriculum: { curriculum_id: 7, label: '2024' }, blocker: null,
     results: [option(), option({ subject_id: 22, code: 'CC-102', mis_code: '010022', state: 'assigned', offering_id: 40,
       instructor: { account_id: 8, ctug_id: '007', full_name: 'Instructor A' } }),
-    option({ subject_id: 23, code: 'CC-102L', mis_code: null, state: 'unavailable', problem: 'mis_code_missing' })], features: {} };
+    option({ subject_id: 23, code: 'CC-102L', mis_code: 'gT-061', offering_id: 41 }),
+    option({ subject_id: 24, code: 'CC-103', offering_id: 42, state: 'unavailable', problem: 'mis_code_locked' })], features: {} };
   const parsed = api.parseSubjectOptions(body);
-  assert.deepEqual(parsed.results.map((o) => [o.mis_code, o.code, o.title, o.state]), [
-    ['010021', 'CC-101', 'Introduction to Computing', 'available'], ['010022', 'CC-102', 'Introduction to Computing', 'assigned'],
-    [null, 'CC-102L', 'Introduction to Computing', 'unavailable']]); // leading zeros kept as text
+  assert.deepEqual(parsed.results.map((o) => [o.mis_code, o.code, o.state, o.offering_id]), [
+    [null, 'CC-101', 'available', null], ['010022', 'CC-102', 'assigned', 40], ['gT-061', 'CC-102L', 'available', 41],
+    [null, 'CC-103', 'unavailable', 42]]); // leading zeros and letter case kept as text
   assert.equal(api.parseSubjectOptions({ ...body, curriculum: null, blocker: 'no_curriculum', results: [] }).blocker, 'no_curriculum');
   for (const bad of [{ ...body, blocker: 'guess' }, { ...body, results: [option({ state: 'assigned' })] }, // assigned needs its instructor
-    { ...body, results: [option({ mis_code: null })] }, { ...body, results: [option({ problem: 'other' })] }]) {
+    { ...body, results: [option({ mis_code: '010021' })] }, // a code without a class
+    { ...body, results: [option({ problem: 'mis_code_missing' })] }, { ...body, results: [option({ problem: 'other' })] }]) {
     assert.throws(() => api.parseSubjectOptions(bad));
   }
   const tab = readFileSync(new URL('../src/features/academic/config/InstructorAssignmentsTab.tsx', import.meta.url), 'utf8');
@@ -266,11 +272,17 @@ test('AC-V03/AC-V05: subjects are assigned directly; the table shows MIS code, s
   assert.deepEqual(headers, ['Instructor', 'MIS Code', 'Subject Code', 'Title / Description', 'Class Section']); // Actions follow
   assert.match(tab, /header: 'Subject Code', cell: \(o\) => <span[^>]*>\{o\.subject\.code\}<\/span>/); // never combined
   assert.match(tab, /header: 'Title \/ Description', cell: \(o\) => <span[^>]*>\{o\.subject\.title\}<\/span>/);
-  for (const text of ['Assign subjects', 'Selected subjects', 'Search MIS code, subject code or title / description', 'Class section']) {
+  for (const text of ['Assign subjects', 'Selected subjects', 'Search subject code, title / description or class MIS code',
+    'Class section', 'Search MIS code, subject, title or instructor', 'Correct MIS code', 'Recorded for this class']) {
     assert.ok(tab.includes(text), text);
   }
+  // MT-05: the selected rows show Subject Code, Title, Units, an MIS Code input and Remove.
+  const selectedHeads = [...tab.split('Selected subjects')[1].split('</thead>')[0].matchAll(/<th scope="col"[^>]*>([^<]+)<\/th>/g)]
+    .map((m) => m[1]);
+  assert.deepEqual(selectedHeads, ['Subject Code', 'Title / Description', 'Units', 'MIS Code', 'Action']);
   assert.doesNotMatch(tab, /Assign offerings|Select offerings|Selected offerings|Assigned offerings/);
-  assert.match(tab, /subject_ids: selected\.map\(\(o\) => o\.subject_id\)/); // Subject IDs, never offering IDs
+  assert.doesNotMatch(tab, /subject_ids/); // Subject IDs travel inside the per-class items, never offering IDs
+  assert.match(tab, /subjects: selected\.map\(\(o\) => \(\{ subject_id: o\.subject_id, mis_code: o\.mis_code === null \? classCode\(o, codes\) : null \}\)\)/);
   const panel = readFileSync(new URL('../src/features/academic/AcademicSettingsPanel.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(panel, /OfferingsTab|Subject offerings'|Generate curriculum offerings|Add individual offering/);
   for (const removed of ['generateOfferings', 'createOffering', 'updateOffering', 'removeOffering', 'generationPreview',
@@ -346,9 +358,10 @@ test('GET queries are built from defined values only', async () => {
   });
 });
 
-test('subject assignment sends Subject IDs once, as one atomic request', async () => {
+test('subject assignment sends each Subject with its class MIS code once, as one atomic request', async () => {
   const enabledPost = (path, body) => api.configPost(path, body, true);
-  const body = { instructor_account_id: 8, school_year_id: 2, semester_id: 9, section_id: 4, subject_ids: [21, 22, 23] };
+  const body = { instructor_account_id: 8, school_year_id: 2, semester_id: 9, section_id: 4,
+    subjects: [{ subject_id: 21, mis_code: '0GT61' }, { subject_id: 22, mis_code: null }, { subject_id: 23, mis_code: 'gt-62' }] };
   await withFetch(() => reply(201, { assigned: 3, results: [offering()] }), async (calls) => {
     await enabledPost('assignments/', body);
     assert.deepEqual(posts(calls).map((c) => [c.path, JSON.parse(c.body)]), [[`${ROOT}assignments/`, body]]);
@@ -362,12 +375,30 @@ test('subject assignment sends Subject IDs once, as one atomic request', async (
   await assert.rejects(api.assignSubjects(body), (e) => e.code === 'academic_configuration_unavailable'); // off in this build
 });
 
-test('MIS Code policy: the immutable refusal has fixed copy and the Subject form never resends a recorded code', () => {
-  const refused = api.parseConfigError(409, { error: { code: 'configuration_conflict', reason: 'mis_code_immutable', message: '<b>x</b>' } });
-  assert.equal(refused.reason, 'mis_code_immutable');
-  assert.equal(api.configErrorText(new api.ConfigApiError('x', refused)), 'A recorded MIS code cannot be changed or removed.');
+test('MT-05: class MIS refusals have fixed copy, the Subject form has no MIS field and one class is corrected at a time', async () => {
+  const copy = { mis_code_missing: 'Enter the MIS code of each new class.',
+    mis_code_exists: 'This MIS code is already used by another class this semester.',
+    mis_code_recorded: 'This class already has a recorded MIS code. Reload to reuse it.',
+    mis_code_locked: 'Students already selected or enrolled in this class, so its MIS code stays as recorded.' };
+  for (const [reason, text] of Object.entries(copy)) {
+    const refused = api.parseConfigError(409, { error: { code: 'configuration_conflict', reason, message: '<b>x</b>' } });
+    assert.equal(api.configErrorText(new api.ConfigApiError('x', refused)).startsWith(text), true, reason);
+  }
   const form = readFileSync(new URL('../src/features/academic/config/DefinitionTabs.tsx', import.meta.url), 'utf8');
-  assert.match(form, /const recorded = Boolean\(item\?\.mis_code\);/);
-  assert.match(form, /disabled=\{p\.disabled \|\| recorded\} readOnly=\{recorded\}/);
-  assert.match(form, /s\.mis_code === null && misCode !== null \? \{ mis_code: misCode \} : \{\}/);
+  const subjects = form.split('export function SubjectsTab')[1].split('// ---- Class sections')[0];
+  assert.doesNotMatch(subjects, /mis_code|MIS code'|label="MIS code"/);
+  assert.match(subjects, /searchLabel="Search subject code or description"/);
+  const enabledPost = (path, body) => api.configPost(path, body, true);
+  await withFetch(() => reply(200, offering({ mis_code: 'GT61' })), async (calls) => {
+    const saved = api.parseOffering(await enabledPost('offerings/11/mis-code/', { mis_code: 'GT61', expected_mis_code: '010024' }));
+    assert.equal(saved.mis_code, 'GT61');
+    assert.deepEqual(posts(calls).map((c) => [c.path, JSON.parse(c.body)]),
+      [[`${ROOT}offerings/11/mis-code/`, { mis_code: 'GT61', expected_mis_code: '010024' }]]);
+  });
+  await assert.rejects(api.correctMisCode(11, 'GT61', null), (e) => e.code === 'academic_configuration_unavailable'); // off here
+  const dialogs = readFileSync(new URL('../src/features/academic/config/periodAndAssignments.tsx', import.meta.url), 'utf8');
+  assert.match(dialogs, /correctMisCode\(offering\.offering_id, normalizeMis\(value\), offering\.mis_code\)/);
+  assert.match(dialogs, /confirmDisabled=\{Boolean\(error\) \|\| unchanged\}/);
+  const tab = readFileSync(new URL('../src/features/academic/config/InstructorAssignmentsTab.tsx', import.meta.url), 'utf8');
+  assert.match(tab, /writable && o\.mis_code_editable &&/); // only while no Student record references the class
 });

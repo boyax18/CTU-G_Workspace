@@ -44,7 +44,7 @@ FIELD_MESSAGES = {
     "first_term_subject_ids": "Choose up to 30 different subjects.",
     "second_term_subject_ids": "Choose up to 30 different subjects.",
     "offering_ids": "Choose 1 to 30 different offerings.",
-    "subject_ids": "Choose 1 to 30 different subjects.",
+    "subjects": "Choose 1 to 30 different subjects, each with the MIS code of its class.",
 }
 for _ref in ("course_id", "subject_id", "section_id", "semester_id", "curriculum_id", "curriculum_subject_id",
              "offering_id", "instructor_account_id", "expected_assignment_id", "school_year_id"):
@@ -79,7 +79,7 @@ CONFLICT_MESSAGES = {
     "no_change": "Nothing changed.",
     "instructor_ineligible": "This account is not an eligible Instructor.",
     "constraint_conflict": "The change conflicts with existing records. Reload and try again.",
-    "mis_code_exists": "This MIS code is already used by another offering this semester.",
+    "mis_code_exists": "This MIS code is already used by another class this semester.",
     "version_mixing": "This section already has offerings from a different curriculum version this semester.",
     "not_applicable": "This curriculum does not apply to the section's course and year level.",
     "already_assigned": "A selected subject already has an instructor in this class section. Use Reassign for it.",
@@ -90,8 +90,9 @@ CONFLICT_MESSAGES = {
     "no_curriculum": "No published curriculum applies to this class section's course and year level.",
     "ambiguous_curriculum": "More than one published curriculum applies to this class section. Retire the older version first.",
     "not_in_curriculum": "A selected subject is not in this class section's curriculum for the semester.",
-    "mis_code_missing": "A selected subject has no valid MIS code. Add it in Subjects first.",
-    "mis_code_immutable": "A recorded MIS code cannot be changed or removed.",
+    "mis_code_missing": "Enter the MIS code of each new class.",
+    "mis_code_recorded": "This class already has a recorded MIS code. Reload to reuse it.",
+    "mis_code_locked": "Students already selected or enrolled in this class, so its MIS code stays as recorded.",
     "period_mismatch": "The semester does not belong to the selected school year.",
 }
 
@@ -209,8 +210,8 @@ CourseDelete = _view(
     "CourseDelete", WRITE, fields=("expected_version",),
     post=lambda a, d, course_id: cfg.delete_course(actor=a, course_id=course_id, expected_version=d["expected_version"]))
 
-# ---- Subjects (no classification; one optional Units value, AC-V06; partial updates) -------------
-SUBJECT_FIELDS = ("code", "title", "units", "mis_code")
+# ---- Subjects (no classification or MIS code; one optional Units value, AC-V06 / MT-05) ---------
+SUBJECT_FIELDS = ("code", "title", "units")
 SubjectCollection = _view(
     "SubjectCollection", BOTH,
     get=lambda a, **q: cfg.list_subjects(actor=a, **q), query=LIST_QUERY, ints=("page",),
@@ -296,7 +297,7 @@ AcademicReadiness = _view(
 InstructorLookup = _view("InstructorLookup", READ, query=("q", "semester_id"), ints=("semester_id",),
                          get=lambda a, **q: teaching.eligible_instructors(actor=a, q=q.get("q"),
                                                                           semester_id=q.get("semester_id")))
-ASSIGN_FIELDS = ("instructor_account_id", "school_year_id", "semester_id", "section_id", "subject_ids")
+ASSIGN_FIELDS = ("instructor_account_id", "school_year_id", "semester_id", "section_id", "subjects")
 AssignmentCollection = _view(
     "AssignmentCollection", BOTH,
     get=lambda a, **q: teaching.instructor_workloads(actor=a, semester_id=q.get("semester_id"), q=q.get("q"),
@@ -329,6 +330,10 @@ OfferingInstructorEnd = _view(
     post=lambda a, d, offering_id: teaching.end_assignment(
         actor=a, offering_id=offering_id, expected_assignment_id=d["expected_assignment_id"],
         reason_code=d["reason_code"]))
+OfferingMisCode = _view(
+    "OfferingMisCode", WRITE, fields=("mis_code", "expected_mis_code"),
+    post=lambda a, d, offering_id: teaching.correct_mis_code(
+        actor=a, offering_id=offering_id, mis_code=d["mis_code"], expected_mis_code=d["expected_mis_code"]))
 OfferingInstructorHistory = _view(
     "OfferingInstructorHistory", READ, get=lambda a, offering_id: teaching.assignment_history(actor=a, offering_id=offering_id))
 

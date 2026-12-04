@@ -28,7 +28,7 @@ from . import legacy
 from .test_wf1101_periods import World
 
 BASELINE = [("academic", "0004_student_semester_onboarding")]
-LATEST = [("academic", "0009_subject_units")]
+LATEST = [("academic", "0010_class_owned_mis_code")]
 
 
 def migrate(targets):

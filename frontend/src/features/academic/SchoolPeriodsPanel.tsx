@@ -97,7 +97,7 @@ const READINESS_COPY: Record<string, string> = {
   finance_service_inactive: 'The finance service is not active.',
   approved_fee_inconsistent: 'The fee approval record could not be verified. Ask the Technical Super Admin to check it.',
   fee_source_unavailable: 'Fee records cannot be read right now.',
-  no_valid_offerings: 'Assign at least one curriculum subject with a MIS code to an instructor for this semester.',
+  no_valid_offerings: 'Assign at least one curriculum subject to an instructor, with the MIS code of its class, for this semester.',
   source_unavailable: 'This check cannot be completed right now.',
 };
 const STATUS_TEXT = { ready: 'Ready', missing: 'Missing configuration', unavailable: 'Not available yet' } as const;

@@ -18,7 +18,8 @@ from .test_academic_configuration import CONFIG, ConfigWorld
 from .test_wf1101_http import TOKEN, post, signed_in
 
 ROOT = "/api/v1/academic/config/"
-ASSIGN_BODY = {"instructor_account_id": 1, "school_year_id": 1, "semester_id": 1, "section_id": 1, "subject_ids": [1]}
+ASSIGN_BODY = {"instructor_account_id": 1, "school_year_id": 1, "semester_id": 1, "section_id": 1,
+               "subjects": [{"subject_id": 1, "mis_code": "A1"}]}
 
 
 @override_settings(**CONFIG)
@@ -37,15 +38,15 @@ class ConfigurationHTTPTests(TestCase):
         return reply.json()
 
     def test_end_to_end_direct_instructor_subject_assignments(self):
-        """AC-V03/AC-V05: Subjects (with MIS codes) -> Class Section -> Curriculum -> assign SUBJECTS directly.
-        No offering is created by hand; the class records are created by the assignment itself."""
+        """AC-V03/AC-V05/MT-05: Subjects -> Class Section -> Curriculum -> assign SUBJECTS directly, each with the
+        MIS code of its class. No offering is created by hand; the class records are created by the assignment."""
         course = self.ok(post(self.client, ROOT + "courses/", {"code": "bsit", "name": "Information Technology"}), 201)
         lecture = self.ok(post(self.client, ROOT + "subjects/", {"code": "CC 102", "title": "Computer Programming 1",
-                                                                 "units": "3", "mis_code": "010021"}), 201)
+                                                                 "units": "3"}), 201)
         lab = self.ok(post(self.client, ROOT + "subjects/", {"code": "CC 102L", "title": "Computer Programming 1 Laboratory",
-                                                             "units": "1", "mis_code": "010022"}), 201)
-        other = self.ok(post(self.client, ROOT + "subjects/", {"code": "GE 1", "title": "Not in the curriculum",
-                                                               "mis_code": "010099"}), 201)
+                                                             "units": "1"}), 201)
+        other = self.ok(post(self.client, ROOT + "subjects/", {"code": "GE 1", "title": "Not in the curriculum"}), 201)
+        self.assertNotIn("mis_code", lecture)
         self.assertEqual((lecture["units"], lab["units"]), ("3.0", "1.0"))
         self.assertNotIn("lecture_units", lecture)
         self.assertNotIn("classification", lecture)
@@ -80,9 +81,9 @@ class ConfigurationHTTPTests(TestCase):
                                           {"semester_id": first, "section_id": section["section_id"]}))
         self.assertEqual((options["curriculum"]["label"], options["blocker"]), ("BSIT Curriculum 2026", None))
         self.assertEqual([(o["mis_code"], o["code"], o["title"], o["state"]) for o in options["results"]],
-                         [("010021", "CC 102", "Computer Programming 1", "available"),
-                          ("010022", "CC 102L", "Programming 1 Laboratory", "available")])
-        searches = [("010022", ["CC 102L"]), ("cc 102", ["CC 102", "CC 102L"]), ("laboratory", ["CC 102L"])]
+                         [(None, "CC 102", "Computer Programming 1", "available"),  # no class yet: code entered below
+                          (None, "CC 102L", "Programming 1 Laboratory", "available")])
+        searches = [("010022", []), ("cc 102", ["CC 102", "CC 102L"]), ("laboratory", ["CC 102L"])]
         for q, codes in searches:
             searched = self.ok(self.client.get(ROOT + "assignments/subject-options/",
                                                {"semester_id": first, "section_id": section["section_id"], "q": q}))
@@ -91,23 +92,37 @@ class ConfigurationHTTPTests(TestCase):
         self.assertEqual(set(instructors[0]), {"account_id", "ctug_id", "full_name", "workload"})  # minimized
         body = {"instructor_account_id": instructors[0]["account_id"], "school_year_id": year["school_year_id"],
                 "semester_id": first, "section_id": section["section_id"]}
-        bad = post(self.client, ROOT + "assignments/", {**body, "subject_ids": [lecture["subject_id"], other["subject_id"]]})
+        item = lambda subject, code: {"subject_id": subject["subject_id"], "mis_code": code}  # noqa: E731
+        bad = post(self.client, ROOT + "assignments/", {**body, "subjects": [item(lecture, "010021"), item(other, "010099")]})
         self.assertEqual((bad.status_code, bad.json()["error"]["reason"], bad.json()["error"]["details"]),
                          (409, "not_in_curriculum", ["GE 1"]))
         self.assertEqual((SubjectOffering.objects.count(), TeachingAssignment.objects.count()), (0, 0))  # nothing partial
         old_contract = post(self.client, ROOT + "assignments/", {"instructor_account_id": 1, "semester_id": first,
                                                                  "offering_ids": [1]})
         self.assertEqual(old_contract.status_code, 400)  # Offering IDs are no longer accepted
+        missing = post(self.client, ROOT + "assignments/", {**body, "subjects": [item(lecture, "010021"), item(lab, None)]})
+        self.assertEqual((missing.status_code, missing.json()["error"]["reason"], missing.json()["error"]["details"],
+                          missing.json()["error"]["message"]),
+                         (409, "mis_code_missing", ["CC 102L"], "Enter the MIS code of each new class."))
+        twice = post(self.client, ROOT + "assignments/", {**body, "subjects": [item(lecture, "GT61"), item(lab, "gt61")]})
+        self.assertEqual((twice.status_code, twice.json()["error"]["reason"]), (409, "mis_code_exists"))
         assigned = self.ok(post(self.client, ROOT + "assignments/",
-                                {**body, "subject_ids": [lecture["subject_id"], lab["subject_id"]]}), 201)
+                                {**body, "subjects": [item(lecture, "010021"), item(lab, "010022")]}), 201)
         self.assertEqual((assigned["assigned"], [o["mis_code"] for o in assigned["results"]]), (2, ["010021", "010022"]))
-        self.assertEqual(SubjectOffering.objects.filter(mis_code__isnull=True).count(), 2)  # MIS stays on the Subject
+        self.assertEqual(list(SubjectOffering.objects.order_by("mis_code").values_list("mis_code", flat=True)),
+                         ["010021", "010022"])  # MT-05: stored on the class records
+        taken = post(self.client, ROOT + "assignments/", {**body, "instructor_account_id": self.w.instructor2.pk,
+                                                          "section_id": section_b["section_id"],
+                                                          "subjects": [item(lecture, "010021")]})
+        self.assertEqual((taken.status_code, taken.json()["error"]["reason"], taken.json()["error"]["details"]),
+                         (409, "mis_code_exists", ["010021"]))  # another class of the semester has this code
         cross = self.ok(post(self.client, ROOT + "assignments/", {**body, "instructor_account_id": self.w.instructor2.pk,
                                                                   "section_id": section_b["section_id"],
-                                                                  "subject_ids": [lecture["subject_id"]]}), 201)
-        self.assertEqual(cross["results"][0]["section"]["name"], "BSIT - 1B")  # same subject, another section
+                                                                  "subjects": [item(lecture, "010031")]}), 201)
+        self.assertEqual((cross["results"][0]["section"]["name"], cross["results"][0]["mis_code"]),
+                         ("BSIT - 1B", "010031"))  # same subject, another section, its own code
         again = post(self.client, ROOT + "assignments/", {**body, "instructor_account_id": self.w.instructor2.pk,
-                                                          "subject_ids": [lecture["subject_id"]]})
+                                                          "subjects": [item(lecture, None)]})
         self.assertEqual((again.status_code, again.json()["error"]["reason"], again.json()["error"]["details"]),
                          (409, "already_assigned", ["010021"]))
         table = self.ok(self.client.get(ROOT + "assignments/subjects/", {"semester_id": first}))
@@ -115,10 +130,15 @@ class ConfigurationHTTPTests(TestCase):
                            r["subject"]["title"], r["section"]["name"]) for r in table["results"]],
                          [("WF1101-INST1", "010021", "CC 102", "Computer Programming 1", "BSIT - 1A"),
                           ("WF1101-INST1", "010022", "CC 102L", "Programming 1 Laboratory", "BSIT - 1A"),
-                          ("WF1101-INST2", "010021", "CC 102", "Computer Programming 1", "BSIT - 1B")])
+                          ("WF1101-INST2", "010031", "CC 102", "Computer Programming 1", "BSIT - 1B")])
         self.assertEqual(table["counts"], {"total": 3, "assigned": 3, "unassigned": 0})
-        searched = self.ok(self.client.get(ROOT + "assignments/subjects/", {"semester_id": first, "q": "010021"}))
-        self.assertEqual([r["section"]["name"] for r in searched["results"]], ["BSIT - 1A", "BSIT - 1B"])
+        searched = self.ok(self.client.get(ROOT + "assignments/subjects/", {"semester_id": first, "q": "0100"}))
+        self.assertEqual([r["mis_code"] for r in searched["results"]], ["010021", "010022", "010031"])
+        searched = self.ok(self.client.get(ROOT + "assignments/subjects/", {"semester_id": first, "q": "010031"}))
+        self.assertEqual([r["section"]["name"] for r in searched["results"]], ["BSIT - 1B"])
+        found = self.ok(self.client.get(ROOT + "assignments/subject-options/",
+                                        {"semester_id": first, "section_id": section["section_id"], "q": "010022"}))
+        self.assertEqual([(o["code"], o["mis_code"]) for o in found["results"]], [("CC 102L", "010022")])
         workloads = self.ok(self.client.get(ROOT + "assignments/", {"semester_id": first}))["results"]
         self.assertEqual([(w["ctug_id"], w["offering_count"], w["subject_count"]) for w in workloads if w["offering_count"]],
                          [("WF1101-INST1", 2, 2), ("WF1101-INST2", 1, 1)])
@@ -129,6 +149,7 @@ class ConfigurationHTTPTests(TestCase):
         reassigned = self.ok(post(self.client, f"{ROOT}offerings/{offering['offering_id']}/instructor/", {
             "instructor_account_id": self.w.instructor2.pk, "expected_assignment_id": offering["assignment"]["assignment_id"]}))
         self.assertEqual(reassigned["assignment"]["instructor"]["ctug_id"], "WF1101-INST2")
+        self.assertEqual(reassigned["mis_code"], offering["mis_code"])  # MT-05: a replacement keeps the class code
         history = self.ok(self.client.get(f"{ROOT}offerings/{offering['offering_id']}/instructor/history/"))
         self.assertEqual([h["status"] for h in history["results"]], ["Active", "Ended"])
         record = self.ok(self.client.get(f"{ROOT}history/courses/{course['course_id']}/"))
@@ -163,41 +184,61 @@ class ConfigurationHTTPTests(TestCase):
         self.assertEqual(post(self.client, ROOT + "sections/", {"course_id": 1, "year_level": 1, "name": "1-A"}).status_code, 400)
         self.assertEqual(self.client.get(ROOT + "curricula/1/entries/").status_code, 404)  # Draft entry editing removed
 
-    def test_subject_mis_code_is_optional_searchable_case_preserving_and_non_unique(self):
-        first = self.ok(post(self.client, ROOT + "subjects/", {
-            "code": "CC-212", "title": "Computer Programming", "units": "3", "mis_code": "\u0085 010021\u3000",
-        }), 201)
-        duplicate = self.ok(post(self.client, ROOT + "subjects/", {
-            "code": "CC-213", "title": "Another subject", "mis_code": "010021",
-        }), 201)
-        old = self.ok(post(self.client, ROOT + "subjects/", {"code": "CC-214", "title": "Subject without a code"}), 201)
-        self.assertIsNone(old["mis_code"])
-        found = self.ok(self.client.get(ROOT + "subjects/", {"q": "010021"}))["results"]
-        self.assertEqual(found, [first, duplicate])
-
-        url = f"{ROOT}subjects/{first['subject_id']}/"
+    def test_subjects_have_no_mis_field_and_class_codes_are_validated_over_http(self):
+        """MT-05: the Subject API has no MIS code field; a class's code is entered in the assignment batch and
+        corrected per class (trimmed, leading zeros and letter case kept) with fixed field messages."""
+        made = self.ok(post(self.client, ROOT + "subjects/", {"code": "CC-212", "title": "Computer Programming",
+                                                              "units": "3"}), 201)
+        self.assertNotIn("mis_code", made)
+        self.assertEqual(post(self.client, ROOT + "subjects/", {"code": "CC-213", "title": "X",
+                                                                "mis_code": "010021"}).status_code, 400)
+        subject_url = f"{ROOT}subjects/{made['subject_id']}/"
+        self.assertEqual(post(self.client, subject_url, {"mis_code": "010021", "expected_version": 1}).status_code, 400)
+        second = cfg.create_subject(actor=self.w.admin, code="CC-214", title="Second semester subject")
+        course = cfg.create_course(actor=self.w.admin, code="BSIT", name="Information Technology")
+        section = cfg.create_section(actor=self.w.admin, course_id=course["course_id"], year_level=1, section_letter="A")
+        cfg.create_curriculum(actor=self.w.admin, section_id=section["section_id"], label="2026",
+                              first_term_subject_ids=[made["subject_id"]], second_term_subject_ids=[second["subject_id"]])
+        year = services.create_school_year(actor=self.w.admin, start_year=2026)
+        first = year["semesters"][0]["semester_id"]
+        body = {"instructor_account_id": self.w.instructor.pk, "school_year_id": year["school_year_id"],
+                "semester_id": first, "section_id": section["section_id"]}
+        batch = lambda code: {**body, "subjects": [{"subject_id": made["subject_id"], "mis_code": code}]}  # noqa: E731
         for invalid in (10021, True, "０１００２１", "AB‐12", "-ABC", "0_21", "\ufeff010021", "A" * 21):
             with self.subTest(invalid=invalid):
-                response = post(self.client, url, {"mis_code": invalid, "expected_version": 1})
+                response = post(self.client, ROOT + "assignments/", batch(invalid))
                 self.assertEqual(response.status_code, 400)
-                self.assertEqual(set(response.json()["error"]["fields"]), {"mis_code"})
-        # CHANGED EXPECTATION (MIS Code policy, 2 Dec 2026): a recorded code is never changed or removed (409); a
-        # missing one may be entered once, trimmed and case-preserved, and other fields stay editable.
-        for body in ({"mis_code": "\t 00aB-12 \n"}, {"mis_code": "\u2003"}, {"mis_code": None},
-                     {"mis_code": "00aB-12", "title": "Renamed"}):
-            with self.subTest(body=body):
-                refused = post(self.client, url, {**body, "expected_version": 1})
-                self.assertEqual((refused.status_code, refused.json()["error"]["reason"]), (409, "mis_code_immutable"))
-        self.assertEqual(Subject.objects.get(pk=first["subject_id"]).mis_code, "010021")
-        later = f"{ROOT}subjects/{old['subject_id']}/"
-        mixed = self.ok(post(self.client, later, {"mis_code": "\t 00aB-12 \n", "expected_version": 1}))
-        self.assertEqual((mixed["mis_code"], mixed["title"], mixed["units"]), ("00aB-12", old["title"], None))
-        self.assertEqual(Subject.objects.get(pk=old["subject_id"]).mis_code, "00aB-12")
-        self.assertEqual(self.ok(self.client.get(ROOT + "subjects/", {"q": "aB-12"}))["results"], [mixed])
-        refused = post(self.client, later, {"mis_code": "\u2003", "expected_version": 2})
-        self.assertEqual((refused.status_code, refused.json()["error"]["reason"]), (409, "mis_code_immutable"))
-        retitled = self.ok(post(self.client, later, {"title": "Subject with a code", "expected_version": 2}))
-        self.assertEqual((retitled["title"], retitled["mis_code"]), ("Subject with a code", "00aB-12"))
+                self.assertEqual(response.json()["error"]["fields"],
+                                 {"mis_code": ["Use 1 to 20 ASCII letters, digits or internal hyphens for the official "
+                                               "MIS code."]})
+        for shape in ([{"subject_id": made["subject_id"]}], [{"subject_id": made["subject_id"], "mis_code": "A1"}] * 2,
+                      "A1", [made["subject_id"]]):
+            with self.subTest(shape=shape):
+                response = post(self.client, ROOT + "assignments/", {**body, "subjects": shape})
+                self.assertEqual((response.status_code, set(response.json()["error"]["fields"])), (400, {"subjects"}))
+        for blank in ("\u2003", None):
+            response = post(self.client, ROOT + "assignments/", batch(blank))
+            self.assertEqual((response.status_code, response.json()["error"]["reason"]), (409, "mis_code_missing"))
+        self.assertEqual(SubjectOffering.objects.count(), 0)
+        offering = self.ok(post(self.client, ROOT + "assignments/", batch("\u0085 0aB-21\u3000")), 201)["results"][0]
+        self.assertEqual((offering["mis_code"], offering["mis_code_editable"]), ("0aB-21", True))
+        url = f"{ROOT}offerings/{offering['offering_id']}/mis-code/"
+        stale = post(self.client, url, {"mis_code": "GT61", "expected_mis_code": "0AB-21"})  # exact text only
+        self.assertEqual((stale.status_code, stale.json()["error"]["reason"]), (409, "assignment_changed"))
+        invalid = post(self.client, url, {"mis_code": "GT 61", "expected_mis_code": "0aB-21"})
+        self.assertEqual((invalid.status_code, set(invalid.json()["error"]["fields"])), (400, {"mis_code"}))
+        self.assertEqual(post(self.client, url, {"mis_code": "GT61"}).status_code, 400)  # both fields required
+        csrf = post(self.client, url, {"mis_code": "GT61", "expected_mis_code": "0aB-21"}, csrf=False)
+        self.assertEqual(csrf.status_code, 403)
+        refused = post(signed_in(self.w.instructor), url, {"mis_code": "GT61", "expected_mis_code": "0aB-21"})
+        self.assertEqual(refused.status_code, 403)
+        corrected = self.ok(post(self.client, url, {"mis_code": " GT61 ", "expected_mis_code": "0aB-21"}))
+        self.assertEqual((corrected["offering_id"], corrected["mis_code"]), (offering["offering_id"], "GT61"))
+        listing = self.ok(self.client.get(ROOT + "assignments/subjects/", {"semester_id": first, "q": "gt6"}))
+        self.assertEqual([r["mis_code"] for r in listing["results"]], ["GT61"])
+        self.assertEqual(self.ok(self.client.get(ROOT + "subjects/", {"q": "GT61"}))["results"], [])
+        self.assertIsNone(Subject.objects.get(pk=made["subject_id"]).mis_code)
+        self.assertEqual(AcademicConfigurationAuditLog.objects.filter(action="academic.offering.mis_code").count(), 1)
 
     def test_adviser_directory_and_writes_require_section_authority_and_add_no_access(self):
         # Section authority allows adviser lookup independently of the teaching directory.
@@ -247,13 +288,13 @@ class ConfigurationHTTPTests(TestCase):
                          authority_counts)
         self.assertFalse(TeachingAssignment.objects.exists())
 
-    def test_subject_mis_and_adviser_writes_enforce_deny_and_csrf(self):
+    def test_subject_and_adviser_writes_enforce_deny_and_csrf(self):
         course = cfg.create_course(actor=self.w.admin, code="BSIT", name="Information Technology")
         section = cfg.create_section(actor=self.w.admin, course_id=course["course_id"], year_level=1, section_letter="A")
         subject = cfg.create_subject(actor=self.w.admin, code="CC-212", title="Computer Programming")
         subject_url = f"{ROOT}subjects/{subject['subject_id']}/"
         section_url = f"{ROOT}sections/{section['section_id']}/"
-        subject_edit = {"expected_version": 1, "mis_code": "010021"}
+        subject_edit = {"expected_version": 1, "title": "Renamed"}
         section_edit = {"expected_version": 1, "year_level": 1, "section_letter": "A",
                         "adviser_account_id": self.w.instructor.pk}
         audit_count = AcademicConfigurationAuditLog.objects.count()
@@ -267,7 +308,7 @@ class ConfigurationHTTPTests(TestCase):
         self.assertEqual(self.client.get(ROOT + "instructors/").status_code, 200)
         self.assertEqual(post(self.client, subject_url, subject_edit).status_code, 403)
         self.assertEqual(post(self.client, section_url, section_edit).status_code, 403)
-        self.assertIsNone(Subject.objects.get(pk=subject["subject_id"]).mis_code)
+        self.assertEqual(Subject.objects.get(pk=subject["subject_id"]).title, "Computer Programming")
         self.assertIsNone(Section.objects.get(pk=section["section_id"]).adviser_id)
         self.assertEqual(AcademicConfigurationAuditLog.objects.count(), audit_count)
 
@@ -285,6 +326,8 @@ class ConfigurationHTTPTests(TestCase):
                     self.assertEqual(client.get(ROOT + path).status_code, 403)
             self.assertEqual(post(client, ROOT + "courses/", {"code": "BSIT", "name": "IT"}).status_code, 403)
             self.assertEqual(post(client, ROOT + "assignments/", ASSIGN_BODY).status_code, 403)
+            self.assertEqual(post(client, ROOT + "offerings/1/mis-code/",
+                                  {"mis_code": "A1", "expected_mis_code": None}).status_code, 403)
         self.assertEqual((Course.objects.count(), AcademicConfigurationAuditLog.objects.count()), (0, 0))
 
     def test_area_write_switches_answer_feature_disabled_while_reads_work(self):
@@ -296,6 +339,7 @@ class ConfigurationHTTPTests(TestCase):
                     ("curricula/", {"section_id": 1, "label": "2024", "first_term_subject_ids": [1],
                                     "second_term_subject_ids": [1]}),
                     ("assignments/", ASSIGN_BODY),
+                    ("offerings/1/mis-code/", {"mis_code": "A1", "expected_mis_code": None}),
                     ("offerings/1/instructor/", {"instructor_account_id": 1, "expected_assignment_id": None})):
                 reply = post(self.client, ROOT + path, body)
                 self.assertEqual((reply.status_code, reply.json()["error"]["code"]), (503, "feature_disabled"), path)
@@ -319,7 +363,7 @@ class ConfigurationDefaultOffTests(TestCase):
         posts = ("courses/", "courses/1/", "courses/1/status/", "courses/1/delete/", "subjects/", "subjects/1/delete/",
                  "sections/", "sections/1/delete/", "curricula/", "curricula/1/", "curricula/1/publish/",
                  "curricula/1/retire/", "curricula/1/delete/", "assignments/", "offerings/1/instructor/",
-                 "offerings/1/instructor/end/")
+                 "offerings/1/instructor/end/", "offerings/1/mis-code/")
         with override_settings(WORKSPACE_ACADEMIC_PERIODS_ENABLED=True):  # the period switch enables none of this
             for path in gets:
                 reply = client.get(ROOT + path)

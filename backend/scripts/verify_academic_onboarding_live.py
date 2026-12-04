@@ -88,8 +88,8 @@ def _failing(step):
 
 from apps.academic import dependencies, instructor_access as ia, services, teaching  # noqa: E402
 from apps.academic.models import (  # noqa: E402
-    MAX_YEAR_LEVEL, SECTION_LETTERS, AcademicPeriodAuditLog, Course, ParticipationSubject, Section, Semester,
-    SemesterOnboarding, SemesterParticipation, Subject, SubjectOffering, TeachingAssignment,
+    MAX_YEAR_LEVEL, SECTION_LETTERS, AcademicConfigurationAuditLog, AcademicPeriodAuditLog, Course, ParticipationSubject,
+    Section, Semester, SemesterOnboarding, SemesterParticipation, Subject, SubjectOffering, TeachingAssignment,
 )
 from apps.academic.test_academic_configuration import CONFIG  # noqa: E402
 from apps.academic.test_student_onboarding import ONBOARD, OnboardingWorld, approve_fee  # noqa: E402
@@ -162,17 +162,25 @@ class AcademicOnboardingLiveAcceptance(LiveServerTestCase):
         self.assertEqual({c: (str(s.units) if s.units is not None else None) for c, s in subjects.items()},
                          {"CC 101": "3.0", "CC 102": "3.0", "CC 102L": "1.0", "GE 01": "1.5", "NSTP 1": None,
                           "CC 103": "3.0", "GE 00": "0.0"})
-        # AC-V05: MIS codes live on the Subject, kept as entered (leading zeros, case). MIS Code policy: CC 103's
-        # recorded code stays read only; the missing GE 00 code was entered once (00aB-12) and then refused a rewrite.
-        self.assertEqual({c: s.mis_code for c, s in subjects.items()},
-                         {"CC 101": "010021", "CC 102": "010022", "CC 102L": "010023", "GE 01": "010024", "NSTP 1": "010025",
-                          "CC 103": "010026", "GE 00": "00aB-12"})
+        # MT-05: a reusable Subject has no MIS code (the retired legacy column was never written).
+        self.assertEqual({c: s.mis_code for c, s in subjects.items()}, dict.fromkeys(subjects))
         self.assertEqual(dict(Section.objects.filter(course__code="BSIT").values_list("section_letter", "adviser_id")),
                          {"A": w.instructor2.pk, "B": None, "C": None})
         # AC-V03: no offering was created by hand; Instructor Subject Assignments created every class record.
         offerings = SubjectOffering.objects.filter(semester_id=first)
         self.assertEqual(offerings.count(), 14)  # 1A and 1B: five subjects each; 1C: four (NSTP 1 not yet assigned)
-        self.assertEqual(offerings.filter(mis_code__isnull=True).count(), 14)  # the class MIS code is the Subject's
+        # MT-05: every class has its own MIS code, stored exactly as entered (spaces trimmed; leading zeros and letter
+        # case kept). The same Subject has a different code in each section; 1C's laboratory code was corrected once.
+        class_codes = {(o.section.section_letter, o.subject.code): o.mis_code
+                       for o in offerings.select_related("section", "subject")}
+        self.assertEqual(class_codes, {
+            ("A", "CC 101"): "010021", ("A", "CC 102"): "010022", ("A", "CC 102L"): "010023", ("A", "GE 01"): "010024",
+            ("A", "NSTP 1"): "010025",
+            ("B", "CC 101"): "010031", ("B", "CC 102"): "010032", ("B", "CC 102L"): "010033", ("B", "GE 01"): "010034",
+            ("B", "NSTP 1"): "010035",
+            ("C", "CC 101"): "0aB-41", ("C", "CC 102"): "010042", ("C", "CC 102L"): "0Lb-43", ("C", "GE 01"): "010044"})
+        corrections = AcademicConfigurationAuditLog.objects.filter(action="academic.offering.mis_code")
+        self.assertEqual([(a.old_value, a.new_value) for a in corrections], [({"mis_code": "010043"}, {"mis_code": "0Lb-43"})])
         self.assertEqual(offerings.filter(subject__code="CC 101").values("section_id").distinct().count(), 3)
         self.assertEqual(TeachingAssignment.objects.filter(status="Active").count(), 14)
         self.assertEqual(set(TeachingAssignment.objects.filter(offering__section__section_letter="A")
@@ -207,6 +215,13 @@ class AcademicOnboardingLiveAcceptance(LiveServerTestCase):
         sections = {row.offering.section.display_name for row in ParticipationSubject.objects.select_related(
             "offering__section__course").filter(participation=irregular)}
         self.assertEqual(sections, {"BSIT - 1A", "BSIT - 1B"})  # offerings from two sections
+        # MT-05: the Students' records reference the actual classes and show those classes' own codes.
+        self.assertEqual(sorted(ParticipationSubject.objects.filter(participation=irregular)
+                                .values_list("offering__mis_code", flat=True)),
+                         ["010021", "010024", "010032", "010033", "010035"])
+        self.assertEqual(sorted(ParticipationSubject.objects.filter(participation=regular)
+                                .values_list("offering__mis_code", flat=True)),
+                         ["010021", "010022", "010023", "010024", "010025"])
 
         # ---- Phase 3: Instructor visibility and the reassignment guard ------------------------------------
         reassign = self.phase("instructor", {**data, **activation, **students})
@@ -224,6 +239,9 @@ class AcademicOnboardingLiveAcceptance(LiveServerTestCase):
         self.assertEqual(list(ClearanceRequirement.objects.filter(offering=target).order_by("pk")
                               .values("pk", "signatory_id", "status", "signed_at")), decisions)
         self.assertEqual(TeachingAssignment.objects.filter(offering=target).count(), 2)  # history kept
+        target.refresh_from_db()
+        self.assertEqual(target.mis_code, "010021")  # MT-05: replacing the instructor never changes the class code
+        first_codes = dict(SubjectOffering.objects.filter(semester_id=first).values_list("offering_id", "mis_code"))
 
         # ---- Phase 4: the next semester refuses a Student whose previous clearance is uncleared -----------
         close(w.admin, first, source=dependencies.DEFAULT_BUNDLE)
@@ -232,12 +250,16 @@ class AcademicOnboardingLiveAcceptance(LiveServerTestCase):
         section_1a = Section.objects.get(course__code="BSIT", year_level=1, section_letter="A").pk
         teaching.assign_subjects(actor=w.admin, instructor_account_id=w.instructor.pk,
                                  school_year_id=Semester.objects.get(pk=second).school_year_id, semester_id=second,
-                                 section_id=section_1a, subject_ids=[subjects["CC 103"].pk])
+                                 section_id=section_1a, subjects=[{"subject_id": subjects["CC 103"].pk, "mis_code": "010026"}])
         fees.save_draft(actor=w.admin, semester_id=second, amount="1500.00", expected_draft_version=None)
         approve_fee(w, second)
         activate(w.admin, second, source=dependencies.DEFAULT_BUNDLE)
         blocked = self.phase("next-semester", data)
         self.assertFalse(SemesterParticipation.objects.filter(semester_id=second).exists())
+        # MT-05: the new semester's class has its own code; the closed semester's classes keep their original codes.
+        self.assertEqual(SubjectOffering.objects.get(semester_id=second, section_id=section_1a).mis_code, "010026")
+        self.assertEqual(dict(SubjectOffering.objects.filter(semester_id=first).values_list("offering_id", "mis_code")),
+                         first_codes)
         print(json.dumps({"database": settings.REGISTRATION_TEST_DATABASE, "admin": admin, "activation": activation, "students": students,
                           "instructor": reassign, "reassign": moved, "next_semester": blocked}, indent=1))
 

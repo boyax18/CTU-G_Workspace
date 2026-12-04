@@ -46,14 +46,12 @@ export function subjectUnitErrors(values: Record<string, string>): Record<string
   return result.ok ? {} : { units: result.message };
 }
 
-/** The subject MIS code is optional and uses the Workspace MIS identifier format. */
-export function subjectFieldErrors(values: Record<string, string>): Record<string, string> {
-  const errors = subjectUnitErrors(values);
-  const misCode = normalizeMis(values.mis_code ?? '');
-  if (misCode && !MIS_CODE_RULE.test(misCode)) {
-    errors.mis_code = 'Use 1 to 20 ASCII letters, digits or internal hyphens.';
-  }
-  return errors;
+/** MT-05: the MIS code of ONE class (entered in Instructor Subject Assignments): required, trimmed, and in the
+ * Workspace MIS identifier format. Returns the message, or null when the code is acceptable. */
+export function classMisCodeError(value: string): string | null {
+  const misCode = normalizeMis(value);
+  if (!misCode) return 'Enter the MIS code of this class.';
+  return MIS_CODE_RULE.test(misCode) ? null : 'Use 1 to 20 ASCII letters, digits or internal hyphens.';
 }
 
 /** "" -> null; "3" -> "3"; trimmed. Units stay strings so the server parses them exactly. */

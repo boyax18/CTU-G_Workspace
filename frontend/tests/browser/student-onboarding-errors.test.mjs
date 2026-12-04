@@ -322,7 +322,7 @@ test('a School Admin records an in-person verification with validated, minimized
     if (path === `${VER}students/31/`) return respond({ student: { account_id: 31, ctug_id: 'STU-0001', full_name: 'Juan Dela Cruz' }, periods: [row] });
     if (path.endsWith('/config/courses/')) return respond({ results: [{ ...course, status: 'Active', version: 1, in_use: true, can_delete: false,
       references: { curricula: 1, sections: 1, offerings: 1 } }], page: 1, has_next: false, total: 1 });
-    if (path.endsWith('/config/subjects/')) return respond({ results: [{ subject_id: 105, code: 'IT 101', title: 'Introduction to Computing', mis_code: null,
+    if (path.endsWith('/config/subjects/')) return respond({ results: [{ subject_id: 105, code: 'IT 101', title: 'Introduction to Computing',
       units: '3.0', status: 'Active', version: 1, in_use: true, can_delete: false,
       references: { curriculum_entries: 1, offerings: 1 } }], page: 1, has_next: false, total: 1 });
     return respond({ error: { code: 'not_found' } }, 404);

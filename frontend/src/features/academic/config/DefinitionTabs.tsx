@@ -8,13 +8,12 @@ import {
 } from '../academicConfigurationApi.ts';
 import type { Course, Instructor, Section, Subject } from '../academicConfigurationApi.ts';
 import { compactButton, fieldClass } from '../academicStyles.ts';
-import { normalizeMis } from '../misCode.ts';
 import { Field, RecordManager, SearchableSelect, StatusBadge } from './configUi.tsx';
 import { useActiveCourses, useDebounced } from './configHooks.ts';
 import type { FormRenderProps, Values } from './configUi.tsx';
 import {
   SECTION_LETTER_OPTIONS, UNIT_MAX, UNIT_MIN, UNIT_STEP, UNREADABLE, YEAR_LEVEL_OPTIONS, blankToNull, describedBy,
-  instructorName, subjectFieldErrors, toInt,
+  instructorName, subjectUnitErrors, toInt,
 } from './configHelpers.ts';
 
 const CODE_HINT = 'Letters, digits, spaces, dots, hyphens or slashes; saved in capitals.';
@@ -105,54 +104,35 @@ function UnitInput({ p, name, label, locked, hint }: { p: FormRenderProps; name:
 }
 
 export function SubjectsTab({ canWrite }: { canWrite: boolean }) {
-  const body = (v: Values) => ({ code: v.code ?? '', title: v.title ?? '', units: blankToNull(v.units),
-    mis_code: normalizeMis(v.mis_code ?? '') || null });
+  // MT-05: a Subject is reusable and has no MIS code; each class's MIS code is entered in Instructor Subject Assignments.
+  const body = (v: Values) => ({ code: v.code ?? '', title: v.title ?? '', units: blankToNull(v.units) });
   return (
-    <RecordManager<Subject> noun="subject" title="Subjects" canWrite={canWrite} searchLabel="Search MIS code, subject code or description"
-      description="Reusable subjects with an optional MIS code and Units (for example 3.0 or 1.5)."
+    <RecordManager<Subject> noun="subject" title="Subjects" canWrite={canWrite} searchLabel="Search subject code or description"
+      description="Reusable subjects with optional Units (for example 3.0 or 1.5). MIS codes belong to each class and are entered in Instructor Subject Assignments."
       filters={[STATUS_FILTER]} load={loadSubjects} keyOf={(s) => s.subject_id} labelOf={(s) => s.code} statusOf={(s) => s.status}
-      columns={[{ header: 'MIS code', cell: (s) => s.mis_code ?? '—' },
-        { header: 'Subject code', key: true, cell: (s) => s.code }, { header: 'Title / Description', cell: (s) => s.title },
+      columns={[{ header: 'Subject code', key: true, cell: (s) => s.code }, { header: 'Title / Description', cell: (s) => s.title },
         { header: 'Units', cell: (s) => <span className="tabular-nums">{formatUnits(s.units)}</span> },
         { header: 'Status', cell: (s) => <StatusBadge status={s.status} /> }]}
-      details={(s) => [{ label: 'MIS code', value: s.mis_code ?? '—' }, { label: 'Subject code', value: s.code },
+      details={(s) => [{ label: 'Subject code', value: s.code },
         { label: 'Title / Description', value: s.title },
         { label: 'Units', value: formatUnits(s.units) },
         { label: 'Status', value: s.status },
         { label: 'Used by', value: `${s.references.curriculum_entries} curriculum entries · ${s.references.offerings} assigned class subjects` }]}
-      createInitial={{ mis_code: '', code: '', title: '', units: '' }}
-      validate={subjectFieldErrors}
-      renderForm={(p, item) => {
-        const id = `${p.idPrefix}-mis_code`;
-        // MIS Code policy: optional at creation, may be entered once when missing, never changed or removed.
-        const recorded = Boolean(item?.mis_code);
-        const hint = recorded ? 'Recorded. A MIS code cannot be changed or removed.'
-          : 'Optional. Use 1 to 20 letters, digits or internal hyphens. Once saved it cannot be changed or removed.';
-        return (
+      createInitial={{ code: '', title: '', units: '' }}
+      validate={subjectUnitErrors}
+      renderForm={(p, item) => (
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field id={id} label="MIS code" error={p.errors.mis_code} hint={hint}>
-              <input id={id} type="text" value={p.values.mis_code ?? ''} autoComplete="off" autoCapitalize="none" spellCheck={false}
-                disabled={p.disabled || recorded} readOnly={recorded} aria-invalid={p.errors.mis_code ? true : undefined}
-                aria-describedby={describedBy(id, p.errors.mis_code, hint)} onChange={(e) => p.set('mis_code', e.target.value)}
-                className={fieldClass} />
-            </Field>
             <TextInput p={p} name="code" label="Subject code" maxLength={20} hint={CODE_HINT} locked={Boolean(item?.in_use)} />
             <div className="sm:col-span-2">
               <TextInput p={p} name="title" label="Title / Description" maxLength={200} locked={Boolean(item?.in_use)} />
             </div>
             <UnitInput p={p} name="units" label="Units" locked={Boolean(item?.in_use)}
               hint="Optional. 0.0 to 30.0, at most one decimal place, for example 1.5." />
-          </div>);
-      }}
+          </div>)}
       create={(v) => createSubject(body(v))}
-      editInitial={(s) => ({ mis_code: s.mis_code ?? '', code: s.code, title: s.title, units: s.units ?? '' })}
+      editInitial={(s) => ({ code: s.code, title: s.title, units: s.units ?? '' })}
       editNote={(s) => inUseNote(s.in_use, 'code, title and units')}
-      update={(s, v) => {
-        const { mis_code: misCode, ...fields } = body(v);
-        // A recorded MIS code is never sent again; a missing one is sent only when entered (the server re-checks).
-        const mis = s.mis_code === null && misCode !== null ? { mis_code: misCode } : {};
-        return updateSubject(s.subject_id, { ...(s.in_use ? {} : fields), ...mis, expected_version: s.version });
-      }}
+      update={(s, v) => updateSubject(s.subject_id, { ...body(v), expected_version: s.version })}
       canDelete={(s) => s.can_delete} remove={(s) => deleteSubject(s.subject_id, s.version)}
       setStatus={(s, status) => setSubjectStatus(s.subject_id, status, s.version)} />
   );

@@ -240,15 +240,17 @@ class Subject(models.Model):
     AC-V06 (2 Dec 2026, academic.0009): the former lecture and laboratory unit columns were merged into
     ``units`` (DECIMAL(3,1) NULL, CHECK 0.0-30.0). NULL means "not recorded" and is never zero; 0.0 is a
     recorded value. The column stores one decimal place; the services refuse more precision instead of
-    letting MySQL round it. The optional subject MIS code is the MIS code of the subject's classes.
-    ``classification`` is a retired legacy column (academic.0005): it is no longer read or written by
-    any API and is kept only so existing values are preserved until an approved removal.
+    letting MySQL round it. A Subject is reusable across class sections, instructors, semesters and School
+    Years, so it has NO MIS code: MT-05 (4 Dec 2026) moved the MIS code to the class record
+    (SubjectOffering.mis_code). ``mis_code`` and ``classification`` are retired legacy columns (academic.0010 and
+    academic.0005): no API reads or writes them, and they are kept only so existing values are preserved until an
+    approved removal. academic.0010 copied every subject code that a class displayed onto that class.
     """
 
     subject_id = models.AutoField(primary_key=True)
     code = models.CharField(max_length=20, unique=True)
     title = models.CharField(max_length=200)
-    mis_code = models.CharField(max_length=MIS_CODE_MAX, null=True, blank=True)
+    mis_code = models.CharField(max_length=MIS_CODE_MAX, null=True, blank=True, editable=False)  # legacy, read-only
     classification = models.CharField(max_length=60, null=True, blank=True, editable=False)  # legacy, read-only
     units = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
     status = _status_field()
@@ -386,12 +388,15 @@ class SubjectOffering(models.Model):
     """An actual class instance: one curriculum subject for one section in one semester (not the plan).
 
     The class identity is the natural key (semester, section, subject); a MIS code never identifies it.
-    Since AC-V03/AC-V05 these internal records are created automatically when a School Admin assigns
-    a curriculum subject of a class section to an instructor, and ``mis_code`` stays NULL: the MIS code
-    shown and used is the Subject's own (``apps.academic.configuration.offering_mis_code``). A value
-    stored here is a historical identifier of an offering created between academic.0005 and AC-V03; it
-    is preserved exactly and still takes precedence for that offering. UNIQUE(semester, mis_code)
-    (academic.0006) therefore only constrains those historical values (MySQL NULLs never collide).
+    These internal records are created by Instructor Subject Assignments (AC-V03/AC-V05). MT-05 (4 Dec 2026):
+    the MIS code BELONGS TO THE CLASS. ``mis_code`` is entered for each new class in the assignment batch,
+    reused when another instructor is assigned to the same class, and stored exactly as entered (leading zeros
+    and letter case). It is required for every newly configured class; a NULL value is a legacy class that
+    never had a code (never fabricated) and is not ready for Student confirmation until a School Admin enters
+    it. Once any Student record references the class (Enrollment Verification selection, finalized enrollment
+    or clearance requirement) its code never changes, so history keeps showing the original code.
+    UNIQUE(semester, mis_code) (academic.0006, the column collation) keeps one class per code per semester;
+    MySQL NULLs never collide.
     """
 
     offering_id = models.AutoField(primary_key=True)

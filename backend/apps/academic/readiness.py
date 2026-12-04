@@ -8,8 +8,8 @@ The summary separates three different questions so that one MIS-coded offering i
 * ``fee``: the semester's approved organizational fee readiness (apps.finance.fees.fee_readiness);
 * ``sections``: for every Active section of an Active course, the prescribed subjects of its curriculum
   version for the semester term compared with its class records, which Instructor Subject Assignments
-  create (AC-V05): valid classes (every relationship re-validated AND a valid effective MIS code, the
-  Subject's) and classes with a current ELIGIBLE instructor (counted per class, not per instructor).
+  create (AC-V05): valid classes (every relationship re-validated AND the class's own valid MIS code,
+  MT-05) and classes with a current ELIGIBLE instructor (counted per class, not per instructor).
   ``missing_offerings`` therefore means "prescribed subject not yet assigned to an instructor".
 
 The Workspace does not record which sections run in a given semester. A section without any offering is

@@ -99,7 +99,7 @@ test('validation fields and references cannot echo arbitrary secret text or prot
   await withFetch(async () => json({ error: { code: 'validation_error', message: secret, request_id: secret,
     fields: { password: [secret], email: ['Enter a valid email address.'], token: [secret], constructor: [secret] } } }, 400), async () => {
     await assert.rejects(() => getJSON('/api/v1/auth/register/verification/'), error => {
-      assert.deepEqual(error.fields, { password: ['Choose a stronger password using the requirements shown.'], email: ['Enter a valid email address.'] });
+      assert.deepEqual(error.fields, { password: ['Use a less predictable password.'], email: ['Enter a valid email address.'] });
       assert.equal(error.requestId, '');
       assert.ok(!JSON.stringify(error).includes(secret));
       return true;

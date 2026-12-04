@@ -2,6 +2,7 @@
 @import "./css/theme.css";
 @import "./css/appearance.css";
 @import "./css/dashboard.css";
+@import "../../backend/apps/accounts/static/accounts/password-strength.css";
 
 @font-face {
   font-family: "Clash Grotesk";

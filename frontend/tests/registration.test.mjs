@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError, postJSON } from '../src/api/client.ts';
-import { cancelRegistrationVerification, emptyRegistration, getRegistrationVerification, resendRegistrationCode, submitRegistration, validateRegistration, verifyRegistrationCode } from '../src/features/auth/registration.ts';
+import { cancelRegistrationVerification, emptyRegistration, getRegistrationVerification, resendRegistrationCode, submitRegistration, verifyRegistrationCode } from '../src/features/auth/registration.ts';
+import { validateRegistration } from '../src/features/auth/registrationValidation.ts';
 
 const valid = { ...emptyRegistration, school_id: ' 0012345 ', email: 'registrant@example.edu', first_name: ' Maria ', last_name: 'Santos', password: 'Copper!River7392', password_confirmation: 'Copper!River7392' };
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -95,7 +96,7 @@ test('API validation messages are available for accessible field errors', async 
   } }, 400), async () => {
     await assert.rejects(() => submitRegistration(valid), (error) => {
       assert.equal(error.code, 'validation_error');
-      assert.deepEqual(error.fields, { password: ['Choose a stronger password using the requirements shown.'] });
+      assert.deepEqual(error.fields, { password: ['Use a less predictable password.'] });
       return true;
     });
   });

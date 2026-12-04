@@ -73,6 +73,8 @@ All use the shared 40px desktop or 44px touch height, 8px radius, 14px/600 title
 
 **OTP code field (Current, `VerifyEmailPage.tsx`):** `inputMode="numeric"`, `autoComplete="one-time-code"`, `pattern="[0-9]{6}"`, **no `maxLength`** (so pasted "123-456" still works). Normalize to digits in `onChange`.
 
+**PasswordStrength (Current).** Registration, recovery and the Django Admin password-change form use `components/common/PasswordStrength.tsx`. Three cumulative segments use the public error, warning and success colors. The password input describes the meter's polite status, which names the strength and gives one message. Keep the existing visibility control and link confirmation feedback to the confirmation field.
+
 ## 4. Cards and panels
 
 | Name | Classes | Use |

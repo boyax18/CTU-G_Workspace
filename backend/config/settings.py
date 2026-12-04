@@ -136,18 +136,7 @@ DATABASES = {
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 
 AUTH_PASSWORD_VALIDATORS = [
-    {
-        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
-    },
+    {'NAME': 'apps.accounts.password_policy.WorkspacePasswordValidator'},
 ]
 
 
@@ -167,6 +156,9 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+WORKSPACE_UI_ASSETS = BASE_DIR.parent / 'frontend' / 'dist' / 'assets'
+if WORKSPACE_UI_ASSETS.is_dir():
+    STATICFILES_DIRS = [('workspace-ui', WORKSPACE_UI_ASSETS)]
 
 
 # Email

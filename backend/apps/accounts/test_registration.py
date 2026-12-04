@@ -174,10 +174,15 @@ class RegistrationAPITests(TestCase):
         self.assert_rejected(self.post(), "password_confirmation")
 
     def test_django_password_policies(self):
-        for password in ("short", "password", "123456789012", "registrant@example.edu"):
+        for password in ("short", "password", "123456789012", "registrant@example.edu", "0012345!", "a" * 129, 58372046):
             with self.subTest(password_policy=password):
+                cache.clear()
                 self.data["password"] = self.data["password_confirmation"] = password
                 self.assert_rejected(self.post(), "password")
+
+    def test_medium_numeric_password_is_hashed_for_instructor_registration(self):
+        self.data["password"] = self.data["password_confirmation"] = "58372046"
+        self.assert_pending("Instructor")
 
     def test_password_similarity_includes_profile_names(self):
         self.data["first_name"] = "Alexandrianna"

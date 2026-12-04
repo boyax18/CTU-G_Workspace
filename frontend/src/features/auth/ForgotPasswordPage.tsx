@@ -1,16 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
+import PasswordStrength from '../../components/common/PasswordStrength';
 import ApiErrorNotice from '../../components/common/ApiErrorNotice';
 import { ApiError, initializeCSRF } from '../../api/client';
 import { codeGuidance, normalizeCode } from './registrationFeedback';
 import {
   ASSISTED_RECOVERY_ENABLED, confirmPasswordReset, describeRecoveryFailure, RECOVERY_ASSISTED_HINT, RECOVERY_ASSISTED_INTRO,
   RECOVERY_CODE_SENT, RECOVERY_VERIFY_FIRST_HINT,
-  RECOVERY_PASSWORD_HINT, requestPasswordReset, verifyAssistedRecoveryCode, verifyPasswordResetCode,
+  requestPasswordReset, verifyAssistedRecoveryCode, verifyPasswordResetCode,
 } from './passwordReset';
 import type { RecoveryFailureKind, RecoveryStep } from './passwordReset';
+import { assessPassword, PASSWORD_MISMATCH, validatePasswordPair } from './passwordPolicy';
 
 type Stage = 'email' | 'code' | 'assisted' | 'password' | 'done';
 
@@ -38,6 +40,9 @@ export default function ForgotPasswordPage() {
   const inFlight = useRef(false);
   const assistedFlow = useRef(startsAssisted());
   const codeInput = useRef<HTMLInputElement>(null);
+  const strength = useMemo(() => assessPassword(password, { email }), [password, email]);
+  const mismatch = Boolean(confirmation && password !== confirmation);
+  const passwordBlocked = Boolean(password && strength.issue) || mismatch;
 
   useEffect(() => {
     if (resendWait <= 0 && retryWait <= 0) return;
@@ -129,7 +134,12 @@ export default function ForgotPasswordPage() {
     event.preventDefault();
     if (retryWait > 0) return;
     clearFeedback();
-    if (password.length < 8 || password !== confirmation) { setMessage('Enter matching passwords of at least 8 characters.'); return; }
+    const problems = validatePasswordPair(password, confirmation, strength);
+    if (problems.password || problems.password_confirmation) {
+      setFieldErrors(problems);
+      document.getElementById(problems.password ? 'reset-password' : 'reset-confirm')?.focus();
+      return;
+    }
     void run(async () => {
       try {
         await confirmPasswordReset(email, password, confirmation);
@@ -229,14 +239,17 @@ export default function ForgotPasswordPage() {
 
         {stage === 'password' && (
           <form onSubmit={submitPassword} noValidate className="mt-5 space-y-4" aria-busy={pending}>
-            <Input id="reset-password" label="New password" type="password" value={password} maxLength={128} autoComplete="new-password" required
-              aria-describedby="reset-password-hint" error={fieldErrors.password} announceError={false}
-              onChange={(e) => { setPassword(e.target.value); setFieldErrors((current) => ({ ...current, password: '' })); }} />
-            <Input id="reset-confirm" label="Confirm new password" type="password" value={confirmation} maxLength={128} autoComplete="new-password" required
-              error={fieldErrors.password_confirmation} announceError={false}
+            <div>
+              <Input id="reset-password" label="New password" type="password" value={password} autoComplete="new-password" required
+                aria-describedby="reset-password-strength" error={fieldErrors.password} announceError={false}
+                onChange={(e) => { setPassword(e.target.value); setFieldErrors((current) => ({ ...current, password: '', password_confirmation: '' })); }} />
+              <PasswordStrength id="reset-password-strength" assessment={password ? strength : null} />
+            </div>
+            <Input id="reset-confirm" label="Confirm new password" type="password" value={confirmation} autoComplete="new-password" required
+              error={fieldErrors.password_confirmation || (mismatch ? PASSWORD_MISMATCH : undefined)}
+              announceError={mismatch && !fieldErrors.password_confirmation}
               onChange={(e) => { setConfirmation(e.target.value); setFieldErrors((current) => ({ ...current, password_confirmation: '' })); }} />
-            <p id="reset-password-hint" className="fg-muted text-xs leading-relaxed">{RECOVERY_PASSWORD_HINT}</p>
-            <Button type="submit" fullWidth loading={pending} disabled={retryWait > 0}
+            <Button type="submit" fullWidth loading={pending} disabled={retryWait > 0 || passwordBlocked}
               aria-describedby={retryWait > 0 ? 'recover-retry-wait' : undefined}>{pending ? 'Updating…' : 'Update password'}</Button>
             {waitNote}
           </form>

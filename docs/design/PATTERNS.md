@@ -60,6 +60,7 @@ Check representative pages from 320 CSS pixels, including short landscape and de
 2. **Required marking:** append ` *` to required labels and ` (optional)` to optional ones, and say once near the top: "Fields marked * are required." (`fg-muted text-xs`).
 3. **Helper text:** below the field or group, `fg-muted mt-3 text-xs leading-relaxed`, linked with `aria-describedby` (see `register-credentials-hint`).
 4. **Validation timing:** validate **on submit**. When a field changes, clear that field's error (and the form-level failure). Don't validate on every keystroke. Don't add blur validation to existing approved forms.
+   New-password forms provide immediate strength and confirmation feedback and block submission when the password is Weak or the confirmation differs. Django makes the final decision.
 5. **On a failed submit:** set field errors, show an `ApiErrorNotice` summary ("Check the highlighted registration fields."), pass `announceError={false}` to the fields, and **focus the first invalid field**.
 6. **Error messages** are specific and actionable, in the shape "what is wrong + how to fix it": "Please enter your CTU-G ID.", "Enter the six-digit code from your email." Never "Invalid input".
 7. **The submit button stays enabled**. Disable it only while a request is in flight, while a throttle countdown runs, or while a hard prerequisite is missing (for example, no code has been delivered yet). A disabled button needs visible text that explains why ("Try again in 42 seconds.").

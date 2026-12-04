@@ -79,6 +79,11 @@ class WorkspaceSessionTests(TestCase):
         self.assertNotEqual(old_session_key, new_session_key)
         self.assertNotEqual(old_csrf, self.current_csrf())
 
+    def test_legacy_weak_password_still_authenticates(self):
+        self.account.set_password("password")
+        self.account.save(update_fields=["password"])
+        self.assertEqual(self.login(password="password").status_code, 200)
+
     def test_password_failure_and_unknown_id_are_indistinguishable(self):
         wrong = self.login(password="Incorrect!9274")
         missing = self.login(school_id="no-such-school-id")

@@ -44,7 +44,7 @@ const FIELD_MESSAGES: Record<string, string> = {
   school_id: 'CTU-G ID must contain 1 to 7 digits only.', email: 'Enter a valid email address.',
   first_name: 'Enter a valid first name.', middle_name: 'Enter a valid middle name.',
   last_name: 'Enter a valid last name.', suffix: 'Enter a valid suffix.',
-  requested_role: 'Select Student or Instructor.', password: 'Choose a stronger password using the requirements shown.',
+  requested_role: 'Select Student or Instructor.', password: 'Use a less predictable password.',
   password_confirmation: 'Passwords do not match.', code: 'Enter a six-digit verification code.',
   non_field_errors: 'Check the submitted registration details.',
 };

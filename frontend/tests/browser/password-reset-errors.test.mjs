@@ -91,15 +91,39 @@ test('an expired verification returns to the email step with its message', async
   }, '/forgot-password');
 });
 
-test('a rejected password shows the field error and requirements and clears both fields', async () => {
-  await scene(server({ '/reset-password/': ({ respond }) => respond(fail('invalid_request', { password: ['Choose a stronger password using the requirements shown.'] }), 400) }), async (page) => {
+test('a password rejected by the server shows the field error and clears both fields', async () => {
+  await scene(server({ '/reset-password/': ({ respond }) => respond(fail('invalid_request', { password: ['Use a less predictable password.'] }), 400) }), async (page) => {
     await sendEmail(page);
     await enterCode(page);
-    await page.getByText(/Use at least 8 characters/).waitFor();
-    await enterPassword(page, 'password1234');
-    await page.locator('#reset-password-error').getByText('Choose a stronger password using the requirements shown.').waitFor();
+    await page.getByText('Use 8 to 128 characters.').waitFor();
+    await enterPassword(page, 'New harbor quartz lantern');
+    await page.locator('#reset-password-error').getByText('Use a less predictable password.').waitFor();
     assert.equal(await page.getByLabel('New password', { exact: true }).inputValue(), '');
     assert.equal(await page.getByLabel('Confirm new password', { exact: true }).inputValue(), '');
+  }, '/forgot-password');
+});
+
+test('the recovery meter blocks weak and mismatched passwords before any reset request', async () => {
+  await scene(server(), async (page, seen) => {
+    await sendEmail(page);
+    await enterCode(page);
+    const password = page.getByLabel('New password', { exact: true });
+    const confirm = page.getByLabel('Confirm new password', { exact: true });
+    const update = page.getByRole('button', { name: 'Update password' });
+    await password.fill('student@example.edu');
+    await confirm.fill('student@example.edu');
+    await page.locator('#reset-password-strength').getByText(/Avoid using your CTU-G ID/).waitFor();
+    assert.equal(await update.isDisabled(), true);
+    await password.fill('58372046');
+    await page.locator('#reset-password-strength').getByText('Medium.').waitFor();
+    await page.locator('#reset-confirm-error').waitFor();
+    assert.equal(await update.isDisabled(), true);
+    await confirm.press('Enter');
+    assert.equal(seen.mutations.length, 2);
+    await confirm.fill('58372046');
+    await update.press('Enter');
+    await page.getByText('Password changed. You can now sign in.').waitFor();
+    assert.equal(seen.mutations.length, 3);
   }, '/forgot-password');
 });
 

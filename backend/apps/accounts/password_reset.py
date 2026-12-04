@@ -32,6 +32,8 @@ from . import recovery_mail, session_revocation
 from .email_trace import new_correlation_id, trace
 from .email_identity import normalize_account_email
 from .models import Account
+from .password_policy import MAX_LENGTH, WEAK_HINT
+from .serializers import StringField
 from .session_auth import WorkspaceSessionAPI
 
 logger = logging.getLogger(__name__)
@@ -41,7 +43,7 @@ NEUTRAL_REQUEST = ("If an eligible account uses this email, a 6-digit code is on
                    "It can take a few minutes to arrive and expires in 10 minutes.")
 CODE_INVALID = "The code is incorrect or has expired."
 TICKET_INVALID = "Your verification has expired. Request a new code."
-PASSWORD_FIELD_TEXT = "Choose a stronger password using the requirements shown."
+PASSWORD_FIELD_TEXT = WEAK_HINT
 CONFIRMATION_FIELD_TEXT = "Passwords do not match."
 
 TICKET_COOKIE = "ctug_password_reset_ticket"
@@ -137,8 +139,8 @@ class PasswordResetVerifySerializer(_ExactFields):
 
 class PasswordResetConfirmSerializer(_ExactFields):
     email = serializers.EmailField(max_length=150)
-    password = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
-    password_confirmation = serializers.CharField(max_length=128, trim_whitespace=False, write_only=True)
+    password = StringField(max_length=MAX_LENGTH, trim_whitespace=False, write_only=True)
+    password_confirmation = StringField(max_length=MAX_LENGTH, trim_whitespace=False, write_only=True)
 
     def validate(self, data):
         if data["password"] != data["password_confirmation"]:

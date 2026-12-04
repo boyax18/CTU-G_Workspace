@@ -21,6 +21,7 @@ class WorkspaceAdminAuthenticationForm(AdminAuthenticationForm):
 
 
 admin.site.login_form = WorkspaceAdminAuthenticationForm
+admin.site.password_change_template = "accounts/admin_password_change.html"
 
 
 @admin.register(Account)

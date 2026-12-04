@@ -1,14 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
+import PasswordStrength from '../../components/common/PasswordStrength';
 import { EyeIcon, EyeOffIcon } from '../../components/common/Icons';
 import { ApiError, initializeCSRF } from '../../api/client';
 import ApiErrorNotice from '../../components/common/ApiErrorNotice';
-import { emptyRegistration, getRegistrationVerification, markRegistrationResumed, submitRegistration, validateRegistration, verificationPath } from './registration';
+import { emptyRegistration, getRegistrationVerification, markRegistrationResumed, submitRegistration, verificationPath } from './registration';
+import { validateRegistration } from './registrationValidation';
 import { asApiError, clearRegistrationSecrets, registrationRecovery } from './registrationFeedback';
 import type { RegistrationData } from './registration';
 import RegistrationSchoolInformation from './RegistrationSchoolInformation';
+import { assessPassword, PASSWORD_MISMATCH } from './passwordPolicy';
 
 export default function RegisterPage() {
   const [data, setData] = useState<RegistrationData>(() => ({ ...emptyRegistration,
@@ -24,6 +27,11 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmation, setShowConfirmation] = useState(false);
   const inFlight = useRef(false);
+  const { password, password_confirmation, school_id, email, first_name, last_name } = data;
+  const strength = useMemo(() => assessPassword(password, { school_id, email, first_name, last_name }),
+    [password, school_id, email, first_name, last_name]);
+  const mismatch = Boolean(password_confirmation && password !== password_confirmation);
+  const passwordBlocked = Boolean(password && strength.issue) || mismatch;
 
   useEffect(() => {
     const timer = window.setInterval(() => setRetryWait(wait => Math.max(0, wait - 1)), 1000);
@@ -32,7 +40,7 @@ export default function RegisterPage() {
 
   const change = (name: keyof RegistrationData, value: string) => {
     setData((current) => ({ ...current, [name]: value }));
-    setErrors((current) => ({ ...current, [name]: '' }));
+    setErrors((current) => ({ ...current, [name]: '', ...(name === 'password' ? { password_confirmation: '' } : {}) }));
     setFailure(null);
   };
 
@@ -40,7 +48,7 @@ export default function RegisterPage() {
     event.preventDefault();
     if (inFlight.current || needsStatus || retryWait > 0) return;
     if (verificationPending) { window.location.assign(verificationPath(data.requested_role)); return; }
-    const found = validateRegistration(data);
+    const found = validateRegistration(data, strength);
     setErrors(found);
     setNotice('');
     setFailure(null);
@@ -100,17 +108,18 @@ export default function RegisterPage() {
   };
   const recovery = failure ? registrationRecovery(failure, 'registration') : null;
 
-  const field = (name: keyof RegistrationData, label: string, maxLength: number, autoComplete: string, required = false, type = 'text') => {
+  const field = (name: keyof RegistrationData, label: string, maxLength: number | undefined, autoComplete: string, required = false, type = 'text') => {
     const isPassword = type === 'password';
     const visible = name === 'password' ? showPassword : showConfirmation;
     return (
       <Input id={`register-${name}`} name={name} label={`${label}${required ? ' *' : ' (optional)'}`}
         type={isPassword && visible ? 'text' : type}
-        value={data[name]} onChange={(event) => change(name, event.target.value)} error={errors[name]}
+        value={data[name]} onChange={(event) => change(name, event.target.value)}
+        error={errors[name] || (name === 'password_confirmation' && mismatch ? PASSWORD_MISMATCH : undefined)}
         maxLength={maxLength} autoComplete={autoComplete} required={required}
         // The error summary above announces failures once; field errors stay linked.
-        announceError={false}
-        aria-describedby={name === 'school_id' || name === 'password' ? 'register-credentials-hint' : undefined}
+        announceError={name === 'password_confirmation' && mismatch && !errors[name]}
+        aria-describedby={name === 'school_id' ? 'register-credentials-hint' : name === 'password' ? 'register-password-strength' : undefined}
         rightAdornment={isPassword ? (
           <button type="button" aria-label={`${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
             aria-pressed={visible} aria-controls={`register-${name}`}
@@ -162,10 +171,13 @@ export default function RegisterPage() {
                   <div className="grid gap-4 sm:grid-cols-2">
                     {field('school_id', 'CTU-G ID', 7, 'username', true)}
                     {field('email', 'Email', 150, 'email', true, 'email')}
-                    {field('password', 'Password', 128, 'new-password', true, 'password')}
-                    {field('password_confirmation', 'Confirm Password', 128, 'new-password', true, 'password')}
+                    <div>
+                      {field('password', 'Password', undefined, 'new-password', true, 'password')}
+                      <PasswordStrength id="register-password-strength" assessment={password ? strength : null} />
+                    </div>
+                    {field('password_confirmation', 'Confirm Password', undefined, 'new-password', true, 'password')}
                   </div>
-                  <p id="register-credentials-hint" className="fg-muted mt-3 text-xs leading-relaxed">CTU-G ID must contain 1–7 digits. Use at least 8 characters. Avoid common passwords, only numbers, and details similar to your name, CTU-G ID, or email.</p>
+                  <p id="register-credentials-hint" className="fg-muted mt-3 text-xs leading-relaxed">CTU-G ID must contain 1–7 digits.</p>
                 </fieldset>
 
                 <fieldset className="min-w-0">
@@ -180,7 +192,7 @@ export default function RegisterPage() {
 
                 <RegistrationSchoolInformation role={data.requested_role} />
               </fieldset>}
-              <Button type="submit" loading={loading} disabled={needsStatus || retryWait > 0} fullWidth>{loading ? 'Requesting verification…' : 'Proceed Email Verification'}</Button>
+              <Button type="submit" loading={loading} disabled={needsStatus || retryWait > 0 || (!verificationPending && passwordBlocked)} fullWidth>{loading ? 'Requesting verification…' : 'Proceed Email Verification'}</Button>
               <a href="/" className="link-accent block text-center text-sm">Back to Home</a>
             </form>
         </>

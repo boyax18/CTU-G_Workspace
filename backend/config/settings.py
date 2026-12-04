@@ -42,6 +42,12 @@ from .security_settings import build_security_settings
 
 globals().update(build_security_settings(os.environ))
 
+WORKSPACE_FIRST_ADMIN_BOOTSTRAP_ENABLED = (
+    DEBUG is True
+    and WORKSPACE_DEPLOYMENT_PROFILE == "local"
+    and os.environ.get("WORKSPACE_FIRST_ADMIN_BOOTSTRAP_ENABLED", "0") == "1"
+)
+
 # Comma-separated hosts Django will serve. Add LAN IPs/hostnames here so other
 # devices on the network can reach the app through the Vite dev server proxy.
 ALLOWED_HOSTS = [

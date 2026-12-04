@@ -27,7 +27,8 @@ class Command(BaseCommand):
             "-- CTU-G Workspace development bootstrap seed",
             "-- Generated from the validated catalogue v2.7 canonical definitions.",
             "-- MySQL 8.4 compatible. Run only after Django migrations.",
-            "-- Repeatable: canonical rows are inserted or updated; custom roles and unrelated rows are preserved.",
+            "-- Repeatable: metadata is reconciled; existing inactive roles, services and grants stay inactive.",
+            "-- Existing custom roles, account overrides and unrelated rows are preserved.",
             "-- Protected role elevation is intentionally completed with bootstrap_workspace",
             "-- because the existing framework-superuser governance mechanism must remain in force.",
             "START TRANSACTION;",
@@ -38,8 +39,7 @@ class Command(BaseCommand):
             lines.append(
                 "INSERT INTO roles (role_name, description, is_active) VALUES "
                 f"({sql_string(role['role_name'])}, {sql_string(role['description'])}, TRUE) "
-                "ON DUPLICATE KEY UPDATE description = VALUES(description), "
-                "is_active = VALUES(is_active);"
+                "ON DUPLICATE KEY UPDATE description = VALUES(description);"
             )
 
         for service in canonical["services"]:
@@ -48,7 +48,7 @@ class Command(BaseCommand):
                 f"({sql_string(service['service_name'])}, {sql_string(service['service_code'])}, "
                 f"{sql_string(service['description'])}, TRUE) "
                 "ON DUPLICATE KEY UPDATE service_name = VALUES(service_name), "
-                "description = VALUES(description), is_active = VALUES(is_active);"
+                "description = VALUES(description);"
             )
 
         for permission in canonical["permissions"]:
@@ -71,9 +71,9 @@ class Command(BaseCommand):
                 "INSERT INTO role_permissions (role_id, permission_id, is_active) "
                 "SELECT r.role_id, p.permission_id, TRUE "
                 f"FROM roles r CROSS JOIN permissions p "
-                f"WHERE r.role_name = {sql_string(binding['role_name'])} "
+                f"WHERE r.role_name = {sql_string(binding['role_name'])} AND r.is_active = TRUE "
                 f"AND p.permission_code = {sql_string(binding['permission_code'])} "
-                "ON DUPLICATE KEY UPDATE is_active = TRUE;"
+                "ON DUPLICATE KEY UPDATE role_id = VALUES(role_id);"
             )
 
         lines.extend([
@@ -81,9 +81,9 @@ class Command(BaseCommand):
             "",
             "-- Technical Super Admin elevation:",
             "-- 1. Register and approve a teammate Instructor account.",
-            "-- 2. Run: python manage.py configure_workspace_roles --operation grant-technical-super-admin "
-            "--target-account-id <database-account-id>",
-            "-- 3. Follow the command's exact review/apply confirmation and interactive operator authentication.",
+            "-- 2. Set WORKSPACE_ROLE_CONFIGURATION_OPERATORS in the PowerShell process only.",
+            "-- 3. Run: python manage.py bootstrap_workspace --technical-super-admin-id <database-account-id>",
+            "-- 4. Authenticate the designated framework operator and follow the exact confirmation prompt.",
             "-- The database account ID is accounts.account_id, never the public accounts.school_id (CTU-G ID).",
         ])
 

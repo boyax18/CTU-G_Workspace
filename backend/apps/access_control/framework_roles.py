@@ -14,11 +14,10 @@ whole transaction back, so no partial state can be committed; a repeated call is
 state_changed. The Technical Super Admin role and its six governance permissions are created exactly
 as catalogue v2 defines them (composition.application_super_admin, bound only to Technical Super
 Admin) on the first grant, and verified on every later grant; inconsistent state is refused, never
-repaired. MT-03 (owner-approved 3 Dec 2026): the role may additionally hold ONLY the explicitly authorized
-governance bindings in AUTHORIZED_EXTRA_BINDINGS, each verified against its own validated, owner-authorized
-pinned catalogue revision (v2.4 custom roles; v2.5 clearance delegation; v2.6 academic delegation; v2.7 ordinary-role
-assignment authority, each only once the owner's authorization of that revision is recorded); they are never created
-here, and any other extra binding is still refused. The last effective Technical Super Admin is never removed (D-88).
+repaired. MT-03 (owner-approved 3 Dec 2026): additional Technical Super Admin defaults are accepted only when they
+match an explicitly authorized, validated catalogue binding. This includes the v2.4-v2.7 governance additions and
+the v2.7 self-profile defaults; their metadata and exact role bindings are checked, never created here, and any other
+extra binding is still refused. The last effective Technical Super Admin is never removed (D-88).
 
 Targets (default deny, checked before any data read): the disposable MySQL test database, or the local
 development database through the D-93/D-95 development gate (owner-authorized implementation 19 Nov 2026;
@@ -82,7 +81,13 @@ BINDING_CREATE = "framework.role_binding.create"
 AUTHORIZED_EXTRA_BINDINGS = {v24.CUSTOM_ROLES_CODE: "catalogue-v2.4",
                              v25.DELEGATE_CLEARANCE_CODE: "catalogue-v2.5",
                              v26.DELEGATE_ACADEMIC_CODE: "catalogue-v2.6",
-                             v27.ORDINARY_ASSIGNMENT_CODE: "catalogue-v2.7"}
+                             v27.ORDINARY_ASSIGNMENT_CODE: "catalogue-v2.7",
+                             "access_control.audit.school.read": "catalogue-v2.7",
+                             "access_control.diagnostics.read": "catalogue-v2.7",
+                             "access_control.school_access.inspect": "catalogue-v2.7",
+                             "accounts.authentication_events.governance.read": "catalogue-v2.7",
+                             "accounts.profile.self.read": "catalogue-v2.7",
+                             "accounts.profile.self.update": "catalogue-v2.7"}
 _AUTHORIZED_CATALOGUES = {"catalogue-v2.4": (v24, v24.CatalogueV24ValidationError),
                           "catalogue-v2.5": (v25, v25.CatalogueV25ValidationError),
                           "catalogue-v2.6": (v26, v26.CatalogueV26ValidationError),
@@ -289,10 +294,13 @@ def _authorized_extra_definitions(core_codes):
         definition = next((p for p in data["permissions"] if p["permission_code"] == code), None)
         bound = {b["role_name"] for b in data["default_bindings"] if b["permission_code"] == code}
         blocked = {b["permission_code"] for b in data["blocked_permissions"]}
-        if (code in core_codes or definition is None or code in blocked or bound != {TECHNICAL}
-                or definition["service_code"] != "access_control" or definition["grant_protection"] != "GOV"):
+        if (code in core_codes or definition is None or code in blocked or TECHNICAL not in bound
+                or (revision != "catalogue-v2.7" and bound != {TECHNICAL})):
             continue
-        result[code] = definition
+        if revision != "catalogue-v2.7" and (
+                definition["service_code"] != "access_control" or definition["grant_protection"] != "GOV"):
+            continue
+        result[code] = {"definition": definition, "role_names": frozenset(bound)}
     return result
 
 
@@ -336,16 +344,19 @@ def _ensure_governance(operator, services):
     wanted = {existing[code].pk for code in codes}
     extra_ids = set()
     if any(b.permission_id not in wanted for b in bindings):
-        # Only the explicitly authorized extra governance bindings are accepted, verified field by field and
-        # bound to no other role; they are never created or repaired here.
+        # Extra grants must match the validated catalogue's complete system-role binding set.
         allowed = _authorized_extra_definitions(set(codes))
         extras = {p.permission_code: p for p in Permission.objects.using(DEFAULT_DB_ALIAS).select_for_update()
                   .filter(permission_code__in=list(allowed)).order_by("permission_id")}
         for code, row in extras.items():
-            if not _matches(row, allowed[code], service):
-                raise RoleChangeUnavailable("An authorized governance permission differs from the catalogue.")
-            if RolePermission.objects.using(DEFAULT_DB_ALIAS).filter(permission=row).exclude(role=role).exists():
-                raise RoleChangeUnavailable("A governance permission is bound to another role.")
+            authorized = allowed[code]
+            expected_service = services.get(authorized["definition"]["service_code"])
+            if expected_service is None or not _matches(row, authorized["definition"], expected_service):
+                raise RoleChangeUnavailable("An authorized Technical Super Admin permission differs from the catalogue.")
+            actual_roles = set(RolePermission.objects.using(DEFAULT_DB_ALIAS)
+                               .filter(permission=row).values_list("role__role_name", flat=True))
+            if actual_roles != authorized["role_names"]:
+                raise RoleChangeUnavailable("A Technical Super Admin default permission has conflicting role bindings.")
         extra_ids = {row.pk for row in extras.values()}
     if any((b.permission_id not in wanted and b.permission_id not in extra_ids) or not b.is_active for b in bindings):
         raise RoleChangeUnavailable("The Technical Super Admin bindings differ from catalogue v2.")

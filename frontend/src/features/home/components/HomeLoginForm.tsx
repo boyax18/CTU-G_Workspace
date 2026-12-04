@@ -2,8 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { FormEvent } from 'react';
 import Button from '../../../components/common/Button';
 import Input from '../../../components/common/Input';
+import PasswordInput from '../../../components/common/PasswordInput';
 import ApiErrorNotice from '../../../components/common/ApiErrorNotice';
-import { EyeIcon, EyeOffIcon } from '../../../components/common/Icons';
 import { ApiError, initializeCSRF } from '../../../api/client';
 import { getWorkspaceSession } from '../../auth/session';
 import type { AuthenticatedWorkspaceSession } from '../../auth/session';
@@ -34,7 +34,6 @@ const DASHBOARD_PATH = '/dashboard';
 export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
   const [schoolId, setSchoolId] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
@@ -48,10 +47,7 @@ export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
   const schoolIdField = useRef<HTMLInputElement>(null);
 
   const updateSession = useCallback((session: AuthenticatedWorkspaceSession | null) => {
-    if (session) {
-      setPassword('');
-      setShowPassword(false);
-    }
+    if (session) setPassword('');
     setSignedIn(session);
   }, []);
 
@@ -106,7 +102,6 @@ export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
     const result = describeLoginFailure(problem);
     // Never keep a password after a failed attempt.
     setPassword('');
-    setShowPassword(false);
     if (result.recovery === 'confirm') {
       // The POST may have created a session: read it (GET) before claiming failure.
       try {
@@ -218,27 +213,16 @@ export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
             onChange={(e) => { setSchoolId(e.target.value); setErrors((current) => ({ ...current, schoolId: undefined })); }}
             error={errors.schoolId}
           />
-          <Input
+          <PasswordInput
             id="password"
             label="Password"
-            type={showPassword ? 'text' : 'password'}
             autoComplete="current-password"
             placeholder="Enter your password"
             maxLength={256}
             value={password}
+            disabled={Boolean(signedIn)}
             onChange={(e) => { setPassword(e.target.value); setErrors((current) => ({ ...current, password: undefined })); }}
             error={errors.password}
-            rightAdornment={
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                aria-pressed={showPassword}
-                className="icon-btn flex h-8 w-8 items-center justify-center rounded-md"
-              >
-                {showPassword ? <EyeOffIcon width={18} height={18} /> : <EyeIcon width={18} height={18} />}
-              </button>
-            }
           />
 
           <Button type="submit" fullWidth loading={loading} disabled={retryWait > 0}

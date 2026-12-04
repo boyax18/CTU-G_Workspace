@@ -55,7 +55,8 @@ All use the shared 40px desktop or 44px touch height, 8px radius, 14px/600 title
 - Field: `field w-full rounded-lg px-3 py-2.5` with 16px/400 input type.
 - `error` adds `.field-error`, `aria-invalid`, and `<p id="{id}-error" class="fg-error mt-1 text-xs">`, linked through `aria-describedby`.
 - `announceError`: pass `false` when the form shows an `ApiErrorNotice` summary, so screen readers hear the error once.
-- `rightAdornment`: in-field icon button, adds `pr-10`. Password toggle: `icon-btn flex h-8 w-8 items-center justify-center rounded-md`, `aria-label="Show password"`/`"Hide password"`, `aria-pressed`, `aria-controls`.
+- `rightAdornment`: in-field content, with extra input padding.
+- **PasswordInput (Current).** The shared wrapper around `Input` supplies one Show/Hide button per field and hides Edge's native reveal control on that field. The icon transitions from `--fg-muted` to `--fg-accent` with `--motion-control`. The button keeps the public keyboard focus outline and the coarse-pointer target. Clearing the password returns the field to its masked state.
 
 | State | Look |
 | --- | --- |

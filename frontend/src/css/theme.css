@@ -382,6 +382,15 @@ html.appearance-changing * { transition: none !important; }
   -webkit-box-shadow: 0 0 0 1000px var(--autofill-bg) inset;
   caret-color: var(--fg-strong);
 }
+.field-with-password-toggle::-ms-reveal { display: none; }
+.password-toggle {
+  background: transparent;
+  border: 0;
+  color: var(--fg-muted);
+  transition: color var(--motion-control) ease;
+}
+.password-toggle:is(:hover, :active, :focus-visible):not(:disabled) { color: var(--fg-accent); }
+.password-toggle:disabled { color: var(--disabled-fg); }
 
 /* ---------- Header extras ---------- */
 .scroll-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; pointer-events: none;
@@ -475,5 +484,5 @@ html.appearance-changing * { transition: none !important; }
   html { scroll-behavior: auto; }
   :is(.public-hero-intro, .public-login, .reveal.is-visible, .notice, .notice-success, .notice-info) { animation: none; }
   .lift:hover, .btn:active:not(:disabled), .to-top[data-visible="true"]:hover { transform: none; }
-  :is(.lift, .mobile-menu, .surface-header, .nav-link, .icon-btn, .btn, .field, .to-top) { transition: none; }
+  :is(.lift, .mobile-menu, .surface-header, .nav-link, .icon-btn, .btn, .field, .password-toggle, .to-top) { transition: none; }
 }

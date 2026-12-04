@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import Button from '../../components/common/Button';
 import Input from '../../components/common/Input';
+import PasswordInput from '../../components/common/PasswordInput';
 import PasswordStrength from '../../components/common/PasswordStrength';
 import ApiErrorNotice from '../../components/common/ApiErrorNotice';
 import { ApiError, initializeCSRF } from '../../api/client';
@@ -240,12 +241,12 @@ export default function ForgotPasswordPage() {
         {stage === 'password' && (
           <form onSubmit={submitPassword} noValidate className="mt-5 space-y-4" aria-busy={pending}>
             <div>
-              <Input id="reset-password" label="New password" type="password" value={password} autoComplete="new-password" required
+              <PasswordInput id="reset-password" label="New password" value={password} autoComplete="new-password" required
                 aria-describedby="reset-password-strength" error={fieldErrors.password} announceError={false}
                 onChange={(e) => { setPassword(e.target.value); setFieldErrors((current) => ({ ...current, password: '', password_confirmation: '' })); }} />
               <PasswordStrength id="reset-password-strength" assessment={password ? strength : null} />
             </div>
-            <Input id="reset-confirm" label="Confirm new password" type="password" value={confirmation} autoComplete="new-password" required
+            <PasswordInput id="reset-confirm" label="Confirm new password" value={confirmation} autoComplete="new-password" required
               error={fieldErrors.password_confirmation || (mismatch ? PASSWORD_MISMATCH : undefined)}
               announceError={mismatch && !fieldErrors.password_confirmation}
               onChange={(e) => { setConfirmation(e.target.value); setFieldErrors((current) => ({ ...current, password_confirmation: '' })); }} />

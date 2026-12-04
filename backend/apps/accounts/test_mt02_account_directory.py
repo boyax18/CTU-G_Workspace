@@ -8,6 +8,10 @@ the exact item fields, multiple and custom roles, the Student's Class Section fr
 semester participation only (enrolled / no section / not enrolled / no active semester), Class Section
 search, status filter and pagination inside a category, the non-silent count of accounts holding neither
 role, unchanged authorization and eligibility, and a query count that does not grow with the page.
+
+MT-02.01: accounts that also hold Admin, Technical Super Admin, SSG Advisor or custom roles, and the signed-in
+reviewer's own account, are listed under each Student/Instructor role they hold, exactly once per table; their
+detail is readable but marked protected and offers no status change.
 """
 
 from django.conf import settings
@@ -61,7 +65,11 @@ class AccountDirectoryCategoryTests(OnboardingBase):
         cls.inactive = w.account("MT02-INACT", "Student", active=False)
         cls.custom_instructor = w.account("MT02-ICUST", "Instructor")
         AccountRole.objects.create(account=cls.custom_instructor, role=cls.custom)
-        cls.second_admin = w.account("MT02-ADMIN2", "Instructor", "Admin")  # administrator accounts stay hidden
+        cls.second_admin = w.account("MT02-ADMIN2", "Instructor", "Admin")  # MT-02.01: listed as an Instructor
+        cls.tsa_student = w.account("MT02-TSA", "Student", "Admin", "Technical Super Admin")
+        cls.ssg_student = w.account("MT02-SSG", "Student", "SSG Advisor")
+        cls.framework = w.account("MT02-FW", "Student", "Instructor", is_staff=True)  # framework: never listed
+        cls.pending = w.account("MT02-PEND", "Student", status="Pending", active=False)
         names = {w.student: ("Ana", "Regular"), w.student2: ("Ben", "Irregular"), cls.dual: ("Dina", "Dual"),
                  cls.student_treasurer: ("Tess", "Treasurer"), w.instructor: ("Maria", "Santos")}
         for account, (first, last) in names.items():
@@ -87,29 +95,35 @@ class AccountDirectoryCategoryTests(OnboardingBase):
         self.assertEqual(set(students), {"results", "page", "page_size", "has_next", "category", "current_semester",
                                          "unclassified_count"})
         self.assertEqual(set(self.ids(students)), {self.w.student.pk, self.w.student2.pk, self.dual.pk,
-                                                   self.student_treasurer.pk, self.inactive.pk})
+                                                   self.student_treasurer.pk, self.inactive.pk, self.tsa_student.pk,
+                                                   self.ssg_student.pk})
         for row in students["results"]:
             self.assertEqual(set(row), ITEM | {"class_section"})
         rows = self.by_id(students)
         self.assertEqual(rows[self.student_treasurer.pk]["roles"], ["Student", "Treasurer"])  # every assigned role
         self.assertEqual(rows[self.dual.pk]["roles"], ["Instructor", "Student"])
+        self.assertEqual(rows[self.tsa_student.pk]["roles"], ["Admin", "Student", "Technical Super Admin"])
+        self.assertEqual(rows[self.ssg_student.pk]["roles"], ["SSG Advisor", "Student"])
         self.assertEqual(rows[self.w.student.pk]["full_name"], "Ana Regular")
         instructors = self.listing(category="instructor")
         self.assertEqual(set(instructors), {"results", "page", "page_size", "has_next", "category", "unclassified_count"})
         self.assertEqual(set(self.ids(instructors)), {self.w.instructor.pk, self.w.instructor2.pk, self.dual.pk,
-                                                      self.custom_instructor.pk})
+                                                      self.custom_instructor.pk, self.second_admin.pk})
         for row in instructors["results"]:
             self.assertEqual(set(row), ITEM)  # no Class Section column for Instructors
         self.assertEqual(self.by_id(instructors)[self.custom_instructor.pk]["roles"], ["Instructor", "Org Moderator"])
-        # Never administrator accounts, the reviewer, or a duplicate record of the dual-role account.
+        self.assertEqual(self.by_id(instructors)[self.second_admin.pk]["roles"], ["Admin", "Instructor"])
+        # Never framework or Pending accounts, a role-less table entry or a duplicate record within a table.
         everything = self.ids(students) + self.ids(instructors)
-        self.assertNotIn(self.second_admin.pk, everything)
-        self.assertNotIn(self.w.admin.pk, everything)
+        self.assertNotIn(self.framework.pk, everything)
+        self.assertNotIn(self.pending.pk, everything)
+        self.assertNotIn(self.w.admin.pk, everything)  # Admin only: neither table's role
         self.assertEqual(everything.count(self.dual.pk), 2)
-        self.assertEqual(len(set(self.ids(students))), len(students["results"]))
-        # The Treasurer-only account holds neither table's role: counted, never silently dropped.
-        self.assertEqual(students["unclassified_count"], 1)
-        self.assertEqual(instructors["unclassified_count"], 1)
+        for body in (students, instructors):
+            self.assertEqual(len(set(self.ids(body))), len(body["results"]))
+        # The Treasurer-only and Admin-only accounts hold neither table's role: counted, never silently dropped.
+        self.assertEqual(students["unclassified_count"], 2)
+        self.assertEqual(instructors["unclassified_count"], 2)
         self.assertNotIn(self.w.treasurer.pk, everything)
         self.assertEqual(self.client.get(f"{API}{self.w.treasurer.pk}/").status_code, 200)  # still reachable directly
 
@@ -117,6 +131,8 @@ class AccountDirectoryCategoryTests(OnboardingBase):
         body = self.listing()
         self.assertEqual(set(body), {"results", "page", "page_size", "has_next"})
         self.assertIn(self.w.treasurer.pk, self.ids(body))
+        self.assertIn(self.w.admin.pk, self.ids(body))  # MT-02.01: the reviewer's own account
+        self.assertIn(self.second_admin.pk, self.ids(body))
         for row in body["results"]:
             self.assertEqual(set(row), ITEM)
 
@@ -173,9 +189,11 @@ class AccountDirectoryCategoryTests(OnboardingBase):
         page_one = self.listing(category="student")
         page_two = self.listing(category="student", page="2")
         self.assertEqual((len(page_one["results"]), page_one["has_next"]), (20, True))
-        self.assertEqual((len(page_two["results"]), page_two["has_next"]), (6, False))  # 5 named + 21 page fixtures
+        self.assertEqual((len(page_two["results"]), page_two["has_next"]), (8, False))  # 7 named + 21 page fixtures
         self.assertFalse(set(self.ids(page_one)) & set(self.ids(page_two)))
-        self.assertEqual(len(self.listing(category="instructor")["results"]), 4)
+        self.assertEqual(len(self.listing(category="instructor")["results"]), 5)
+        self.assertEqual(self.ids(self.listing(category="student", q="MT02-TSA")), [self.tsa_student.pk])
+        self.assertEqual(self.ids(self.listing(category="instructor", q="MT02-ADMIN2")), [self.second_admin.pk])
         for bad in ({"category": "admin"}, {"category": "Student"}, {"category": ""}):
             with self.subTest(bad=bad):
                 cache.clear()
@@ -196,6 +214,28 @@ class AccountDirectoryCategoryTests(OnboardingBase):
                 body = self.listing(category=category)
             self.assertGreater(len(body["results"]), 8)
             self.assertEqual(len(large.captured_queries), len(small.captured_queries), category)  # no N+1
+
+    def test_the_signed_in_account_is_listed_and_visibility_never_offers_a_change(self):
+        """MT-02.01: a reviewer holding Instructor sees their own row; visible is not changeable."""
+        reviewer = client_for(self.second_admin)  # Admin + Instructor; holds the read permission via Admin
+        instructors = reviewer.get(API, {"category": "instructor"})
+        self.assertEqual(instructors.status_code, 200, instructors.content)
+        ids = [row["account_id"] for row in instructors.json()["results"]]
+        self.assertEqual(ids.count(self.second_admin.pk), 1)
+        self.assertNotIn(self.second_admin.pk, [row["account_id"] for row in reviewer.get(API, {"category": "student"})
+                                                .json()["results"]])  # categorized by assigned roles only
+        for target, reason in ((self.second_admin, "own_account"), (self.tsa_student, "privileged_account"),
+                               (self.w.admin, "privileged_account"), (self.ssg_student, None), (self.dual, None)):
+            with self.subTest(target=target.school_id):
+                cache.clear()
+                detail = reviewer.get(f"{API}{target.pk}/")
+                self.assertEqual(detail.status_code, 200, detail.content)
+                self.assertEqual(detail.json()["protection"], reason)
+                self.assertEqual(detail["X-Workspace-Available-Actions"], "")  # status writes are not mounted here
+        for target in (self.framework, self.pending):
+            self.assertEqual(reviewer.get(f"{API}{target.pk}/").status_code, 404)
+        for action in ("suspend", "activate"):
+            self.assertEqual(reviewer.post(f"{API}{self.tsa_student.pk}/{action}/").status_code, 404)  # never mounted
 
     def test_authorization_eligibility_and_role_context_are_unchanged(self):
         for account in (self.w.student, self.w.instructor, self.w.treasurer):

@@ -115,10 +115,11 @@ async function adminBeforePhase() {
   assert.ok(irregular.includes('Enrolled · no class section'), irregular); // finalized without a Class Section
   const firstTime = await rowOf(students, DATA.accounts.first_time);
   assert.ok(firstTime.includes('Student, Treasurer') && firstTime.includes('Not enrolled'), firstTime); // every assigned role
-  assert.ok(!(await students.innerText()).includes(DATA.accounts.admin)); // the reviewer and administrators are not listed
+  // MT-02.01: administrators are listed under the Student/Instructor roles they hold; this Admin-only reviewer holds neither.
+  assert.ok(!(await students.innerText()).includes(DATA.accounts.admin));
   const text = await main(page);
   assert.ok(text.includes('First semester, S.Y. 2026–2027'), 'Class Section source semester');
-  assert.ok(text.includes('1 eligible account holds neither the Student nor the Instructor role'), 'Treasurer-only account counted');
+  assert.ok(text.includes('2 eligible accounts hold neither the Student nor the Instructor role'), 'Treasurer-only and Admin-only accounts counted');
   await evidence(page, 'mt02-01-student-table', { at: page.getByRole('heading', { name: 'School accounts' }) });
   await tabs.getByRole('tab', { name: 'Instructor' }).click();
   const instructors = page.getByRole('table', { name: 'Instructor accounts' });

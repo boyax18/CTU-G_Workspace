@@ -29,7 +29,7 @@ if not getattr(settings, "REGISTRATION_TEST_DATABASE", "").startswith("test_ctug
 ENTRY_KEYS = {"event", "description", "occurred_at", "actor"}
 STATUS_KEYS = ENTRY_KEYS | {"previous_is_active", "new_is_active"}
 DETAIL_KEYS = {"account_id", "school_id", "id_label", "name", "full_name", "roles", "is_active", "request_status",
-               "created_at", "can_reactivate", "approved_at", "last_status_change"}
+               "created_at", "can_reactivate", "protection", "approved_at", "last_status_change"}
 FORBIDDEN_TEXT = ("ctu_main_system_records", "eligibility", "email_evidence", "account_status_change", "permission_change",
                   "old_value", "new_value", "role_id", "access_audit_log_id", "password", "@")
 
@@ -199,10 +199,10 @@ class AccountHistoryHTTPTests(TestCase):
 
     # -- object eligibility and enumeration (D-77) -----------------------------------------------
     def test_ineligible_targets_share_the_detail_404_and_reveal_nothing(self):
+        # MT-02.01: administrator, governance and own accounts are visible (read only), so not listed here.
         targets = [self.w.account("7260603", status="Pending", active=False),
                    self.w.account("7260604", status="Rejected", active=False),
-                   self.w.account("9000606", "Admin"), self.w.account("9000607", "Technical Super Admin"),
-                   self.w.account("WF0206-FW2", is_staff=True), self.w.reviewer]
+                   self.w.account("WF0206-FW2", is_staff=True)]
         for target in targets:
             if target.request_status == "Approved":
                 approve_event(self.w, target)
@@ -210,6 +210,17 @@ class AccountHistoryHTTPTests(TestCase):
         responses += [self.client.get(f"{API}0/history/")]
         self.assertEqual({r.status_code for r in responses}, {404})
         self.assertEqual({r.content for r in responses}, {self.detail(targets[0]).content})
+
+    def test_visible_administrator_and_own_history_is_read_only(self):
+        """MT-02.01: the same permitted history for administrator, governance and own accounts."""
+        for target in (self.w.account("9000606", "Admin"), self.w.account("9000607", "Instructor", "Technical Super Admin"),
+                       self.w.reviewer):
+            with self.subTest(target=target.school_id):
+                cache.clear()
+                approve_event(self.w, target)
+                response = self.history(target)
+                self.assertEqual(response.status_code, 200, response.content)
+                self.assertEqual([r["event"] for r in response.json()["results"]], ["registration_approved"])
 
     def test_read_only_methods_and_no_application_writes(self):
         approve_event(self.w, self.student)

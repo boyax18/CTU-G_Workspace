@@ -1727,8 +1727,15 @@ original WF-02.05 stage only; this revision has no Human Approval yet.
 - **Search, filter and pages.** Search covers the CTU-G ID prefix and name, and Class Section in the Student table
   only. Status filtering and pagination run on the server within the selected table. Roles and Class Sections are read
   for the whole page in constant queries.
-- **Eligibility is unchanged:** Approved, non-framework accounts holding no administrator or governance role, never the
-  reviewer. An Instructor who also holds Admin is therefore not listed (outside the School Admin boundary).
+- **Visibility (MT-02.01, 4 Dec 2026; supersedes the earlier administrator exclusion):** every Approved, non-framework
+  account is listed under each of the Student and Instructor roles it holds, including accounts that also hold Admin,
+  Technical Super Admin, Treasurer, SSG Advisor or custom roles, and the signed-in reviewer's own account. Pending,
+  Rejected and framework (Django staff/superuser) accounts are never listed. Each table has one row per account.
+- **Visibility is not authority (D-71 unchanged):** the detail and status history of an administrator, governance or own
+  account are readable, but the detail reports `protection` (`privileged_account` or `own_account`), Django advertises
+  no status action for it, and the page shows a read-only note instead of Deactivate/Reactivate or assisted recovery.
+  The suspend/activate and assisted-recovery services still refuse such accounts inside their locks
+  (`protected_account`, `privileged_account`, `own_account`).
 - **Accounts holding neither role** are counted and named in a notice, never silently dropped. A read-only aggregate
   check of `ctug_workspace` on 2 Dec 2026 found 3 eligible accounts (2 Student, 1 Instructor, 0 holding neither), so
   there is no classification blocker.

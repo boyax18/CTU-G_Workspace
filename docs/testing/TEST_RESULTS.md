@@ -2,6 +2,34 @@
 
 **As of 4 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
 
+## 4 December 2026 — MT-02.01 Account Directory visibility correction
+
+The administrative-role exclusion is removed from the Account Directory. The Student and Instructor tables now list every
+Approved, non-framework account holding that role, including accounts that also hold Admin, Technical Super Admin,
+Treasurer, SSG Advisor or custom roles, and the signed-in account. Accounts are categorized by assigned roles only and
+appear once per table. Visibility is separate from authority: the detail of an administrator, governance or own account
+is readable, reports `protection` (`privileged_account` / `own_account`) and offers no status action. The page shows a
+read-only note instead of Deactivate/Reactivate or assisted recovery. The suspend/activate and assisted-recovery services
+are unchanged and still refuse these accounts inside their locks (D-71). No migration, catalogue revision or provisioning.
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Backend focused: `test_mt02_account_directory`, `test_wf0205_account_status`, `test_wf0206_account_history`, `test_wf02_dashboard_integration` (disposable MySQL) | 51/51 | 0 |
+| Backend regression: all 44 `apps.accounts` test modules + access-control `test_wf0201_release_safeguard`, `test_wf0205_p3b_compatibility`, `test_wf0205_school_accounts_provisioning`, `test_v27_ordinary_management`, `test_wf0301_d85_p3b_compatibility` + `config.test_dev_features` | 792/792 | 0 |
+| Frontend `npm run lint`, `npm run build` (type-check + build) | Clean / built | 0 |
+| Frontend unit tests (`npm test`) | 330/330 | 0 |
+| Browser: `account-directory-errors`, `account-management-readonly-errors` (incl. 360–1440 px, three themes, AA contrast) | 20/20 | 0 |
+| Real stack: `scripts/verify_mt01_mt02_live.py` (live Django, Vite, headless Edge, disposable MySQL) | All phases passed | 0 |
+| LOCAL read-only verification on `ctug_workspace` (LOCAL-mode settings, `READ ONLY` MySQL session, in-memory sessions) | 63/63 checks; 0 write statements | 0 |
+
+**LOCAL result.** As each of the three School Admins (#3, #9, #13), the Instructor table now lists #9 (Admin,
+Instructor, Technical Super Admin) and #13 (Admin, Instructor). Before the correction both were hidden. #9 and #13 each
+see their own row once. The Student table is unchanged (#6, #15, #16). #3 (Admin only) is counted as holding neither
+role. The framework superuser #2 stays hidden (404). Every protected detail returned `protection` and no actions, and
+every status history read returned 200. The tests ran in an isolated worktree containing only this change, because
+the shared checkout held unrelated uncommitted work (password policy). That work also stopped the LOCAL launcher's
+runserver (`zxcvbn` not installed), so the check above used the real views in-process instead of the running launcher.
+
 ## 4 December 2026 — MT-05 MIS Code Architecture and local activation
 
 The MIS code now belongs to the class record (semester + class section + subject) instead of the reusable Subject.

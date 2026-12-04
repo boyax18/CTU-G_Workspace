@@ -6,6 +6,9 @@
  * column. The Student table's Class Section comes from the finalized Active-semester enrollment and is
  * read only. `?account={id}` opens the read-only detail with the status controls in this same view; the
  * list state stays in memory so Back restores it. Roles and permissions are never edited here.
+ *
+ * MT-02.01: accounts that also hold administrator, governance or other roles, and the signed-in account,
+ * are listed like any other (visibility is not authority); Django marks them protected in their detail.
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, MouseEvent } from 'react';
@@ -177,8 +180,8 @@ export default function AccountDirectoryPanel() {
           <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 id={`${ids}-title`} className="dashboard-heading text-lg font-semibold">School accounts</h2>
-            <p className="dashboard-muted mt-1 text-xs">Approved accounts you may manage, by Student or Instructor role. Every other assigned role
-              is shown in the Roles column. Administrator accounts are not listed. Up to 20 are shown per page.</p>
+            <p className="dashboard-muted mt-1 text-xs">Approved accounts, by Student or Instructor role. Every assigned role, including
+              administrator roles, is shown in the Roles column. Up to 20 are shown per page.</p>
           </div>
           <button type="button" className={secondaryButton} disabled={loading} onClick={() => reload()}>Refresh list</button>
           </div>

@@ -300,7 +300,7 @@ Related decision register: D-79, D-80, D-81, D-82, D-85, D-88, D-89, D-90, and p
   - The code is stored exactly as entered (leading zeros and letter case kept) and SHALL be unique per semester without regard to letter case.
   - Replacing an instructor SHALL NOT change the code. A new semester SHALL NOT modify earlier classes. A class referenced by any Student record SHALL keep its code.
   - Students SHALL select actual classes and SHALL NOT create or edit codes.
-  - `academic.0010` reconciles existing codes without fabricating or overwriting any.
+  - `academic.0010` reconciles existing codes without fabricating or overwriting any. It was applied to the local development database on 4 Dec 2026.
 - **AC-V04** (FR-ACA-06, owner-approved 1 Dec 2026) adds a reversible **Deactivated** semester status (Active ⇄ Deactivated) that keeps every record, frees the single Active slot and stops new onboarding. Closed and Archived semesters are still never reopened.
 
 Implementation evidence is recorded in [WF-11.01](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-1101--manage-authorized-academic-period-settings) and [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v01-and-ac-v02).

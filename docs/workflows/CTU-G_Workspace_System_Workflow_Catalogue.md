@@ -4635,8 +4635,8 @@ semester-scoped offering uniqueness.
   are unchanged; nothing is frozen or rewritten.
 - Referenced Subjects still cannot be deleted (`in_use`, PROTECT foreign keys).
 
-**MT-05 MIS Code Architecture (4 Dec 2026; implemented and tested in isolation; `academic.0010` prepared, not yet
-applied to `ctug_workspace`).** This section supersedes the Subject MIS Code policy above and the AC-V05 "MIS identity"
+**MT-05 MIS Code Architecture (4 Dec 2026; implemented and tested; `academic.0010` applied to `ctug_workspace` and
+activated in LOCAL mode on 4 Dec 2026).** This section supersedes the Subject MIS Code policy above and the AC-V05 "MIS identity"
 rule below.
 
 - **Subjects** are reusable definitions:
@@ -4700,8 +4700,8 @@ rule below.
   fabricating or overwriting any. `academic_subjects.mis_code` is retained read only until a separately approved
   removal.
 
-[Migration Log](../database/MIGRATION_LOG.md#mt-05-mis-code-architecture--4-december-2026-academic0010-not-applied-to-ctug_workspace) ·
-[Test Results](../testing/TEST_RESULTS.md#4-december-2026--mt-05-mis-code-architecture)
+[Migration Log](../database/MIGRATION_LOG.md#mt-05-mis-code-architecture--4-december-2026-academic0010-applied-to-ctug_workspace) ·
+[Test Results](../testing/TEST_RESULTS.md#4-december-2026--mt-05-mis-code-architecture-and-local-activation)
 
 AC-V02 names the mini-feature **Class sections** and adds an optional Adviser. The School Admin uses
 `academic.sections.manage` to find eligible Instructors and assign, replace or clear the Adviser.

@@ -782,7 +782,7 @@ migration** (none pending or authorized; ledger stays 45). Only `provision_acces
 
 **Rollback.** Restore the fresh backup above (verified restorable).
 
-## MT-05 MIS Code Architecture — 4 December 2026 (`academic.0010`; not applied to `ctug_workspace`)
+## MT-05 MIS Code Architecture — 4 December 2026 (`academic.0010`, applied to `ctug_workspace`)
 
 `academic.0010_class_owned_mis_code` follows `academic.0009_subject_units`. It moves the MIS code from the reusable
 Subject to the class record. The class record is the existing internal `academic_subject_offerings` row (semester +
@@ -824,7 +824,7 @@ example fits this rule: PC 315 is GT61 in BSIT-3A and GT81 in BSIT-3B in 2026–
 - **Other upgrade tests.** The `0005`/`0007`/`0008`/`0009` upgrade tests now target `0010` or their own baseline
   and pass. Drift is clean.
 
-### Live plan for `ctug_workspace` (prepared; needs explicit owner authorization)
+### Live plan for `ctug_workspace` (prepared before authorization)
 
 **Read-only inspection, 4 Dec 2026.** The session was a `START TRANSACTION READ ONLY` session, and the global
 insert, update, delete and replace counters did not change. The server is MySQL 8.4.13 `572f22ac…`. The academic
@@ -874,3 +874,56 @@ offering 9 stays correctable.
 
 **Rollback.** Restore the fresh backup. Rolling back the code alone is also safe: the earlier code reads a class's own
 code first, so it displays the same values.
+
+### Owner-authorized execution on `ctug_workspace` — 4 December 2026
+
+The owner authorized the window on 4 December 2026: "I authorize the MT-05 live migration of `ctug_workspace` and
+controlled LOCAL activation. Proceed with the reviewed migration `academic.0010`, including the exact eight
+class-specific MIS code assignments." Only `academic.0010` ran. Code: `ronald` at `f3355f3`, fast-forwarded from
+`00139d9` inside the window. The window tooling (`.local/mt05-window/`, not committed) reuses the WF-11/AC-V06
+maintenance framework.
+
+| Step | Result |
+| --- | --- |
+| Inspect (read-only) | 13:34:51, launcher still running: reconciliation equal to the plan above; write counters unchanged. 13:35:23, formal `inspect` on the clean `ronald` checkout at `f3355f3`: MySQL 8.4.13 `572f22ac…`, ledger 45, plan exactly `academic.0010` (one step, no SQL, migration file SHA-256 `bdfb791f…7c1f9be`), 8 inherited, 0 explicit, 0 missing, 0 conflicting, referenced offerings 2–8, no open transaction |
+| Stop writers | Verified launcher tree (`Start-CTUG-LAN.ps1 -Local`; PIDs and start times equal to its server record) stopped. The Django tree was ended; the launcher then stopped Vite and the delivery worker and removed its record. Ports 8000 and 5173 free |
+| Code | `ronald` fast-forwarded `00139d9` → `f3355f3`; checkout clean |
+| Fresh backup | `wf11-mt05-20261204-133529-77d8a455` (DPAPI, 207,686 bytes, SHA-256 `b9205e9c…4debc01`); integrity 113 FKs, 101 unique indexes, 90 CHECKs, 0 violations; 49 tables, 45 ledger rows, 8 classes; source write counters unchanged during the dump |
+| Independent restore | Disposable named-pipe `mysqld` (UUID `898dfb93…`): snapshot equal to the baseline (49 tables, 45 ledger rows), 0 violations; directory removed afterwards |
+| Rehearsal on the copy | `academic.0010` applied; the 8 codes byte-exact; every other class value, the class table definition and every other table unchanged; ledger 46; 0 violations; system check and `makemigrations --check` clean; read smoke (13 GETs, all 200, READ ONLY session) passed. Passed on the first attempt |
+| Apply (live) | Applied 13:36:00 +08:00; verified 13:36:01. Results identical to the rehearsal |
+| LOCAL restart | 13:36:12: `Start-CTUG-LAN.ps1 -Local` started Django (`127.0.0.1:8000`), Vite (`127.0.0.1:5173`) and the delivery worker; the launcher's proxy and anonymous-access probes passed |
+| Read-only checks | 13:36:33 `check`; 13:39:46 access-control provisioning (verify only); 13:39:55 operational views. Details below |
+
+**Verified on `ctug_workspace` after applying:**
+- `academic_subject_offerings.mis_code`: the eight values in the plan table changed from NULL to their codes, byte
+  for byte (`BINARY` comparison). The retired `academic_subjects.mis_code` values are unchanged. Every other class
+  column (row-hash projection), the table definition and AUTO_INCREMENT are unchanged.
+- +1 `django_migrations` row (`academic.0010_class_owned_mis_code`; 45 → 46); existing ledger rows unchanged. Every
+  other table equals the backup snapshot (row hashes), including Subjects, curricula, teaching assignments, the 7
+  onboarding and 7 participation selections, the 9 clearance requirements, the fee obligation, the audit logs and
+  access control.
+- Integrity: 113 foreign keys, 101 unique indexes, 90 enforced CHECKs, 0 violations. Drift clean; no pending
+  migrations.
+
+**Read-only operational verification.** READ ONLY MySQL sessions (except where noted), unsaved in-memory sessions, no
+sign-in; the global write counters were unchanged over each check.
+- **Academic configuration** (`check`, as an existing School Admin): the Subjects list has no MIS field; Instructor
+  Subject Assignments and every class detail show the eight codes; offerings 2–8 are locked and 9 stays editable;
+  subject options and readiness load; enrollment-history values are the original codes. 13 GETs, all 200.
+- **Student** (the existing Regular student): Enrollment Verification status, current semester, enrollment history
+  and enrollments load (200) and show exactly the student's seven class codes, `GT60`–`GT66`.
+- **Instructors** (both assignment holders): their class lists load (200) with their classes' own codes.
+- **Curriculum:** both curricula list and open (200) and carry no MIS code. The current academic period loads (200).
+- **Access control:** catalogue v2.5, v2.6 and v2.7 provisioning verify (`VERIFIED`; verify-only in an ordinary
+  session, because MySQL refuses their locking reads in a READ ONLY one). v2.7's prerequisite activation-readiness
+  checks for MT-03 and MT-04 pass.
+- **Observation (not caused by MT-05):** the strict one-time MT-03/MT-04 provisioning verifier now refuses ("The
+  bindings are incomplete, foreign or unattributed."). Role binding 39 (Student → `clearance.signatures.self.manage`)
+  was granted in the application by account 9 at 12:39:18 +08:00 (receipt 123, `role_permission.grant`) under v2.7
+  ordinary-permission management. That was before this window, and the backup contains it. Nothing was changed or
+  reset.
+- Normal use resumed after the restart: at 13:37:51 a Subject was created through the Subjects form (HTTP 201).
+
+**Rollback.** Restore `wf11-mt05-20261204-133529-77d8a455` (verified restorable) and return `ronald` to `00139d9`;
+changes made after 13:36 would be lost. Rolling back the code alone is also safe, as stated above.

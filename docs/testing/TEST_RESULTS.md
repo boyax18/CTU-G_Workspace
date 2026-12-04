@@ -2,14 +2,14 @@
 
 **As of 4 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
 
-## 4 December 2026 — MT-05 MIS Code Architecture
+## 4 December 2026 — MT-05 MIS Code Architecture and local activation
 
 The MIS code now belongs to the class record (semester + class section + subject) instead of the reusable Subject.
 Commits are on `mt05-mis-code-architecture`, branched from `ronald` at `00139d9`: `253843d` (code and tests), `7f07d63` (MT-01/MT-02 driver, test only), `b51721c` (count wording) and
-this record.
-- **Not yet merged into `ronald`.** The merge is step 3 of the live plan, after the launcher has stopped.
-- **`academic.0010` is not applied to `ctug_workspace`.** It received only a read-only inspection: a READ ONLY
-  transaction, with the global write counters unchanged.
+this record. `ronald` was fast-forwarded to `f3355f3` inside the authorized window.
+- **`academic.0010` was applied to `ctug_workspace`** at 13:36:00 +08:00 in the owner-authorized window (table below;
+  [Migration Log](../database/MIGRATION_LOG.md#owner-authorized-execution-on-ctug_workspace--4-december-2026)).
+  Before the window it received only read-only inspections (READ ONLY transactions, write counters unchanged).
 - **Mutating checks** ran on disposable MySQL 8.4.13 (`test_ctug_registration_<16 hex>`).
 
 | Check | Result | Exit / retries |
@@ -51,8 +51,20 @@ class its own code, so the old Subject codes `010001`–`010004` no longer apply
 | 14 | v2.7 and Access Control operational | Backend full suite; real stack `verify_mt03_v27_live.py`, `verify_mt03_v26_live.py`, `verify_mt03_mt04_live.py` |
 | 15 | DB integrity after migration | `test_academic_migration_0010` (SHOW CREATE TABLE and every other row unchanged, refusal before change, reverse); fresh database → `0010` DBML byte-identical to Full Schema section 8; drift none |
 
-**Not claimed:** the live migration (needs explicit owner authorization; plan in the Migration Log), Human Approval and LAN
-acceptance. LAN mode and production remain off.
+**Live activation (owner-authorized, 4 December 2026; `ctug_workspace`).**
+
+| Step | Result | Exit |
+| --- | --- | --- |
+| Read-only inspection (launcher running), then formal `inspect` at `f3355f3` | 8 inherited, 0 explicit, 0 missing, 0 conflicting; plan exactly `academic.0010`, no SQL | 0, 0 |
+| Stop the verified launcher; fast-forward `ronald` `00139d9` → `f3355f3` | Stopped cleanly, record removed, ports free; checkout clean | 0 |
+| Fresh backup `wf11-mt05-20261204-133529-77d8a455` | 207,686 bytes; 0 integrity violations; no source writes | 0 |
+| Independent restore and rehearsal (disposable `mysqld`) | Restore equal to the baseline; migration, preservation checks and read smoke passed on the first attempt | 0 |
+| Apply `academic.0010` | Applied 13:36:00, verified 13:36:01; identical to the rehearsal; ledger 46; 0 violations | 0 |
+| Restart `Start-CTUG-LAN.ps1 -Local`; read-only `check` | Loopback only; 13 GETs 200; eight codes exact, offerings 2–8 locked, history original | 0 |
+| Read-only operational views | Student Enrollment Verification, history and enrollments show `GT60`–`GT66`; both instructors' class lists; both curricula; current period. All 200 | 0 |
+| Access-control provisioning (verify only) | v2.5, v2.6, v2.7 `VERIFIED`. The MT-03/MT-04 one-time verifier refuses because of an in-app grant made before the window (binding 39, receipt 123); see the Migration Log | 0 (v2.5–v2.7) |
+
+**Not claimed:** Human Approval and LAN acceptance. LAN mode and production remain off. Nothing was pushed.
 
 ## 4 December 2026 — Access Control Management simplification and catalogue v2.7 local activation
 

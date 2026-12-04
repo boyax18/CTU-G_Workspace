@@ -2,6 +2,58 @@
 
 **As of 4 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
 
+## 4 December 2026 — MT-05 MIS Code Architecture
+
+The MIS code now belongs to the class record (semester + class section + subject) instead of the reusable Subject.
+Commits are on `mt05-mis-code-architecture`, branched from `ronald` at `00139d9`: `253843d` (code and tests), `7f07d63` (MT-01/MT-02 driver, test only), `b51721c` (count wording) and
+this record.
+- **Not yet merged into `ronald`.** The merge is step 3 of the live plan, after the launcher has stopped.
+- **`academic.0010` is not applied to `ctug_workspace`.** It received only a read-only inspection: a READ ONLY
+  transaction, with the global write counters unchanged.
+- **Mutating checks** ran on disposable MySQL 8.4.13 (`test_ctug_registration_<16 hex>`).
+
+| Check | Result | Exit / retries |
+| --- | --- | --- |
+| Backend full suite (162 modules: the 161 before, plus `test_academic_migration_0010`), disposable MySQL | 2,646/2,646 in 1,234.1 s (code at `7f07d63`; `b51721c` changes frontend text only) | 0 |
+| Backend focused (academic configuration, onboarding, history, readiness, migrations `0005`–`0010`) | All pass after the test rewrites (two fixture errors fixed: a Closed-semester fixture and one expected code) | 0 |
+| Model/migration drift | None | 0 |
+| Fresh database → `academic.0010`, generated Full Schema section 8 (`CTUG_SCHEMA_DBML_OUT`) | Byte-identical to the documented section: no DDL | 0 |
+| Frontend `tsc -b`, ESLint, `npm test`, `npm run build` | tsc 0; lint 0; unit 330/330; build 0 | All 0 |
+| Mocked browser `npm run test:registration-ui` files, `--test-concurrency=2` | 237/237 | 0. A first run in the new worktree gave 233/237: the gitignored licensed `ClashGrotesk-Variable.woff2` was missing from the worktree (font probes failed), and two readiness tests timed out under load (4/4 alone). After copying the font (not committed), the full rerun passed. Font probe on the baseline `00139d9` sources without the font: the same failure |
+| After `b51721c`: `tsc -b`, ESLint, build, unit; mocked Academic Settings and readiness files | 0; 0; 0; 330/330; 18/18 (screenshots in `…/2026-12-04-mt05/mocked/`) | All 0 |
+| Real stack `verify_academic_onboarding_live.py` (rewritten for MT-05; real Vite, Django, Edge, 6 phases) | Pass; 16 screenshots in `docs/testing/evidence/2026-12-04-mt05/real-stack/` (final run, with the licensed font present) | 0 on the first run, and 0 on the final run after `b51721c`. One rerun under full backend-suite load timed out at a sign-in navigation (phase 5); the next run on a quiet machine passed |
+| Real stack `verify_mt01_mt02_live.py` | Pass after the test-only `7f07d63` | First run 1: it still expected the former Subject code `010004`. Then 0 |
+| Real stack `verify_instructor_registration_live.py` | Pass | 0 |
+| Real stack `verify_mt03_mt04_live.py`, `verify_mt03_v26_live.py`, `verify_mt03_v27_live.py` (Access Control, catalogue v2.6/v2.7) | Pass | 0 each (first run) |
+| Live `ctug_workspace` inspection (read only) | 8 classes inherit 8 distinct Subject codes; 0 explicit, 0 missing, 0 conflicting; write counters unchanged | 0 |
+
+**Changes during this verification:** `b51721c` shows "1 class" instead of "1 classes" in the assignment count (re-verified as above). Test-only: the real-stack MT-01/MT-02 driver
+now takes its expected history codes from the actual class records. The shared onboarding fixture now gives every
+class its own code, so the old Subject codes `010001`–`010004` no longer apply.
+
+**Owner scenarios (§11).**
+
+| # | Scenario | Evidence |
+| --- | --- | --- |
+| 1 | A Subject without a MIS code | `test_a_subject_has_no_mis_code_and_its_classes_keep_their_own`; HTTP `test_subjects_have_no_mis_field_and_class_codes_are_validated_over_http` (a `mis_code` field gives 400); mocked "MT-05: Subjects have no MIS code field…"; real stack admin phase (7 Subjects created without MIS, legacy column NULL) |
+| 2 | That Subject in a Curriculum | `test_a_subject_without_mis_code_is_reused_by_curricula_and_stays_editable`; real stack curriculum phase |
+| 3 | Different sections, different codes | `test_each_class_has_its_own_mis_code_across_sections_and_school_years` (GT61 / GT81); real stack CC 101 = `010021` (1A), `010031` (1B), `0aB-41` (1C) |
+| 4 | Same Subject and Instructor later with a new code | Same test: 2027–2028 BSIT-1A GT85 |
+| 5 | Previous year's code unchanged | Same test; real stack: the closed first semester's 14 class codes are identical after the second semester's class (`010026`) was created |
+| 6 | Instructor replacement keeps the code | `test_replacing_the_instructor_keeps_the_class_mis_code`; real stack reassign phase (`010021` kept, two assignment rows, signed decisions untouched) |
+| 7 | Leading zeros and letter case | Real stack ` 0aB-41 ` stored as `0aB-41`, correction to `0Lb-43`; mocked `0GT60`, `gT-062`, `0gT-62` |
+| 8 | Invalid duplicates prevented | Client: batch duplicate (any case); server: `010021` reused in 1B refused (nothing assigned), API `0AB-41` refused as `mis_code_exists`; concurrency tests `test_two_sections_racing_for_one_mis_code_record_it_once`, `test_concurrent_mis_code_corrections_record_exactly_one_code` |
+| 9 | Regular Student retrieves class codes | Real stack Regular step 3 shows `010021`–`010025` (1A) and not 1B's codes; participation subjects reference those classes |
+| 10 | Irregular Student selects actual classes | Real stack: `010021`, `010032`, `010024`, `010035`, `010033` across 1A/1B; other classes of a chosen Subject disabled ("Subject already chosen") |
+| 11 | Finalized enrollment and clearance references preserved | `test_a_class_selected_by_a_student_keeps_its_mis_code`; real stack `mis_code_locked` and no Correct action after selection; migration test snapshot of participation, clearance and fee rows |
+| 12 | Atomic enrollment, clearance and fee | Real stack injected failure rolled back, then 2 participations, 2 clearances (5 + 2 requirements each) and 2 PHP 1,500.00 obligations; duplicate submission created nothing |
+| 13 | History shows original codes | `test_recorded_mis_codes_shown_in_history_can_never_be_rewritten`; migration test history API shows `0Ab-101`, `010001` |
+| 14 | v2.7 and Access Control operational | Backend full suite; real stack `verify_mt03_v27_live.py`, `verify_mt03_v26_live.py`, `verify_mt03_mt04_live.py` |
+| 15 | DB integrity after migration | `test_academic_migration_0010` (SHOW CREATE TABLE and every other row unchanged, refusal before change, reverse); fresh database → `0010` DBML byte-identical to Full Schema section 8; drift none |
+
+**Not claimed:** the live migration (needs explicit owner authorization; plan in the Migration Log), Human Approval and LAN
+acceptance. LAN mode and production remain off.
+
 ## 4 December 2026 — Access Control Management simplification and catalogue v2.7 local activation
 
 Commits: `b2cf812`, `afcace3` on `mt03-tsa-ordinary-authority`, merged into `ronald` as `a58a640`, then this record.

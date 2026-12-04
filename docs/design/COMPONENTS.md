@@ -163,7 +163,15 @@ Shared by the Academic Configuration interfaces (`features/academic/config/confi
 | Instructor subject assignments table (`InstructorAssignmentsTab.tsx`) | `DataTable` with columns Instructor, MIS Code, Subject Code, Title / Description, Class Section, Actions | Title / Description is its own column right after Subject Code, never combined with the code; Reassign / Revoke / History per row |
 | `PendingRequirementsBlock` (`periodAndAssignments.tsx`) | Reassign and Revoke dialogs | Pending clearance requirements disable the action and show the subject, class section, MIS code, current instructor and a count only |
 
-Subject MIS code input (MIS Code policy, 2 Dec 2026): optional when creating. When editing a Subject without a code
+**MT-05 (4 Dec 2026):** Subjects have no MIS code input. The `SubjectPicker` **Selected subjects** table has the
+columns Subject Code, Title / Description, Units, MIS Code and Action.
+- A new class gets a required "MIS code of the {code} class" input, checked by `classMisCodeError` and for duplicates
+  within the batch.
+- An existing class shows its code read only, with the label "Recorded for this class".
+- The assignments table adds "Enter MIS code" or "Correct MIS code" (`MisCodeDialog` in `periodAndAssignments.tsx`)
+  while the class's `mis_code_editable` is true.
+
+*Superseded by MT-05:* Subject MIS code input (MIS Code policy, 2 Dec 2026): optional when creating. When editing a Subject without a code
 it is editable, with the hint "Once saved it cannot be changed or removed". A recorded code is shown disabled and
 read only, with the hint "Recorded. A MIS code cannot be changed or removed.", and it is never sent again. The
 server refusal `mis_code_immutable` has fixed copy.

@@ -3063,7 +3063,7 @@ Evidence level: **Source-inspected documentation baseline** (2026-11-25 uploaded
 **AC-V03/AC-V04/AC-V05 integration (1 Dec 2026, local implementation; `academic.0008` and `0009` applied to `ctug_workspace` on 2 Dec 2026).** The four-step wizard is unchanged.
 - Regular Students receive their section's complete prescribed subjects with the instructors assigned through Instructor Subject Assignments.
 - Irregular Students search eligible classes by MIS code, subject code, title or class section. Each option shows its class section and instructor, because one Subject MIS code can belong to several class sections.
-- Subject displays show the MIS Code, Subject Code and Title / Description, with the MIS code taken from the Subject (or a preserved historical class code).
+- Subject displays show the MIS Code, Subject Code and Title / Description, with the MIS code taken from the Subject (or a preserved historical class code). *MT-05 (4 Dec 2026): the MIS code is each class's own code; Subjects have none.*
 - A prescribed subject that is not yet assigned to an instructor is shown as an academic configuration error, and Regular submission stays unavailable.
 - A Deactivated semester accepts no onboarding or finalization. Drafts are kept, and reactivation creates no participation, clearance or fee record and never duplicates one.
 
@@ -3096,7 +3096,9 @@ Units are counted separately, never as zero. The four steps and every eligibilit
   titles and Units, and Class Section identities cannot be edited once referenced. An AC-V05 class record has no
   MIS code of its own (`mis_code` NULL) and shows its Subject's code. Since the final corrections (2 Dec 2026) a
   recorded Subject MIS code is immutable (see the MIS Code policy under WF-11.01), so the codes shown in history
-  cannot change. Remaining limitation: instructor and course names come from the current profile and course
+  cannot change. *MT-05 (4 Dec 2026):* `academic.0010` copies each displayed code onto its class, and a class referenced
+  by a Student record keeps its code permanently (`mis_code_locked`), so history keeps showing the original code.
+  Remaining limitation: instructor and course names come from the current profile and course
   definition.
 - **Fix:** the onboarding client now accepts the AC-V04 `Deactivated` period status, so own records of a deactivated
   semester stay readable.
@@ -4619,6 +4621,7 @@ whitespace. The Subject and offering have independent codes. `academic.0006` con
 semester-scoped offering uniqueness.
 
 **MIS Code policy (owner-approved; enforced 2 Dec 2026, MT-01/MT-02 final corrections; no schema change).**
+*Superseded by MT-05 (4 Dec 2026), below: Subjects no longer have MIS codes.*
 - A Subject MIS Code is optional at creation. A missing code may be entered later, once.
 - A recorded code can never be changed or removed. The service refuses with `mis_code_immutable` (HTTP 409),
   whether or not the Subject is referenced. Resending the same code is not a change, and other permitted
@@ -4631,6 +4634,74 @@ semester-scoped offering uniqueness.
 - Historical class codes (`academic_subject_offerings.mis_code`) and their UNIQUE(semester, mis_code) constraint
   are unchanged; nothing is frozen or rewritten.
 - Referenced Subjects still cannot be deleted (`in_use`, PROTECT foreign keys).
+
+**MT-05 MIS Code Architecture (4 Dec 2026; implemented and tested in isolation; `academic.0010` prepared, not yet
+applied to `ctug_workspace`).** This section supersedes the Subject MIS Code policy above and the AC-V05 "MIS identity"
+rule below.
+
+- **Subjects** are reusable definitions:
+  - Subject Code (required) and Title / Description (required).
+  - Units (optional): DECIMAL(3,1) from 0.0 to 30.0. NULL stays distinct from 0.0.
+  - No MIS code in create, edit, list, search or the API. A `mis_code` field is refused with HTTP 400.
+- **Curriculum** stays a reusable template. It never holds class MIS codes, and changing a class code never requires a
+  new curriculum.
+- **The class owns the code.** The MIS code belongs to the internal class record (`academic_subject_offerings`:
+  semester, class section and subject), and the instructor assignment references that class.
+  - Example: PC 315 is GT61 in BSIT-3A and GT81 in BSIT-3B in 2026–2027 First, and GT85 in BSIT-3A in 2027–2028
+    First.
+  - Codes are stored exactly as entered: surrounding Unicode whitespace is trimmed, and leading zeros and letter case
+    are kept.
+  - The format is 1–20 ASCII letters, digits or inner hyphens.
+  - UNIQUE(`semester_id`, `mis_code`) (`academic.0006`, case-insensitive) is kept unchanged. There is no global
+    uniqueness.
+- **Instructor Subject Assignments.**
+  - Inputs: Instructor (by name or CTU-G ID), School Year, Semester and Class Section.
+  - Subjects: multi-select, searchable by subject code, title / description or an existing class's MIS code.
+  - Selected subjects: each row shows Subject Code, Title / Description, Units, MIS Code and Remove.
+    - A new class needs its code ("MIS code of the {code} class").
+    - An existing class shows its recorded code read only and reuses it.
+  - The client refuses missing, invalid and duplicate codes before sending. Duplicates are compared without letter
+    case.
+  - `POST config/assignments/` takes `subjects: [{subject_id, mis_code}]` (1–30 items). Send `mis_code` null to reuse
+    an existing class.
+  - The whole batch is validated and saved atomically under the class section and semester locks.
+  - Refusals, after which nothing is created:
+    - `mis_code_missing`;
+    - `mis_code_exists` (another class of the semester uses it, compared with the column collation);
+    - `mis_code_recorded` (a different code for a class that already has one);
+    - `mis_code_locked`.
+  - The table columns, the period, section and status filters, the search (MIS code, subject code, title,
+    instructor), and Reassign / Revoke / History are unchanged. The counts now read "classes".
+- **Correction.** A row offers "Enter MIS code" or "Correct MIS code" for one class
+  (`POST config/offerings/<id>/mis-code/`, with `mis_code` and `expected_mis_code`).
+  - It is offered only while the semester is open and no Student record references the class (the class payload's
+    `mis_code_editable`). Student records here are an Enrollment Verification selection, a finalized enrollment
+    subject or a clearance requirement.
+  - Refusals: `period_closed`, `assignment_changed` (the code changed since it was read), `no_change`,
+    `mis_code_locked` and `mis_code_exists`.
+  - The change is audited as `academic.offering.mis_code`, with the old and new code.
+  - Replacing an instructor never changes the class code. A new semester creates new classes and never modifies
+    earlier ones.
+- **Enrollment Verification.**
+  - Regular Students receive their section's prescribed classes with those classes' own codes.
+  - Irregular Students search actual classes by MIS code, subject code, title or class section. Each class is shown
+    with its section and instructor. A second class of a subject already chosen is disabled ("Subject already
+    chosen").
+  - Students never create or edit codes.
+  - Unchanged: the layout, the confirmation, the atomic creation of the participation, clearance and fee obligation,
+    and the distinction from official CTU verification. No Admin approval was added.
+- **Integration.** Instructor class lists, enrollment history, readiness ("Class has no MIS code"), the activation
+  prerequisite (`no_valid_offerings`) and clearance requirements use the class reference. Enrollment history shows
+  each class's original code. No WF-06, WF-07 or WF-08 functionality was added.
+- **Authority.** The existing permissions are unchanged: `clearance.subjects.manage` for Subjects and
+  `clearance.teaching_assignments.manage` for assignments and class-code corrections. HDAC, role context, Explicit
+  Deny, eligibility and audit apply as before.
+- **Data.** `academic.0010` reconciles explicit, inherited, missing, conflicting and historical codes without
+  fabricating or overwriting any. `academic_subjects.mis_code` is retained read only until a separately approved
+  removal.
+
+[Migration Log](../database/MIGRATION_LOG.md#mt-05-mis-code-architecture--4-december-2026-academic0010-not-applied-to-ctug_workspace) ·
+[Test Results](../testing/TEST_RESULTS.md#4-december-2026--mt-05-mis-code-architecture)
 
 AC-V02 names the mini-feature **Class sections** and adds an optional Adviser. The School Admin uses
 `academic.sections.manage` to find eligible Instructors and assign, replace or clear the Adviser.
@@ -4671,6 +4742,7 @@ Curriculum and **Instructor subject assignments**. Semester fees remain their ow
     unchanged.
 - **MIS identity.** A class is identified by `(semester, section, subject)` and never by an MIS
   code.
+  - *Superseded by MT-05 (4 Dec 2026):* each new class stores its own code, entered in the assignment batch.
   - New class records store `mis_code = NULL`. The MIS code shown and used is the Subject's.
     A historical offering's own code is preserved and still takes precedence for that offering.
   - Because NULLs never collide, `UNIQUE(semester_id, mis_code)` (academic.0006) no longer
@@ -4703,7 +4775,7 @@ and the conditional disabling were removed.
 
 | Field | Type | Required | Rule |
 | --- | --- | --- | --- |
-| MIS Code | Text | No | Existing approved MIS rules (AC-V01, AC-V05); entered once when missing, never changed or removed (MIS Code policy) |
+| ~~MIS Code~~ | — | — | Removed by MT-05 (4 Dec 2026): Subjects have no MIS code; each class record holds its own |
 | Subject Code | Text | Yes | 1–20 letters, digits, spaces, dots, hyphens or slashes; saved in capitals |
 | Title / Description | Text | Yes | Up to 200 characters |
 | Units | Decimal (`DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)`, MySQL `DECIMAL(3,1) NULL`) | No | 0.0–30.0, one decimal place, input step 0.1. Empty is stored as NULL, never 0.0; 0.0 is a recorded value. |

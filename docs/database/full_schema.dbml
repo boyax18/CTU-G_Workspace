@@ -337,7 +337,7 @@ Table student_fee_exemptions {
 
 // SUPERSEDED by academic_subjects and academic_subject_offerings (section 8).
 Table subjects {
-  Note: 'SUPERSEDED design table. Subject and offering MIS codes are stored independently in academic_subjects.mis_code and academic_subject_offerings.mis_code.'
+  Note: 'SUPERSEDED design table. Since MT-05 the MIS code belongs to the class record (academic_subject_offerings.mis_code); academic_subjects.mis_code is a retired legacy column.'
   subject_id int [pk, increment]
   mis_code varchar(50) [not null, default: '']
   subject_code varchar(50) [not null]
@@ -700,7 +700,7 @@ Ref: registration_bulk_job_items.target_account_id > accounts.account_id
 Ref: registration_bulk_job_items.decision_audit_log_id > access_audit_logs.access_audit_log_id
 
 // ===== 8. IMPLEMENTED ACADEMIC, CLEARANCE, FINANCE AND SIGNATURE SCHEMA =====
-// IMPLEMENTED. Generated from the migrated disposable MySQL 8.4 schema (academic 0001-0009,
+// IMPLEMENTED. Generated from the migrated disposable MySQL 8.4 schema (academic 0001-0010,
 // clearance 0001-0002, finance 0001-0002, signatures 0001) by apps.academic.test_schema_reconciliation
 // (CTUG_SCHEMA_DBML_OUT), which also asserts parity with the Django models. Do not edit by hand:
 // regenerate. CHECK names ending in _chk_N are MySQL's automatic non-negative checks of unsigned columns.
@@ -714,6 +714,10 @@ Ref: registration_bulk_job_items.decision_audit_log_id > access_audit_logs.acces
 // create academic_subject_offerings class records with mis_code NULL; the effective MIS code is
 // academic_subjects.mis_code unless a historical offering code exists, and a class is identified by
 // academic_offerings_natural_key (semester_id, section_id, subject_id).
+// MT-05 / academic.0010 (data only; no DDL): the MIS code belongs to the class. Every class code that was displayed
+// from its Subject was copied onto academic_subject_offerings.mis_code (conflicts refuse, nothing is fabricated), new
+// classes store the code entered in Instructor Subject Assignments, and academic_subjects.mis_code is a retired,
+// read-only legacy column (its values are kept until an approved removal). UNIQUE(semester_id, mis_code) is unchanged.
 // academic.0009 (AC-V06) replaces lecture_units/lab_units with one academic_subjects.units DECIMAL(3,1) NULL
 // (CHECK academic_subjects_units_range 0.0-30.0); the exclusivity CHECK was removed after an exact conversion.
 // MT-04 (signatures.0001, clearance.0002): signatures keeps every version of an account's signature (at most one

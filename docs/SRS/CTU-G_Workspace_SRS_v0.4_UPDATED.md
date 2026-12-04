@@ -294,6 +294,13 @@ Related decision register: D-79, D-80, D-81, D-82, D-85, D-88, D-89, D-90, and p
 - **AC-V03** removes Subject Offerings as a separate mini-feature and its standalone write operations. Internal class records (`academic_subject_offerings`) are kept with their history and are created only through Instructor Subject Assignments.
 - **AC-V05** renames Instructor Assignments to **Instructor Subject Assignments**. The School Admin assigns several curriculum Subjects of one Class Section and Semester to one eligible Instructor in a single atomic request. MIS Code, Subject Code and Title / Description come from the Subject record, and a class is identified by semester, Class Section and Subject, never by MIS code. A Subject needs a valid MIS code to be assigned (owner decision, 1 Dec 2026).
 - **AC-V06** (2 Dec 2026) replaces Lecture Units and Laboratory Units with one optional, unclassified **Units** value: a decimal from 0.0 to 30.0 with one decimal place (MySQL `DECIMAL(3,1) NULL`). Empty means not recorded (NULL), distinct from 0.0. Existing values were converted exactly by `academic.0009`.
+- **MT-05 MIS Code Architecture** (FR-ACA-01, FR-ACA-04, FR-ACA-07; 4 Dec 2026) supersedes the Subject MIS Code policy and the AC-V05 rule that the MIS code comes from the Subject.
+  - A Subject is reusable and SHALL hold only Subject Code, Title / Description and optional Units; it has no MIS code. Curriculum remains a reusable template without class MIS codes.
+  - The MIS code SHALL belong to the class record (semester + Class Section + Subject). The School Admin SHALL enter it for each new class in Instructor Subject Assignments, and the instructor assignment SHALL reference that class.
+  - The code is stored exactly as entered (leading zeros and letter case kept) and SHALL be unique per semester without regard to letter case.
+  - Replacing an instructor SHALL NOT change the code. A new semester SHALL NOT modify earlier classes. A class referenced by any Student record SHALL keep its code.
+  - Students SHALL select actual classes and SHALL NOT create or edit codes.
+  - `academic.0010` reconciles existing codes without fabricating or overwriting any.
 - **AC-V04** (FR-ACA-06, owner-approved 1 Dec 2026) adds a reversible **Deactivated** semester status (Active ⇄ Deactivated) that keeps every record, frees the single Active slot and stops new onboarding. Closed and Archived semesters are still never reopened.
 
 Implementation evidence is recorded in [WF-11.01](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-1101--manage-authorized-academic-period-settings) and [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v01-and-ac-v02).

@@ -781,3 +781,96 @@ migration** (none pending or authorized; ledger stays 45). Only `provision_acces
   unchanged.
 
 **Rollback.** Restore the fresh backup above (verified restorable).
+
+## MT-05 MIS Code Architecture — 4 December 2026 (`academic.0010`; not applied to `ctug_workspace`)
+
+`academic.0010_class_owned_mis_code` follows `academic.0009_subject_units`. It moves the MIS code from the reusable
+Subject to the class record. The class record is the existing internal `academic_subject_offerings` row (semester +
+class section + subject). Its `mis_code` column, UNIQUE(`semester_id`, `mis_code`) (`academic.0006`) and CHECK
+`academic_offerings_mis_code_not_blank` already existed. **No table, column, index or constraint is created, altered
+or dropped.** The `AlterField` only marks `academic_subjects.mis_code` `editable=False` and generates no SQL.
+
+**Reconciliation.** Every class is counted in one category before anything changes.
+
+| Category | Condition | Action |
+| --- | --- | --- |
+| Explicit | The class already has its own code | Preserved byte for byte and never touched |
+| Inherited | The class has no code and its Subject has one | Copied onto the class in one `UPDATE … JOIN`. Both columns are VARCHAR(20) `utf8mb4_unicode_ci`, so leading zeros and letter case are kept |
+| Missing | Neither has a code | Stays NULL and is never fabricated. Readiness reports "Class has no MIS code". A School Admin can enter it on that class while no Student record references it |
+| Conflicting | A copy would give two classes of one semester the same code: two classes inherit one code (*shared*), or an inherited code equals another class's own code (*taken*), compared with the column collation like the UNIQUE key | **Refused before any change.** `MisCodeReconciliationRefused` names the semester, code and class IDs and states "Nothing was changed". An owner decision is needed; nothing is overwritten |
+| Historical | The class is referenced by an onboarding selection, finalized participation or clearance requirement | Receives exactly the code it already displayed (the copy), then stays fixed (`mis_code_locked`). Enrollment history therefore shows the original code |
+
+**Forward.** The migration runs the counts, then the conflict refusal, then the copy. After the copy it re-checks
+three things: no inherited class is left without a code, every copy equals its Subject's code under `BINARY`
+comparison, and the list of explicit codes is unchanged. Any failure raises and the RunPython transaction rolls back.
+**Reverse** is a no-op. The codes stay on their classes; the earlier code reads a class's own code first, so it
+displays the same values. `academic_subjects.mis_code` is a **retired, read-only legacy column**. Its data stays in
+place, and no API reads or writes it. Dropping it needs a later, separately approved migration.
+
+**Uniqueness (inspected, not changed).** UNIQUE(`semester_id`, `mis_code`) is kept as it was: one class per code per
+semester, case-insensitive through the column collation. It was not made global and not weakened. The owner's
+example fits this rule: PC 315 is GT61 in BSIT-3A and GT81 in BSIT-3B in 2026–2027 First, and GT85 in BSIT-3A in
+2027–2028 First. Codes of other semesters are never compared or modified.
+
+**Isolated verification (MySQL 8.4.13, `apps.academic.test_academic_migration_0010`).**
+- **Upgrade from `0009`.** It used a real catalogue, an open semester and a finalized Regular Student. Before
+  migrating, the setup gave the Subjects the codes `0Ab-101` and `010001` and cleared three classes. After the
+  upgrade, every class's own code equals the previously displayed code byte for byte, and the missing code stays
+  NULL. `SHOW CREATE TABLE` is unchanged, every other column and table is unchanged, the ledger gained exactly
+  one row, and the history API shows `0Ab-101` and `010001`.
+- **Conflicts.** A *shared* GT61 across two sections and a *taken* `gt70` versus `GT70` refuse with nothing
+  changed. After the owner-style correction (GT81, GT71), the migration succeeds.
+- **Reverse.** It keeps every code, and re-applying changes nothing.
+- **Other upgrade tests.** The `0005`/`0007`/`0008`/`0009` upgrade tests now target `0010` or their own baseline
+  and pass. Drift is clean.
+
+### Live plan for `ctug_workspace` (prepared; needs explicit owner authorization)
+
+**Read-only inspection, 4 Dec 2026.** The session was a `START TRANSACTION READ ONLY` session, and the global
+insert, update, delete and replace counters did not change. The server is MySQL 8.4.13 `572f22ac…`. The academic
+ledger is at `0009` (45 rows in total). Semester 5 (2026–2027 First) is Active and semester 6 is Draft.
+
+- **Subjects.** All 8 Subjects have codes, with no duplicates.
+- **Classes.** There are 8 classes (offerings 2–9), all in semester 5 and all without their own code. The
+  categories are 8 inherited, 0 explicit, 0 missing and **0 conflicting**.
+- **References.** Offerings 2–8 are referenced by the one Completed onboarding and its participation: 7 onboarding
+  subjects, 7 participation subjects and 9 clearance requirements in total. Offering 9 is unreferenced.
+
+| Offering | Section | Subject | Code copied onto the class |
+| --- | --- | --- | --- |
+| 2 | 2 | CC 31 CC 316 | `GT66` |
+| 3 | 2 | GEE-FE | `GT60` |
+| 4 | 2 | PC 315 | `GT61` |
+| 5 | 2 | PC 318 | `GT65` |
+| 6 | 2 | PC 317 | `GT64` |
+| 7 | 2 | PC 316 | `GT63` |
+| 8 | 2 | PC 315L | `GT62` |
+| 9 | 3 | SAMPLE | `Sample` |
+
+**Expected effect.** Eight `academic_subject_offerings.mis_code` values change from NULL to the codes above, and one
+`django_migrations` row (`academic.0010_class_owned_mis_code`) is added, giving 46 rows. Nothing else changes: no
+DDL, and no change to Subjects (their legacy codes stay), participations, onboarding selections, clearances, fee
+obligations, signatures, audit logs or access control. Afterwards offerings 2–8 are locked (Student-referenced) and
+offering 9 stays correctable.
+
+**Procedure, only after explicit authorization.**
+1. Re-run the read-only inspection. Stop and report if any count, code or reference differs from the values above.
+2. Stop only the verified CTU-G launcher process trees (Django, Vite, outbox worker) and confirm the database is quiet.
+3. Fast-forward `ronald` to the MT-05 commits. This happens only now, with the launcher stopped, because its
+   autoreloading `runserver` would otherwise run the new code against the unmigrated database. The window tooling
+   runs from this exact clean checkout.
+4. Take a fresh encrypted (DPAPI) full backup and record its integrity counts (FKs, unique keys, CHECKs, violations).
+5. Restore it independently on a disposable `mysqld` and compare the snapshot (tables, row hashes, keys, ledger).
+6. Rehearse on the restored copy:
+   1. `manage.py migrate academic 0010_class_owned_mis_code`, after checking that the plan is exactly that one step
+      and that the migration file's SHA-256 matches the reviewed file.
+   2. Verify the 8 codes byte for byte, every other row hash, ledger 46, integrity, `makemigrations --check` and
+      the system check.
+   3. Run an API smoke: subjects without MIS, assignments, readiness, subject options and enrollment history
+      showing the original codes.
+7. Live: the same single-target `migrate`, then the same verification as the rehearsal. The results must be equal.
+8. Restart the launcher with `-Local`. Then run a read-only verification of the Academic configuration and
+   Enrollment Verification reads, and confirm the write counters.
+
+**Rollback.** Restore the fresh backup. Rolling back the code alone is also safe: the earlier code reads a class's own
+code first, so it displays the same values.

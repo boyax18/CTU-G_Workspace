@@ -58,7 +58,7 @@ Students; instructors; SSG Treasurer; SSG Advisor (also called Finance Monitor);
 | Approved account | Account explicitly reviewed and activated under the account-approval workflow; a requested role never conveys authority. |
 | Technical Super Admin | Canonical name for the **single application-level Super Admin tier**, inheriting School Admin operations plus separately protected governance authority; distinct from Django Superuser. |
 | Academic Period | Campus-scoped School Year + Semester combination with a designated lifecycle; exactly one Active period is the proposed operating rule. |
-| Student Semester Onboarding | Proposed period-specific confirmation of Student academic details through the student-facing **Semester Academic Information Setup** page; not an enrollment-management authority. |
+| Student Semester Onboarding | Proposed period-specific confirmation of Student academic details through the student-facing **Semester Academic Information Setup** page, presented as **Enrollment Verification** since MT-01 (2 Dec 2026); not an enrollment-management authority. |
 | Verified academic eligibility | Enrollment/subjects verified using CTU's main system or an expressly authorized verification procedure; self-report alone is not proof. |
 | Organizational fee obligation | A fee assessment tied to a verified eligible Student, academic period and fee type under an approved rate/exemption policy, independent of login timing. |
 | Hybrid Group Management | WF-08 formation: Instructor selects leaders, accepted leaders invite classmates, and Instructor resolves placement and finalizes the roster. |
@@ -284,6 +284,44 @@ Related decision register: D-79, D-80, D-81, D-82, D-85, D-88, D-89, D-90, and p
 | FR-ACA-08 | P0 | Self-reported academic information SHALL be Provisional/Draft/Submitted/Needs Correction until verified against CTU's main system or an authorized manual-verification process. The Workspace SHALL NOT become the authoritative enrollment or reenrollment system, nor treat Student input as proof of eligibility. |
 | FR-ACA-09 | P1 | Onboarding SHALL be distinct for each Student and academic period, preserve previous-period submissions, accept controlled corrections/reverification, and show a clear status (Not Started, Draft, Submitted, Needs Correction, Verified). If official verification is unavailable, it SHALL support a recoverable pending state without falsely declaring eligibility. |
 | FR-ACA-10 | P0 | Verified subject-to-class/Instructor assignments for clearance or group-rating eligibility SHALL originate from official CTU information or authorized verification, not merely from a typed subject name. Irregular, transferee, newcomer, absent and returning Student cases SHALL be assessed for the selected period without retroactively fabricating enrollment. |
+
+#### Academic Configuration revisions for FR-ACA-01 and FR-ACA-04
+
+- **AC-V01** adds optional Subject MIS code text to create, edit, list and search. The Workspace format preserves leading zeros and case. Offering MIS codes retain their separate semester-scoped identity.
+- **AC-V02** names the interface **Class sections**. The existing Class Section authority can assign, replace or clear an eligible Instructor as Adviser. This relationship carries zero additional privileges or student-record access.
+- Existing Subject and Class Section records retain their identities and history. The fields are nullable, and version checking and auditing apply to changes through Academic Configuration.
+- **AC-V03** removes Subject Offerings as a separate mini-feature and its standalone write operations. Internal class records (`academic_subject_offerings`) are kept with their history and are created only through Instructor Subject Assignments.
+- **AC-V05** renames Instructor Assignments to **Instructor Subject Assignments**. The School Admin assigns several curriculum Subjects of one Class Section and Semester to one eligible Instructor in a single atomic request. MIS Code, Subject Code and Title / Description come from the Subject record, and a class is identified by semester, Class Section and Subject, never by MIS code. A Subject needs a valid MIS code to be assigned (owner decision, 1 Dec 2026).
+- **AC-V06** (2 Dec 2026) replaces Lecture Units and Laboratory Units with one optional, unclassified **Units** value: a decimal from 0.0 to 30.0 with one decimal place (MySQL `DECIMAL(3,1) NULL`). Empty means not recorded (NULL), distinct from 0.0. Existing values were converted exactly by `academic.0009`.
+- **AC-V04** (FR-ACA-06, owner-approved 1 Dec 2026) adds a reversible **Deactivated** semester status (Active ⇄ Deactivated) that keeps every record, frees the single Active slot and stops new onboarding. Closed and Archived semesters are still never reopened.
+
+Implementation evidence is recorded in [WF-11.01](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-1101--manage-authorized-academic-period-settings) and [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v01-and-ac-v02).
+
+#### Manual acceptance revisions MT-01 and MT-02 (2 Dec 2026)
+
+- **MT-01 (FR-ACA-07, FR-ACA-09, FR-AUTH-09).** The Semester Academic Information Setup is presented to Students as
+  **Enrollment Verification** in the existing Dashboard Shell. The sidebar item stays available before and after
+  completion; internal identifiers, routes, database names and permission codes are unchanged, and no separate
+  administrative verification follows submission. Until the Student finalizes the Active semester, only the four
+  steps (or the eligibility state) are shown. Afterwards the Student's own finalized records are shown by
+  **School Year** buttons generated from actual finalized participations only. Each semester shows School Year,
+  Semester, Course, Year Level, Class Section, Student Classification, Enrollment Status, the enrolled subjects
+  (MIS Code, Subject Code, Title / Description, Units, Class Section, Instructor), the subject count and total
+  Units. A semester without a finalized participation is shown as Not enrolled. The records are read only and come
+  from each semester's own participation and enrolled-subject rows. The server refuses the history until the Active
+  semester is finalized, keeps it readable while no semester is Active, and accepts no student identifier.
+- **MT-02 (FR-ADM-06).** The Account Directory shows two tables, **Student** and **Instructor**, chosen with the same
+  mini-feature buttons. They are categorized by the account's actual assigned roles, and an account holding both
+  appears in both tables. The Student table (CTU-G ID, Full Name, Class Section, Roles, Status, Actions) takes the
+  Class Section from the finalized participation in the Active semester only and distinguishes Not enrolled,
+  enrolled without a Class Section, and no active semester. The Instructor table has CTU-G ID, Full Name, Roles,
+  Status and Actions. Roles lists every assigned role, including permitted custom roles, read only; role management
+  stays in Access Control Management. The eligible population, account actions and School Admin boundaries are
+  unchanged.
+
+Implementation evidence is recorded in [WF-05.05](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-0505--complete-student-semester-onboarding--semester-academic-information-setup),
+[WF-02.05](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-0205--activate-or-deactivate-an-existing-account)
+and [Test Results](../testing/TEST_RESULTS.md#2-december-2026--mt-01-enrollment-verification-and-mt-02-account-directory).
 
 ### 5.6 Finance and the SSG Advisor (Finance Monitor) responsibility
 

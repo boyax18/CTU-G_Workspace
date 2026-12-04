@@ -27,9 +27,22 @@ const approval = (at) => ({ event: 'registration_approved', description: 'Regist
 const historyPage = (results, page = 1, has_next = false) => ({ results, page, page_size: 20, has_next });
 const HISTORY = '/history/';
 
-function server({ permissions = [READ, SUSPEND, ACTIVATE], detailFor = (id) => detail(id),
+// MT-02: the two tables exactly as Django returns them for ?category=student / ?category=instructor.
+const CURRENT = { label: 'First semester', school_year_label: '2026–2027' };
+const studentRows = () => [item(8101, { class_section: { state: 'enrolled', name: 'BSIT - 3A' } }),
+  item(8102, { is_active: false, roles: ['Student', 'Treasurer'], class_section: { state: 'no_section', name: null } }),
+  item(8105, { full_name: null, class_section: { state: 'not_enrolled', name: null } })];
+const instructorRows = () => [item(8103, { school_id: '0012345', roles: ['Instructor'] }),
+  item(8104, { roles: ['Instructor', 'Org Moderator'] })];
+function listPage(category, { unclassified = 1, current = CURRENT } = {}) {
+  if (category === 'instructor') return { results: instructorRows(), page: 1, page_size: 20, has_next: false, category, unclassified_count: unclassified };
+  const results = current ? studentRows() : studentRows().map((row) => ({ ...row, class_section: { state: 'unavailable', name: null } }));
+  return { results, page: 1, page_size: 20, has_next: false, category: 'student', current_semester: current, unclassified_count: unclassified };
+}
+
+function server({ permissions = [READ, SUSPEND, ACTIVATE], actions = 'suspend,activate', detailFor = (id) => detail(id),
   change = (id, action) => [{ account_id: id, is_active: action === 'activate' }],
-  historyFor = (id, page) => historyPage([], page) } = {}) {
+  historyFor = (id, page) => historyPage([], page), list = (category) => listPage(category) } = {}) {
   // `active` remembers confirmed changes so a re-read detail reflects them, as Django would.
   const state = { session: session(permissions), lists: [], details: [], posts: [], histories: [], active: {} };
   const handle = async ({ path, request, respond, route }) => {
@@ -52,9 +65,9 @@ function server({ permissions = [READ, SUSPEND, ACTIVATE], detailFor = (id) => d
       return Array.isArray(value) ? respond(value[0], value[1]) : respond(value);
     }
     if (path === API) {
-      state.lists.push(new URL(request.url()).search);
-      return respond({ results: [item(8101), item(8102, { is_active: false, roles: ['Treasurer'] }),
-        item(8103, { id_label: 'CTU-G ID', school_id: '0012345', roles: ['Instructor'] })], page: 1, page_size: 20, has_next: false });
+      const url = new URL(request.url());
+      state.lists.push(url.search);
+      return respond(list(url.searchParams.get('category')));
     }
     const one = path.match(/^\/api\/v1\/admin\/school-accounts\/(\d+)\/$/);
     if (one) {
@@ -62,7 +75,7 @@ function server({ permissions = [READ, SUSPEND, ACTIVATE], detailFor = (id) => d
       const value = detailFor(Number(one[1]), state);
       if (Array.isArray(value)) return respond(value[0], value[1]);
       const id = Number(one[1]);
-      return respond(id in state.active ? { ...value, is_active: state.active[id] } : value);
+      return respond(id in state.active ? { ...value, is_active: state.active[id] } : value, 200, { 'X-Workspace-Available-Actions': actions });
     }
     return route.abort('failed');
   };
@@ -70,29 +83,80 @@ function server({ permissions = [READ, SUSPEND, ACTIVATE], detailFor = (id) => d
 }
 
 const at = (id) => `${VIEW}&account=${id}`;
+
+test('read-only server hides status actions despite mutation build flag and permission hints', async () => {
+  const fake = server({ actions: '' });
+  await scene(fake.handle, async (page) => {
+    await page.getByRole('heading', { name: 'Account information', level: 3 }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Deactivate account', exact: true }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: 'Reactivate account', exact: true }).count(), 0);
+    assert.equal(fake.state.posts.length, 0);
+  }, at(8101));
+});
 const focused = (page) => page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
 async function until(check, label) {
   for (let i = 0; i < 100; i++) { if (await check()) return; await new Promise((r) => setTimeout(r, 50)); }
   throw new Error('Timed out waiting for ' + label);
 }
 
-test('directory lists eligible accounts with status in words, filters on the server and opens a detail', async () => {
+// CHANGED EXPECTATION (MT-02): the combined vertical list became Student and Instructor tables.
+const headers = async (table) => (await table.getByRole('columnheader').allInnerTexts()).map((h) => h.toLowerCase());
+test('directory: Student and Instructor buttons, exact columns, roles, Class Section states, server filters and a detail', async () => {
   const fake = server();
   await scene(fake.handle, async (page) => {
     await page.getByRole('heading', { name: 'School accounts', level: 2 }).waitFor();
-    const list = await page.getByRole('list', { name: 'School accounts' }).innerText();
-    for (const text of ['Person 8101 Reyes', 'Active', 'Inactive', 'Treasurer', 'CTU-G ID 0012345']) assert.ok(list.includes(text), text);
-    await page.getByLabel('Search CTU-G ID or name').fill('reyes');
+    const tabs = page.getByRole('tablist', { name: 'Account categories' });
+    assert.deepEqual(await tabs.getByRole('tab').allInnerTexts(), ['Student', 'Instructor']); // never a third button
+    assert.equal(await tabs.getByRole('tab', { selected: true }).innerText(), 'Student');
+    const students = page.getByRole('table', { name: 'Student accounts' });
+    await students.waitFor();
+    assert.deepEqual(await headers(students), ['ctu-g id', 'full name', 'class section', 'roles', 'status', 'actions']);
+    const rows = await students.getByRole('row').allInnerTexts();
+    assert.ok(rows[1].includes('7243001') && rows[1].includes('Person 8101 Reyes') && rows[1].includes('BSIT - 3A') && rows[1].includes('Active'));
+    assert.ok(rows[2].includes('Enrolled · no class section') && rows[2].includes('Student, Treasurer') && rows[2].includes('Inactive'));
+    assert.ok(rows[3].includes('Not enrolled') && rows[3].includes('Name not recorded'));
+    assert.equal(await page.getByRole('list', { name: 'School accounts' }).count(), 0); // the old combined list is gone
+    const text = await page.locator('main').innerText();
+    assert.ok(text.includes('First semester, S.Y. 2026–2027') && text.includes('read only'), 'Class Section source');
+    assert.ok(text.includes('1 eligible account holds neither the Student nor the Instructor role'), 'never silently excluded');
+    assert.ok(fake.state.lists[0].includes('category=student'));
+    await page.getByLabel('Search CTU-G ID, name or class section').fill('BSIT - 3A');
     await page.getByLabel('Status').selectOption('inactive');
     await page.getByRole('button', { name: 'Apply filters' }).click();
-    await until(() => fake.state.lists.some((q) => q.includes('q=reyes') && q.includes('status=inactive')), 'filtered list');
-    await page.getByRole('link', { name: 'View account for CTU-G ID 7243001' }).click();
-    await page.getByRole('heading', { name: 'Person 8101 Reyes', level: 2 }).waitFor();
+    await until(() => fake.state.lists.some((q) => q.includes('category=student') && q.includes('q=BSIT%20-%203A')
+      && q.includes('status=inactive')), 'filtered student list');
+    await tabs.getByRole('tab', { name: 'Instructor' }).click();
+    const instructors = page.getByRole('table', { name: 'Instructor accounts' });
+    await instructors.waitFor();
+    assert.deepEqual(await headers(instructors), ['ctu-g id', 'full name', 'roles', 'status', 'actions']);
+    assert.ok((await instructors.innerText()).includes('Instructor, Org Moderator')); // custom roles are listed as assigned
+    const last = fake.state.lists.at(-1);
+    assert.ok(last.includes('category=instructor') && last.includes('status=inactive') && !last.includes('q='), last); // own search
+    assert.equal(await page.getByLabel('Search CTU-G ID or name').inputValue(), '');
+    await tabs.getByRole('tab', { name: 'Instructor' }).press('ArrowLeft');
+    await page.getByRole('table', { name: 'Student accounts' }).waitFor(); // keyboard selection
+    await tabs.getByRole('tab', { name: 'Student' }).press('ArrowRight');
+    await page.getByRole('link', { name: 'View account for CTU-G ID 0012345' }).click();
+    await page.getByRole('heading', { name: 'Person 8103 Reyes', level: 2 }).waitFor();
     const main = await page.locator('main').innerText();
     assert.ok(main.includes('Active: can sign in') && main.includes('Roles') && main.includes('managed separately'));
     assert.equal(await page.getByRole('button', { name: /edit|assign|grant|history/i }).count(), 0);
     await page.getByRole('button', { name: 'Back to school accounts' }).click();
-    await page.getByRole('list', { name: 'School accounts' }).waitFor();
+    await page.getByRole('table', { name: 'Instructor accounts' }).waitFor(); // the selected table is kept
+    assert.equal(fake.state.posts.length, 0);
+  }, VIEW);
+});
+
+test('directory: without an active semester no Class Section is presented as current', async () => {
+  const fake = server({ list: (category) => listPage(category, { unclassified: 0, current: null }) });
+  await scene(fake.handle, async (page) => {
+    const students = page.getByRole('table', { name: 'Student accounts' });
+    await students.waitFor();
+    const text = await page.locator('main').innerText();
+    assert.ok(text.includes('No semester is active, so no current Class Section is shown.'));
+    assert.ok(!text.includes('neither the Student nor the Instructor role'));
+    assert.equal((await students.innerText()).match(/No active semester/g).length, 3);
+    assert.ok(!(await students.innerText()).includes('BSIT - 3A'));
   }, VIEW);
 });
 
@@ -246,7 +310,7 @@ test('responsive 360–1440px in Light, System-dark and Dark with composited AA 
           await page.waitForLoadState('networkidle');
           const layout = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: window.innerWidth }));
           assert.ok(layout.scroll <= layout.width, `${preference} ${width}px ${target} overflow ${layout.scroll}`);
-          const selector = `${DASHBOARD_TEXT}, main li p, main legend, dialog h3, dialog p, dialog button`;
+          const selector = `${DASHBOARD_TEXT}, main li p, main legend, main td, main th, main [role="tab"], main [role="note"], dialog h3, dialog p, dialog button`;
           if (target === at(8502)) await page.getByRole('list', { name: 'Status history' }).waitFor();
           if (target !== VIEW) await page.getByRole('button', { name: 'Deactivate account' }).click();
           for (const { text, ratio } of await contrastReport(page, selector)) {

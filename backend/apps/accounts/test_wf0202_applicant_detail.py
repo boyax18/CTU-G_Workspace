@@ -302,7 +302,18 @@ class ApplicantDetailTests(TestCase):
         for secret in ("SECRET-TOKEN-VALUE", "SECRET-REASON", target.password, "pbkdf2", "sessionid", "reviewed",
                        "is_staff", "is_superuser", "password", "token", "otp"):
             self.assertNotIn(secret, body)
-        self.assertNotIn("email", self.get(LIST).json()["results"][0])
+        # CHANGED EXPECTATION (bac9967, owner-amended D-32): the pending list now shows the applicant's own
+        # email address on file; it must be this applicant's, and the list still carries no private field.
+        listing = self.get(LIST)
+        self.assertIn("no-store", listing["Cache-Control"])
+        item = next(row for row in listing.json()["results"] if row["account_id"] == target.pk)
+        self.assertEqual(set(item), {"account_id", "school_id", "full_name", "requested_role", "created_at",
+                                     "email_verified", "email"})
+        self.assertEqual(item["email"], Account.objects.get(pk=target.pk).email)
+        listing_body = listing.content.decode()
+        for secret in ("SECRET-TOKEN-VALUE", "SECRET-REASON", target.password, "pbkdf2", "sessionid", "reviewed",
+                       "email_verified_address", "password", "token", "otp"):
+            self.assertNotIn(secret, listing_body)
 
     def test_database_failure_is_generic_and_does_not_leak_the_email(self):
         target = self.applicant("7241001", email="private.person@example.edu")

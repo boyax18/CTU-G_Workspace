@@ -120,6 +120,7 @@ Hover is never the only affordance. Clickable cards are `<button>` or `<a>` elem
 - Enter: opacity 0 → 1 and `translateY(8px) scale(.97)` → none, 200ms `--ease-out`. Exit: 150ms `ease-in`. Reduced motion: opacity only.
 - Structure: H3 title phrased as a question ("Confirm rejection?"), a consequence sentence ("This is a real account action and will be audited."), any required inputs, then actions right-aligned with `gap-3`: **Cancel (secondary, first in DOM)**, then confirm. The confirm button uses the destructive style for destructive actions and primary otherwise.
 - Focus goes to the first field, or to Cancel for destructive actions. Escape and Cancel close it. Focus returns to the trigger.
+- A dialog may be rendered already open (`<Modal open …>` mounted only while needed, as in WF-11.01 `LifecycleDialog`/`CorrectionDialog`). **Current since 25 Nov 2026:** a stale browser `close` event that arrives after the dialog was shown again (React StrictMode remount) is ignored, so it never dismisses the dialog.
 
 ## 7. Navigation
 
@@ -150,6 +151,39 @@ Add new dashboard views only through the registry in `features/dashboard/navigat
 | Step badge | `step-badge` (accent bg, white text) for numbered steps (How it works) |
 | Back to top | `ScrollToTop` (`.to-top`, a 44px circle with a progress ring). Public layout only |
 | Links | `link-accent` (accent, underline on hover), `link-muted` (muted → accent on hover). Dashboard inline links use `.dashboard-accent` (`--db-accent`) with `font-semibold` |
+
+## 8a. Academic Configuration record views — Current (30 Nov 2026)
+
+Shared by the Academic Configuration interfaces (`features/academic/config/configUi.tsx`; hooks in
+`configHooks.ts`, helpers in `configHelpers.ts`). Reuse them for any new dashboard list of records.
+
+| Component | Use | Rules |
+| --- | --- | --- |
+| `RecordManager<T>` | Create form + searchable, filterable, paginated table + row actions | Search is debounced ~300 ms; filters apply at once and return to page 1; previous rows stay dimmed while new results load. Row actions in this order: View, Edit, status change, Delete (only when the server reports `can_delete`) or Retire. Dismissing an edit returns focus to its row's Edit button. Delete and Retire always confirm and state the consequence and audit |
+| `DataTable<T>` | A record table (PATTERNS §6 classes) | The wrapper is `relative overflow-x-auto`: **`relative` is required** so the visually-hidden (`sr-only`, absolutely positioned) labels inside row buttons stay inside the scroll container; without it they widen the page at 360 px |
+| `SearchableSelect` | A filter box above a native `<select>` (accessible "searchable dropdown") | Visible label; the filter keeps the current value listed; native keyboard behaviour |
+| `AdviserInput` (`DefinitionTabs.tsx`, 1 Dec 2026) | Class section Instructor search and optional Adviser selection | A debounced directory lookup precedes a native `<select>`. The selected instructor stays visible during search and result changes. Select **Not assigned** to clear the adviser. |
+| `DetailsDialog` / `FormDialog` / `ConfirmDialog` | View, edit and confirm on the shared `Modal` | Refusals stay inside the dialog; field errors inline |
+| `SubjectPicker` (`CurriculaTab.tsx`) | Independent searchable multiple selection | Selected items stay listed with individual Remove buttons when the search is cleared |
+| `RecordManager` / `FormDialog` `validate` prop | Client checks shared by the create form and the edit dialog | A non-empty `{field: message}` result blocks the request, shows the messages inline and focuses the first invalid field; the server still decides |
+| `ReadinessPanel` (`ReadinessPanel.tsx`, revised 1 Dec 2026) | Per-class-section academic readiness inside Instructor subject assignments | Paginated 50 rows; counts cover the complete assessed population; never claims campus-wide readiness. The former `Generator`, `IndividualOffering` and `MisCodeDialog` were removed with Subject offerings (AC-V03) |
+| `InstructorPicker`, `SectionPicker`, `SubjectPicker` (`InstructorAssignmentsTab.tsx`, 1 Dec 2026) | Instructor subject assignments form (AC-V05) | Searchable radio list of eligible Instructors; debounced Class section search above a native `<select>`; curriculum subjects searchable by MIS code, subject code or title with a **Selected subjects** table (MIS Code, Subject Code, Title / Description, Remove). Assigned, inactive or MIS-less subjects are listed but cannot be selected. One atomic **Assign subjects** request |
+| Instructor subject assignments table (`InstructorAssignmentsTab.tsx`) | `DataTable` with columns Instructor, MIS Code, Subject Code, Title / Description, Class Section, Actions | Title / Description is its own column right after Subject Code, never combined with the code; Reassign / Revoke / History per row |
+| `PendingRequirementsBlock` (`periodAndAssignments.tsx`) | Reassign and Revoke dialogs | Pending clearance requirements disable the action and show the subject, class section, MIS code, current instructor and a count only |
+
+Subject Units input (`UnitInput`, revised 2 Dec 2026 AC-V06; supersedes the AC-R01 lecture/laboratory pair): one
+editable `<input type="number" inputMode="decimal" min="0" max="30" step="0.1">` labelled **Units**, never a dropdown
+and never disabled by another field. An empty field stays empty (sent as null, never zero); text the browser cannot
+read as a number is flagged and refused, not discarded; more than one decimal place or a value outside 0–30 is
+refused, never rounded. Units display with one decimal place (`formatUnits`: "3.0", "1.5"; null shows "—"). `StatusBadge` also names readiness states: Ready, Incomplete, Not configured.
+
+## 8b. Mini-feature buttons, Enrollment records and Account Directory tables — Current (2 Dec 2026)
+
+| Component | Use | Rules |
+| --- | --- | --- |
+| `MiniFeatureTabs` (`components/dashboard/MiniFeatureTabs.tsx`) | The Academic Configuration tab design as a shared component: School Years in Enrollment Verification, Student / Instructor in the Account Directory | Same classes as `AcademicSettingsPanel` (selected: `dashboard-primary-link`; others: `dashboard-outline-button border`; `min-h-11 rounded-lg px-3 py-2 text-sm font-medium`). WAI-ARIA tabs: one tab stop, ArrowLeft/ArrowRight wrap, Home/End, selection follows focus. Tab ids are `${idBase}-tab-${id}`; the caller renders one `role="tabpanel"` with id `${idBase}-panel` labelled by the selected tab. `AcademicSettingsPanel` keeps its own identical markup |
+| `EnrollmentHistory` (`features/onboarding/EnrollmentHistory.tsx`) | The Student's finalized records by School Year (MT-01) | Rendered only after the Active semester is finalized, or while no semester is Active. Buttons come from real records only; the current School Year is selected by default. Each semester is a bordered section with a `<dl>` (School Year, Semester, Course, Year Level, Class Section, Student Classification, Enrollment Status) and a `DataTable`-class table: MIS Code, Subject Code, Title / Description, Units (right-aligned, `tabular-nums`, one decimal place, "—" when none), Class Section, Instructor, then the subject count and total Units. A semester without a record is a dashed section reading "Not enrolled" |
+| Account Directory tables (`features/admin/AccountDirectoryPanel.tsx`) | Student and Instructor tables (MT-02) | Student: CTU-G ID, Full Name, Class Section, Roles, Status, Actions. Instructor: CTU-G ID, Full Name, Roles, Status, Actions. Class Section text: the section name, "Enrolled · no class section", "Not enrolled" or "No active semester". Status uses `AccountStatusBadge`; the action is a "View" link (accessible name "View account for CTU-G ID …"). A warning note counts eligible accounts holding neither role. Search, status filter and pagination stay server-side per table |
 
 ## 9. Proposed components (don't exist yet)
 

@@ -24,16 +24,36 @@ const {
 
 const catalogue = JSON.parse(readFileSync(new URL('../../backend/apps/access_control/catalogue/v2_0.json', import.meta.url), 'utf8'));
 const catalogueCodes = new Set(catalogue.permissions.map((permission) => permission.permission_code));
+// Catalogue v2.3 adds three exact codes (owner-authorized local development; independent review OPEN).
+const v23 = JSON.parse(readFileSync(new URL('../../review_only/academic_settings_v2_3/v2_3_delta.json', import.meta.url), 'utf8'));
+for (const op of v23.operations) if (op.op === 'add_permission') catalogueCodes.add(op.permission.permission_code);
 const bindings = (role) => catalogue.default_bindings.filter((binding) => binding.role_name === role).map((binding) => binding.permission_code);
 
 const ids = (permissions) => getVisibleDashboardItems(permissions).map((item) => item.id);
 const groups = (permissions, placement) => getVisibleNavGroups(permissions, placement).map((group) => group.id);
 const READ = 'accounts.registration_requests.read';
+// WF-03.01 D-110/D-112 defines these two staged codes outside the pinned catalogue.
+const APPOINTMENT_CODES = ['access_control.appointments.record', 'access_control.appointments.verify'];
 
-test('every permission code in the registry exists in the implemented catalogue (none invented)', () => {
+test('every navigation permission is in the catalogue or the D-112 appointment policy', () => {
   for (const item of DASHBOARD_NAV_ITEMS) {
+    if (item.id === 'appointment-evidence') {
+      assert.deepEqual(item.requiredAny, APPOINTMENT_CODES);
+      continue;
+    }
     for (const code of item.requiredAny ?? []) assert.ok(catalogueCodes.has(code), `${item.id}: ${code}`);
   }
+});
+
+test('staged appointment navigation requires an exact appointment permission and remains planned', () => {
+  const view = 'appointment-evidence';
+  assert.equal(getDashboardItem(view).integration, 'planned');
+  assert.equal(getDashboardGroup(view).id, 'account-operations');
+  for (const code of APPOINTMENT_CODES) assert.ok(canOpenDashboardView(view, [code]));
+  for (const role of ['Admin', 'Technical Super Admin', 'Instructor', 'Treasurer', 'Student']) {
+    assert.equal(canOpenDashboardView(view, bindings(role)), false, role);
+  }
+  assert.equal(canOpenDashboardView(view, APPOINTMENT_CODES.map(code => `Deny:${code}`)), false);
 });
 
 test('ids are unique and every item belongs to a known group', () => {
@@ -53,11 +73,11 @@ test('role names do not authorize any module', () => {
   assert.deepEqual(ids(['Admin', 'Student', 'Treasurer', 'Technical Super Admin']), ['overview', 'account']);
 });
 
-test('the exact registration read grant reveals Applicant reviews under Account operations', () => {
+test('the exact registration read grant reveals Applicant reviews under Account management', () => {
   assert.deepEqual(ids([READ]), ['overview', 'registration-review', 'account']);
   assert.deepEqual(groups([READ], 'main'), ['overview', 'account-operations']);
   assert.equal(getDashboardItem('registration-review').label, 'Applicant reviews');
-  assert.equal(getDashboardGroup('registration-review').label, 'Account operations');
+  assert.equal(getDashboardGroup('registration-review').label, 'Account management');
   assert.equal(canOpenDashboardView('registration-review', []), false);
   assert.equal(canOpenDashboardView('registration-review', ['accounts.registration_requests.approve']), false);
 });

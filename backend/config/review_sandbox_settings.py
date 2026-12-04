@@ -68,3 +68,79 @@ ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 # Make this an unmistakable development-only config. Backend is bound to
 # 127.0.0.1:8001 by the operator's runserver command, not by this setting.
 DEBUG = True
+
+# WF-03.01 D-100: separate opt-in; ordinary evidence adapter is default-deny.
+# Leave this OFF until D-101/D-102 permission adoption, evidence integration, and deferred tests.
+WORKSPACE_ORDINARY_ROLE_ASSIGNMENT_ENABLED = (
+    os.environ.get("CTUG_ORDINARY_ROLE_ASSIGNMENT_SANDBOX_ACK") == "SANDBOX_WF0301_D100"
+)
+
+# WF-03.01 D-110: evidence registrar/reviewer API staged; independent permission
+# and campus-authority policy still unapproved. Leave env marker UNSET.
+WORKSPACE_ORDINARY_APPOINTMENT_REGISTRY_ENABLED = (
+    os.environ.get("CTUG_APPOINTMENT_REGISTRY_SANDBOX_ACK") == "SANDBOX_WF0301_D110"
+)
+# No settings module enables WORKSPACE_ORDINARY_APPOINTMENT_EVIDENCE_ENABLED.
+# Grants remain denied even if this staging endpoint is later examined.
+
+# WF-03.01 D-111: default-OFF continuous appointment enforcement. Even if
+# ordinary role assignment gets enabled, the D-100 service blocks NEW grants
+# until this is explicitly activated under an approved isolated rollout.
+# Do NOT enable before the D-110 migration, independent reviewer policy and
+# deferred security regression tests are complete.
+WORKSPACE_ORDINARY_APPOINTMENT_RUNTIME_ENFORCEMENT_ENABLED = (
+    os.environ.get("CTUG_APPOINTMENT_RUNTIME_SANDBOX_ACK") == "SANDBOX_WF0301_D111"
+)
+
+# WF-03.01 D-113. Session-selected role restriction; independent default-OFF
+# local-only gate. No settings/DB/permission provisioning is authorized here.
+WORKSPACE_ACTIVE_ROLE_CONTEXT_ENABLED = (
+    os.environ.get("CTUG_ROLE_CONTEXT_SANDBOX_ACK") == "SANDBOX_WF0301_D113"
+)
+MIDDLEWARE = [*MIDDLEWARE, "apps.accounts.active_role_context.ActiveRoleContextMiddleware"]
+
+# WF-03.02: role-permission directory + separate mutation gate; default OFF.
+WORKSPACE_WF0302_ROLE_PERMISSIONS_ENABLED = (
+    os.environ.get("CTUG_WF0302_SANDBOX_ACK") == "SANDBOX_WF0302"
+)
+WORKSPACE_WF0302_ROLE_PERMISSION_MUTATIONS_ENABLED = (
+    os.environ.get("CTUG_WF0302_SANDBOX_MUTATION_ACK") == "SANDBOX_WF0302_MUTATIONS"
+)
+# Mutation gate remains off until the reviewed delegation policy, S1 authority,
+# protected writer and deferred WF-03 tests are authorized.
+
+# WF-03.03 individual role-bound Grants: three independent, default-OFF gates.
+# Requires owner-approved 0005 migration, D-101/102 delegated authority and
+# preserved protected executor limitations before activation.
+WORKSPACE_WF0303_ACCOUNT_GRANTS_ENABLED = (
+    os.environ.get("CTUG_WF0303_SANDBOX_ACK") == "SANDBOX_WF0303"
+)
+WORKSPACE_WF0303_ACCOUNT_GRANT_MUTATIONS_ENABLED = (
+    os.environ.get("CTUG_WF0303_SANDBOX_MUTATION_ACK") == "SANDBOX_WF0303_MUTATIONS"
+)
+WORKSPACE_WF0303_SCOPED_GRANT_EVALUATION_ENABLED = (
+    os.environ.get("CTUG_WF0303_SANDBOX_EVALUATION_ACK") == "SANDBOX_WF0303_EVALUATION"
+)
+
+# WF-03.04: isolated account-wide Denies and individual Grant/Deny removal.
+# Explicit independent review/mutation gates. Requires owner-approved 0005,
+# scoped Grant evaluation, delegated authority and protected writer parity.
+WORKSPACE_WF0304_ACCOUNT_RESTRICTIONS_ENABLED = (
+    os.environ.get("CTUG_WF0304_SANDBOX_ACK") == "SANDBOX_WF0304"
+)
+WORKSPACE_WF0304_ACCOUNT_RESTRICTION_MUTATIONS_ENABLED = (
+    os.environ.get("CTUG_WF0304_SANDBOX_MUTATION_ACK") == "SANDBOX_WF0304_MUTATIONS"
+)
+
+# WF-03.05: read-only effective access / service state inspector, default OFF.
+# Requires exact Technical Super Admin inspection permission and active role context.
+# No service activation or permission mutation capability is exposed here.
+WORKSPACE_WF0305_EFFECTIVE_ACCESS_INSPECT_ENABLED = (
+    os.environ.get("CTUG_WF0305_LOCAL_INSPECT_ACK") == "LOCAL_WF0305_INSPECT"
+)
+
+# WF-03.06 read-only audit history; requires exact audit.read in Technical Super
+# Admin role context and no protected executor. Default OFF until approved.
+WORKSPACE_WF0306_AUDIT_HISTORY_ENABLED = (
+    os.environ.get("CTUG_WF0306_AUDIT_LOCAL_ACK") == "LOCAL_WF0306_AUDIT_READ"
+)

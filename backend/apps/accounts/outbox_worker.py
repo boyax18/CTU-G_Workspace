@@ -14,12 +14,14 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.mail import get_connection, send_mail
 from django.core.validators import validate_email
 from django.db import DEFAULT_DB_ALIAS, connections, transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from . import email_design
+from .email_design import send_mail  # branded multipart drop-in (patched by tests)
+from .email_trace import mask, trace
 from .outbox_crypto import OutboxCryptoUnavailable, decrypt_recipient
 from .registration_email_templates import (
     REJECTION_LABELS, branded_sender_address, render_decision_email,
@@ -112,20 +114,34 @@ def _due_filter(now):
     )
 
 
-def due_job_count():
+def due_job_count(*, after_id=None):
     """Read-only operational count. Does not fetch recipient ciphertext."""
     now = _now()
-    return RegistrationNotificationOutbox.objects.using(DEFAULT_DB_ALIAS).filter(
-        _due_filter(now)
-    ).count()
+    rows = RegistrationNotificationOutbox.objects.using(DEFAULT_DB_ALIAS).filter(_due_filter(now))
+    if after_id is not None:
+        rows = rows.filter(outbox_id__gt=after_id)
+    return rows.count()
 
 
-def _claim_next():
-    """Take one due row with SKIP LOCKED; make expired leases recoverable."""
+def newest_outbox_id():
+    """Watermark for watch mode: rows queued later than this are 'new'."""
+    last = (RegistrationNotificationOutbox.objects.using(DEFAULT_DB_ALIAS)
+            .order_by("-outbox_id").values_list("outbox_id", flat=True).first())
+    return last or 0
+
+
+def _claim_next(after_id=None):
+    """Take one due row with SKIP LOCKED; make expired leases recoverable.
+
+    ``after_id`` (watch mode) limits claims to rows queued after the worker started, so a
+    background worker never mails older queued notifications by itself.
+    """
     now = _now()
     with transaction.atomic(using=DEFAULT_DB_ALIAS):
-        row = (RegistrationNotificationOutbox.objects.using(DEFAULT_DB_ALIAS)
-               .filter(_due_filter(now))
+        due = RegistrationNotificationOutbox.objects.using(DEFAULT_DB_ALIAS).filter(_due_filter(now))
+        if after_id is not None:
+            due = due.filter(outbox_id__gt=after_id)
+        row = (due
                .select_for_update(skip_locked=True)
                .order_by("outbox_id")
                .first())
@@ -247,7 +263,7 @@ def _valid_recipient(email):
     return True
 
 
-def process_one():
+def process_one(*, after_id=None):
     """Process at most one job. Never hold a database lock during email I/O.
 
     Returns empty, delivered, retry, dead, or lost_lease. Exceptions from the
@@ -255,7 +271,7 @@ def process_one():
     fail closed *before* any row is claimed.
     """
     _require_delivery_enabled()
-    claim = _claim_next()
+    claim = _claim_next(after_id)
     if claim is None:
         return "empty"
     if claim == "exhausted":
@@ -283,29 +299,35 @@ def process_one():
             return _finish(claim, failure_code="crypto_unavailable")
         if not _valid_recipient(address):
             return _finish(claim, failure_code="recipient_unavailable", permanent=True)
+        corr, flow = f"dec-{row.pk}", row.template_code.replace(".", "_")
+        message_id = email_design.new_message_id(branded_sender_address())
+        trace("smtp_attempt", corr, flow=flow, outbox=row.pk, attempt=claim.attempt, to=mask(address))
         try:
             # No raw exception/recipient/details are surfaced to the CLI.
-            connection = get_connection(timeout=15)
+            connection = email_design.get_connection(timeout=15)  # SMTP: also records the reply
             accepted = send_mail(
                 subject=message[0], message=message[1],
                 from_email=branded_sender_address(),
                 recipient_list=[address], fail_silently=False,
-                connection=connection,
+                connection=connection, headers={"Message-ID": message_id},
                 **({"html_message": message[2]} if len(message) == 3 else {}),
             )
         except smtplib.SMTPRecipientsRefused:
-            return _finish(claim, failure_code="recipient_rejected", permanent=True)
+            return _traced(claim, corr, flow, "recipient_rejected", permanent=True)
         except smtplib.SMTPAuthenticationError:
             # Admin may fix mail credentials without replacing outbox rows.
-            return _finish(claim, failure_code="mail_configuration_unavailable")
+            return _traced(claim, corr, flow, "mail_configuration_unavailable")
         except smtplib.SMTPResponseException as exc:
             permanent = 500 <= exc.smtp_code < 600
-            return _finish(claim, failure_code="smtp_rejected" if permanent else "smtp_unavailable",
+            return _traced(claim, corr, flow, "smtp_rejected" if permanent else "smtp_unavailable",
                            permanent=permanent)
         except Exception:
-            return _finish(claim, failure_code="mail_backend_unavailable")
+            return _traced(claim, corr, flow, "mail_backend_unavailable")
         if accepted != 1:
-            return _finish(claim, failure_code="mail_not_accepted")
+            return _traced(claim, corr, flow, "mail_not_accepted")
+        trace("smtp_accepted", corr, flow=flow, outbox=row.pk, attempt=claim.attempt, msgid=message_id,
+              reply=email_design.last_smtp_reply(), to=mask(address))
+        trace("recipient_unconfirmed", corr, flow=flow, outbox=row.pk, status="awaiting_recipient")
         return _finish(claim)
     except Exception:
         # Unexpected errors still consume the lease safely; do not leak raw
@@ -317,14 +339,24 @@ def process_one():
             return "lost_lease"
 
 
-def process_due(*, limit=25):
+def _traced(claim, corr, flow, failure_code, *, permanent=False):
+    """_finish() plus the matching diagnostic event (no address, body or SMTP text)."""
+    result = _finish(claim, failure_code=failure_code, permanent=permanent)
+    event = {"retry": "retry_scheduled", "dead": "permanent_failure"}.get(result, "temporary_failure")
+    if result == "retry":
+        trace("temporary_failure", corr, flow=flow, outbox=claim.outbox_id, attempt=claim.attempt, code=failure_code)
+    trace(event, corr, flow=flow, outbox=claim.outbox_id, attempt=claim.attempt, code=failure_code)
+    return result
+
+
+def process_due(*, limit=25, after_id=None):
     """Bounded single invocation; no daemon, automatic scheduler or HTTP API."""
     if type(limit) is not int or not 1 <= limit <= MAX_BATCH:
         raise ValueError("Worker limit must be between 1 and 100.")
     _require_delivery_enabled()
     results = {"delivered": 0, "retry": 0, "dead": 0, "lost_lease": 0}
     for _ in range(limit):
-        outcome = process_one()
+        outcome = process_one(after_id=after_id)
         if outcome == "empty":
             break
         results[outcome] += 1

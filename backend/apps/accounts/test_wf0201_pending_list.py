@@ -31,7 +31,9 @@ if not getattr(settings, "REGISTRATION_TEST_DATABASE", "").startswith("test_ctug
 
 URL = "/api/v1/admin/registration-requests/"
 PASSWORD = "Copper!River7799"
-ITEM_KEYS = {"account_id", "school_id", "full_name", "requested_role", "created_at", "email_verified"}
+# D-32 as amended by the owner on 24 Nov 2026 (commit bac9967): each item also carries the applicant's email
+# address on file (or null). Hashes, tokens, verification evidence and reviewer data stay excluded.
+ITEM_KEYS = {"account_id", "school_id", "full_name", "requested_role", "created_at", "email_verified", "email"}
 BASE_TIME = datetime(2026, 11, 1, 8, 0, tzinfo=timezone.utc)
 GATES_OFF = dict(
     WORKSPACE_REGISTRATION_REVIEW_LIST_ENABLED=False,
@@ -115,6 +117,8 @@ class PendingApplicationsListTests(TestCase):
     # --- Authorization -----------------------------------------------------------------
 
     def test_authorized_admin_lists_with_exact_envelope_and_no_store(self):
+        """CHANGED EXPECTATION (bac9967, owner-amended D-32): the exact item now includes the applicant's own
+        email address on file; the envelope, values and no-store header are otherwise unchanged."""
         target = self.applicant("7240001", first="Maria", middle="Luz", last="Santos", suffix="Jr.")
         response = self.get()
         self.assertEqual(response.status_code, 200, response.content)
@@ -125,7 +129,9 @@ class PendingApplicationsListTests(TestCase):
         self.assertEqual(payload["results"], [{
             "account_id": target.pk, "school_id": "7240001", "full_name": "Maria Luz Santos Jr.",
             "requested_role": "Student", "created_at": target.created_at.isoformat(), "email_verified": True,
+            "email": "applicant1@example.edu",
         }])
+        self.assertEqual(payload["results"][0]["email"], Account.objects.get(pk=target.pk).email)  # this applicant's own
 
     def test_technical_super_admin_inherits_only_through_admin_effective_permission(self):
         self.applicant("7240002")
@@ -363,17 +369,29 @@ class PendingApplicationsListTests(TestCase):
     # --- Data protection and failures ----------------------------------------------------
 
     def test_response_never_contains_email_secrets_or_reviewer_data(self):
-        target = self.applicant("7240801", email="private.person@example.edu")
+        """CHANGED EXPECTATION (bac9967, owner-amended D-32): the applicant's current email address is now an
+        intended field, so it is no longer treated as a secret. It must belong to the right applicant (null
+        when none is recorded), and every other private value stays out: verification evidence (the proof
+        address), password hash, reset/OTP token, rejection reason, session and reviewer data."""
+        target = self.applicant("7240801", email="private.person@example.edu", proof="earlier.proof@evidence.test")
+        other = self.applicant("7240802", email="")  # no address on file
         Account.objects.filter(pk=target.pk).update(
             password_reset_token="rv1:otp:0:0:0:SECRET-TOKEN-VALUE",
             password_reset_token_expires=BASE_TIME, rejection_reason="SECRET-REASON",
         )
         target.refresh_from_db()
         response = self.get()
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertIn("no-store", response["Cache-Control"])
+        rows = response.json()["results"]
+        for row in rows:
+            self.assertEqual(set(row), ITEM_KEYS)
+        emails = {row["account_id"]: row["email"] for row in rows}
+        self.assertEqual(emails, {target.pk: "private.person@example.edu", other.pk: None})  # each applicant's own
         body = response.content.decode()
-        self.assertEqual(set(response.json()["results"][0]), ITEM_KEYS)
-        for secret in ("private.person", "example.edu", "SECRET-TOKEN-VALUE", "SECRET-REASON",
-                       target.password, "pbkdf2", "sessionid", "reviewed", "is_staff", "password"):
+        for secret in ("earlier.proof", "evidence.test", "email_verified_address", "SECRET-TOKEN-VALUE", "SECRET-REASON",
+                       target.password, "pbkdf2", "sessionid", "csrftoken", "reviewed", "is_staff", "password",
+                       "token", "otp"):
             self.assertNotIn(secret, body)
 
     def test_database_failure_returns_generic_unavailable(self):

@@ -17,6 +17,11 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import include, path
 
+from apps.accounts.active_role_context_api import RoleContextSwitchView
+from apps.accounts.account_status_api import (
+    SchoolAccountDetailView, SchoolAccountHistoryView, SchoolAccountListView,
+)
+
 from apps.accounts.registration_review_api import (
     PendingRegistrationDetailView,
     PendingRegistrationRequestsView,
@@ -24,6 +29,10 @@ from apps.accounts.registration_review_api import (
 
 urlpatterns = [
     path('api/v1/auth/', include('apps.accounts.urls')),
+    # D-116: normal development route; view denies with 503 unless the
+    # explicit local role-context gate is on, and refuses protected executor.
+    path('api/v1/auth/role-context/', RoleContextSwitchView.as_view(),
+         name='workspace-role-context-switch-normal'),
     # WF-02.01 (D-31) list and WF-02.02 (D-37) detail: the ONLY two review routes, both GET-only and
     # behind the same read switch (default off). Approve/reject (WF-02.03/02.04) remain unmounted;
     # never include the isolated review URLconf here.
@@ -37,5 +46,17 @@ urlpatterns = [
         PendingRegistrationDetailView.as_view(),
         name='registration-review-detail',
     ),
+    # WF-02 read-only integration. Never include account_status_urls here: it also mounts writes.
+    path('api/v1/admin/school-accounts/', SchoolAccountListView.as_view(), name='school-accounts-list'),
+    path('api/v1/admin/school-accounts/<int:account_id>/', SchoolAccountDetailView.as_view(), name='school-accounts-detail'),
+    path('api/v1/admin/school-accounts/<int:account_id>/history/', SchoolAccountHistoryView.as_view(), name='school-accounts-history'),
+    # WF-11.01 Draft academic periods: every view answers 503 unless WORKSPACE_ACADEMIC_PERIODS_ENABLED
+    # is on; HDAC (academic.periods.manage, Admin assignment/context, Deny precedence) on every request.
+    # No activation, closure, archiving, fee or curriculum route exists.
+    path('api/v1/academic/', include('apps.academic.urls')),
+    # Semester organizational fee configuration: 503 unless WORKSPACE_SEMESTER_FEE_CONFIGURATION_ENABLED;
+    # approval also needs WORKSPACE_SEMESTER_FEE_APPROVAL_ENABLED. Exact finance.fee_schedule.manage via a
+    # genuine Admin role grant (not provided by the pinned v2.2 catalogue). No payment/obligation route.
+    path('api/v1/finance/', include('apps.finance.urls')),
     path('admin/', admin.site.urls),
 ]

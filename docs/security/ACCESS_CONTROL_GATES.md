@@ -1,9 +1,34 @@
 # Hybrid Dynamic Access Control — Release Gates
 
-**Status:** Catalogue V2 remains a **review proposal**, not an activation authorization.  
+**Current checkpoint:** WF-02 dashboard and isolated bulk-route integration, 24 November 2026, as described below. Historical catalogue proposals and local approvals do not authorize production operations.
 **Last planner run referenced:** 2026-11-08; pinned SHA-256 `56ccd699a127ac7a734bd53a2cb7d4a30a1d3953413e4c423897b4a9c9398b78`.
 
-## Catalogue planner snapshot
+## Development launcher — 24 November 2026
+
+`Start-CTUG-LAN.ps1` adds no settings profile, permission, route or bypass. LAN mode runs `config.settings` with the existing Option A gate (unchanged: `ctug_workspace`, loopback Django behind Vite, protected-writer flags refused) and opens only the default-off applicant and directory read gates. `-Local` runs the existing loopback decision profile. Feature selection is centralized in `backend/config/dev_features.py`; account-status writes and WF-03 governance are registered but not enabled in either mode. Every request still requires session, CSRF, an active Admin assignment, exact effective permission, Active Role scope and active services. A synthetic-database variant tried earlier the same day was removed; no grants, migrations or records were created in `ctug_workspace`.
+
+## WF-02 operational access — 23 November 2026
+
+| Actor/context | Operational access | Required authority and limitations |
+| --- | --- | --- |
+| School Admin (`Admin`) | Applicant list/detail, eligible school-account directory/detail/history | Approved/active Workspace identity, active stored Admin assignment, both required services active, exact `accounts.registration_requests.read` or `accounts.school_accounts.read`, read gate enabled |
+| Technical Super Admin active context | Same shared operational module without switching to School Admin | Inherits only stored grants from an actually assigned active Admin role, validated afresh by `allowed_role_ids`; no governance-role shortcut and no unrestricted protected-identity inventory |
+| Student or Instructor active context | Account Management denied, including on a multi-role administrative account selecting Instructor | Current server-selected role restricts permissions; account-wide Deny wins. Ordinary direct Grants do not replace the mandatory Admin assignment |
+| Django framework operator | No Workspace Account Management authority through framework flags | Framework administration/provisioning follows its separate protected process |
+
+Approval, rejection, suspension and activation require their exact `accounts.registration_requests.approve`, `.reject`, `accounts.school_accounts.suspend`, `.activate` permissions. Normal routes mount none of these writes. Isolated review gates, locked target/state checks, CSRF and transaction/audit controls remain authoritative. Approval does not provision Technical Super Admin; status management excludes administrator/governance/framework targets and the actor. Rejection preserves durable delivery intent across deletion and never reactivates rejected registrations.
+
+Bulk applicant approval/rejection introduces no bulk permission or role-name bypass: it requires the same exact action permission and active Admin assignment as the corresponding individual decision, rechecked for each explicit applicant ID. The bounded endpoint is mounted only through isolated local-review/sandbox URLconfs; the narrower decision-local profile omits account-status and WF-03 mutation routes. It remains absent from normal URL configuration and default-off. Each successful item uses an independent locked transaction with its own audit and encrypted outbox row; an uncertain result stops the batch without automatic replay. Since 24 November 2026 a development outbox key (v1) is provisioned in the git-ignored `backend/.env`, so the loopback decision profile (`Start-CTUG-LAN.ps1 -Local`) offers individual and bulk decisions to the exact-permission holders; LAN mode still mounts no decision route. Outbox queueing does not itself authorize a decision or prove email delivery; SMTP worker delivery is separately gated.
+
+`WORKSPACE_ACCOUNT_DIRECTORY_ENABLED` independently opens read-only school-account APIs; `WORKSPACE_REGISTRATION_REVIEW_LIST_ENABLED` opens applicant reads. Both default off. Frontend read flags control integration only. Action controls also require `X-Workspace-Available-Actions` from the authorized detail response, effective permission hints and separate mutation build flags; the server advertises no actions for absent routes, disabled gates or an enabled protected executor. Availability hints are not transaction authorization.
+
+The provisioning/release safeguard now tolerates only the five exact read paths/classes/names, with no write handlers or initialization overrides, no duplicate mount and no orphan detail/history. Both normal read gates must remain off during provisioning. Approval/rejection/status writes and disguised, moved or duplicated review routes remain refused. No metadata initializer, grant command, service activation or privileged executor operation was executed for this task.
+
+WF-03 governance retains its separate permissions, active-role rules, URL configuration and protected executor boundaries. No access-control route, grant, role binding, permission catalogue pin, administrator identity or migration is activated by WF-02 integration. Shared unencrypted HTTP is not approved for real applicant information or sensitive account operations. Network isolation/HTTPS, target-database permission readiness and explicit release decisions remain prerequisites. Automated synthetic tests do not replace human approval.
+
+See `../testing/TEST_RESULTS.md` for current test evidence. The November 8 planner snapshot and dated decisions below remain historical records, not a statement that later catalogue or local-provisioning work never occurred.
+
+## Catalogue planner snapshot (historical, 8 November 2026)
 
 - Proposed: 10 services, 95 permissions, 106 role-permission bindings, 6 roles, 1 retired definition tombstone.
 - Existing role matches: Student, Instructor, Treasurer, Admin.
@@ -25,6 +50,12 @@ The original planner marked the following concerns blocked; see the source manif
 8. Authentication/audit source definitions, retention/access, unknown-subject failure events, and session revocation or step-up design.
 9. Framework flags/admin-site restrictions and recovery boundaries (schema changes handled separately).
 10. Business-specific finance, signatures, ratings, messaging, reports, privacy, settings readiness, and service activation.
+
+**Owner amendment (27 Nov 2026, project governance):** local development activation of the prepared
+catalogue v2.1, v2.2 and v2.3 changes may proceed under explicit project-owner authorization
+([record](WF11_Owner_Local_Development_Authorization_2026-11-27.md)). Independent approval (item 5) remains
+mandatory for production release, its records stay OPEN, and owner-authorized local activation is never
+represented as independent security approval.
 
 **Additionally blocked by planner:** initialization, grants, service activation, live mutations, administrator provisioning (for the catalogue workflow), first-operator attribution, independent review evidence, effective-last-operator, object authorization, session revocation, authentication events, and Django superuser changes.
 

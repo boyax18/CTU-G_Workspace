@@ -6,6 +6,8 @@ activate services, role bindings, URLs, or live account decisions.
 """
 
 import json
+import os
+from unittest.mock import patch
 
 from django.conf import settings
 from django.core.cache import cache
@@ -18,7 +20,7 @@ from apps.access_control.models import (
     RolePermission, Service,
 )
 from .models import Account
-from .rejection_test_support import rejection_outbox
+from .rejection_test_support import fresh_test_key, rejection_outbox
 
 
 if (
@@ -63,7 +65,9 @@ class RegistrationReviewP4LiveRoutingLockTests(SimpleTestCase):
     ROOT_URLCONF="apps.accounts.registration_review_urls",
     WORKSPACE_REGISTRATION_REVIEW_API_ENABLED=True,
     WORKSPACE_REGISTRATION_APPROVAL_ENABLED=True,
-    WORKSPACE_REGISTRATION_OUTBOX_ENABLED=False,
+    WORKSPACE_REGISTRATION_OUTBOX_ENABLED=True,
+    WORKSPACE_OUTBOX_ACTIVE_KEY_VERSION="v1",
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
     WORKSPACE_REGISTRATION_REVIEW_NOTIFICATIONS_ENABLED=False,
 )
 class RegistrationReviewP4HTTPContractTests(TestCase):
@@ -95,6 +99,9 @@ class RegistrationReviewP4HTTPContractTests(TestCase):
             RolePermission.objects.create(role=cls.admin_role, permission=perm, is_active=True)
 
     def setUp(self):
+        self.outbox_key = patch.dict(os.environ, {"WORKSPACE_OUTBOX_KEK_V1_B64": fresh_test_key()})
+        self.outbox_key.start()
+        self.addCleanup(self.outbox_key.stop)
         cache.clear()
         self.client = Client(enforce_csrf_checks=True)
         self.client.force_login(self.admin)
@@ -135,14 +142,16 @@ class RegistrationReviewP4HTTPContractTests(TestCase):
         self.assertEqual(payload["page_size"], 20)
         self.assertEqual(len(payload["results"]), 1)
         item = payload["results"][0]
-        # WF-02.01 D-32: name and proof state added; still no email address.
-        self.assertEqual(set(item), {"account_id", "school_id", "full_name", "requested_role", "created_at", "email_verified"})
+        # WF-02.01 D-32 (amended 24 Nov 2026 by the owner): name, proof state and the email address on file.
+        self.assertEqual(set(item), {"account_id", "school_id", "full_name", "requested_role", "created_at",
+                                     "email_verified", "email"})
+        self.assertEqual(item["email"], self.pending.email or None)
         self.assertEqual(item["account_id"], self.pending.pk)
         self.assertEqual(item["school_id"], "P4-CONTRACT-PENDING")
         self.assertEqual(item["requested_role"], "Student")
         self.assertIn("T", item["created_at"])
-        self.assertNotIn("email", item)
-        self.assertNotIn("password_hash", item)
+        for private in ("password_hash", "password", "email_verified_address", "password_reset_token"):
+            self.assertNotIn(private, item)
 
     def test_pending_list_page_two_and_empty_page_are_bounded(self):
         for number in range(20):
@@ -183,7 +192,9 @@ class RegistrationReviewP4HTTPContractTests(TestCase):
     def test_approve_with_attestation_returns_exact_decision_and_audit(self):
         response = self.post("approve", APPROVAL_BODY)
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(response.json(), {"account_id": self.pending.pk, "status": "Approved"})
+        self.assertEqual(response.json(), {
+            "account_id": self.pending.pk, "status": "Approved", "notification": "queued",
+        })
         self.pending.refresh_from_db()
         self.assertEqual(self.pending.request_status, "Approved")
         self.assertTrue(self.pending.is_active)

@@ -29,13 +29,16 @@ from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 
 from . import recovery_mail, session_revocation
+from .email_trace import new_correlation_id, trace
 from .email_identity import normalize_account_email
 from .models import Account
 from .session_auth import WorkspaceSessionAPI
 
 logger = logging.getLogger(__name__)
 
-NEUTRAL_REQUEST = "If an eligible account uses this email, we sent a 6-digit code. It expires in 10 minutes."
+# 25 Nov 2026: neutral AND honest: an accepted request is not a delivered email.
+NEUTRAL_REQUEST = ("If an eligible account uses this email, a 6-digit code is on its way. "
+                   "It can take a few minutes to arrive and expires in 10 minutes.")
 CODE_INVALID = "The code is incorrect or has expired."
 TICKET_INVALID = "Your verification has expired. Request a new code."
 PASSWORD_FIELD_TEXT = "Choose a stronger password using the requirements shown."
@@ -160,6 +163,41 @@ def eligible_account_queryset():
     ).distinct()
 
 
+def ineligible_reason(email):
+    """Server-log diagnostics only (never an API response): why D-21 refused this address.
+
+    Returns a fixed reason code; no identity, address or account id is ever part of it.
+    """
+    matches = list(Account.objects.filter(email__iexact=email)[:2])
+    if not matches:
+        return "no_account"
+    if len(matches) > 1:
+        return "ambiguous"
+    account = matches[0]
+    if account.is_staff or account.is_superuser:
+        return "framework_admin"
+    if account.request_status != "Approved":
+        return "not_approved"
+    if not account.is_active:
+        return "inactive"
+    if not account.role_assignments.filter(role__is_active=True).exists():
+        return "no_active_role"
+    if account.email_verified_at is None or not account.email_verified_address:
+        return "email_unverified"
+    if account.email_verified_address.lower() != (account.email or "").lower():
+        return "proof_mismatch"
+    return "changed_during_request"
+
+
+def _first_name(account):
+    """Greeting only. A missing profile simply means a neutral greeting."""
+    try:
+        name = (account.profile.first_name or "").strip()
+    except Exception:
+        return None
+    return name[:100] or None
+
+
 def _lock_eligible(email):
     """Inside a transaction: lock and return the one eligible account using `email`, or None."""
     ids = list(eligible_account_queryset().filter(email__iexact=email).values_list("pk", flat=True)[:2])
@@ -194,6 +232,28 @@ class _Record:
         return ":".join([RECORD_VERSION, self.state, str(self.attempts), str(self.window_start), str(self.issued_at), self.digest])
 
 
+def reset_challenge_state(account, challenge_issued_at, code):
+    """Is this queued code still the account's CURRENT live reset challenge?
+
+    Returns ("current", expires_epoch) or ("expired" | "superseded", None). Superseded covers a
+    resend (new issued_at), a verified/locked challenge, a changed password or email, and an
+    account that is no longer eligible. Used by the durable sender before every attempt.
+    """
+    account = Account.objects.filter(pk=account.pk).first()
+    if account is None or not eligible_account_queryset().filter(pk=account.pk).exists():
+        return "superseded", None
+    record = _Record.load(account.password_reset_token)
+    if record is None or record.state != "otp" or record.issued_at != challenge_issued_at:
+        return "superseded", None
+    if not hmac.compare_digest(record.digest, _code_digest(account, record, code)):
+        return "superseded", None
+    p = _policy()
+    expires_at = min(record.issued_at + p["code"], record.window_start + p["window"])
+    if record.attempts >= p["attempts"] or _now() >= expires_at:
+        return "expired", None
+    return "current", expires_at
+
+
 def _code_digest(account, record, code):
     return _digest("password-recovery-otp",
                    f"{account.pk}:{record.window_start}:{record.issued_at}:{account.password}:{account.email.lower()}:{code}")
@@ -209,6 +269,29 @@ def _save(account, record, expires_at):
     account.password_reset_token_expires = (
         datetime.fromtimestamp(expires_at, tz=dt_timezone.utc) if record and expires_at else None)
     account.save(update_fields=["password_reset_token", "password_reset_token_expires"])
+
+
+def issue_ticket(account, now=None, record=None):
+    """Turn an eligible, locked account's recovery state into a single-use 10-minute ticket.
+
+    Shared by the code step (which passes its OTP record, keeping its D-26 window and attempt
+    count exactly as before) and the assisted-recovery step (fresh record). One ticket system.
+    Returns the ticket for the HttpOnly cookie; only its keyed digest is stored.
+    """
+    now = _now() if now is None else now
+    ticket = secrets.token_urlsafe(32)
+    record = record or _Record("ticket", 0, now, now, "")
+    record.state, record.issued_at = "ticket", now
+    record.digest = _ticket_digest(account, record, ticket)
+    _save(account, record, now + TICKET_SECONDS)
+    return ticket
+
+
+def ticket_response(ticket):
+    response = Response({"status": "verified"})
+    response.set_cookie(TICKET_COOKIE, ticket, max_age=TICKET_SECONDS, httponly=True,
+                        secure=settings.SESSION_COOKIE_SECURE, samesite="Strict", path=TICKET_COOKIE_PATH)
+    return response
 
 
 def _recovery_unavailable():
@@ -253,9 +336,14 @@ class PasswordResetRequestView(WorkspaceSessionAPI):
         email = normalize_account_email(serializer.validated_data["email"])
         _enforce_identity_budget(email, "request", REQUEST_IDENTITY_RATES)
         p = _policy()
+        corr = new_correlation_id()
+        trace("request_accepted", corr, flow="reset_code")
         try:
             with transaction.atomic():
                 account = _lock_eligible(email)
+                if account is None:
+                    # Server log only; the HTTP response below stays identical (no enumeration).
+                    trace("account_ineligible", corr, flow="reset_code", code=ineligible_reason(email))
                 if account is not None:
                     now = _now()
                     record = _Record.load(account.password_reset_token)
@@ -268,15 +356,11 @@ class PasswordResetRequestView(WorkspaceSessionAPI):
                         record.state, record.issued_at = "otp", now
                         record.digest = _code_digest(account, record, code)
                         _save(account, record, min(now + p["code"], window_end))
-                        recipient, minutes = account.email, max(1, p["code"] // 60)
-                        transaction.on_commit(lambda: recovery_mail.enqueue(
-                            "reset_code",
-                            "CTU-G Workspace password reset code",
-                            f"Your CTU-G Workspace password reset code is {code}.\n\n"
-                            f"It expires in {minutes} minutes. Do not share it with anyone.\n\n"
-                            "If you did not request this, ignore this email.",
-                            recipient,
-                        ))
+                        trace("otp_created", corr, flow="reset_code")
+                        # Durable, encrypted, bound to THIS challenge; sent after commit and
+                        # re-validated before every attempt (a superseded code is never mailed).
+                        recovery_mail.queue("reset_code", account, code=code,
+                                            challenge_issued_at=record.issued_at, correlation_id=corr)
         except Exception as exc:
             # Never reveal the target identity or code to API callers or logs.
             logger.warning("Workspace password recovery request could not be completed (%s).", type(exc).__name__)
@@ -327,17 +411,13 @@ class PasswordResetVerifyView(WorkspaceSessionAPI):
                     _save(account, record, record.window_start + p["window"] if record.state == "locked"
                           else min(record.issued_at + p["code"], record.window_start + p["window"]))
                     return _code_invalid()
-                ticket = secrets.token_urlsafe(32)
-                record.state, record.issued_at = "ticket", now
-                record.digest = _ticket_digest(account, record, ticket)
-                _save(account, record, now + TICKET_SECONDS)
+                # Receipt proven for THIS challenge's message (server log only; response unchanged).
+                recovery_mail.confirm_receipt(account, "reset_code", record.issued_at)
+                ticket = issue_ticket(account, now, record)
         except DatabaseError:
             logger.warning("Workspace password recovery verification database error.")
             return _recovery_unavailable()
-        response = Response({"status": "verified"})
-        response.set_cookie(TICKET_COOKIE, ticket, max_age=TICKET_SECONDS, httponly=True,
-                            secure=settings.SESSION_COOKIE_SECURE, samesite="Strict", path=TICKET_COOKIE_PATH)
-        return response
+        return ticket_response(ticket)
 
 
 class PasswordResetConfirmView(WorkspaceSessionAPI):
@@ -387,16 +467,8 @@ class PasswordResetConfirmView(WorkspaceSessionAPI):
                 # SR-1: the new password already ends old sessions; the counter also means restoring an
                 # old password hash alone cannot revive them. _lock_eligible already holds this row's lock.
                 session_revocation.advance(account.pk)
-                recipient = account.email
-                # D-22: queued only if the password update commits.
-                transaction.on_commit(lambda: recovery_mail.enqueue(
-                    "password_changed",
-                    "CTU-G Workspace password changed",
-                    "The password for your CTU-G Workspace account was just changed.\n\n"
-                    "If you made this change, no action is needed. "
-                    "If you did not, contact support immediately.",
-                    recipient,
-                ))
+                # D-22: durably queued in the same transaction, so it exists only if the change commits.
+                recovery_mail.queue("password_changed", account)
         except DatabaseError:
             logger.warning("Workspace password recovery confirmation database error.")
             return _recovery_unavailable()

@@ -17,7 +17,8 @@ const anonymous = { authenticated: false };
 const row = (n, overrides = {}) => ({
   account_id: 5000 + n, school_id: `72400${String(n).padStart(2, '0')}`,
   full_name: `Applicant ${n} Santos`, requested_role: n % 2 ? 'Instructor' : 'Student',
-  created_at: '2026-11-10T09:15:00+08:00', email_verified: n % 3 !== 0, ...overrides,
+  created_at: '2026-11-10T09:15:00+08:00', email_verified: n % 3 !== 0,
+  email: n % 3 === 0 ? null : `applicant${n}@example.edu`, ...overrides,
 });
 const page = (results, number = 1, hasNext = false) => ({ results, page: number, page_size: 20, has_next: hasNext });
 
@@ -46,7 +47,7 @@ const heading = (page) => page.getByRole('heading', { name: 'Pending application
 // Tests therefore assert on requests made after the initial render.
 const initialOnly = (lists) => lists.length >= 1 && lists.every((query) => query === '?page=1&status=Pending');
 
-test('an authorized reviewer sees the read-only list with name, role, date, proof and status only', async () => {
+test('an authorized reviewer sees the list and no decision controls without decision availability', async () => {
   const fake = server(() => [page([
     row(1),
     row(3, { full_name: null }),
@@ -57,13 +58,17 @@ test('an authorized reviewer sees the read-only list with name, role, date, proo
     const table = page.getByRole('table');
     await table.waitFor();
     const text = await table.innerText();
-    for (const expected of ['7240001', 'Applicant 1 Santos', 'Instructor', 'Nov 10, 2026', 'Email verified',
-      'No email proof on record', 'Not recorded', 'Maria Luz Santos Jr.', 'Pending review']) {
+    for (const expected of ['7240001', 'Applicant 1 Santos', 'Instructor', 'Nov 10, 2026', 'applicant1@example.edu',
+      'Not recorded', 'Maria Luz Santos Jr.', 'Pending review']) {
       assert.ok(text.includes(expected), `missing ${expected}`);
     }
     assert.equal(await page.locator('time[datetime="2026-11-10T09:15:00+08:00"]').first().count(), 1);
-    // Strictly read-only: no decision controls anywhere.
-    for (const name of [/approve/i, /reject/i, /delete/i, /confirm/i]) {
+    // Without decision availability there are no selection checkboxes and no decision toolbar.
+    assert.equal(await page.getByRole('checkbox').count(), 0);
+    for (const name of [/^Approve/, /^Reject/, 'Unselect All']) {
+      assert.equal(await page.getByRole('button', { name }).count(), 0);
+    }
+    for (const name of [/delete/i, /confirm/i]) {
       assert.equal(await page.getByRole('button', { name }).count(), 0);
     }
     const body = await page.locator('body').innerText();
@@ -76,28 +81,31 @@ test('an authorized reviewer sees the read-only list with name, role, date, proo
   }, VIEW);
 });
 
-test('search, filters and sort go to the server only when applied, never per keystroke', async () => {
+test('search is debounced, dropdowns apply at once, and every control combines into one server query', async () => {
   const fake = server((query) => [page(query.includes('q=') ? [row(2)] : [row(1), row(2)])]);
   await scene(fake.handle, async (page) => {
     await page.getByRole('table').waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Apply filters' }).count(), 0);
     const baseline = fake.state.lists.length;
     const search = page.getByLabel('Search CTU-G ID or name');
-    await search.pressSequentially('  santos ');
+    await search.pressSequentially('  santos ', { delay: 40 });
+    await until(() => fake.state.lists.length === baseline + 1, 'one debounced search request');
+    await page.waitForTimeout(500);
+    assert.equal(fake.state.lists.length, baseline + 1, 'typing sends one request after the pause, not one per keystroke');
+    assert.equal(fake.state.lists.at(-1), '?page=1&status=Pending&q=santos');
     await page.getByLabel('Requested role').selectOption('Instructor');
-    await page.getByLabel('Email proof').selectOption('legacy');
+    await until(() => fake.state.lists.at(-1) === '?page=1&status=Pending&q=santos&role=Instructor', 'role applies at once');
+    assert.equal(await page.getByLabel('Email proof').count(), 0, 'the email-proof filter was removed');
     await page.getByLabel('Sort by').selectOption('-submitted');
-    await page.waitForTimeout(300);
-    assert.equal(fake.state.lists.length, baseline, 'typing and selecting must not send requests');
-    await page.getByRole('button', { name: 'Apply filters' }).click();
+    await until(() => fake.state.lists.at(-1) === '?page=1&status=Pending&q=santos&role=Instructor&sort=-submitted', 'sort applies at once');
     await page.getByText('7240002').first().waitFor();
-    assert.equal(fake.state.lists.at(-1), '?page=1&status=Pending&q=santos&role=Instructor&proof=legacy&sort=-submitted');
-    assert.equal(await search.inputValue(), 'santos');
-    // Enter in the search box also applies.
+    assert.equal(await search.inputValue(), '  santos ', 'the input is never rewritten while typing');
+    // Enter applies immediately; clearing the search restores the unsearched results.
     await search.fill('7240');
     await search.press('Enter');
-    await until(() => fake.state.lists.length === baseline + 2, 'Enter to apply');
-    await page.getByText('7240002').first().waitFor();
-    assert.equal(fake.state.lists.at(-1), '?page=1&status=Pending&q=7240&role=Instructor&proof=legacy&sort=-submitted');
+    await until(() => fake.state.lists.at(-1) === '?page=1&status=Pending&q=7240&role=Instructor&sort=-submitted', 'Enter applies');
+    await search.fill('');
+    await until(() => fake.state.lists.at(-1) === '?page=1&status=Pending&role=Instructor&sort=-submitted', 'cleared search');
   }, VIEW);
 });
 
@@ -108,11 +116,11 @@ test('invalid search text is refused in the browser without a request', async ()
     const baseline = fake.state.lists.length;
     const search = page.getByLabel('Search CTU-G ID or name');
     await search.fill('Ñame');
-    await page.getByRole('button', { name: 'Apply filters' }).click();
     await page.getByRole('alert').filter({ hasText: 'no accents' }).waitFor();
     assert.equal(await search.getAttribute('aria-invalid'), 'true');
-    assert.ok(await search.evaluate((element) => element === document.activeElement));
+    await page.waitForTimeout(400);
     assert.equal(fake.state.lists.length, baseline);
+    await page.getByRole('table').waitFor(); // the current results stay
   }, VIEW);
 });
 
@@ -121,12 +129,28 @@ test('empty and filtered-empty states are distinct, and Clear filters restores t
   await scene(fake.handle, async (page) => {
     await page.getByRole('heading', { name: 'No pending applications.' }).waitFor();
     await page.getByLabel('Requested role').selectOption('Student');
-    await page.getByRole('button', { name: 'Apply filters' }).click();
     await page.getByRole('heading', { name: 'No applications match these filters.' }).waitFor();
-    await page.getByRole('button', { name: 'Clear filters' }).first().click();
+    assert.equal(await page.getByRole('button', { name: 'Clear filters' }).count(), 1, 'one Clear filters button only');
+    await page.getByRole('button', { name: 'Clear filters' }).click();
     await page.getByRole('heading', { name: 'No pending applications.' }).waitFor();
     assert.equal(fake.state.lists.at(-1), '?page=1&status=Pending');
     assert.equal(await page.getByLabel('Requested role').inputValue(), '');
+  }, VIEW);
+});
+
+test('a filter change returns to page 1', async () => {
+  const fake = server((query) => {
+    if (query.includes('page=2')) return [page([row(21)], 2, false)];
+    return [page(Array.from({ length: 20 }, (_, i) => row(i + 1)), 1, true)];
+  });
+  await scene(fake.handle, async (page) => {
+    await page.getByRole('table').waitFor();
+    await page.getByRole('button', { name: 'Next' }).click();
+    await until(() => fake.state.lists.at(-1) === '?page=2&status=Pending', 'page 2');
+    await page.getByText('Page 2', { exact: true }).waitFor();
+    await page.getByLabel('Requested role').selectOption('Student');
+    await until(() => fake.state.lists.at(-1) === '?page=1&status=Pending&role=Student', 'reset to page 1');
+    await page.getByText('Page 1', { exact: true }).waitFor();
   }, VIEW);
 });
 
@@ -178,7 +202,7 @@ test('400, 429, 503 and malformed responses show fixed messages; Try again re-re
     [[{ error: { code: 'rate_limited', message: 'x' } }, 429], 'Too many requests.', true],
     [[{ error: { code: 'review_unavailable', message: PRIVATE_EMAIL } }, 503], 'Pending applications are not available right now.', true],
     [[{ ...page([row(1)]), total: 99 }, 200], 'Applications could not be loaded.', true],
-    [[page([{ ...row(1), email: PRIVATE_EMAIL }]), 200], 'Applications could not be loaded.', true],
+    [[page([{ ...row(1), password_hash: PRIVATE_EMAIL }]), 200], 'Applications could not be loaded.', true],
   ];
   for (const [reply, message, retry] of cases) {
     const fake = server(() => reply);
@@ -204,17 +228,14 @@ test('keyboard: the search form is reachable and operable without a pointer', as
     const baseline = fake.state.lists.length;
     await page.getByLabel('Search CTU-G ID or name').focus();
     const order = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 2; i++) {
       await page.keyboard.press('Tab');
-      order.push(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')
-        || document.activeElement?.closest('label')?.firstChild?.textContent?.trim() || document.activeElement?.textContent?.trim()));
+      order.push(await page.evaluate(() => document.activeElement?.closest('label')?.firstChild?.textContent?.trim()));
     }
-    assert.deepEqual(order.slice(0, 4), ['Requested role', 'Email proof', 'Sort by', 'Apply filters']);
+    assert.deepEqual(order, ['Requested role', 'Sort by']);
     await page.getByLabel('Requested role').focus();
     await page.keyboard.press('ArrowDown');
-    await page.getByRole('button', { name: 'Apply filters' }).focus();
-    await page.keyboard.press('Enter');
-    await until(() => fake.state.lists.length === baseline + 1, 'keyboard apply');
+    await until(() => fake.state.lists.length === baseline + 1, 'keyboard change applies');
     await page.getByRole('table').waitFor();
     assert.equal(fake.state.lists.at(-1), '?page=1&status=Pending&role=Student');
   }, VIEW);

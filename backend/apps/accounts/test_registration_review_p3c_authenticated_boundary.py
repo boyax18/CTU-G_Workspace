@@ -5,6 +5,8 @@ These tests mount the unexposed candidate URLconf inside Django's test process.
 """
 
 import json
+import os
+from unittest.mock import patch
 
 from django.conf import settings
 from django.core.cache import cache
@@ -18,7 +20,8 @@ from apps.access_control.models import (
 )
 
 from .models import Account
-from .rejection_test_support import rejection_outbox
+from .outbox_models import RegistrationNotificationOutbox
+from .rejection_test_support import fresh_test_key, rejection_outbox
 
 
 if (settings.SETTINGS_MODULE != "config.test_settings"
@@ -247,6 +250,15 @@ class RegistrationReviewP3CAuthenticatedBoundaryTests(TestCase):
         self.assert_still_pending()
 
     def test_valid_admin_approval_is_atomic_and_audited_in_test_database(self):
+        """CHANGED EXPECTATION (WF-02.03): an approval also queues the applicant's notice in the durable
+        outbox in the same transaction, so it now requires the outbox and a wrapping key
+        (registration_review.approval_notification_ready). Only this test enables them, with a fresh
+        random test key; the class keeps the outbox off for its refusal tests."""
+        with override_settings(WORKSPACE_REGISTRATION_OUTBOX_ENABLED=True, WORKSPACE_OUTBOX_ACTIVE_KEY_VERSION="v1"), \
+                patch.dict(os.environ, {"WORKSPACE_OUTBOX_KEK_V1_B64": fresh_test_key()}):
+            self._approve_once()
+
+    def _approve_once(self):
         response = self.post("approve", APPROVAL_BODY)
         self.assertEqual(response.status_code, 200, response.content)
         self.pending.refresh_from_db()
@@ -262,6 +274,9 @@ class RegistrationReviewP3CAuthenticatedBoundaryTests(TestCase):
         self.assertEqual(receipt.target_account_id, self.pending.pk)
         self.assertEqual(self.post("approve", APPROVAL_BODY).status_code, 404)
         self.assertEqual(AccessAuditLog.objects.count(), 1)
+        notice = RegistrationNotificationOutbox.objects.get()  # one notice, queued with the approval
+        self.assertEqual((notice.template_code, notice.delivery_status), ("registration.approved", "Pending"))
+        self.assertNotIn(b"p3c.pending@example.edu", bytes(notice.encrypted_recipient))  # never stored in plain text
 
     @rejection_outbox()  # WF-02.04 D-54 test correction
     def test_valid_admin_rejection_is_audited_without_role_assignment(self):

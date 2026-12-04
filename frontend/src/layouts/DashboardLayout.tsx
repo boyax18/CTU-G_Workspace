@@ -6,7 +6,9 @@ import ThemeProvider from '../contexts/ThemeProvider';
 import { DashboardContext } from '../contexts/DashboardContext';
 import type { DashboardSubpage } from '../contexts/DashboardContext';
 import DashboardShell from '../components/dashboard/DashboardShell';
-import { getWorkspaceSession } from '../features/auth/session';
+import { getWorkspaceSession, switchWorkspaceRole } from '../features/auth/session';
+import { ApiError } from '../api/client';
+import { ROLE_CONTEXT_SWITCHING_ENABLED } from '../features/dashboard/roleContextConfig';
 import { signOutMessage, signOutWorkspace } from '../features/auth/signOut';
 import { useSessionRevalidation } from '../hooks/useSessionRevalidation';
 import type { AuthenticatedWorkspaceSession } from '../features/auth/session';
@@ -16,6 +18,7 @@ import {
   getDashboardView,
 } from '../features/dashboard/navigation';
 import type { DashboardView } from '../features/dashboard/navigation';
+import { StudentDashboardGateProvider } from '../features/onboarding/StudentDashboardGate';
 
 type ScreenState =
   | { status: 'loading' }
@@ -34,6 +37,8 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const [subpage, setSubpage] = useState<DashboardSubpage | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState('');
+  const [switchingRole, setSwitchingRole] = useState(false);
+  const [roleSwitchError, setRoleSwitchError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -55,10 +60,12 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('popstate', onHistory);
   }, []);
 
-  const navigate = useCallback((next: DashboardView) => {
+  const navigate = useCallback((next: DashboardView, options?: { replace?: boolean }) => {
     if (state.status !== 'ready' || !canOpenDashboardView(next, state.session.permissions)) return;
     const nextUrl = getDashboardHref(next);
-    window.history.pushState(null, '', nextUrl);
+    // A routing redirect replaces the entry, so Back never returns to a view that redirects again.
+    if (options?.replace) window.history.replaceState(null, '', nextUrl);
+    else window.history.pushState(null, '', nextUrl);
     setView(next);
     setSearch(window.location.search);
     setSubpage(null);
@@ -110,6 +117,36 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     setSigningOut(false);
   }, [signingOut]);
 
+  const switchRole = useCallback(async (roleId: number) => {
+    if (!ROLE_CONTEXT_SWITCHING_ENABLED || switchingRole || state.status !== 'ready'
+        || !state.session.role_context?.choices.some((r) => r.role_id === roleId)) return;
+    setSwitchingRole(true);
+    setRoleSwitchError('');
+    try {
+      const updated = await switchWorkspaceRole(roleId);
+      // Use only freshly returned server permission hints after a confirmed switch.
+      setState({ status: 'ready', session: updated });
+      window.history.replaceState(null, '', getDashboardHref('overview'));
+      setView('overview');
+      setSearch(window.location.search);
+      setSubpage(null);
+    } catch (error) {
+      // Never display a role until a server response confirms it. A failed POST
+      // may have an ambiguous outcome, so re-read the session for truth.
+      const message = error instanceof ApiError && error.status === 503
+        ? 'Role switching is unavailable in the current server configuration.'
+        : error instanceof ApiError && error.status === 403
+          ? 'Role switch was refused by the security check. Refresh the page and try again.'
+          : error instanceof ApiError && error.status === 401
+            ? 'Your session has ended. Sign in again to switch roles.'
+            : 'Role switch not confirmed. Check the current role and try again.';
+      setRoleSwitchError(message);
+      recheckSession();
+    } finally {
+      setSwitchingRole(false);
+    }
+  }, [switchingRole, state, recheckSession]);
+
   const session = state.status === 'ready' ? state.session : null;
   const value = useMemo(
     () => session ? { session, view, navigate, search, openSubpage, subpage, setSubpage } : null,
@@ -152,6 +189,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider>
       <DashboardContext.Provider value={value}>
+        <StudentDashboardGateProvider session={session}>
         <DashboardShell
           session={session}
           view={view}
@@ -162,9 +200,13 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           signOut={signOut}
           signingOut={signingOut}
           signOutError={signOutError}
+          switchingRole={switchingRole}
+          roleSwitchError={roleSwitchError}
+          switchRole={(roleId) => { void switchRole(roleId); }}
         >
           {children}
         </DashboardShell>
+        </StudentDashboardGateProvider>
       </DashboardContext.Provider>
     </ThemeProvider>
   );

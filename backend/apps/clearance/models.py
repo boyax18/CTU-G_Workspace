@@ -5,7 +5,7 @@ One ``SemesterClearance`` per Student semester participation (UNIQUE), starting 
 one per confirmed enrolled subject (its real assigned Instructor), one Treasurer organizational-fee
 sign-off and one School Admin final approval. A requirement is not a signature: nothing here signs,
 approves or clears; "Cleared" means every requirement signed plus final approval, which only a future
-WF-06 signing workflow may record. Not registered in Django Admin.
+WF-06 signing workflow may record. Django Admin exposes pending configuration and evidence.
 """
 
 from django.conf import settings
@@ -53,6 +53,10 @@ class SemesterClearance(models.Model):
                            | Q(status=ClearanceStatus.CLEARED, cleared_at__isnull=False)),
                 name="clearance_status_consistent"),
         ]
+
+
+    def __str__(self):
+        return f"{self.student} — {self.semester}"
 
 
 class ClearanceRequirement(models.Model):

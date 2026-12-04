@@ -172,6 +172,10 @@ class AccountPermission(models.Model):
         ]
 
 
+    def __str__(self):
+        return f"{self.account} — {self.permission} ({self.effect})"
+
+
 class AccountPermissionRoleScope(models.Model):
     """One active-role binding for an account-specific Grant (WF-03.03).
 

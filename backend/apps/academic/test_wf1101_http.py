@@ -134,13 +134,13 @@ class RouteSurfaceTests(SimpleTestCase):
         from config.review_decision_local_urls import urlpatterns as local  # -Local profile includes config.urls
         self.assertTrue(any(isinstance(p, URLResolver) and str(p.pattern) == "api/v1/academic/" for p in local))
 
-    def test_gates_default_off_and_no_unrestricted_admin_write_path(self):
+    def test_workspace_gates_default_off_with_separate_framework_admin(self):
         import config.settings as base
         self.assertIs(base.WORKSPACE_ACADEMIC_PERIODS_ENABLED, False)
         self.assertIs(base.WORKSPACE_ACADEMIC_PERIOD_TRANSITIONS_ENABLED, False)
         self.assertIs(base.WORKSPACE_ACADEMIC_PERIOD_CORRECTIONS_ENABLED, False)
         for model in (SchoolYear, Semester, AcademicPeriodAuditLog):
-            self.assertFalse(admin.site.is_registered(model))
+            self.assertTrue(admin.site.is_registered(model))
 
     def test_launcher_approves_every_academic_settings_feature_for_the_local_mode_only(self):
         """Owner-authorized local activation (phases 1-2 on 26 Nov 2026; catalogue v2.3 features on 27 Nov 2026

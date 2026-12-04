@@ -50,7 +50,7 @@ from .role_management import (
     ADMIN, ADMIN_ASSIGNMENT_CODE, FRAMEWORK_ASSIGN_ACTION, FRAMEWORK_REVOKE_ACTION, INSTRUCTOR, ROLE_REASON, TECHNICAL,
     RoleChangeConflict, RoleChangeDenied, RoleChangeUnavailable, admin_revocation_refusal, effective_holders,
     is_eligible_account, lock_state, refuse_while_protected_writer_enabled, require_mysql_read_committed, role_row,
-    snapshot,
+    framework_assignment_receipt,
 )
 from .technical_admin import has_technical_authority
 from .writer_boundary import writer_atomic
@@ -379,8 +379,7 @@ def _ensure_governance(operator, services):
 def _add(operator, target, role):
     _require_authorized(operator=operator, target=target)
     row = AccountRole.objects.using(DEFAULT_DB_ALIAS).create(account=target, role=role, assigned_by=operator)
-    record_access_audit_receipt(actor=operator, target=target, role=role, action=FRAMEWORK_ASSIGN_ACTION, old_value=None,
-                                new_value=snapshot(target.pk, role, row.pk), reason=ROLE_REASON)
+    framework_assignment_receipt(operator, row, grant=True, record=record_access_audit_receipt)
 
 
 def _remove(operator, target, role, assignment):
@@ -389,8 +388,7 @@ def _remove(operator, target, role, assignment):
                                                                  role_id=role.pk).delete()
     if deleted != 1:
         raise RoleChangeUnavailable("The role assignment could not be changed.")
-    record_access_audit_receipt(actor=operator, target=target, role=role, action=FRAMEWORK_REVOKE_ACTION,
-                                old_value=snapshot(target.pk, role, assignment.pk), new_value=None, reason=ROLE_REASON)
+    framework_assignment_receipt(operator, assignment, grant=False, record=record_access_audit_receipt)
 
 
 def configure_role(*, operation, operator_school_id, operator_password, target_id, confirmation):

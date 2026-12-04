@@ -14,7 +14,12 @@
 | School Admin (`Admin`) | Applicant list/detail, eligible school-account directory/detail/history | Approved/active Workspace identity, active stored Admin assignment, both required services active, exact `accounts.registration_requests.read` or `accounts.school_accounts.read`, read gate enabled |
 | Technical Super Admin active context | Same shared operational module without switching to School Admin | Inherits only stored grants from an actually assigned active Admin role, validated afresh by `allowed_role_ids`; no governance-role shortcut and no unrestricted protected-identity inventory |
 | Student or Instructor active context | Account Management denied, including on a multi-role administrative account selecting Instructor | Current server-selected role restricts permissions; account-wide Deny wins. Ordinary direct Grants do not replace the mandatory Admin assignment |
-| Django framework operator | No Workspace Account Management authority through framework flags | Framework administration/provisioning follows its separate protected process |
+| Django framework operator | No Workspace Account Management authority through framework flags | Active staff superusers administer records at `/admin/` using Django model permissions |
+
+SA-01 authorizes Django Admin CRUD independently of Workspace role context and
+HDAC. Workspace grants and denials still apply to the dashboard and API.
+Database privileges, foreign keys and immutable evidence still govern writes.
+See the [Django Admin walkthrough](../setup/DEVELOPMENT_SETUP.md#administer-workspace-data-in-django-admin).
 
 Approval, rejection, suspension and activation require their exact `accounts.registration_requests.approve`, `.reject`, `accounts.school_accounts.suspend`, `.activate` permissions. Normal routes mount none of these writes. Isolated review gates, locked target/state checks, CSRF and transaction/audit controls remain authoritative. Approval does not provision Technical Super Admin; status management excludes administrator/governance/framework targets and the actor. Rejection preserves durable delivery intent across deletion and never reactivates rejected registrations.
 
@@ -89,7 +94,7 @@ A smaller activation scope would require an explicit, versioned, approved catalo
 
 The target model: an approved Instructor may acquire School Admin (`Admin`) through an authorized Technical Super Admin or Django Superuser; only Django Superuser can grant/revoke the Technical Super Admin role. Django Superuser may configure system data and any role, **but only through reviewed, authenticated, audited and protected configuration operations**. School Admin cannot manage role assignments. Technical Super Admin has `Instructor + Admin + Technical Super Admin`, with exact access-control permissions, and cannot elevate another Technical Super Admin. No public privileged registration.
 
-**Conflict and gate:** The existing two-Admin, three-signer protected executor/bootstrap and the integrity-pinned catalogue still encode older policy. This document does not approve bypassing them or turning on Django Admin's currently read-only mutation interface. Approval is needed for revised `v2_0.json`/validator pins, protected writer path, bootstrap/evidence, `wex-1` storage, P3B/P4 compensation, last-operator and recovery, session epochs, and actual safe Superuser provisioning. See WF-03.01 D-79/D-91/D-92, editable SRS §3.5 and ADR-004. All governance release gates remain **BLOCKED**.
+**Historical WF-03.01 release assessment:** The two-Admin, three-signer protected executor/bootstrap and the integrity-pinned catalogue encoded older policy. The open release items covered catalogue pins, the protected writer, `wex-1`, P3B/P4 compensation, last-operator and recovery policy, session epochs, and Superuser provisioning. See WF-03.01 D-79/D-91/D-92, editable SRS §3.5 and ADR-004. SA-01 later restored the separate Django Admin surface.
 
 ## 18 November 2026 — WF-03.01 staged implementation (local development only)
 

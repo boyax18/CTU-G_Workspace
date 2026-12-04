@@ -37,7 +37,8 @@ class FrameworkSuperuserIntegrationTests(TestCase):
         self.assertFalse(
             saved.has_perm("access_control.role_permissions.manage")
         )
-        self.assertFalse(saved.has_module_perms("access_control"))
+        self.assertTrue(saved.has_module_perms("access_control"))
+        self.assertTrue(saved.has_perm("access_control.change_role"))
 
     def test_framework_password_change_applies_policy_and_confirmation(self):
         account = self.create_framework_admin()

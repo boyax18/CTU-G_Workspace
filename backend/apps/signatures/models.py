@@ -6,8 +6,8 @@ change after insert); replacing deactivates the previous version, which stays st
 reference it. At most one active version per account: ``active_slot`` is 1 while active and NULL otherwise, and
 UNIQUE(account, active_slot) enforces it in MySQL (no partial indexes). The image is stored in the private
 database row, never as a public media file, and is served only to its owner (or to an authorized document
-renderer) through checked services. Ownership cannot change: no service updates ``account``, every foreign
-key is PROTECT, and nothing is registered in Django Admin.
+renderer) through checked services. Ownership cannot change and every foreign key is PROTECT.
+Django Admin exposes metadata, attributed uploads and deactivation without editing existing image bytes.
 """
 
 from django.conf import settings

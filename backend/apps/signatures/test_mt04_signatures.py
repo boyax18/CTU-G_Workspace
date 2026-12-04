@@ -19,10 +19,12 @@ from django.core.cache import cache
 from django.db import connections
 from django.db.models import ProtectedError
 from django.test import Client, SimpleTestCase, TestCase, TransactionTestCase, override_settings
+from django.urls import reverse
 
 from apps.academic.test_student_onboarding import ONBOARD, OnboardingWorld, build_catalogue, finalize, open_semester, regular_steps
 from apps.access_control.models import AccountPermission, AccountRole, Permission, Role, RolePermission
 from apps.accounts.active_role_context import SESSION_ROLE_KEY, bind_role_scope
+from apps.accounts.models import Account
 from apps.clearance.models import ClearanceRequirement, RequirementKind, RequirementSignoff
 
 from . import png, services, signing
@@ -337,6 +339,24 @@ class ClearanceSigningTests(TestCase):
             with bind_role_scope(signer.pk, self.w.roles["Instructor"].pk):
                 signoff_id = signing.sign_requirement(actor=signer, requirement_id=self.subject.pk, confirmed=True)
         self.assertEqual(RequirementSignoff.objects.get(pk=signoff_id).acting_role_id, self.w.roles["Instructor"].pk)
+
+    def test_framework_admin_repairs_pending_requirement_but_retains_signed_evidence(self):
+        operator = Account.objects.create_superuser("FRAMEWORK-CLR", password="Framework-clearance!6482")
+        client = Client()
+        client.force_login(operator)
+        root = "admin:clearance_clearancerequirement_"
+        fields = {"clearance": self.fee.clearance_id, "kind": RequirementKind.TREASURER_FEE}
+        self.assertEqual(client.post(reverse(root + "delete", args=[self.fee.pk]), {"post": "yes"}).status_code, 302)
+        self.assertFalse(ClearanceRequirement.objects.filter(pk=self.fee.pk).exists())
+        self.assertEqual(client.post(reverse(root + "add"), fields).status_code, 302)
+        restored = ClearanceRequirement.objects.get(clearance_id=self.fee.clearance_id, kind=RequirementKind.TREASURER_FEE)
+        self.assertEqual(restored.requirement_key, RequirementKind.TREASURER_FEE)
+        self.assertEqual(client.post(reverse(root + "change", args=[restored.pk]), fields).status_code, 302)
+        signer = self.subject.signatory
+        self.signature_for(signer)
+        receipt = signing.sign_requirement(actor=signer, requirement_id=self.subject.pk, confirmed=True)
+        self.assertEqual(client.post(reverse(root + "delete", args=[self.subject.pk]), {"post": "yes"}).status_code, 403)
+        self.assertTrue(RequirementSignoff.objects.filter(pk=receipt, requirement=self.subject).exists())
 
 
 class SignatureConcurrencyTests(TransactionTestCase):

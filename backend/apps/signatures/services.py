@@ -161,6 +161,22 @@ def _deactivate(row):
         raise SignatureConflict("state_changed")
 
 
+def append_locked_signature(*, actor, account, current, data, width, height, source, role_id=None):
+    """Append a signature version and attribute it to the operator in the caller's transaction."""
+    digest = sha256(data).hexdigest()
+    version = (Signature.objects.using(DB).filter(account=account).aggregate(v=Max("version"))["v"] or 0) + 1
+    if current is not None:
+        _deactivate(current)
+    row = Signature.objects.using(DB).create(
+        account=account, version=version, image=data, content_type="image/png", sha256=digest,
+        byte_size=len(data), width=width, height=height, source=source, is_active=True, active_slot=1)
+    SignatureAuditLog.objects.using(DB).create(
+        actor=actor, account=account, signature=row, previous_signature=current,
+        action=SignatureAuditAction.REPLACE if current else SignatureAuditAction.CREATE, version=version,
+        sha256=digest, acting_role_id=role_id)
+    return row
+
+
 def save(*, actor, image, source, expected_current_id):
     """Create the first version or replace the current one (the previous version is kept, inactive)."""
     if type(source) is not str or source not in SignatureSource.values:
@@ -168,22 +184,13 @@ def save(*, actor, image, source, expected_current_id):
     expected = _expected(expected_current_id)
     authorize(actor)  # refuse early, before decoding a large body
     data, width, height = decode_data_url(image)
-    digest = sha256(data).hexdigest()
     try:
         with transaction.atomic(using=DB, durable=True):
             account, current = _locked_current(actor)
             if (current.pk if current else None) != expected:
                 raise SignatureConflict("state_changed")
-            version = (Signature.objects.using(DB).filter(account=account).aggregate(v=Max("version"))["v"] or 0) + 1
-            if current is not None:
-                _deactivate(current)
-            row = Signature.objects.using(DB).create(
-                account=account, version=version, image=data, content_type="image/png", sha256=digest,
-                byte_size=len(data), width=width, height=height, source=source, is_active=True, active_slot=1)
-            SignatureAuditLog.objects.using(DB).create(
-                actor=account, account=account, signature=row, previous_signature=current,
-                action=SignatureAuditAction.REPLACE if current else SignatureAuditAction.CREATE, version=version,
-                sha256=digest, acting_role_id=acting_role_id(account))
+            row = append_locked_signature(actor=account, account=account, current=current, data=data,
+                                          width=width, height=height, source=source, role_id=acting_role_id(account))
     except IntegrityError as exc:  # UNIQUE(account, version|active_slot): a concurrent save won
         raise SignatureConflict("state_changed") from exc
     return _meta(Signature.objects.using(DB).defer("image").get(pk=row.pk))

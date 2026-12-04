@@ -19,8 +19,8 @@ Owner-authorized restricted local development, 25 November 2026 (WF11-D01 to D13
 * The audit table references periods by plain integer IDs, not foreign keys, so deleting an unused
   Draft School Year never deletes or orphans its own creation history.
 
-These models are deliberately NOT registered in Django Admin: the only write path is the
-service layer, which enforces Hybrid Dynamic Access Control and writes the audit row.
+Workspace workflows write through the service layer and enforce Hybrid Dynamic Access Control.
+Django Admin provides separate framework maintenance with the same period integrity constraints.
 """
 
 from django.conf import settings
@@ -139,7 +139,7 @@ class Semester(models.Model):
         return SemesterTerm(self.term).label
 
     def __str__(self):
-        return f"{self.label}, S.Y. {self.school_year_id}"
+        return f"{self.label}, {self.school_year}"
 
 
 class AcademicPeriodAuditLog(models.Model):
@@ -230,6 +230,9 @@ class Course(models.Model):
     class Meta:
         db_table = "academic_courses"
 
+    def __str__(self):
+        return f"{self.code} — {self.name}"
+
 
 MIS_CODE_MAX = 20
 
@@ -266,6 +269,10 @@ class Subject(models.Model):
             models.CheckConstraint(condition=Q(units__isnull=True) | Q(units__gte=0, units__lte=MAX_UNITS),
                                    name="academic_subjects_units_range"),
         ]
+
+
+    def __str__(self):
+        return f"{self.code} — {self.title}"
 
 
 SECTION_LETTERS = ("A", "B", "C", "D")
@@ -311,6 +318,9 @@ class Section(models.Model):
     @property
     def display_name(self):
         return f"{self.course.code} - {self.short_name}"
+
+    def __str__(self):
+        return self.display_name
 
 
 class CurriculumVersion(models.Model):
@@ -359,6 +369,10 @@ class CurriculumVersion(models.Model):
         ]
 
 
+    def __str__(self):
+        return f"{self.course.code} — {self.label}"
+
+
 class CurriculumSubject(models.Model):
     """A planned requirement: this subject, in this curriculum, for this year level and term."""
 
@@ -382,6 +396,10 @@ class CurriculumSubject(models.Model):
             models.CheckConstraint(condition=Q(term__in=[1, 2]), name="academic_curriculum_term_valid"),
         ]
         indexes = [models.Index(fields=["curriculum", "year_level", "term"], name="academic_curriculum_plan_idx")]
+
+
+    def __str__(self):
+        return f"{self.curriculum} — {self.subject.code} ({SemesterTerm(self.term).label})"
 
 
 class SubjectOffering(models.Model):
@@ -420,6 +438,10 @@ class SubjectOffering(models.Model):
             # Proposed policy (isolated implementation and testing only; see academic.0006).
             models.UniqueConstraint(fields=["semester", "mis_code"], name="academic_offerings_semester_mis_unique"),
         ]
+
+
+    def __str__(self):
+        return f"{self.mis_code or 'Uncoded class'} — {self.subject.code}, {self.section.short_name}"
 
 
 class TeachingAssignment(models.Model):
@@ -558,6 +580,10 @@ class EnrollmentEvidence(models.Model):
         ]
 
 
+    def __str__(self):
+        return f"{self.student} — {self.source_reference}"
+
+
 class EnrollmentEvidenceSubject(models.Model):
     evidence = models.ForeignKey(EnrollmentEvidence, db_column="evidence_id", on_delete=models.PROTECT, related_name="subjects")
     subject = models.ForeignKey(Subject, db_column="subject_id", on_delete=models.PROTECT, related_name="+")
@@ -649,6 +675,10 @@ class SemesterOnboarding(models.Model):
         ]
 
 
+    def __str__(self):
+        return f"{self.student} — {self.semester}"
+
+
 class SemesterOnboardingSubject(models.Model):
     onboarding = models.ForeignKey(SemesterOnboarding, db_column="onboarding_id", on_delete=models.PROTECT, related_name="subjects")
     offering = models.ForeignKey(SubjectOffering, db_column="offering_id", on_delete=models.PROTECT, related_name="+")
@@ -713,6 +743,10 @@ class SemesterParticipation(models.Model):
                                source=ParticipationSource.ONBOARDING)),
                 name="academic_participation_basis_consistent"),
         ]
+
+
+    def __str__(self):
+        return f"{self.student} — {self.semester}"
 
 
 class ParticipationSubject(models.Model):

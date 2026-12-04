@@ -21,3 +21,16 @@ Details and troubleshooting: `docs/operations/LOCAL_SETUP_RELEASE_RUNBOOK_DRAFT.
 
 For complete first-time setup, database initialization, both bootstrap methods and
 Technical Super Admin elevation, see [Development Setup](docs/setup/DEVELOPMENT_SETUP.md).
+
+## Django administration
+
+From `backend/`, run `.\.venv\Scripts\python.exe manage.py createsuperuser`.
+Start the local backend and open [Django Admin](http://127.0.0.1:8000/admin/).
+Sign in with the new account's CTU-G ID and password.
+
+Use **Accounts** to create or approve accounts, change their active status, and reset
+passwords. Use **Access Control** to manage Workspace roles, permissions, mappings,
+overrides, and role scopes. The **Accounts** list actions assign and revoke Admin
+and Technical Super Admin for eligible Instructors. Django Admin uses framework
+privileges. The Workspace dashboard continues to use the selected role and HDAC.
+See the [Django Admin walkthrough](docs/setup/DEVELOPMENT_SETUP.md#administer-workspace-data-in-django-admin).

@@ -107,8 +107,8 @@ workspace as a way to repair or reset it.
 
 ## 6. Create the separate framework operator and first application Admin
 
-Create one Django framework superuser. This account is only the first-Admin
-bootstrap operator; it remains separate from Workspace application roles.
+Create one Django framework superuser. Use it to sign in to Django Admin and
+authenticate the CLI procedure that creates the first Workspace Admin.
 
 ```powershell
 .\.venv\Scripts\python.exe manage.py createsuperuser
@@ -199,7 +199,40 @@ second PowerShell window:
 The command shows each eligible account's numeric database `account_id` and
 public CTU-G ID. Use the numeric database ID for the protected elevation below.
 
-## Grant Technical Super Admin through the protected mechanism
+## Administer Workspace data in Django Admin
+
+1. Run `.\.venv\Scripts\python.exe manage.py createsuperuser` from `backend/`
+   if you need a framework account. Start the local backend and open
+   [Django Admin](http://127.0.0.1:8000/admin/). Sign in with the framework
+   account's CTU-G ID and password.
+2. Under **Accounts**, use **Add account** to enter a CTU-G ID, optional email,
+   approval and active status, and a confirmed password. To create another
+   framework administrator, select both **Staff status** and **Superuser status**.
+   Open an account to update its details or use **Change password**. The
+   password-strength policy applies and existing sessions end after a reset.
+3. Under **Access Control**, manage **Roles**, **Services**, **Permissions**,
+   **Role permissions**, **Account permissions**, and **Account permission role
+   scopes**. Create or revoke assignments under **Account roles**, or follow the
+   **Workspace roles** link on the account form. A scope limits a Grant to one
+   selected role. A Deny applies across the account's Workspace role contexts.
+4. In **Accounts**, select an active, approved Instructor and run **Assign Admin**
+   or **Assign Technical Super Admin**. Technical elevation keeps Instructor and
+   adds Admin when needed. Run **Revoke Technical Super Admin** before **Revoke
+   Admin** if removing both. Use either action on its own to remove only that
+   role. Each change records the operator and ends the affected account's sessions.
+5. Use the academic, finance, clearance and signature lists for related
+   operational records. Create and delete the two draft semesters through their
+   School Year. Use draft fee revision actions to approve or withdraw rates.
+   Signing evidence, decided fee revisions, assessed obligations, completed
+   participation and audit records are retained. Protected relationships can
+   block deletion.
+
+Workspace roles, HDAC grants, and a selected role are unnecessary for Django
+Admin. The Workspace dashboard and API still enforce their own permissions,
+role context and Explicit Deny. An application Technical Super Admin uses the
+Workspace dashboard with their assigned Workspace roles.
+
+## Grant Technical Super Admin through the CLI
 
 The designated framework operator's CTU-G ID must be added to the process
 allowlist for this PowerShell session. This setting is intentionally not
@@ -217,6 +250,9 @@ superuser. The protected operation keeps Instructor, adds Admin if missing,
 and grants Technical Super Admin. Canonical and approved Technical Super Admin
 permissions are available from the validated catalogue. Django's framework
 superuser and the application's Technical Super Admin remain distinct.
+
+Use `configure_workspace_roles` for the original interactive CLI grant and
+revocation procedure. It still uses its designated operator and target checks.
 
 ## Start the application and verify features
 

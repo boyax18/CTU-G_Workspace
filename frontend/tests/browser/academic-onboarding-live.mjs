@@ -349,7 +349,7 @@ async function adminPhase() {
   await evidence(page, 'live-ac-v05-assignment-table', { at: table.locator('xpath=ancestor::section[1]') });
   const tableSearch = page.getByLabel('Search MIS code, subject, title or instructor');
   await tableSearch.fill('010031'); // a class MIS code finds exactly that class
-  await page.getByText(/1\s*classes · 1\s*assigned/).waitFor();
+  await page.getByText(/1\s*class · 1\s*assigned/).waitFor();
   assert.deepEqual((await table.locator('tbody tr').first().locator('td').allTextContents()).map((t) => t.trim()).slice(1, 5),
     ['010031', 'CC 101', 'Introduction to Computing', 'BSIT - 1B']);
   await evidence(page, 'live-ac-v05-assignment-table-mis-search', { at: table.locator('xpath=ancestor::section[1]') });

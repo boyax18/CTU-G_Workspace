@@ -341,7 +341,7 @@ export default function InstructorAssignmentsTab({ canAssign }: { canAssign: boo
             <div className="min-w-0">
               <h3 id={`${ids}-list`} className="dashboard-heading text-base font-semibold">Instructor subject assignments · {period.semester.label}, S.Y. {period.semester.school_year_label}</h3>
               {ready && <p className="dashboard-muted mt-1 text-xs" aria-live="polite">
-                <strong className="dashboard-heading">{ready.counts.total}</strong> classes · <strong className="dashboard-heading">{ready.counts.assigned}</strong> assigned ·
+                <strong className="dashboard-heading">{ready.counts.total}</strong> {ready.counts.total === 1 ? 'class' : 'classes'} · <strong className="dashboard-heading">{ready.counts.assigned}</strong> assigned ·
                 {' '}<strong className="dashboard-heading">{ready.counts.unassigned}</strong> without an instructor. Students cannot select a subject without an instructor.</p>}
             </div>
           </div>

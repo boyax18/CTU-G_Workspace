@@ -1949,6 +1949,15 @@ WF-03.01–03.04 and adds custom roles and a read-only catalogue. Every route st
   own roles, governance and School Admin-structural codes stay refused; every management tab shows the server's
   reason. Scope: `docs/security/MT03_V2_6_Consolidated_Approval_Package_2026-12-03.md`; owner record
   `docs/security/MT03_V2_6_Owner_Local_Development_Authorization_2026-12-03.md`; independent review **OPEN**.
+- **Ordinary-permission management (catalogue v2.7 candidate 2, provisioned 4 Dec 2026, LOCAL mode only).** The
+  catalogue classification replaces the per-code delegation allowlist (+1 permission
+  `access_control.role_assignments.ordinary.manage` bound to Technical Super Admin, +1 role SSG Advisor, +3 receipts; no
+  migration). The local policy (launcher feature `mt03.ordinary_management_v27`) lets the Technical Super Admin change
+  every ordinary permission on every role except Technical Super Admin (its own roles included), manage Allow and Deny
+  overrides for eligible accounts (itself and School Admin holders included), assign custom roles, delete unreferenced
+  custom roles and record Treasurer and SSG Advisor appointment decisions (WF-03.01; D-100 simplified for local
+  development). Governance, blocked and unclassified codes stay protected; every tab shows the server's reason. Owner
+  record `docs/security/MT03_V2_7_Owner_Local_Development_Authorization_2026-12-04.md`; independent review **OPEN**.
 
 #### WF-03.01 — Assign or revoke account roles
 

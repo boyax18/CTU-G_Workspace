@@ -174,7 +174,8 @@ Implemented behind default-off gates and NOT activated: the protected Django-Sup
   `MT03_V2_6_Consolidated_Approval_Package_2026-12-03.md`.
 - Every management tab now shows the server's reason for an unavailable action (`restriction`); display only.
 
-**Catalogue v2.7 candidate 2 (owner-authorized 4 December 2026 for local development).**
+**Catalogue v2.7 candidate 2 (owner-authorized 4 December 2026 for local development; provisioned on
+`ctug_workspace` 4 December 2026).**
 - One validated overlay on v2.6 (`review_only/access_control_v2_7/`, validator `catalogue/validation_v2_7.py`, delta
   `a60d64e5…5d0f283`, addendum `d2090f9b…55e44`, effective digest `142fcb13…64b243`): the catalogue classification
   replaces the per-service, per-code delegation allowlist. Classification: 66 ordinary, 30 governance, 3 blocked
@@ -198,6 +199,8 @@ Implemented behind default-off gates and NOT activated: the protected Django-Sup
 - D-100 (local development only): Treasurer and SSG Advisor appointments are explicit Technical Super Admin decisions
   (eligibility checks, confirmation, fixed reason code, `account.appointment.decide` receipt). A decision is never
   recorded or counted as independent verification; self-appointment is refused.
-- Owner record `MT03_V2_7_Owner_Local_Development_Authorization_2026-12-04.md`. Provisioning
-  (`provision_access_control_v2_7_local_dev`): +1 permission, +1 binding, +1 role, +3 receipts; no migration.
+- Owner record `MT03_V2_7_Owner_Local_Development_Authorization_2026-12-04.md`. The provisioning command
+  (`provision_access_control_v2_7_local_dev`) ran in the 4 December window after the owner approved the six records
+  (+1 permission, +1 binding, +1 role, +3 receipts; no migration); the launcher enables the feature in LOCAL mode only
+  when its R1 check passes.
   `require_independent_approval()` still refuses: independent review of v2.1–v2.7 stays **OPEN**.

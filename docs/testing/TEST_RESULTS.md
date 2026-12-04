@@ -2,6 +2,35 @@
 
 **As of 4 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
 
+## 4 December 2026 — Access Control Management simplification and catalogue v2.7 local activation
+
+Commits: `b2cf812`, `afcace3` on `mt03-tsa-ordinary-authority`, merged into `ronald` as `a58a640`, then this record.
+Mutating checks used disposable MySQL (`test_ctug_registration_<16 hex>`) or an independently restored copy;
+`ctug_workspace` received only the six approved v2.7 records (Migration Log, 4 Dec) and read-only checks. The isolated
+v2.7 suites and the real-stack driver use the exact v2.7 policy (`validation_v2_7.policy_as_settings()` with the v2.6
+policy and both appointment gates); the rehearsal smoke and `ctug_workspace` use the launcher's actual LOCAL settings.
+
+| Check | Result | Exit / retries |
+| --- | --- | --- |
+| Backend full suite (161 modules), disposable MySQL | 2,639/2,639 in 1,563.9 s | 0 |
+| Backend focused: v2.7 suite; related Access Control regression; launcher and settings tests | 28/28; 616/616; 17/17 | 0 each |
+| Model/migration drift | None | 0 |
+| Frontend `tsc -b`, ESLint, `npm test`, `vite build` | tsc 0; lint 0; unit 330/330; build 0 | All 0 |
+| Mocked browser `npm run test:registration-ui` files, `--test-concurrency=2`, no backend tests running | 236/237: `design-foundation` ("peso and digits use the same face", a font probe on the public Create Account page) | 1. That file alone: failed again; that test alone, 3 more runs: 2 passed, 1 failed (intermittent). No file it covers changed. Not counted as a complete pass |
+| Mocked browser, Access Control management file | 9/9 | 0 |
+| Real stack `verify_mt03_v27_live.py` (13 phases covering the 12 owner scenarios; real Vite, Django, Edge) | Pass; 19 screenshots in `docs/testing/evidence/2026-12-04-mt03-v27/real-stack/` | 0 |
+| Real stack `verify_academic_onboarding_live.py`, `verify_mt01_mt02_live.py`, `verify_instructor_registration_live.py` | Pass | 0 each |
+| Real stack `verify_mt03_mt04_live.py`, `verify_mt03_v26_live.py` | Pass after aligning their assertions with the v2.7 UI (`afcace3`: protected section, notice and catalogue wording) | First run 1 each (selector timeouts); 0 each after |
+| Window rehearsal on the restored fresh backup (v2.7 provisioning, integrity, readiness, the real Technical Super Admin's authorization matrix, 24-step functional HTTP smoke under the actual LOCAL settings) | Pass | 0 (first attempt) |
+| Live apply on `ctug_workspace` | Identical to the rehearsal (+1 permission, +1 binding, +1 role, +3 receipts); integrity 0 violations; drift clean | 0 |
+| Launcher `-Local -CheckOnly`, then `-Local` | 22 of 22 LOCAL features, including `mt03.ordinary_management_v27`; servers on 127.0.0.1 only | 0 |
+| Read-only live smoke (no sign-in, no writes) | 16 anonymous probes: Access Control reads 401, writes 403, signing routes 404; provisioning VERIFIED ×4; readiness clean; insert/update/delete counters unchanged | 0 |
+
+**Product code** did not change after `b2cf812`. The browser failure touches no Access Control code path.
+
+**Pending, not claimed:** Human Approval; independent review of catalogue v2.1–v2.7, including the local D-100
+simplification; physical campus LAN acceptance. LAN mode and production remain off.
+
 ## 4 December 2026 — MT-03 final functional completion and catalogue v2.6 local activation
 
 Commits: `ef90045`, `4562f20`, `7c43cba`, `4be4908`, `7304978` on `mt03-final-completion`, merged into `ronald` as

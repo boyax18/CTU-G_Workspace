@@ -22,6 +22,9 @@ MT-04 and the v2.5 delegation are migrated, provisioned and locally active in LO
 **Extended 4 December 2026** (owner instruction "MT-03 Final v2.6 Activation"): catalogue v2.6 ordinary self-service
 delegation provisioned and locally active in LOCAL mode; see section 11.
 
+**Simplified 4 December 2026** (owner instruction "Final Access Control Management Simplification"): catalogue v2.7
+classification-based ordinary-permission management provisioned and locally active in LOCAL mode; see section 12.
+
 ## 1. Readiness (read-only inspection, 3 Dec 2026)
 
 - **Identity.** `ctug_workspace` on MySQL 8.4.13, server UUID `572f22ac-f59d-11f0-9fed-47ab84955e15`.
@@ -278,5 +281,40 @@ Window script `.local/mt03-v26-activation/window_v26.py` (local, not committed; 
 `own_role` and stay unchangeable by that account (WF-03.02). Student bindings, custom roles and overrides for
 Student/Instructor accounts are available.
 
-**Status.** Catalogue v2.6 provisioned and locally active (LOCAL mode only). Independent catalogue review (v2.1–v2.6),
+**Status.** Catalogue v2.6 provisioned and locally active (LOCAL mode only; extended by v2.7 in section 12). Independent catalogue review (v2.1–v2.6),
+Human Approval and physical campus LAN acceptance remain pending.
+
+## 12. Catalogue v2.7 activation (4 December 2026)
+
+Owner approval: `docs/security/MT03_V2_7_Owner_Local_Development_Authorization_2026-12-04.md` and the owner's approval
+of the six reported records (4 Dec 2026), local development only. No migration. Window script
+`.local/mt03-v27-activation/window_v27.py` (local, not committed; stages `inspect`, `backup`, `rehearse`, `apply`,
+`check`; the merged commit is passed explicitly), reusing the section 6 maintenance helpers. Details in the Migration Log.
+
+1. Merged `mt03-tsa-ordinary-authority` into `ronald` (`a58a640`).
+2. `inspect` (read-only, 08:02, launcher running): empty plan; MT-03/MT-04, v2.5 and v2.6 VERIFIED; v2.7 NOT_STARTED;
+   actor 3 eligible; no Treasurer or SSG Advisor holders, so the appointment check enabled with v2.7 removes nobody's
+   access.
+3. The computer restarted at 10:37, which stopped the launcher; no process had to be stopped. `inspect` again at 10:46:
+   unchanged, no other client.
+4. `backup`: `wf11-mt03v27-20261204-104703-39512824`, 0 integrity violations, no source writes during the dump.
+5. `rehearse` on an independent named-pipe restore: provisioning (+1 permission, +1 binding, +1 role, +3 receipts),
+   preservation, integrity, no drift, readiness, the real Technical Super Admin's authorization matrix (every stored
+   ordinary code changeable on Student, Instructor, Admin, Treasurer and SSG Advisor; governance refused; Technical
+   Super Admin framework-only) and a 24-step functional HTTP smoke under the actual LOCAL settings: own-role and Admin
+   grants and revokes, a custom role created, granted and assigned, a self Allow, a School Admin holder Deny, Deny
+   precedence, a Treasurer decision and removal; self-appointment, Technical Super Admin and governance changes refused.
+   First attempt.
+6. `apply` on `ctug_workspace`: identical to the rehearsal; integrity 0 violations; drift clean.
+7. `Start-CTUG-LAN.ps1 -Local -CheckOnly`: 22 of 22 LOCAL features; then `Start-CTUG-LAN.ps1 -Local` (127.0.0.1:8000
+   and 127.0.0.1:5173).
+8. Read-only smoke: `check` (provisioning VERIFIED ×4, readiness clean, write counters unchanged) and 16 anonymous HTTP
+   probes (Access Control reads 401, writes 403, signing routes 404). No login and no test record on `ctug_workspace`.
+
+**For the live Technical Super Admin account.** Its own roles (Admin, Instructor) are now manageable for ordinary
+permissions (the section 11 note no longer applies); its Technical Super Admin role and every governance permission stay
+read only. Registration review and account directory permissions take effect only for School Admin holders (Accounts
+service rule; the UI says so).
+
+**Status.** Catalogue v2.7 provisioned and locally active (LOCAL mode only). Independent catalogue review (v2.1–v2.7),
 Human Approval and physical campus LAN acceptance remain pending.

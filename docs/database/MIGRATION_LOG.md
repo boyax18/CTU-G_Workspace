@@ -749,3 +749,35 @@ stays 45). Only `provision_access_control_v2_6_delegation_local_dev` ran. Code: 
   `makemigrations --check` clean; no pending migrations.
 
 **Rollback.** Restore the fresh backup above (verified restorable).
+
+## MT-03 catalogue v2.7 provisioning on `ctug_workspace` — 4 December 2026
+
+Owner-authorized local maintenance window for the catalogue v2.7 ordinary-permission architecture (owner record
+`MT03_V2_7_Owner_Local_Development_Authorization_2026-12-04.md`). The earlier status report expected no database change;
+the implementation needs six records, which were reported first and approved by the owner on 4 December 2026. **No
+migration** (none pending or authorized; ledger stays 45). Only `provision_access_control_v2_7_local_dev` ran. Code:
+`ronald` at `a58a640` (merge of `mt03-tsa-ordinary-authority`).
+
+| Step | Result |
+| --- | --- |
+| Inspect (read-only) | MySQL 8.4.13, server `572f22ac…`; ledger 45, 49 tables, empty plan; MT-03/MT-04, v2.5 and v2.6 VERIFIED, v2.7 NOT_STARTED; actor account 3 = active approved Admin without Technical Super Admin; no Treasurer or SSG Advisor holders; no open transaction |
+| Stop writers | Not needed: the computer restarted at 10:37 (after the first inspection at 08:02) and no launcher process was running; the second inspection at 10:46 found no other client |
+| Fresh backup | `wf11-mt03v27-20261204-104703-39512824` (DPAPI, 204,870 bytes, SHA-256 `e8bfc983…2eedbf8`); integrity 113 FKs, 101 unique indexes, 90 CHECKs, 0 violations; source write counters unchanged during the dump |
+| Independent restore | Disposable named-pipe `mysqld` (UUID `004c2b12…`): snapshot equal to the baseline (49 tables, 45 ledger rows), 0 violations; directory removed afterwards |
+| Rehearsal on the copy | v2.7 provisioning; preservation and integrity checks; no drift; launcher readiness under the v2.7 policy; the real Technical Super Admin's server-side authorization matrix; a 24-step functional HTTP smoke under the actual LOCAL settings (5 synthetic accounts and 17 receipts, on the copy only). Passed on the first attempt |
+| Apply (live) | Applied 10:47:51 +08:00; verified 10:47:53. Results identical to the rehearsal |
+
+**Verified on `ctug_workspace` after applying:**
+- Provisioning NOT_STARTED → ACTIVATED → VERIFIED. The six approved records: +1 permission
+  (`access_control.role_assignments.ordinary.manage`, governance), +1 binding (Technical Super Admin → that code), +1
+  role (SSG Advisor, as the catalogue defines it, active; no binding added), +3 receipts
+  (`workspace.v27.permission.create`, `workspace.v27.role.create`, `workspace.v27.role_binding.activate`, reason
+  `permission_change`). Every pre-existing row of `permissions`, `role_permissions`, `roles` and `access_audit_logs`
+  hashes unchanged; every other table unchanged; MT-03/MT-04, v2.5 and v2.6 still VERIFIED.
+- Stored permissions classify as 20 ordinary and 10 governance (the catalogue defines 66 ordinary, 30 governance and 3
+  blocked; definitions that no service has registered are not stored).
+- Integrity: 113 foreign keys, 101 unique indexes, 90 enforced CHECKs, 0 violations. Drift clean; no pending
+  migrations. The read-only `check` after the LOCAL restart: provisioning VERIFIED ×4; insert/update/delete counters
+  unchanged.
+
+**Rollback.** Restore the fresh backup above (verified restorable).

@@ -365,6 +365,15 @@ and [Test Results](../testing/TEST_RESULTS.md#2-december-2026--mt-01-enrollment-
   those permissions and remove either. An explicit Deny always wins. Admin, Technical Super Admin, Treasurer and SSG
   Advisor bindings, the acting account's own roles, governance permissions and School Admin-structural permissions
   are never changed this way, and Admin or Technical Super Admin holders are never override targets.
+- **Ordinary-permission management (catalogue v2.7, 4 Dec 2026).** Active in local development (LOCAL mode only); it
+  supersedes the v2.6 limits above. A Technical Super Admin manages every permission the catalogue classifies as
+  ordinary, in every registered service: on Student, Instructor, School Admin, Treasurer, SSG Advisor and active custom
+  roles (its own roles included), through role-scoped Allow and account-wide Deny overrides for eligible accounts (its
+  own account and School Admin holders included) and through custom-role assignments; unused custom roles can be
+  deleted. Treasurer and SSG Advisor appointments are explicit Technical Super Admin decisions with a fixed reason code
+  and an audit receipt (D-100, local development only; never counted as independent verification). Governance, blocked
+  and unclassified permissions and the Technical Super Admin role are never changed this way (only the Django framework
+  superuser grants or revokes Technical Super Admin), and an explicit Deny always wins.
 
 Implementation evidence is recorded in [WF-03](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-03--access-control-management-1),
 [WF-06.03](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-0603--review-and-decide-assigned-clearance-items)

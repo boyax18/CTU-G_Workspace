@@ -63,8 +63,8 @@ export default function Navbar() {
   };
 
   return (
-    <header className={`surface-header sticky top-0 z-50 ${scrolled ? 'is-scrolled' : ''}`}>
-      <div className="grid h-16 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-4 sm:px-6 lg:px-8 min-[1152px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+    <header className={`surface-header sticky top-0 z-50 h-16 ${scrolled ? 'is-scrolled' : ''}`}>
+      <div className="grid h-full w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-4 sm:px-6 lg:px-8 min-[1152px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         <button type="button" onClick={() => go('home')} className="flex min-w-0 items-center gap-2.5 justify-self-start text-left">
           <img src={logo} alt="" className="h-9 w-9 shrink-0 rounded-lg object-cover" />
           <span className="min-w-0">

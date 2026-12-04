@@ -96,7 +96,7 @@ test('a saved appearance follows public navigation, mocked sign-in, dashboard ro
     await page.goto(new URL('/#login', page.url()).href);
     await page.getByLabel('CTU-G ID', { exact: true }).fill('7241001');
     await page.getByLabel('Password', { exact: true }).fill('Fictional!9374');
-    await page.locator('#login').getByRole('button', { name: 'Sign In', exact: true }).click();
+    await page.locator('#login-panel').getByRole('button', { name: 'Sign In', exact: true }).click();
     await page.waitForURL('**/dashboard');
     await page.getByRole('heading', { name: 'Dashboard', level: 1 }).waitFor();
     assert.deepEqual(await rootAppearance(page), ['dark', 'solid', 'dark']);
@@ -171,14 +171,18 @@ test('all six appearances keep the public hero, login, registration and dashboar
             await page.setViewportSize({ width, height: 900 });
             assert.ok(await withinViewport(page), 'public overflow at ' + width);
             const intro = await page.locator('.public-hero-intro').boundingBox();
-            const login = await page.locator('#login').boundingBox();
+            const login = await page.locator('#login-panel').boundingBox();
             assert.ok(width >= 1024 ? intro.x + intro.width < login.x : intro.y + intro.height < login.y,
               'public layout at ' + width);
+            if (width >= 1024) {
+              assert.ok(Math.abs(intro.y + intro.height / 2 - 482) <= 1, 'centered intro at ' + width);
+              assert.ok(Math.abs(login.y + login.height / 2 - 482) <= 1, 'centered login at ' + width);
+            }
           }
-          const login = await assertSurface(page, '#login', style, 14, 0.71);
+          const login = await assertSurface(page, '#login-panel', style, 14, 0.71);
           assert.equal(login.animationName, 'none', 'reduced motion');
           assert.equal((await measure(page, '.site-bg-overlay')).animationName, 'none');
-          await assertContrast(page, '#home h1, .public-hero-intro p, #login h2, #login p, #login label, #login .btn');
+          await assertContrast(page, '#home h1, .public-hero-intro p, #login-panel h2, #login-panel p, #login-panel label, #login-panel .btn');
           if (evidence) await page.screenshot({ path: join(evidence, palette.slug + '-' + style + '-public.png') });
 
           await page.goto(new URL('/register', page.url()).href);
@@ -305,10 +309,10 @@ test('Glass falls back to opaque surfaces when the backdrop support branch is un
 test('hero and login entrances run once and never animate the backdrop', async () => {
   await scene(({ respond }) => respond(anonymous), async (page) => {
     const hero = page.locator('.public-hero-intro');
-    const login = page.locator('#login');
+    const login = page.locator('#login-panel');
     assert.equal(await hero.evaluate(node => getComputedStyle(node).animationDuration), '0.45s');
     assert.equal(await login.evaluate(node => getComputedStyle(node).animationDuration), '0.35s');
-    await page.waitForFunction(() => ['.public-hero-intro', '#login'].every(selector =>
+    await page.waitForFunction(() => ['.public-hero-intro', '#login-panel'].every(selector =>
       document.querySelector(selector).getAnimations().length === 0));
     await trigger(page).click();
     await option(page, 'Solid').click();
@@ -326,7 +330,7 @@ test('mobile public navigation reaches the login panel below the hero', async ()
     await page.locator('#mobile-menu').getByRole('button', { name: 'Sign In', exact: true }).tap();
     const id = page.getByLabel('CTU-G ID', { exact: true });
     assert.ok(await id.evaluate(node => node === document.activeElement));
-    const panel = await page.locator('#login').boundingBox();
+    const panel = await page.locator('#login-panel').boundingBox();
     const header = await page.locator('.surface-header').boundingBox();
     assert.ok(panel.y >= header.y + header.height, 'login starts beneath the sticky header');
     assert.ok((await id.boundingBox()).y < 720, 'the focused field is visible');

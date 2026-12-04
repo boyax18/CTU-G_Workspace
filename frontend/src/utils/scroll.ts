@@ -16,13 +16,14 @@ export function scrollToSection(id: string): void {
   window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - offset, behavior: behavior() });
 }
 
-/** The login card lives in the hero, so go there and focus the first field. */
+/** Move keyboard focus only when the user chooses Sign In on this page. */
 export function focusLoginForm(): void {
   if (window.location.pathname !== '/') {
     window.location.assign('/#login');
     return;
   }
-  const login = document.getElementById('login');
-  login?.scrollIntoView({ block: 'start', behavior: behavior() });
-  (document.getElementById('school-id') ?? login)?.focus({ preventScroll: true });
+  const panel = document.getElementById('login-panel');
+  const field = document.getElementById('school-id');
+  document.getElementById('login')?.scrollIntoView({ block: 'start', behavior: behavior() });
+  (field && !field.closest('[inert]') ? field : panel)?.focus({ preventScroll: true });
 }

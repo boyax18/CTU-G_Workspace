@@ -165,7 +165,7 @@ The Glass finish uses a diagonal highlight over header, panel, card and overlay 
 
 ## 2. Typography
 
-**Current.** Tailwind's `font-sans` uses Clash Grotesk, then `system-ui, sans-serif`. `font-mono` uses Geist Mono, then `ui-monospace, Consolas, monospace`. The two upright variable WOFF2 faces use `font-display: swap`. Clash Grotesk covers weights 200–700. Geist Mono covers 100–900. Use the type roles below for new UI.
+**Current.** Tailwind's `font-sans` uses Clash Grotesk, then `system-ui, sans-serif`. `font-mono` uses Geist Mono, then `ui-monospace, Consolas, monospace`. The two upright variable WOFF2 faces default to `font-display: swap`. The public home hero uses the same preloaded Clash Grotesk file with `font-display: optional` to keep a late font swap from moving the layout. Clash Grotesk covers weights 200–700. Geist Mono covers 100–900. Use the type roles below for new UI.
 
 Clash Grotesk comes from Fontshare under the Indian Type Foundry Free Font License 2.0. The license permits self-hosting for this application and limits redistribution of the standalone font. From `frontend/`, run `python scripts/prepare_clash_grotesk.py` once on a fresh checkout before starting Vite or building. Pass a path to the official ZIP as the optional argument to provision offline. The script installs the original WOFF2 and license notice locally. The public Git repository excludes those two files. The application serves the locally provisioned font at runtime. [Fontshare distribution](https://www.fontshare.com/fonts/clash-grotesk)
 
@@ -283,8 +283,8 @@ Use only these values. Dropdowns inside page content need no z-index above `10`,
 
 | Token | Duration | Current use |
 | --- | --- | --- |
-| `--motion-hero` | 450ms | Public hero, one fade and 8px upward entrance |
-| `--motion-login` | 350ms | Login panel, one soft entrance |
+| `--motion-hero` | 450ms | Public hero, one opacity fade |
+| `--motion-login` | 350ms | Login panel, one opacity fade |
 | `--motion-sidebar` | 220ms | Synchronized rail resizing and content margin. Mobile drawer slides and fades with the scrim |
 | `--motion-nav` | 180ms | Sidebar, public navigation and Appearance option hover or selection |
 | `--motion-action` | 150ms | Button hover and press |

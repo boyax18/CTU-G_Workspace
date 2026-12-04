@@ -13,6 +13,17 @@
 }
 
 @font-face {
+  font-family: "Clash Grotesk Hero";
+  src: url("./assets/fonts/ClashGrotesk-Variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 200 700;
+  font-display: optional;
+}
+
+/* A late font must not rewrap and recenter an already visible hero. */
+.public-hero-layout { font-family: "Clash Grotesk Hero", system-ui, sans-serif; }
+
+@font-face {
   font-family: "Geist Mono";
   src: url("./assets/fonts/GeistMono-Variable.woff2") format("woff2");
   font-style: normal;

@@ -18,7 +18,7 @@ Severity uses **High** for accessibility failures or visible defects, **Medium**
 | A-10 | Low | Resolved | The initial browser theme color is Ivory and `ThemeProvider` updates it to the resolved palette canvas. |
 | A-11 | Medium | Resolved in sampled flows | Shared touch targets include Appearance, public password toggles and footer actions. The password toggle and footer target were measured with a coarse pointer at 320 CSS pixels. Some bespoke compact controls still use local sizing. |
 | A-12 | Low | Resolved | Email verification status uses an ellipsis and retains the status announcement. Registration code, recovery and response contract tests cover the existing flow. |
-| A-13 | Low | Resolved | Hero and login entrances use 450ms and 350ms. Public section reveals run once. Appearance switching leaves those entrances finished, and reduced motion disables them. |
+| A-13 | Low | Resolved | Hero and login entrances use opacity only. A stable login fragment keeps desktop entry at the hero start. Public section reveals run once. Appearance switching leaves those entrances finished, and reduced motion disables them. |
 | A-14 | Medium | Resolved | Both disabled legacy review panels use shared fields, tables, dialog and semantic warning styles. Six-mode browser checks cover the mounted surfaces and fallback. |
 | A-15 | Medium | Resolved in shared and priority flows | Dashboard route, applicant queue, directory and shared academic record loading blocks reserve 8rem, with a live status. The route probe holds the download and measures the reservation. Other compact feature statuses continue to use local space. |
 | A-16 | Low | Resolved | The uneven desktop fluid overrides were removed. Responsive roles use the explicit scale in TOKENS.md §2. |

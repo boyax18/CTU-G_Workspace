@@ -93,7 +93,7 @@ test('an existing session is offered the dashboard, and Sign Out returns to the 
     return respond(loginError('invalid_credentials'), 401);
   }, async (page, seen) => {
     await page.getByText('You’re signed in as').waitFor();
-    assert.match(await page.locator('#login').innerText(), /2026001/);
+    assert.match(await page.locator('#login-panel').innerText(), /2026001/);
     await page.getByRole('button', { name: 'Continue to Dashboard' }).waitFor();
     await page.getByRole('button', { name: 'Sign Out', exact: true }).last().press('Enter');
     await page.getByLabel('CTU-G ID', { exact: true }).waitFor();

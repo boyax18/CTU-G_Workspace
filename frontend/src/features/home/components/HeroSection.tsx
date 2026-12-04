@@ -34,7 +34,8 @@ export default function HeroSection() {
           </p>
         </div>
 
-        <div className="flex min-w-0 justify-center lg:justify-end">
+        <div className="relative flex min-w-0 justify-center lg:static lg:justify-end">
+          <span id="login" className="public-login-anchor" aria-hidden="true" />
           <HomeLoginForm
             onSubmit={async ({ schoolId, password }) => {
               await loginWorkspace(schoolId, password);

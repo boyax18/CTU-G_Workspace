@@ -13,19 +13,11 @@ const NO_SECTIONS: readonly string[] = [];
 export default function PublicLayout({ children, home = true }: { children: ReactNode; home?: boolean }) {
   useSectionPaging(home ? PAGE_SECTION_IDS : NO_SECTIONS);
   useLayoutEffect(() => {
-    if (!home) return;
-    const focusLoginPanel = () => {
-      if (window.location.hash === '#login') {
-        document.getElementById('login-panel')?.focus({ preventScroll: true });
-      }
-    };
+    if (!home || window.location.hash !== '#login') return;
     // The fragment target is mounted by React, after the initial HTML response.
-    if (window.location.hash === '#login') {
-      document.getElementById('login')?.scrollIntoView({ block: 'start', behavior: 'instant' });
-      focusLoginPanel();
-    }
-    window.addEventListener('hashchange', focusLoginPanel);
-    return () => window.removeEventListener('hashchange', focusLoginPanel);
+    const anchor = document.getElementById('login');
+    anchor?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    anchor?.focus({ preventScroll: true });
   }, [home]);
   useEffect(() => {
     if (!home) return;

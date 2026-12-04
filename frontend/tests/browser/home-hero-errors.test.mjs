@@ -42,7 +42,7 @@ async function firstLayout(page, assertPosition) {
   frames.forEach(assertPosition);
   assert.deepEqual(frames[0].intro, frames.at(-1).intro);
   assert.deepEqual(frames[0].panel, frames.at(-1).panel);
-  assert.ok(frames.every(({ focus }) => focus !== 'school-id'));
+  assert.ok(frames.every(({ focus }) => focus !== 'school-id' && focus !== 'login-panel'));
 }
 
 test('desktop entry, normal refresh and hard refresh keep the hero centered from its first frame', async () => {
@@ -96,6 +96,51 @@ test('stacked direct login starts below the sticky header without focusing a fie
       assert.equal(await page.evaluate(() => document.activeElement.id), 'school-id');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth));
     }, '/#login', { viewport: { width, height: 720 }, hasTouch: true, preparePage: recordHeroFrames });
+  }
+});
+
+test('login keeps its theme border and visible control focus in all six appearances', async () => {
+  for (const [theme, colorScheme] of [['light', 'light'], ['system', 'dark'], ['dark', 'dark']]) {
+    await scene(anonymous, async (page) => {
+      const panel = page.locator('#login-panel');
+      const appearance = page.getByRole('button', { name: 'Appearance', exact: true });
+      const checkBorder = async () => {
+        const styles = await panel.evaluate(card => {
+          const css = getComputedStyle(card);
+          return [css.outlineStyle, css.borderTopStyle, css.borderTopWidth, card.matches(':focus'), scrollY];
+        });
+        assert.deepEqual(styles, ['none', 'solid', '1px', false, 0]);
+      };
+      await checkBorder();
+      for (const style of ['Solid', 'Glass']) {
+        await appearance.click();
+        await page.getByRole('menuitemradio', { name: style, exact: true }).click();
+        await page.keyboard.press('Escape');
+        await checkBorder();
+        await page.goto(new URL('/#services', page.url()).href);
+        await page.goto(new URL('/#login', page.url()).href);
+        await checkBorder();
+        await page.reload();
+        await checkBorder();
+
+        for (const control of [
+          panel.getByLabel('CTU-G ID', { exact: true }),
+          panel.getByLabel('Password', { exact: true }),
+          panel.getByRole('button', { name: 'Show password', exact: true }),
+          panel.getByRole('button', { name: 'Sign In', exact: true }),
+          panel.getByRole('link', { name: 'Forgot Password?' }),
+        ]) {
+          await page.keyboard.press('Tab');
+          assert.ok(await control.evaluate(element => element === document.activeElement &&
+            element.matches(':focus-visible') && getComputedStyle(element).outlineWidth === '2px' &&
+            getComputedStyle(element).outlineStyle === 'solid'));
+        }
+        await checkBorder();
+      }
+    }, '/#login', {
+      colorScheme, reducedMotion: 'reduce', viewport: { width: 1440, height: 900 },
+      preparePage: page => page.addInitScript(theme => localStorage.setItem('ctug-theme', theme), theme),
+    });
   }
 });
 

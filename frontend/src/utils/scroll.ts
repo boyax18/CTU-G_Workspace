@@ -22,8 +22,7 @@ export function focusLoginForm(): void {
     window.location.assign('/#login');
     return;
   }
-  const panel = document.getElementById('login-panel');
-  const field = document.getElementById('school-id');
+  const control = document.getElementById('login-continue') ?? document.getElementById('school-id');
   document.getElementById('login')?.scrollIntoView({ block: 'start', behavior: behavior() });
-  (field && !field.closest('[inert]') ? field : panel)?.focus({ preventScroll: true });
+  control?.focus({ preventScroll: true });
 }

@@ -448,6 +448,8 @@ html.appearance-changing * { transition: none !important; }
   inset-block-start: 0;
   scroll-margin-top: calc(var(--db-header-height) + 1rem);
 }
+/* The empty fragment anchor sets the Tab starting point for the login controls. */
+.public-login-anchor:focus { outline: none; }
 @media (width >= 64rem) {
   .public-hero-layout { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
   .public-hero-intro { align-items: flex-start; text-align: start; }

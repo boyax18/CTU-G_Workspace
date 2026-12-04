@@ -191,7 +191,7 @@ export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
   };
 
   return (
-    <section id="login-panel" tabIndex={-1} aria-label="Sign in" className={`public-login grid w-full max-w-xl p-5 sm:p-8 lg:max-w-md ${GLASS}`}>
+    <section id="login-panel" aria-label="Sign in" className={`public-login grid w-full max-w-xl p-5 sm:p-8 lg:max-w-md ${GLASS}`}>
       {/* Keep the form's footprint when session revalidation switches the card. */}
       <div className={`col-start-1 row-start-1 ${signedIn ? 'invisible' : ''}`} inert={Boolean(signedIn)}>
         <h2 className="fg-strong type-auth-heading">Welcome Back</h2>
@@ -270,7 +270,7 @@ export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
           </p>
           {failure && <ApiErrorNotice error={failure} />}
           <div className="mt-5 flex flex-col gap-3">
-            <Button fullWidth onClick={() => window.location.assign(DASHBOARD_PATH)}>Continue to Dashboard</Button>
+            <Button id="login-continue" fullWidth onClick={() => window.location.assign(DASHBOARD_PATH)}>Continue to Dashboard</Button>
             <Button variant="outline" fullWidth loading={loading} onClick={() => void signOut()}>
               {loading ? 'Signing out…' : 'Sign Out'}
             </Button>

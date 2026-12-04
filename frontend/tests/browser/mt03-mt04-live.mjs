@@ -177,14 +177,16 @@ async function tsaPhase() {
   await openTab(page, 'Role permissions');
   await page.getByRole('combobox', { name: 'Role', exact: true }).selectOption(String(clerk.role_id));
   await page.getByRole('heading', { name: DATA.custom_role, level: 3 }).waitFor();
-  const accessList = page.getByRole('list', { name: 'Access Control permissions' });
+  // ACM-03: protected permissions are listed in their own expandable section, never offered for change.
+  await page.getByText(/^Protected and unavailable permissions \(\d+\)$/).click();
+  const accessList = page.getByRole('list', { name: 'Access Control protected permissions' });
   await accessList.waitFor();
   assert.match(await accessList.innerText(), /Governance · Protected/);
   assert.equal(await accessList.getByRole('button').count(), 0); // no governance code can be granted to a custom role
   await page.getByRole('button', { name: `Grant ${DATA.manage}`, exact: true }).click();
   await page.getByRole('combobox', { name: /Reason/ }).selectOption('permission_change');
   await page.getByRole('button', { name: 'Confirm change' }).click();
-  await page.getByRole('status').filter({ hasText: `Granted ${DATA.manage}.` }).waitFor();
+  await page.getByRole('status').filter({ hasText: 'Granted ' }).filter({ hasText: `(${DATA.manage}).` }).waitFor();
   await evidence(page, 'mt03-07-permission-granted');
   const governance = await api(page, 'GET', `/api/v1/admin/role-permissions/roles/${clerk.role_id}/permissions/`);
   const blocked = governance.body.permissions.find((p) => p.permission_code === 'access_control.roles.custom.manage');

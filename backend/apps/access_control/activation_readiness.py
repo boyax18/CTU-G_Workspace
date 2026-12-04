@@ -1,4 +1,5 @@
-"""Read-only launcher readiness checks for MT-03, MT-04 and the catalogue v2.5/v2.6 delegations (R1).
+"""Read-only launcher readiness checks for MT-03, MT-04, the catalogue v2.5/v2.6 delegations and the catalogue v2.7
+ordinary-permission management (R1).
 
 Owner-authorized correction (3 Dec 2026): scripts/ctug_dev_preflight.py calls evaluate() after Django setup, and
 config.dev_features keeps every feature whose check reports a failure, or cannot run, OFF (backend switches unset,
@@ -23,6 +24,7 @@ from django.db import DEFAULT_DB_ALIAS, connections
 from .catalogue import validation_v2_4 as v24
 from .catalogue import validation_v2_5 as v25
 from .catalogue import validation_v2_6 as v26
+from .catalogue import validation_v2_7 as v27
 from .catalogue.validation_v2 import validate_manifest
 from .custom_roles import CUSTOM_ROLES_CODE, is_custom_role
 from .models import AccessAuditLog, Permission, Role, RolePermission
@@ -148,6 +150,18 @@ def check_mt03_access_control():
     return failures + _technical_profile_failures((CUSTOM_ROLES_CODE,))
 
 
+def _v27_managed_roles():
+    """Catalogue v2.7, when locally authorized: every predefined role except the framework-only roles may differ from
+    the catalogue defaults through an audited change (the latest audited change must explain the difference)."""
+    try:
+        v27.require_local_development_authorization()
+        data = v27.validate_catalogue().data
+    except v27.CatalogueV27ValidationError:
+        return frozenset()
+    framework_only = set(data["ordinary_management"]["framework_only_roles"])
+    return frozenset(r["role_name"] for r in data["roles"] if r["role_name"] not in framework_only)
+
+
 def check_mt04_signatures():
     from .management.commands import provision_access_control_mt03_mt04_local_dev as provision
     failures = _migration_failures(("signatures", "clearance"))
@@ -160,8 +174,9 @@ def check_mt04_signatures():
         # Custom roles may hold it only through the reviewed v2.5 delegation (custom roles only); a binding to any
         # other predefined role (for example Student) is outside the authorized state.
         # Catalogue v2.6: an Instructor binding may differ only through an audited delegated change.
+        # Catalogue v2.7: any non-framework predefined role, again only through an audited change.
         roles, problems = _binding_failures(data, row, custom_roles_allowed=True,
-                                            delegated_roles=v26.delegable_roles(SIGNATURE_CODE))
+                                            delegated_roles=v26.delegable_roles(SIGNATURE_CODE) | _v27_managed_roles())
         failures += problems
         failures += _receipt_failures(row, roles, provision.PERMISSION_EVENT, provision.BINDING_EVENT)
     return failures
@@ -202,9 +217,9 @@ def check_v25_clearance_delegation():
     return failures
 
 
-def check_v26_ordinary_delegation():
+def v26_provisioning_failures():
+    """The stored v2.6 state only (definition, binding, receipts, profile, delegable codes stored); no configuration."""
     from .management.commands import provision_access_control_v2_6_delegation_local_dev as provision
-    from .delegation import DelegationPolicyUnavailable, approved_scope
     data, failures = _catalogue(v26, v26.CatalogueV26ValidationError, "v2.6")
     if failures:
         return failures
@@ -214,11 +229,20 @@ def check_v26_ordinary_delegation():
         failures += problems
         failures += _receipt_failures(row, roles, provision.PERMISSION_EVENT, provision.BINDING_EVENT)
     failures += _technical_profile_failures((CUSTOM_ROLES_CODE, v25.DELEGATE_CLEARANCE_CODE, v26.DELEGATE_ACADEMIC_CODE))
-    # Every delegable code must be stored, in its active service; the running policy must be exactly the reviewed one.
+    # Every delegable code must be stored, in its active service.
     for service, codes in v26.CODE_ROLES.items():
         for code in codes:
             _row, problems = _definition_failures(data, code)
             failures += problems
+    return failures
+
+
+def check_v26_ordinary_delegation():
+    from .delegation import DelegationPolicyUnavailable, approved_scope
+    failures = v26_provisioning_failures()
+    if any(reason.startswith("catalogue ") for reason in failures):
+        return failures
+    # The running policy must be exactly the reviewed one.
     try:
         configured = getattr(settings, "ACCESS_CONTROL_DELEGATION_POLICY", {})
         narrowed = {code: approved_scope(service, code).role_names
@@ -232,11 +256,70 @@ def check_v26_ordinary_delegation():
     return failures
 
 
+def v27_provisioning_failures(data):
+    """The stored v2.7 state: the appointment authority (definition, single Technical Super Admin binding, receipts)
+    and the SSG Advisor system role created by the authorized local command."""
+    from .management.commands import provision_access_control_v2_7_local_dev as provision
+    row, failures = _definition_failures(data, v27.ORDINARY_ASSIGNMENT_CODE)
+    if row is not None:
+        roles, problems = _binding_failures(data, row, custom_roles_allowed=False)
+        failures += problems
+        failures += _receipt_failures(row, roles, provision.PERMISSION_EVENT, provision.BINDING_EVENT)
+    advisor = next((r for r in data["roles"] if r["role_name"] == provision.ADVISOR), None)
+    stored = Role.objects.using(DEFAULT_DB_ALIAS).filter(role_name=provision.ADVISOR).first()
+    if advisor is None or stored is None or not stored.is_active or stored.description != advisor["description"]:
+        failures.append(f"the {provision.ADVISOR} role is not provisioned as the catalogue defines it")
+    elif not AccessAuditLog.objects.using(DEFAULT_DB_ALIAS).filter(
+            action=provision.ROLE_EVENT, role=stored, reason=PROVISIONING_REASON).exists():
+        failures.append(f"the {provision.ADVISOR} role was not provisioned by the authorized local command")
+    return failures
+
+
+def check_v27_ordinary_management():
+    """Catalogue v2.7: the validated, owner-authorized revision; the unchanged v2.5/v2.6 provisioning; the v2.7
+    provisioning (appointment authority, SSG Advisor role); the Technical Super Admin profile holding both management
+    codes and the appointment authority; and the running policy and appointment gates exactly the reviewed ones."""
+    from .delegation import (
+        ACCOUNT_PERMISSION_MANAGE, ORDINARY_MANAGEMENT_SETTING, ROLE_PERMISSION_MANAGE, DelegationPolicyUnavailable,
+        ordinary_management_enabled,
+    )
+    from .ordinary_role_runtime import runtime_enforcement_enabled
+    data, failures = _catalogue(v27, v27.CatalogueV27ValidationError, "v2.7")
+    if failures:
+        return failures
+    # The base it extends must still be exactly the verified v2.5 and v2.6 state (definitions, bindings, receipts).
+    failures += v25_provisioning_failures()
+    failures += v26_provisioning_failures()
+    failures += v27_provisioning_failures(data)
+    failures += _technical_profile_failures((CUSTOM_ROLES_CODE, v25.DELEGATE_CLEARANCE_CODE, v26.DELEGATE_ACADEMIC_CODE,
+                                             ROLE_PERMISSION_MANAGE, ACCOUNT_PERMISSION_MANAGE,
+                                             v27.ORDINARY_ASSIGNMENT_CODE))
+    for code in (ROLE_PERMISSION_MANAGE, ACCOUNT_PERMISSION_MANAGE):
+        _row, problems = _definition_failures(data, code)
+        failures += problems
+    configured = getattr(settings, ORDINARY_MANAGEMENT_SETTING, None)
+    if configured != v27.policy_as_settings():
+        failures.append("the configured ordinary-management policy is not exactly the reviewed v2.7 policy")
+    elif getattr(settings, "ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED", False) is not True:
+        failures.append("the reviewed custom-role switch is off")
+    elif (getattr(settings, "WORKSPACE_ORDINARY_ROLE_ASSIGNMENT_ENABLED", False) is not True
+          or not runtime_enforcement_enabled()):
+        failures.append("the v2.7 appointment gates (ordinary assignment with runtime enforcement) are not both on")
+    else:
+        try:
+            if ordinary_management_enabled() is not True:
+                failures.append("the v2.7 ordinary-management policy is not in effect")
+        except DelegationPolicyUnavailable:
+            failures.append("the v2.7 ordinary-management policy is unavailable")
+    return failures
+
+
 CHECKS = {
     "mt03_access_control": check_mt03_access_control,
     "mt04_signatures": check_mt04_signatures,
     "v25_clearance_delegation": check_v25_clearance_delegation,
     "v26_ordinary_delegation": check_v26_ordinary_delegation,
+    "v27_ordinary_management": check_v27_ordinary_management,
 }
 
 

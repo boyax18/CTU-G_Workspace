@@ -1,10 +1,14 @@
-/** D-100 ordinary responsibilities. Visible only with an S1 effective-permission hint;
- * the server independently rechecks real authority, eligibility and appointment evidence. */
+/** D-100 ordinary responsibilities (Treasurer, SSG Advisor). Visible only with an S1 effective-permission hint;
+ * the server independently rechecks real authority, eligibility and the appointment.
+ *
+ * Catalogue v2.7 (`appointment: 'decision'`): the Technical Super Admin records the appointment decision itself, with
+ * an explicit confirmation and a fixed reason code; it is audited as the actor's decision, not as verified evidence. */
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import Modal from '../../components/common/Modal';
 import { changeOrdinaryRole, listOrdinaryRoles } from './ordinaryRoleAssignmentApi.ts';
-import type { OrdinaryAction, OrdinaryPage, OrdinaryRole, OrdinaryRoleRow } from './ordinaryRoleAssignmentApi.ts';
+import type { AppointmentReason, OrdinaryAction, OrdinaryPage, OrdinaryRole, OrdinaryRoleRow } from './ordinaryRoleAssignmentApi.ts';
+import { AUDIT_REASONS } from './accessControlManagementConfig.ts';
 import { normalizeRoleSearch, ROLE_SEARCH_MAX } from './roleAssignmentContract.ts';
 
 type Listing = { status: 'loading' } | { status: 'ready'; data: OrdinaryPage } | { status: 'failed'; code: string };
@@ -13,6 +17,8 @@ const ring = 'focus-visible:outline focus-visible:outline-2 focus-visible:outlin
 const button = `dashboard-outline-button inline-flex min-h-11 items-center rounded-lg border px-3 py-2 text-sm font-medium ${ring}`;
 const primary = `dashboard-primary-link inline-flex min-h-11 items-center rounded-lg px-4 py-2 text-sm font-medium ${ring}`;
 const danger = `inline-flex min-h-11 items-center rounded-lg bg-[#b91c1c] px-4 py-2 text-sm font-medium text-white ${ring}`;
+const BASE: Record<OrdinaryRole, string> = { Treasurer: 'Student', 'SSG Advisor': 'Instructor' };
+const reasonLabel = (code: AppointmentReason) => AUDIT_REASONS.find(r => r.code === code)?.label ?? code;
 const codeOf = (error: unknown) => error && typeof error === 'object' && 'code' in error ? String((error as {code: unknown}).code) : 'request_failed';
 
 export default function OrdinaryRoleAssignmentsPanel() {
@@ -30,6 +36,9 @@ export default function OrdinaryRoleAssignmentsPanel() {
   const [notice, setNotice] = useState('');
   const [problem, setProblem] = useState('');
   const [uncertain, setUncertain] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const [reason, setReason] = useState<AppointmentReason | ''>('');
+  const [decisionError, setDecisionError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -49,12 +58,22 @@ export default function OrdinaryRoleAssignmentsPanel() {
     try { const value = normalizeRoleSearch(draft); setSearchError(''); reload(value, 1); }
     catch (error: unknown) { setSearchError(error instanceof Error ? error.message : 'Invalid search.'); }
   }
+  const decisionMode = listing.status === 'ready' && listing.data.appointment === 'decision';
+  const reasonCodes = listing.status === 'ready' ? listing.data.reason_codes : [];
+  function open(next: Pending) {
+    setNotice(''); setProblem(''); setConfirmed(false); setReason(''); setDecisionError(''); setPending(next);
+  }
   async function confirm() {
     if (!pending || inFlight.current) return;
+    const decide = decisionMode && pending.action === 'assign';
+    if (decide && (!confirmed || !reason)) {
+      setDecisionError(!confirmed ? 'Confirm the appointment decision.' : 'Choose a reason.');
+      return;
+    }
     inFlight.current = true; setBusy(true);
     const { item, role, action } = pending;
     try {
-      await changeOrdinaryRole(item.account_id, role, action);
+      await changeOrdinaryRole(item.account_id, role, action, decide && reason ? { reason } : undefined);
       setProblem('');
       setNotice(`${role} ${action === 'assign' ? 'assigned to' : 'removed from'} ${item.full_name ?? item.school_id}. Earlier sessions ended.`);
       reload();
@@ -77,8 +96,13 @@ export default function OrdinaryRoleAssignmentsPanel() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id={`${uid}-title`} className="dashboard-heading text-lg font-semibold">Ordinary responsibilities</h2>
-          <p className="dashboard-muted mt-1 text-sm">Treasurer requires an approved Student and a reviewed appointment. SSG Advisor requires an approved Instructor and an independently verified appointment. The base role remains assigned.</p>
-          <p className="dashboard-muted mt-1 text-xs">Assignments are unavailable until an approved appointment verifier is connected. No checkbox or typed reference can substitute for that evidence.</p>
+          {decisionMode ? <>
+            <p className="dashboard-muted mt-1 text-sm">Treasurer is appointed to an approved Student and SSG Advisor to an approved Instructor. You record the appointment decision with a reason; the base role remains assigned.</p>
+            <p className="dashboard-muted mt-1 text-xs">Accounts holding School Admin or Technical Super Admin, and your own account, cannot be appointed. Each decision is audited and ends the account’s earlier sessions; removing the role ends the appointment.</p>
+          </> : <>
+            <p className="dashboard-muted mt-1 text-sm">Treasurer requires an approved Student and a reviewed appointment. SSG Advisor requires an approved Instructor and an independently verified appointment. The base role remains assigned.</p>
+            <p className="dashboard-muted mt-1 text-xs">Assignments are unavailable until an approved appointment verifier is connected. No checkbox or typed reference can substitute for that evidence.</p>
+          </>}
         </div>
         <button className={button} type="button" disabled={busy} onClick={() => reload()}>Refresh</button>
       </div>
@@ -108,15 +132,15 @@ export default function OrdinaryRoleAssignmentsPanel() {
               <p className="dashboard-muted text-xs">CTU-G ID {item.school_id} · {item.roles.join(', ')}</p>
               {((item.roles.includes('Student') && !item.roles.includes('Treasurer') && !item.treasurer_action)
                 || (item.roles.includes('Instructor') && !item.roles.includes('SSG Advisor') && !item.advisor_action))
-                && <p className="dashboard-muted mt-1 text-xs">Assignment requires verified appointment evidence.</p>}
+                && <p className="dashboard-muted mt-1 text-xs">{decisionMode ? 'Not eligible: the account holds a conflicting role.' : 'Assignment requires verified appointment evidence.'}</p>}
             </div>
             <div className="flex flex-wrap gap-2">
               {([['Treasurer', item.treasurer_action], ['SSG Advisor', item.advisor_action]] as [OrdinaryRole, OrdinaryAction | null][])
                 .filter((pair): pair is [OrdinaryRole, OrdinaryAction] => pair[1] !== null)
                 .map(([role, action]) => <button type="button" key={role} disabled={busy || uncertain}
                   className={action === 'revoke' ? danger : primary}
-                  onClick={() => { setNotice(''); setProblem(''); setPending({ item, role, action }); }}>
-                  {action === 'assign' ? 'Assign' : 'Remove'} {role}
+                  onClick={() => open({ item, role, action })}>
+                  {action === 'assign' ? (decisionMode ? 'Appoint' : 'Assign') : 'Remove'} {role}
                 </button>)}
             </div>
           </li>
@@ -127,12 +151,28 @@ export default function OrdinaryRoleAssignmentsPanel() {
         <span className="dashboard-muted text-sm">Page {page}</span>
         <button type="button" className={button} disabled={!listing.data.has_next || busy} onClick={() => reload(query, page + 1)}>Next</button>
       </nav>}
-      <Modal open={!!pending} busy={busy} onClose={() => setPending(null)} title={pending ? `${pending.action === 'assign' ? 'Assign' : 'Remove'} ${pending.role}?` : 'Confirm change'}
+      <Modal open={!!pending} busy={busy} onClose={() => setPending(null)} title={pending ? `${pending.action === 'assign' ? (decisionMode ? 'Appoint' : 'Assign') : 'Remove'} ${pending.role}?` : 'Confirm change'}
         actions={<>
           <button type="button" className={button} disabled={busy} onClick={() => setPending(null)}>Cancel</button>
           <button type="button" className={pending?.action === 'revoke' ? danger : primary} disabled={busy} onClick={confirm}>Confirm change</button>
         </>}>
-        {pending && <p className="dashboard-heading text-sm">{pending.action === 'assign' ? 'Assign' : 'Remove'} {pending.role} {pending.action === 'assign' ? 'to' : 'from'} {pending.item.full_name ?? pending.item.school_id} (CTU-G ID {pending.item.school_id})? The base role remains, this action is audited, and earlier sessions will end.</p>}
+        {pending && <p className="dashboard-heading text-sm">{pending.action === 'assign' ? (decisionMode ? 'Appoint' : 'Assign') : 'Remove'} {pending.role} {pending.action === 'assign' ? 'to' : 'from'} {pending.item.full_name ?? pending.item.school_id} (CTU-G ID {pending.item.school_id})? The base role remains, this action is audited, and earlier sessions will end.</p>}
+        {pending && decisionMode && pending.action === 'assign' && <div className="mt-3 space-y-3">
+          <label className="dashboard-heading flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={confirmed} disabled={busy}
+              onChange={e => { setConfirmed(e.target.checked); setDecisionError(''); }} />
+            <span>I record the decision to appoint this {BASE[pending.role]} as {pending.role}. It is recorded as my appointment decision, not as independent verification.</span>
+          </label>
+          <label className="dashboard-muted flex flex-col gap-1 text-xs">
+            Reason (recorded in the access audit log)
+            <select value={reason} disabled={busy} onChange={e => { setReason(e.target.value as AppointmentReason | ''); setDecisionError(''); }}
+              className={`dashboard-panel min-h-11 rounded-lg border px-3 py-2 text-sm ${ring}`}>
+              <option value="">Choose a reason…</option>
+              {reasonCodes.map(code => <option key={code} value={code}>{reasonLabel(code)}</option>)}
+            </select>
+          </label>
+          {decisionError && <p role="alert" className="dashboard-error text-sm">{decisionError}</p>}
+        </div>}
       </Modal>
     </section>
   );

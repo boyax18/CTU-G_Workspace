@@ -9,6 +9,13 @@ S1 Technical Super Admin plus independently verified appointment evidence are re
 No ordinary role grant is usable until that evidence source and governance adoption exist.
 
 Default-off WORKSPACE_ROLE_ASSIGNMENT_ENABLED; refused while the protected writer is enabled.
+
+Catalogue v2.7 (owner decision 4 Dec 2026, "I approve simplifying D-100 into an application-supported appointment
+process"; local development only, independent review OPEN): under the verified v2.7 policy the Technical Super Admin
+may instead record an explicit appointment decision (explicit confirmation plus one fixed reason code). The service
+still checks every eligibility rule under row locks, writes an ``account.appointment.decide`` receipt naming the new
+assignment next to the ``account.role.assign`` receipt and ends the target's sessions. A decision is never recorded
+as independent verification; the D-111 runtime re-checks it on every request.
 """
 
 from django.conf import settings
@@ -18,7 +25,8 @@ from apps.accounts import session_revocation
 
 from .audit import record_access_audit_receipt
 from .ordinary_appointment_evidence import appointment_verified_for
-from .ordinary_role_runtime import runtime_enforcement_enabled
+from .audit import AUDIT_REASON_CODES
+from .ordinary_role_runtime import DECISION_ACTION, decisions_enabled, runtime_enforcement_enabled
 from .models import AccountRole, Role
 from .role_management import (
     ADMIN, ADMIN_ASSIGNMENT_CODE, ASSIGN_ACTION, INSTRUCTOR, REVOKE_ACTION, ROLE_REASON, TECHNICAL,
@@ -103,13 +111,24 @@ def revoke_school_admin(*, actor, target_id, expected_present=True):
 # No production URL mounts these endpoints, even when a switch is accidentally set.
 ORDINARY_GATE_SETTING = "WORKSPACE_ORDINARY_ROLE_ASSIGNMENT_ENABLED"
 ORDINARY_ALLOWED = frozenset((TREASURER, SSG_ADVISOR))
+# Fixed reason codes an appointment decision may carry (never free text).
+APPOINTMENT_REASON_CODES = frozenset(("assignment_change", "access_review", "policy_enforcement", "correction"))
+assert APPOINTMENT_REASON_CODES <= AUDIT_REASON_CODES
+
+
+def _decision_reason(decision):
+    """The validated reason code of an explicit appointment decision, or refuse."""
+    if (type(decision) is not dict or set(decision) != {"confirmed", "reason"} or decision["confirmed"] is not True
+            or type(decision["reason"]) is not str or decision["reason"] not in APPOINTMENT_REASON_CODES):
+        raise RoleChangeDenied("An explicit confirmed appointment decision with a fixed reason code is required.")
+    return decision["reason"]
 
 
 def ordinary_gate_open():
     return gate_open() and getattr(settings, ORDINARY_GATE_SETTING, False) is True
 
 
-def _ordinary_change(*, actor, target_id, role_name, assign, expected_present):
+def _ordinary_change(*, actor, target_id, role_name, assign, expected_present, decision=None):
     """Modify one ordinary responsibility, never base, Admin or governance roles.
 
     D-100 evidence is verified server-side against an independent source ONLY;
@@ -120,6 +139,13 @@ def _ordinary_change(*, actor, target_id, role_name, assign, expected_present):
     if not ordinary_gate_open():
         raise RoleChangeUnavailable("Ordinary role assignments are not activated.")
     refuse_while_protected_writer_enabled()
+    decision_reason = None
+    if decision is not None:
+        if not assign:
+            raise RoleChangeDenied("An appointment decision applies only to an assignment.")
+        if not decisions_enabled():
+            raise RoleChangeUnavailable("The appointment decision process is not available.")
+        decision_reason = _decision_reason(decision)
     if type(role_name) is not str or role_name not in ORDINARY_ALLOWED:
         raise RoleChangeDenied("Only listed ordinary responsibilities may be changed.")
     if type(expected_present) is not bool or expected_present is assign:
@@ -165,14 +191,21 @@ def _ordinary_change(*, actor, target_id, role_name, assign, expected_present):
             # access guard is disabled. Existing role revocation remains possible.
             if not runtime_enforcement_enabled():
                 raise RoleChangeUnavailable("Appointment runtime enforcement is required.")
-            # The verifier is intentionally default-deny until an independent
+            # Without a v2.7 decision the verifier stays default-deny until an independent
             # approved appointment source exists. No caller-provided proof.
-            if appointment_verified_for(
+            if decision_reason is None and appointment_verified_for(
                 target_account_id=target_id, role_name=role_name,
                 assigning_account_id=reviewer.pk, for_grant=True,
             ) is not True:
                 raise RoleChangeUnavailable("An independently verified appointment is required.")
+            if decision_reason is not None and not decisions_enabled():  # re-checked inside the transaction
+                raise RoleChangeUnavailable("The appointment decision process is not available.")
             row = AccountRole.objects.using(DEFAULT_DB_ALIAS).create(account=target, role=role, assigned_by=reviewer)
+            if decision_reason is not None:
+                # The Technical Super Admin's own decision, named as such; never independent verification.
+                record_access_audit_receipt(actor=reviewer, target=target, role=role, action=DECISION_ACTION,
+                                            old_value=None, new_value=snapshot(target_id, role, row.pk),
+                                            reason=decision_reason)
             record_access_audit_receipt(actor=reviewer, target=target, role=role, action=ASSIGN_ACTION,
                                         old_value=None, new_value=snapshot(target_id, role, row.pk), reason=ROLE_REASON)
         else:
@@ -190,9 +223,9 @@ def _ordinary_change(*, actor, target_id, role_name, assign, expected_present):
     return {"account_id": target_id, "role": role_name, "assigned": assign}
 
 
-def assign_ordinary_role(*, actor, target_id, role_name, expected_present=False):
+def assign_ordinary_role(*, actor, target_id, role_name, expected_present=False, decision=None):
     return _ordinary_change(actor=actor, target_id=target_id, role_name=role_name,
-                            assign=True, expected_present=expected_present)
+                            assign=True, expected_present=expected_present, decision=decision)
 
 
 def revoke_ordinary_role(*, actor, target_id, role_name, expected_present=True):

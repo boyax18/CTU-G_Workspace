@@ -219,9 +219,14 @@ test('role permissions: grouped by service with protection markers; a grant need
   const fake = server();
   await scene(fake.handle, async (page) => {
     await page.getByRole('tab', { name: 'Role permissions' }).click();
-    await page.getByRole('heading', { name: /Access Control/, level: 4 }).waitFor();
     await page.getByRole('heading', { name: /Clearance/, level: 4 }).waitFor();
-    assert.match(await page.getByRole('list', { name: 'Access Control permissions' }).innerText(), /Governance · Protected[\s\S]*Read only/);
+    // v2.7 (ACM-03): manageable permissions are listed by default; protected ones sit in a separate expandable section.
+    assert.equal(await page.getByRole('list', { name: 'Access Control protected permissions' }).isVisible(), false);
+    await page.getByText('Protected and unavailable permissions (1)').click();
+    await page.getByRole('heading', { name: /Access Control/, level: 4 }).waitFor();
+    const guarded = page.getByRole('list', { name: 'Access Control protected permissions' });
+    assert.match(await guarded.innerText(), /Governance · Protected/);
+    assert.equal(await guarded.getByRole('button').count(), 0); // never offered for change
     await page.getByRole('button', { name: 'Grant clearance.messages.self.read' }).click();
     await page.getByRole('button', { name: 'Confirm change' }).click();
     await page.getByText('Choose a reason.').waitFor();
@@ -236,7 +241,7 @@ test('the permission catalogue is read only with filters and associated roles', 
     await table.waitFor();
     const text = await table.innerText();
     for (const expected of ['Governance · Protected', 'Custom-role eligible', 'Technical Super Admin', 'Student']) assert.ok(text.includes(expected), expected);
-    await page.getByLabel('Protection', { exact: true }).selectOption('governance');
+    await page.getByLabel('Classification', { exact: true }).selectOption('governance');
     assert.equal(await table.locator('tbody tr').count(), 1);
     assert.equal(await page.getByRole('button', { name: /Grant|Revoke|Edit|Delete/ }).count(), 0);
     assert.match(await page.locator('main').innerText(), /catalogue-v2\.4/);

@@ -9,16 +9,23 @@ import type { AuditReason } from './accessControlManagementConfig.ts';
 export interface ManagedRole {
   role_id: number; role_name: string; description: string | null; is_active: boolean;
   kind: 'system' | 'custom'; protected: boolean; assigned_accounts: number; active_permissions: number; can_rename: boolean;
+  /** Inactive custom role that nothing references (no assignment, binding or audit history); absent on older servers. */
+  deletable?: boolean;
 }
+export interface RoleDetailAccount { account_id: number; school_id: string; full_name: string | null; is_active: boolean }
+export interface RoleDetailPermission { permission_id: number; permission_code: string; permission_name: string; service_name: string }
+export interface RoleDetail extends ManagedRole { accounts: RoleDetailAccount[]; permissions: RoleDetailPermission[]; truncated: boolean }
 export interface RoleList { results: ManagedRole[]; can_manage: boolean }
 export interface AssignmentRole { role_id: number; role_name: string; is_active: boolean }
 export type AssignmentRestriction = 'protected_account' | 'no_base_role';
 export interface AssignmentRow {
   account_id: number; school_id: string; full_name: string | null; is_active: boolean; roles: string[];
   custom_roles: AssignmentRole[]; manageable: boolean; restriction: AssignmentRestriction | null;
+  /** The signed-in account itself (catalogue v2.7 allows custom roles on the acting account). */
+  is_self?: boolean;
 }
 export interface AssignmentPage { results: AssignmentRow[]; page: number; has_next: boolean }
-export type CatalogueProtection = 'governance' | 'blocked' | 'ordinary';
+export type CatalogueProtection = 'governance' | 'blocked' | 'unclassified' | 'ordinary';
 export interface CatalogueEntry {
   permission_id: number; permission_code: string; permission_name: string; description: string | null;
   module_name: string; action_name: string; service_code: string; service_name: string; status: 'Active' | 'Inactive';
@@ -29,7 +36,9 @@ export interface CatalogueEntry {
 }
 export interface CatalogueDelegation {
   delegable: boolean; roles: string[]; custom_roles: boolean;
-  reason: 'service_inactive' | 'governance' | 'not_delegated' | null;
+  reason: 'service_inactive' | 'governance' | 'blocked' | 'unclassified' | 'not_delegated' | null;
+  /** 'ordinary_classification' (catalogue v2.7) or 'per_service' (v2.5/v2.6); absent on older servers. */
+  model?: 'ordinary_classification' | 'per_service';
 }
 export interface CatalogueService { service_code: string; service_name: string; is_active: boolean }
 export interface Catalogue { results: CatalogueEntry[]; services: CatalogueService[]; catalogue_version: string | null }
@@ -42,7 +51,9 @@ const optStr = (v: unknown, max: number) => v === null || str(v, max);
 const bool = (v: unknown): v is boolean => typeof v === 'boolean';
 const delegation = (v: unknown): v is CatalogueDelegation => rec(v) && bool(v.delegable) && bool(v.custom_roles)
   && Array.isArray(v.roles) && v.roles.length <= 10 && v.roles.every((r: unknown) => str(r, 50))
-  && (v.delegable ? v.reason === null : ['service_inactive', 'governance', 'not_delegated'].includes(v.reason as string))
+  && (v.delegable ? v.reason === null
+    : ['service_inactive', 'governance', 'blocked', 'unclassified', 'not_delegated'].includes(v.reason as string))
+  && (v.model === undefined || v.model === 'ordinary_classification' || v.model === 'per_service')
   && (v.delegable || (v.roles.length === 0 && v.custom_roles === false));
 const fail = (): ApiError => new ApiError('Unexpected access control response.', 0, 'invalid_response');
 const unknownOutcome = (): ApiError =>
@@ -70,7 +81,8 @@ export function cleanSearch(raw: string): string | null {
 function parseRole(v: unknown): ManagedRole {
   if (!rec(v) || !id(v.role_id) || !str(v.role_name, 50) || !optStr(v.description, 255) || !bool(v.is_active)
     || !['system', 'custom'].includes(v.kind as string) || !bool(v.protected) || !count(v.assigned_accounts)
-    || !count(v.active_permissions) || !bool(v.can_rename) || v.protected !== (v.kind === 'system')) throw fail();
+    || !count(v.active_permissions) || !bool(v.can_rename) || v.protected !== (v.kind === 'system')
+    || (v.deletable !== undefined && (!bool(v.deletable) || (v.deletable && (v.kind !== 'custom' || v.is_active))))) throw fail();
   return v as unknown as ManagedRole;
 }
 
@@ -126,6 +138,32 @@ export async function setRoleStatus(role: ManagedRole, active: boolean, reason: 
   return result;
 }
 
+/** Read only: the role with the accounts holding it and its active permissions. */
+export async function getRoleDetail(roleId: number): Promise<RoleDetail> {
+  if (!CUSTOM_ROLES_ENABLED) off();
+  if (!id(roleId)) throw fail();
+  const data = await getJSON(`${ROOT}roles/${roleId}/`);
+  const role = parseRole(data);
+  if (!rec(data) || role.role_id !== roleId || !Array.isArray(data.accounts) || data.accounts.length > 200
+    || !Array.isArray(data.permissions) || data.permissions.length > 200 || !bool(data.truncated)) throw fail();
+  for (const a of data.accounts as unknown[]) {
+    if (!rec(a) || !id(a.account_id) || !str(a.school_id, 100) || !optStr(a.full_name, 250) || !bool(a.is_active)) throw fail();
+  }
+  for (const p of data.permissions as unknown[]) {
+    if (!rec(p) || !id(p.permission_id) || !str(p.permission_code, 150) || !str(p.permission_name, 100)
+      || !str(p.service_name, 100)) throw fail();
+  }
+  return data as unknown as RoleDetail;
+}
+
+/** Deletes an inactive custom role that nothing references; the server refuses otherwise (history is kept). */
+export async function deleteRole(role: ManagedRole, reason: AuditReason): Promise<void> {
+  if (!CUSTOM_ROLES_ENABLED) off();
+  if (!id(role.role_id) || role.kind !== 'custom' || !isAuditReason(reason)) throw fail();
+  const data = await postJSON(`${ROOT}roles/${role.role_id}/delete/`, { expected_role_name: role.role_name, reason });
+  if (!rec(data) || data.role_id !== role.role_id || data.deleted !== true) throw unknownOutcome();
+}
+
 export async function listCustomRoleAssignments(q: string, page: number): Promise<AssignmentPage> {
   if (!CUSTOM_ROLES_ENABLED) off();
   const term = cleanSearch(q);
@@ -174,7 +212,7 @@ export async function getPermissionCatalogue(filters: { q?: string; service?: st
       || !optStr(v.description, 1000) || typeof v.module_name !== 'string' || typeof v.action_name !== 'string'
       || !str(v.service_code, 100) || !str(v.service_name, 100) || !['Active', 'Inactive'].includes(v.status as string)
       || !Array.isArray(v.roles) || v.roles.some((r: unknown) => !str(r, 50))
-      || !['governance', 'blocked', 'ordinary'].includes(v.protection as string) || !bool(v.custom_role_eligible)
+      || !['governance', 'blocked', 'unclassified', 'ordinary'].includes(v.protection as string) || !bool(v.custom_role_eligible)
       || (v.catalogue !== null && !(rec(v.catalogue) && str(v.catalogue.readiness, 20) && str(v.catalogue.scope, 20)
         && str(v.catalogue.grant_protection, 20)))
       || (v.delegation !== undefined && !delegation(v.delegation))

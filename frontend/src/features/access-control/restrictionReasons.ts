@@ -3,7 +3,7 @@
 export const RESTRICTION_REASONS = {
   mutations_off: 'Changes are switched off in this configuration.',
   service_inactive: 'The service is inactive.',
-  governance: 'Governance permission: never delegable.',
+  governance: 'Protected governance permission: never changed here.',
   not_delegated: 'Outside the approved delegation scope.',
   reserved_role: 'Protected administration role: read only.',
   inactive_role: 'The role is inactive.',
@@ -11,7 +11,12 @@ export const RESTRICTION_REASONS = {
   role_not_eligible: 'Not delegable for this role.',
   custom_boundary: 'Custom roles cannot hold this permission.',
   account_not_eligible: 'This account’s roles are outside the approved delegation scope.',
-  appointment_required: 'Needs verified appointment evidence.',
+  appointment_required: 'Needs a valid Treasurer or SSG Advisor appointment.',
+  // Catalogue v2.7 ordinary-permission management (classification).
+  framework_role: 'Technical Super Admin: changed only by the Django framework superuser.',
+  blocked: 'Blocked in the permission catalogue: not available.',
+  unclassified: 'Not classified by the permission catalogue: protected.',
+  no_authority: 'Your account lacks the management permission.',
 } as const;
 
 export type RestrictionReason = keyof typeof RESTRICTION_REASONS;

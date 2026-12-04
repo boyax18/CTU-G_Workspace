@@ -9,6 +9,7 @@ urlpatterns = [
     path("roles/", api.RoleCollectionView.as_view(), name="access-control-roles"),
     path("roles/<int:role_id>/", api.RoleDetailView.as_view(), name="access-control-role"),
     path("roles/<int:role_id>/status/", api.RoleStatusView.as_view(), name="access-control-role-status"),
+    path("roles/<int:role_id>/delete/", api.RoleDeleteView.as_view(), name="access-control-role-delete"),
     path("custom-role-assignments/", api.CustomRoleAssignmentListView.as_view(), name="access-control-custom-assignments"),
     path("custom-role-assignments/<int:account_id>/<int:role_id>/<str:action>/",
          api.CustomRoleAssignmentChangeView.as_view(), name="access-control-custom-assignment-change"),

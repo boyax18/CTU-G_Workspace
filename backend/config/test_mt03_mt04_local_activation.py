@@ -12,6 +12,7 @@ Run: python manage.py test config.test_mt03_mt04_local_activation --settings=con
 import ast
 import importlib
 import re
+from itertools import takewhile
 from pathlib import Path
 
 from django.conf import settings
@@ -115,7 +116,24 @@ class DefaultsTests(SimpleTestCase):
         policy = re.search(r"if _V26_ORDINARY_DELEGATION:\n    ACCESS_CONTROL_DELEGATION_POLICY = (\{.*?\n    \})\n",
                            source.replace("\r\n", "\n"), re.DOTALL).group(1)
         self.assertEqual(ast.literal_eval(policy), v26.policy_as_settings())
-        decision = (CONFIG / "review_decision_local_settings.py").read_text(encoding="utf-8")
+        # v2.7: its own marker, honoured only together with the v2.6 marker; exactly the reviewed v2.7 policy.
+        from apps.access_control.catalogue import validation_v2_7 as v27
+        self.assertIn("_V27_ORDINARY_MANAGEMENT = _V26_ORDINARY_DELEGATION and (", source)
+        self.assertIn('os.environ.get("CTUG_MT03_ORDINARY_MANAGEMENT_V27_LOCAL_ACK") == "LOCAL_V27_ORDINARY_MANAGEMENT"',
+                      source)
+        self.assertEqual(source.count("ACCESS_CONTROL_ORDINARY_MANAGEMENT_POLICY ="), 1)
+        policy = re.search(r"if _V27_ORDINARY_MANAGEMENT:\n    ACCESS_CONTROL_ORDINARY_MANAGEMENT_POLICY = (\{.*?\n    \})\n",
+                           source.replace("\r\n", "\n"), re.DOTALL).group(1)
+        self.assertEqual(ast.literal_eval(policy), v27.policy_as_settings())
+        # The v2.7 appointment decisions need both the assignment route and D-111 enforcement, only under v2.7.
+        v27_lines = source.replace("\r\n", "\n").split("if _V27_ORDINARY_MANAGEMENT:\n", 1)[1].split("\n")
+        v27_block = "\n".join(takewhile(lambda line: not line or line.startswith(" "), v27_lines))
+        self.assertIn("    WORKSPACE_ORDINARY_ROLE_ASSIGNMENT_ENABLED = True", v27_block)
+        self.assertIn("    WORKSPACE_ORDINARY_APPOINTMENT_RUNTIME_ENFORCEMENT_ENABLED = True", v27_block)
+        self.assertEqual(source.count("WORKSPACE_ORDINARY_APPOINTMENT_RUNTIME_ENFORCEMENT_ENABLED = True"), 1)
+        import config.settings as normal_settings
+        self.assertIsNone(getattr(normal_settings, "ACCESS_CONTROL_ORDINARY_MANAGEMENT_POLICY", None))
+        decision =(CONFIG / "review_decision_local_settings.py").read_text(encoding="utf-8")
         self.assertIn('os.environ.get("CTUG_ACCESS_CONTROL_LOCAL_ROUTES_ACK") == "LOCAL_MT03_WF0301_WF0304"', decision)
         base = (CONFIG / "settings.py").read_text(encoding="utf-8")
         self.assertIn('WORKSPACE_SIGNATURES_ENABLED = _flag("WORKSPACE_SIGNATURES_ENABLED")', base)

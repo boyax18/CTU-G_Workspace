@@ -237,9 +237,10 @@ class OrdinaryDelegationV26Tests(TestCase):
         reply = self.client.get(ROOT + "access-control/permission-catalogue/")
         self.assertEqual(reply.status_code, 200, reply.content)
         rows = {p["permission_code"]: p["delegation"] for p in reply.json()["results"]}
-        self.assertEqual(rows[PROFILE], {"delegable": True, "roles": ["Student"], "custom_roles": True, "reason": None})
+        self.assertEqual(rows[PROFILE], {"delegable": True, "roles": ["Student"], "custom_roles": True, "reason": None,
+                                         "model": "per_service"})
         self.assertEqual(rows[SIGNATURE], {"delegable": True, "roles": ["Instructor", "Student"], "custom_roles": True,
-                                           "reason": None})
+                                           "reason": None, "model": "per_service"})
         self.assertEqual(rows[ASSIGNMENTS]["roles"], ["Instructor"])
         self.assertEqual(rows[COURSES]["reason"], "not_delegated")
         self.assertEqual(rows["finance.payments.record"]["reason"], "not_delegated")
@@ -247,7 +248,8 @@ class OrdinaryDelegationV26Tests(TestCase):
         with override_settings(ACCESS_CONTROL_DELEGATION_POLICY=v25.policy_as_settings()):
             rows = {p["permission_code"]: p["delegation"]
                     for p in self.client.get(ROOT + "access-control/permission-catalogue/").json()["results"]}
-        self.assertEqual(rows[SIGNATURE], {"delegable": True, "roles": [], "custom_roles": True, "reason": None})
+        self.assertEqual(rows[SIGNATURE], {"delegable": True, "roles": [], "custom_roles": True, "reason": None,
+                                           "model": "per_service"})
         self.assertEqual(rows[PROFILE]["reason"], "not_delegated")  # v2.5: clearance signature only
 
     def test_predefined_role_bindings_change_per_code_with_fixed_reasons(self):

@@ -1,24 +1,30 @@
-/** MT-03 Roles: the system roles (protected, read only) and Technical Super Admin custom roles.
+/** MT-03 Roles: the system roles and Technical Super Admin custom roles (create, view, edit, activate, deactivate,
+ * and delete an unused custom role).
  *
- * A custom role starts with no permissions; it is never deleted (deactivate instead), its name is unique ignoring
- * case, spaces and punctuation, and it can be renamed only while nothing references it. Controls appear only when
- * the server reports `can_manage`; Django re-checks the composite Technical Super Admin profile, the exact
- * access_control.roles.custom.manage code and every rule inside the lock, and audits each change with its reason.
+ * A custom role starts with no permissions; its name is unique ignoring case, spaces and punctuation, and it can be
+ * renamed only while nothing references it. Delete is offered only for an inactive custom role that nothing
+ * references, audit history included (the server reports `deletable`); any other role is kept and deactivated
+ * instead, and the View dialog explains why. Controls appear only when the server reports `can_manage`; Django
+ * re-checks the composite Technical Super Admin profile, the exact access_control.roles.custom.manage code and every
+ * rule inside the lock, and audits each change with its reason.
  */
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import Modal from '../../components/common/Modal.tsx';
 import { DataTable, DetailsDialog, Field, NoticeBlock, StatusBadge } from '../academic/config/configUi.tsx';
 import type { Notice } from '../academic/config/configUi.tsx';
 import { useDebounced } from '../academic/config/configHooks.ts';
 import { badgeClass, compactButton, fieldClass, primaryButton, secondaryButton } from '../academic/academicStyles.ts';
-import { cleanDescription, cleanRoleName, cleanSearch, createRole, listRoles, setRoleStatus, updateRole } from './accessControlManagementApi.ts';
-import type { ManagedRole } from './accessControlManagementApi.ts';
+import {
+  cleanDescription, cleanRoleName, cleanSearch, createRole, deleteRole, getRoleDetail, listRoles, setRoleStatus, updateRole,
+} from './accessControlManagementApi.ts';
+import type { ManagedRole, RoleDetail } from './accessControlManagementApi.ts';
 import { useKeyedLoad } from './useKeyedLoad.ts';
 import { ReasonDialog } from './accessControlUi.tsx';
 import { accessErrorText } from './accessControlErrors.ts';
 
-type Dialog = { kind: 'create' } | { kind: 'edit'; role: ManagedRole } | { kind: 'status'; role: ManagedRole } | { kind: 'view'; role: ManagedRole } | null;
+type Dialog = { kind: 'create' } | { kind: 'edit'; role: ManagedRole } | { kind: 'status'; role: ManagedRole }
+  | { kind: 'view'; role: ManagedRole } | { kind: 'delete'; role: ManagedRole } | null;
 
 const NAME_HINT = '2 to 50 letters, digits, spaces or \' & ( ) / -, starting with a letter. Must differ from every other role.';
 const AREA = 'role management';
@@ -50,8 +56,8 @@ export default function RolesTab() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <p className="dashboard-muted max-w-2xl text-sm">System roles are protected and cannot be edited here. A custom role starts with no
-          permissions; give it only eligible ordinary permissions in Role permissions. Roles are never deleted: deactivate a custom role instead.</p>
+        <p className="dashboard-muted max-w-2xl text-sm">System roles keep their names; manage their ordinary permissions in Role permissions. A custom
+          role starts with no permissions. An unused custom role can be deleted; a role with assignments, permissions or audit history is kept and can be deactivated.</p>
         {canManage && <button type="button" className={primaryButton} onClick={() => { setNotice(null); setDialog({ kind: 'create' }); }}>Create custom role</button>}
       </div>
       <NoticeBlock notice={notice} />
@@ -98,20 +104,22 @@ export default function RolesTab() {
                 Edit<span className="sr-only"> {r.role_name}</span></button>
               <button type="button" className={compactButton} onClick={() => { setNotice(null); setDialog({ kind: 'status', role: r }); }}>
                 {r.is_active ? 'Deactivate' : 'Activate'}<span className="sr-only"> {r.role_name}</span></button>
+              {r.deletable === true && <button type="button" className={compactButton} onClick={() => { setNotice(null); setDialog({ kind: 'delete', role: r }); }}>
+                Delete<span className="sr-only"> {r.role_name}</span></button>}
             </>}
           </>} />
       )}
       {data && <p className="dashboard-muted text-xs">{data.results.length} role{data.results.length === 1 ? '' : 's'}</p>}
 
-      {dialog?.kind === 'view' && (
-        <DetailsDialog title={dialog.role.role_name} onClose={() => setDialog(null)} rows={[
-          { label: 'Type', value: dialog.role.kind === 'system' ? 'System role (protected)' : 'Custom role' },
-          { label: 'Status', value: dialog.role.is_active ? 'Active' : 'Inactive' },
-          { label: 'Description', value: dialog.role.description ?? '—' },
-          { label: 'Assigned accounts', value: dialog.role.assigned_accounts },
-          { label: 'Active permissions', value: dialog.role.active_permissions },
-          { label: 'Name can change', value: dialog.role.can_rename ? 'Yes, while unassigned and without permissions' : 'No' },
-        ]} />
+      {dialog?.kind === 'view' && <RoleView role={dialog.role} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'delete' && (
+        <ReasonDialog title={`Delete ${dialog.role.role_name}?`} confirmLabel="Delete role" busyLabel="Deleting…" destructive area={AREA}
+          defaultReason="correction" onClose={() => setDialog(null)}
+          confirm={async (reason) => { await deleteRole(dialog.role, reason); }}
+          onDone={() => done(`${dialog.role.role_name} was deleted.`)}>
+          <p className="dashboard-heading text-sm">This inactive custom role has no assignments, permissions or audit history. Deleting it removes the
+            role record permanently; the deletion itself is recorded in the access audit log.</p>
+        </ReasonDialog>
       )}
       {(dialog?.kind === 'create' || dialog?.kind === 'edit') && (
         <RoleForm role={dialog.kind === 'edit' ? dialog.role : null} onClose={() => setDialog(null)}
@@ -130,6 +138,36 @@ export default function RolesTab() {
         </ReasonDialog>
       )}
     </div>
+  );
+}
+
+function RoleView({ role, onClose }: { role: ManagedRole; onClose: () => void }) {
+  const [detail, setDetail] = useState<RoleDetail | null>(null);
+  const [failed, setFailed] = useState<unknown>(null);
+  useEffect(() => {
+    let live = true;
+    getRoleDetail(role.role_id).then((d) => { if (live) setDetail(d); }).catch((e: unknown) => { if (live) setFailed(e ?? 'error'); });
+    return () => { live = false; };
+  }, [role.role_id]);
+  const deletion = role.kind === 'system' ? 'No: system roles are kept.'
+    : role.deletable ? 'Yes: inactive and unused.'
+    : role.is_active ? 'Only after deactivation, and only if nothing references it.'
+    : 'No: it has assignments, permissions or audit history, which are kept.';
+  const list = (items: string[], empty: string) => items.length
+    ? <ul className="list-disc space-y-1 pl-5">{items.map((item) => <li key={item}>{item}</li>)}</ul> : empty;
+  return (
+    <DetailsDialog title={role.role_name} onClose={onClose} rows={[
+      { label: 'Type', value: role.kind === 'system' ? 'System role' : 'Custom role' },
+      { label: 'Status', value: role.is_active ? 'Active' : 'Inactive' },
+      { label: 'Description', value: role.description ?? '—' },
+      { label: 'Name can change', value: role.can_rename ? 'Yes, while unassigned and without permissions' : 'No' },
+      { label: 'Can be deleted', value: deletion },
+      { label: `Assigned accounts (${role.assigned_accounts})`, value: failed ? accessErrorText(failed, AREA) : !detail ? 'Loading…'
+        : list(detail.accounts.map((a) => `${a.full_name ?? 'Name not recorded'} · ${a.school_id}${a.is_active ? '' : ' · Inactive'}`), 'None') },
+      { label: `Active permissions (${role.active_permissions})`, value: failed ? '—' : !detail ? 'Loading…'
+        : list(detail.permissions.map((p) => `${p.permission_name} · ${p.service_name}`), 'None') },
+      ...(detail?.truncated ? [{ label: 'Note', value: 'Only the first 200 entries are shown.' }] : []),
+    ]} />
   );
 }
 

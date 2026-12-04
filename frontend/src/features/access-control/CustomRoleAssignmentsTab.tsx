@@ -1,9 +1,9 @@
 /** MT-03 Role assignments → Custom roles: Technical Super Admin assigns and revokes custom roles with a fixed reason.
  *
- * Eligible targets are approved accounts that hold an active Student or Instructor role; School Admin, Technical
- * Super Admin (dormant assignments included) and the actor's own account are refused by the server, which also
- * re-checks the profile, the exact code, the expected state and the role's status inside the lock. Every change
- * ends the target's sessions and is audited. Buttons are hints only; one POST per confirmation, never repeated.
+ * Eligible targets are approved accounts that hold an active base role. Under catalogue v2.7 that includes School
+ * Admin holders and the acting account itself (marked "You"); the server decides eligibility and re-checks the
+ * profile, the exact code, the expected state and the role's status inside the lock. Every change ends the target's
+ * sessions and is audited. Buttons are hints only; one POST per confirmation, never repeated.
  */
 import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -55,9 +55,9 @@ export default function CustomRoleAssignmentsTab() {
 
   return (
     <div className="space-y-4">
-      <p className="dashboard-muted max-w-3xl text-sm">Assign or revoke custom roles for approved Student and Instructor accounts. A custom role adds
-        only the ordinary permissions given to it; it never grants administration. School Admin and Technical Super Admin accounts cannot receive
-        custom roles, and only the Django Superuser manages Technical Super Admin.</p>
+      <p className="dashboard-muted max-w-3xl text-sm">Choose an account to see its roles, then assign or revoke custom roles. A custom role adds only the
+        ordinary permissions given to it; it never grants administration or governance authority. Only the Django framework superuser manages
+        Technical Super Admin.</p>
       <form role="search" aria-label="Custom role assignments" noValidate onSubmit={search}
         className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
         <Field id={`${ids}-q`} label="Search CTU-G ID or name" error={searchError}>
@@ -80,7 +80,7 @@ export default function CustomRoleAssignmentsTab() {
         <DataTable caption="Accounts and custom roles" rows={data.results} keyOf={(r) => r.account_id}
           columns={[
             { header: 'CTU-G ID', key: true, cell: (r) => r.school_id },
-            { header: 'Full name', cell: (r) => r.full_name ?? 'Name not recorded' },
+            { header: 'Full name', cell: (r) => <>{r.full_name ?? 'Name not recorded'}{r.is_self && <span className="dashboard-muted"> (You)</span>}</> },
             { header: 'Assigned roles', cell: (r) => (
               <span className="flex flex-wrap gap-1">
                 <span className="dashboard-heading">{r.roles.filter((n) => !r.custom_roles.some((c) => c.role_name === n)).join(', ') || 'None'}</span>
@@ -141,9 +141,11 @@ export default function CustomRoleAssignmentsTab() {
             setVersion((v) => v + 1);
           }}>
           <p className="dashboard-heading text-sm">{change.action === 'assign' ? 'Give' : 'Remove'} {change.role.role_name} {change.action === 'assign' ? 'to' : 'from'} {change.row.full_name ?? 'this account'} (CTU-G ID {change.row.school_id})?</p>
-          <p className="dashboard-muted text-sm">{change.action === 'assign'
-            ? 'They gain only the ordinary permissions given to this role. They are signed out on every device and must sign in again.'
-            : 'They lose this role’s permissions. Their other roles stay. They are signed out on every device.'}</p>
+          <p className="dashboard-muted text-sm">{change.row.is_self
+            ? `This is your own account. You ${change.action === 'assign' ? 'gain only the ordinary permissions given to this role' : 'lose this role’s permissions'}, and you are signed out on every device, including this one.`
+            : change.action === 'assign'
+              ? 'They gain only the ordinary permissions given to this role. They are signed out on every device and must sign in again.'
+              : 'They lose this role’s permissions. Their other roles stay. They are signed out on every device.'}</p>
         </ReasonDialog>
       )}
     </div>

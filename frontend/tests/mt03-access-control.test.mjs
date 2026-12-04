@@ -191,3 +191,89 @@ test('restriction reasons shown by the five tabs are exactly the codes the serve
     assert.match(src(`features/access-control/${panel}`), /restrictionText\(/, panel);
   }
 });
+
+// ---- v2.7 Access Control Management (ACM-01 to ACM-04) ---------------------------------------------------------
+
+test('ACM-01: an unused inactive custom role can be deleted with the exact name and a fixed reason', async () => {
+  const unused = role({ is_active: false, deletable: true });
+  await withFetch(() => [200, { role_id: 9, deleted: true }], async (calls) => {
+    await acm.deleteRole(unused, 'correction');
+    assert.deepEqual(calls[0], { path: '/api/v1/admin/access-control/roles/9/delete/', method: 'POST',
+      body: { expected_role_name: 'Librarian', reason: 'correction' } });
+  });
+  await withFetch(() => [200, { role_id: 9 }], async () => {
+    await assert.rejects(acm.deleteRole(unused, 'correction'), (e) => e.outcomeUnknown === true); // never assumed
+  });
+  await withFetch(() => [200, { role_id: 9, deleted: true }], async (calls) => {
+    await assert.rejects(acm.deleteRole(unused, 'because'));
+    await assert.rejects(acm.deleteRole(role({ kind: 'system', protected: true }), 'correction'));
+    assert.equal(calls.length, 0);
+  });
+  // The server's deletable hint is only accepted for an inactive custom role.
+  for (const bad of [role({ deletable: true }), role({ kind: 'system', protected: true, is_active: false, deletable: true })]) {
+    await withFetch(() => [200, { results: [bad], can_manage: true }], async () => {
+      await assert.rejects(acm.listRoles(), (e) => e.code === 'invalid_response');
+    });
+  }
+  const tab = src('features/access-control/RolesTab.tsx');
+  assert.match(tab, /role\.deletable/);
+  assert.match(tab, /getRoleDetail\(/);
+});
+
+test('ACM-01: role detail lists holders and permissions and parses strictly', async () => {
+  const detail = { ...role(), accounts: [{ account_id: 4, school_id: 'CTUG-0004', full_name: null, is_active: true }],
+    permissions: [{ permission_id: 7, permission_code: 'academic.catalogue.read', permission_name: 'Read catalogue', service_name: 'Academic' }],
+    truncated: false };
+  await withFetch(() => [200, detail], async (calls) => {
+    const data = await acm.getRoleDetail(9);
+    assert.equal(calls[0].path, '/api/v1/admin/access-control/roles/9/');
+    assert.equal(data.accounts.length, 1);
+  });
+  for (const bad of [{ ...detail, truncated: 'no' }, { ...detail, role_id: 10 }, { ...detail, accounts: [{ account_id: 0 }] }]) {
+    await withFetch(() => [200, bad], async () => { await assert.rejects(acm.getRoleDetail(9)); });
+  }
+});
+
+test('ACM-02/D-100: an appointment decision is explicit, confirmed, reason-coded and never called independent', () => {
+  const api = src('features/access-control/ordinaryRoleAssignmentApi.ts');
+  const panel = src('features/access-control/OrdinaryRoleAssignmentsPanel.tsx');
+  assert.match(api, /\{ expected_present: false, appointment_confirmed: true, reason: decision\.reason \}/);
+  assert.match(api, /decision !== undefined && \(action !== 'assign'/); // a decision never accompanies a revoke
+  assert.match(panel, /not as independent verification/);
+  const reasons = [...api.matchAll(/APPOINTMENT_REASONS = \[([^\]]+)\]/g)][0][1].match(/'([a-z_]+)'/g).map((r) => r.slice(1, -1)).sort();
+  const backend = readFileSync(new URL('../../backend/apps/access_control/role_assignment.py', import.meta.url), 'utf8');
+  const block = backend.slice(backend.indexOf('APPOINTMENT_REASON_CODES = '));
+  assert.deepEqual(reasons, [...block.slice(0, block.indexOf(')')).matchAll(/"([a-z_]+)"/g)].map((m) => m[1]).sort());
+});
+
+test('ACM-03: names first, protected permissions separate, and wide changes need an acknowledgement', () => {
+  const panel = src('features/access-control/RolePermissionsPanel.tsx');
+  assert.match(panel, /<details/);
+  assert.match(panel, /holder_count/);
+  assert.match(panel, /if \(wide && !acknowledged\)/);
+  assert.doesNotMatch(panel, /require approved delegation/i);
+});
+
+test('ACM-04: each override row explains the effective result and Explicit Deny precedence', () => {
+  const api = src('features/access-control/accountGrantApi.ts');
+  const grants = src('features/access-control/AccountGrantsPanel.tsx');
+  const restrictions = src('features/access-control/AccountRestrictionsPanel.tsx');
+  assert.match(api, /inherited_role_ids\.some\(\(r: unknown\) => !id\(r\) \|\| !roleIds\.has\(r\)\)/);
+  assert.match(grants, /Inherited from role permissions/);
+  assert.match(grants, /An explicit Deny wins/);
+  assert.match(restrictions, /returns the account to its inherited role access/);
+  const backend = readFileSync(new URL('../../backend/apps/access_control/account_grant_api.py', import.meta.url), 'utf8');
+  assert.match(backend, /"inherited_role_ids": inherited\.get\(permission\.pk, \[\]\)/);
+});
+
+test('the School Admin rule of the Accounts services is shown, never hidden behind an apparently working grant', () => {
+  const grants = src('features/access-control/AccountGrantsPanel.tsx');
+  const roles = src('features/access-control/RolePermissionsPanel.tsx');
+  assert.match(grants, /p\.requires_role === 'Admin' \? `\$\{base\} \$\{SCHOOL_ADMIN_RULE\}`/);
+  assert.match(roles, /Works only for School Admin holders/);
+  for (const api of ['rolePermissionApi.ts', 'accountGrantApi.ts']) {
+    assert.match(src(`features/access-control/${api}`), /requires_role !== 'Admin'/, api);
+  }
+  const backend = readFileSync(new URL('../../backend/apps/access_control/role_permission_api.py', import.meta.url), 'utf8');
+  assert.match(backend, /'requires_role': requires_role\(permission\)/);
+});

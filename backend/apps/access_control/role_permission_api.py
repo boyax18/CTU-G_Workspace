@@ -15,8 +15,9 @@ from apps.accounts.registration_review_api import (
 )
 from .delegation import (
     ROLE_PERMISSION_MANAGE, DelegationPolicyUnavailable, PermissionManagementDenied,
-    PermissionManagementValidationError, is_governance_permission,
-    delegation_scope_or_reason, is_reserved_role,
+    PermissionManagementValidationError, is_framework_only_role, is_governance_permission,
+    delegation_scope_or_reason, is_reserved_role, ordinary_management_enabled, ordinary_mode_or_none,
+    permission_class, requires_role,
 )
 from .executor.client import enabled as executor_enabled
 from .models import AccountRole, Permission, Role, RolePermission
@@ -49,17 +50,31 @@ def _get_permission(permission_id):
     return permission
 
 
-def _change_state(actor, role, permission, actor_role_ids, allow_mutation):
+def _change_state(actor, role, permission, actor_role_ids, allow_mutation, ordinary=None):
     """UI hint only: (change_allowed, restriction reason). The mutation service reauthorizes inside its locks."""
     if not allow_mutation:
         return False, 'mutations_off'
+    if ordinary is None:
+        ordinary = ordinary_mode_or_none()
+    if ordinary:
+        # Catalogue v2.7: every active role except the framework-only roles, the actor's own roles included.
+        if is_framework_only_role(role.role_name):
+            return False, 'framework_role'
+        if not role.is_active:
+            return False, 'inactive_role'
+        scope, reason = delegation_scope_or_reason(actor, permission, ROLE_PERMISSION_MANAGE)
+        if scope is None:
+            return False, reason
+        if is_custom_role(role) and not custom_role_may_hold(role, permission):
+            return False, 'custom_boundary'
+        return True, None
     if is_reserved_role(role.role_name):
         return False, 'reserved_role'
     if not role.is_active:
         return False, 'inactive_role'
     if role.pk in actor_role_ids:
         return False, 'own_role'
-    scope, reason = delegation_scope_or_reason(actor, permission)
+    scope, reason = delegation_scope_or_reason(actor, permission, ROLE_PERMISSION_MANAGE)
     if scope is None:
         return False, reason
     # MT-03: a custom role is eligible only for base-role ordinary codes under the reviewed switch.
@@ -72,10 +87,17 @@ def _change_allowed(actor, role, permission, actor_role_ids, allow_mutation):
     return _change_state(actor, role, permission, actor_role_ids, allow_mutation)[0]
 
 
-def _protection(role, permission, change_allowed):
+def _classification(permission, ordinary):
+    """The permission's management class (display only): v2.7 classification, else the legacy namespaces."""
+    if ordinary:
+        return permission_class(permission)
+    return 'governance' if is_governance_permission(permission) else 'ordinary'
+
+
+def _protection(role, permission, change_allowed, classification='ordinary'):
     """Why a permission cannot be changed for this role (display only; the service decides)."""
-    if is_governance_permission(permission):
-        return 'governance'
+    if classification != 'ordinary':
+        return classification  # governance, blocked or unclassified: never manageable
     if is_custom_role(role) and not custom_role_may_hold(role, permission):
         return 'custom_boundary'
     return None if change_allowed else 'restricted'
@@ -126,9 +148,11 @@ class RolePermissionRolesView(RolePermissionAPI):
         roles = list(Role.objects.order_by('role_name', 'role_id')[:MAX_ROLES + 1])
         if len(roles) > MAX_ROLES:
             raise ReviewAPIUnavailable()
+        # Catalogue v2.7: only the framework-only roles stay protected (read only) here.
+        protected = is_framework_only_role if ordinary_mode_or_none() else is_reserved_role
         return Response({'roles': [
             {'role_id': role.pk, 'role_name': role.role_name, 'is_active': role.is_active,
-             'protected': is_reserved_role(role.role_name),
+             'protected': protected(role.role_name),
              'kind': 'custom' if is_custom_role(role) else 'system'} for role in roles
         ]})
 
@@ -150,16 +174,24 @@ class RolePermissionListView(RolePermissionAPI):
                         .values_list('permission_id', flat=True))
         actor_role_ids = set(AccountRole.objects.filter(account=actor).values_list('role_id', flat=True))
         allow_mutation = getattr(settings, 'WORKSPACE_WF0302_ROLE_PERMISSION_MUTATIONS_ENABLED', False) is True
+        ordinary = ordinary_mode_or_none()
         results = []
         for permission in all_permissions:
-            allowed, restriction = _change_state(actor, role, permission, actor_role_ids, allow_mutation)
+            allowed, restriction = _change_state(actor, role, permission, actor_role_ids, allow_mutation, ordinary)
+            classification = _classification(permission, ordinary)
             results.append({
                 'permission_id': permission.pk, 'permission_code': permission.permission_code,
                 'permission_name': permission.permission_name, 'service_code': permission.service.service_code,
                 'service_name': permission.service.service_name, 'description': permission.description or None,
                 'assigned': permission.pk in bound_ids, 'change_allowed': allowed,
-                'protection': _protection(role, permission, allowed), 'restriction': restriction})
-        return Response({'role_id': role.pk, 'role_name': role.role_name, 'permissions': results})
+                'classification': classification, 'requires_role': requires_role(permission),
+                'protection': _protection(role, permission, allowed, classification), 'restriction': restriction})
+        # Accounts whose effective access a role-wide change affects (display only; shown before confirmation).
+        holders = (AccountRole.objects.filter(role=role, account__is_active=True)
+                   .values('account_id').distinct().count())
+        return Response({'role_id': role.pk, 'role_name': role.role_name, 'holder_count': holders,
+                         'model': 'ordinary_classification' if ordinary else 'per_service',
+                         'permissions': results})
 
 
 class RolePermissionChangeView(RolePermissionAPI):
@@ -179,6 +211,7 @@ class RolePermissionChangeView(RolePermissionAPI):
                 or ('reason' in body and (type(body['reason']) is not str or body['reason'] not in AUDIT_REASON_CODES))):
             raise exceptions.ValidationError('Provide expected_active as a boolean and an optional reason code.')
         reason = body.get('reason', 'permission_change')
+        ordinary_management_enabled()  # a configured but unavailable v2.7 policy refuses as unavailable (503)
         role = _get_role(role_id)
         permission = _get_permission(permission_id)
         # These fast checks are only an early refusal. The existing mutation

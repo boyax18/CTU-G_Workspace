@@ -17,7 +17,7 @@ from apps.accounts.active_role_context import context_enabled, selected_scope, a
 from .models import AccountPermission, AccountPermissionRoleScope, AccountRole, Permission, Role, RolePermission
 from .permission_transitions import preserve_transition_denies
 from .ordinary_role_runtime import (
-    ORDINARY_ROLE_NAMES, runtime_enforcement_enabled, verified_ordinary_roles_for,
+    ORDINARY_ROLE_NAMES, decisions_enabled, runtime_enforcement_enabled, verified_ordinary_roles_for,
 )
 
 logger = logging.getLogger(__name__)
@@ -60,6 +60,7 @@ def _authorized_permissions(account_id):
     # evaluator invocation, never from session roles or cached request claims.
     # The gate is staged and default-off, but ordinary NEW grants are blocked
     # unless it is on (see role_assignment.py).
+    verified = frozenset()
     if runtime_enforcement_enabled():
         verified = verified_ordinary_roles_for(account_id)
         blocked = ORDINARY_ROLE_NAMES.difference(verified)
@@ -98,7 +99,16 @@ def _authorized_permissions(account_id):
             ).exists()
             if chosen_ordinary and not runtime_enforcement_enabled():
                 scoped_source = scoped_source.none()
-            if runtime_enforcement_enabled():
+            if runtime_enforcement_enabled() and decisions_enabled():
+                # Catalogue v2.7: a role-scoped Allow is valid only in its own role context, so it needs a valid
+                # appointment exactly when that context is Treasurer or SSG Advisor; Allows scoped to other roles
+                # are not a route around an appointment, even for codes an ordinary role also holds.
+                chosen_name = Role.objects.using(DEFAULT_DB_ALIAS).filter(
+                    pk=chosen.role_id).values_list("role_name", flat=True).first()
+                if chosen_ordinary and chosen_name not in verified:
+                    scoped_source = scoped_source.none()
+                grant_source = Q(Exists(role_grants)) | Q(Exists(scoped_source))
+            elif runtime_enforcement_enabled():
                 bound_ordinary = RolePermission.objects.using(DEFAULT_DB_ALIAS).filter(
                     permission_id=OuterRef("pk"), role__role_name__in=ORDINARY_ROLE_NAMES,
                 )

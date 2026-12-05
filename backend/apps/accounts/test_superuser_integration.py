@@ -37,7 +37,23 @@ class FrameworkSuperuserIntegrationTests(TestCase):
         self.assertFalse(
             saved.has_perm("access_control.role_permissions.manage")
         )
-        self.assertFalse(saved.has_module_perms("access_control"))
+        self.assertTrue(saved.has_module_perms("access_control"))
+        self.assertTrue(saved.has_perm("access_control.change_role"))
+
+    def test_framework_password_change_applies_policy_and_confirmation(self):
+        account = self.create_framework_admin()
+        self.client.force_login(account)
+        url = reverse("admin:password_change")
+        self.assertContains(self.client.get(url), "admin-password-meter")
+        for password, confirmation in (("password", "password"), ("58372046", "58372047")):
+            response = self.client.post(url, {"old_password": self.password, "new_password1": password, "new_password2": confirmation})
+            self.assertEqual(response.status_code, 200)
+            account.refresh_from_db()
+            self.assertTrue(account.check_password(self.password))
+        response = self.client.post(url, {"old_password": self.password, "new_password1": "58372046", "new_password2": "58372046"})
+        self.assertRedirects(response, reverse("admin:password_change_done"))
+        account.refresh_from_db()
+        self.assertTrue(account.check_password("58372046"))
 
     def test_framework_admin_can_log_in_to_django_admin(self):
         account = self.create_framework_admin()

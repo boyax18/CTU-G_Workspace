@@ -24,8 +24,8 @@ const read = 'accounts.registration_requests.read';
 const approve = 'accounts.registration_requests.approve';
 const reject = 'accounts.registration_requests.reject';
 const records = [
-  { account_id: 9101, school_id: 'CTU-100', full_name: 'Ana Reyes', requested_role: 'Student', created_at: '2026-11-12T10:00:00+08:00', email_verified: true },
-  { account_id: 9102, school_id: 'CTU-200', full_name: null, requested_role: 'Instructor', created_at: '2026-11-12T10:00:00+08:00', email_verified: false },
+  { account_id: 9101, school_id: 'CTU-100', full_name: 'Ana Reyes', requested_role: 'Student', created_at: '2026-11-12T10:00:00+08:00', email_verified: true, email: 'ana.reyes@example.edu' },
+  { account_id: 9102, school_id: 'CTU-200', full_name: null, requested_role: 'Instructor', created_at: '2026-11-12T10:00:00+08:00', email_verified: false, email: null },
 ];
 
 test('live API gate stays disabled and approved route remains unset', () => {
@@ -92,7 +92,9 @@ test('live page has confirm-before-POST, no optimistic success, refresh and page
   assert.match(panel, /await rejectRegistrationRequest/);
   assert.match(panel, /setRefreshVersion\(\(current\) => current \+ 1\)/);
   assert.match(panel, /page >= 10000/);
-  assert.match(panel, /role="dialog"/);
+  assert.match(panel, /import Modal from '..\/..\/components\/common\/Modal'/);
+  assert.match(panel, /<Modal open=\{Boolean\(selection\)\} busy=\{submitting\}/);
+  assert.match(panel, /onClick=\{\(\) => \{ void confirmDecision\(\); \}\}/);
   assert.match(panel, /!REGISTRATION_REVIEW_APPROVED_ROUTE_ROOT/);
 });
 

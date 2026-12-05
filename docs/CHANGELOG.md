@@ -1,5 +1,179 @@
 # CTU-G Workspace — Development Changelog
 
+### 25 November 2026 — Root cause of missing emails: the embedded logo
+
+- **Confirmed cause:** every branded email carried the campus logo as an inline `multipart/related` PNG. From the campus Gmail sender (a Google account created 23 Nov), Gmail accepted those messages (250 OK, present in Sent, no bounce) and then never delivered them, in any folder.
+- **Evidence:** owner-authorized single-variable tests to account #9's mailbox, all with Gmail-assigned Message-IDs:
+
+  | Test | Content | Arrived? |
+  |---|---|---|
+  | A | plain text | yes |
+  | B | full branded verification email | no |
+  | C | the verification plain text (OTP wording) | yes, Inbox |
+  | D | B without the logo | yes |
+  | E | B with the logo but without the hidden preheader | not among the messages the owner showed |
+
+  B and D differ only in the logo.
+- **Live verification after the fix, through the real frontend:** every OTP flow showed receipt CONFIRMED (code redeemed), each with a Gmail 250 reply:
+  - My profile verification (#9);
+  - Forgot Password (#9), which then reset the password and signed in with the new one;
+  - Student registration ×2 and Instructor registration.
+
+  The owner saw the password-changed notice, the individual rejection and the test applicant's bulk-rejection notice arrive. The approval notice (`dec-4`) was accepted by Gmail; its arrival was not reported. The app's own `@gmail.com` Message-ID did not affect delivery. Details and the real-data effects of the owner's UI actions are in DEVELOPMENT_STATUS §0.13.
+- **Fix:** `email_design` no longer embeds any image. Every notification is `multipart/alternative(text/plain, text/html)` with the same branded layout, about 6 KB instead of 33 KB. This covers registration OTP (Student and Instructor), My profile verification, password reset, password changed, and approval and rejection, including bulk. The design tests now guard against any image part.
+- **Tests:** email, OTP, recovery, outbox, approval, rejection and bulk suites 284/284; all 124 backend test modules 2227/2231 on the final code. The 4 failures are the same pre-existing stale tests (p3c approval; pending-list/detail `email` field) and none involves email delivery.
+
+### 25 November 2026 — Email delivery evidence: provider reply, receipt proof, durable trace
+
+- **Investigation (live `ctug_workspace`, read-only):** account #9's two My profile verification requests (corr `f9c7e177f833b96a`, `186e70a37696aefa`; outbox #2, #3) went request → challenge → sealed outbox → kick → SMTP and were accepted by Gmail on attempt 1, in 7.5 s and 4.3 s. There were no retries or dead letters, secrets were erased, and the challenge is intact. The recipient is not the sender account, and the address is a syntactically valid Gmail address. The MIME is valid (alternative/related, QP, ≤78-char lines, Date and Message-ID, From matching the authenticated user). No application defect was found up to Gmail's acceptance.
+- **Mailbox evidence (owner-authorized, read-only IMAP of the sender):** both messages are in the sender's Sent, addressed exactly to #9's stored email. There is no bounce for them; the only bounce since 20 Nov is an unrelated 23 Nov "SMTP Test" to a nonexistent address (550 5.1.1). Because Gmail bounces nonexistent addresses, #9's address exists. The owner reports that the stored address matches the mailbox searched, that `in:anywhere rfc822msgid:` finds neither message, that no CTU-G mail has ever arrived there, and that no filter, forwarding or POP rule exists. Conclusion: the loss happens after Gmail's acceptance, on the delivery/recipient side, and is outside application code.
+- **Gaps fixed:** "accepted" was Django's return value, not Gmail's reply. Traces lived only in `backend.log`, which the launcher overwrites on every start, and registration OTPs have no other record. No signal could ever prove receipt.
+- **Changes:** `TracedSMTPBackend` records Gmail's `DATA` reply per message. `recipient_confirmed` is logged when a code is redeemed (verification, reset, registration). The `-Local` profile appends a durable `email-trace.log`, and `email_delivery_report --trace <corr>` follows one message end to end. No schema change, no gate change, and the API responses are unchanged.
+- **Tests:** new `test_email_delivery_evidence` 14/14; email and OTP suites 195/195; all 124 backend test modules 2227/2231. The 4 failures are the existing stale tests recorded on 24 Nov: three pending-list/detail tests predating the `email` field from `bac9967`, and the p3c approval test. None touch email delivery.
+
+### 25 November 2026 — Email verification and assisted recovery for existing accounts
+
+- **Root cause:** existing approved accounts created before OTP verification have no `email_verified_at`/`email_verified_address`, so Forgot Password correctly refuses them (D-21, unchanged). Accounts that could sign in had a verification card, but its error states never matched (the API client keeps only codes it knows and maps every 409 to `conflict`). Accounts that could not sign in had no path at all.
+- **Signed-in path (My profile → Email verification), made complete:**
+  - The status shows a code that is already on its way after a refresh.
+  - Resend countdown; distinct incorrect, expired and locked messages; the code box focuses after render; one-time-code input that works with paste on mobile.
+  - "On its way" copy instead of "sent".
+- **Assisted recovery (accounts that cannot sign in):**
+  - An operator with the exact permission `accounts.school_accounts.assist_recovery` attests an out-of-band identity check on Account directory → account → **Send recovery code**.
+  - A one-time code (existing challenge table, purpose `assisted`) goes through the durable outbox to the account's current email. The operator never sees it.
+  - The holder enters email + code on Forgot Password → **I have an account recovery code**. Only then are the email proof and an audit event recorded, and the existing single-use reset ticket leads to the normal new-password step.
+  - Never the operator's own account, never Admin, Technical Super Admin or framework accounts: those stop at the authorization boundary (no privileged recovery policy was invented). Inactive accounts and accounts without an active role are refused. Neutral public errors, existing reset throttles and identity budget, and an email change invalidates the code.
+- **Honest copy:** Forgot Password and registration resend now say "on its way", not "sent", while staying neutral.
+- **Schema:** migration `accounts 0008` adds `purpose` and `authorized_by_id` to `account_email_verification`. It is not yet applied to `ctug_workspace`. The permission is not provisioned or granted; that is a governance step.
+- **Tests:** assisted recovery 14/14; security mail and verification 17/17; email suites 65/65; browser suites 29/29 + 45/45; real-UI end-to-end on a disposable synthetic replica with file-only mail 24/24. Unit 243/244 (existing appointment-code inventory failure). Lint errors only in 2 untouched files.
+
+### 24 November 2026 — Email delivery reliability, email verification, diagnostics
+
+- **Root causes found:**
+  - Password-reset mail used an in-memory daemon queue: lost on restart, never retried.
+  - Reset requests for accounts without email proof (D-21) are correctly sent nothing. Both test accounts had no proof, and there was no way to add it.
+- **Durable security mail:** new `security_mail_outbox` (migration `accounts 0007`, not yet applied to `ctug_workspace`) holds reset codes, password-changed notices and email-verification codes.
+  - Codes are sealed with AES-256-GCM under the existing outbox key.
+  - Lease + `SKIP LOCKED` claims, retry with backoff, dead-letter after 5 attempts or a permanent refusal, and secrets erased on every terminal state.
+  - Expired or superseded codes are never sent.
+  - The `-Local` watch worker also drains due rows. The reset API stays a neutral `202`.
+- **Signed-in email verification:** `/api/v1/auth/email-verification/` (status, request, confirm) and an Email verification card on My profile.
+  - A one-time code goes to the current address. Only the correct code records `email_verified_at`/`email_verified_address`, with lockout, resend wait and an `account.email.verified` audit event (no address, code or digest).
+  - D-21 eligibility is unchanged.
+- **Diagnostics:** the `ctug.email` logger writes correlation-ID events, from `request_accepted` through `smtp_accepted` to `recipient_unconfirmed`, with masked recipients and Message-IDs, never codes. An ineligible reset request logs a fixed reason (`no_account`, `email_unverified`, `proof_mismatch`, `not_approved`, …) in the server log only; the API response is unchanged.
+  - Registration OTPs and decision notifications now carry Message-IDs and traces.
+  - New read-only `manage.py email_delivery_report`.
+  - The launcher prints an Email line (SMTP or local-only, worker running or not).
+- **Registration OTP:** no application defect found. The MIME structure is valid, the SMTP backend is active in `-Local`, and Gmail accepted both sends. Arrival at the recipient remains unconfirmed.
+- **Tests:** security mail and verification 16/16; email suites (reset, OTP, outbox worker, local delivery, design, registry) 128/128; full accounts suite plus registry 649/653. The 4 failures are stale tests from earlier commits (pending-list `email` field from `bac9967`; a p3c test that disables the outbox approval now requires). Frontend lint and build pass.
+- **Not sent:** no live email. `ctug_workspace` unchanged; applicant #11's notification still `Pending`.
+
+### 24 November 2026 — Branded HTML email design
+
+- Added `apps/accounts/email_design.py`: one responsive, table-based, inline-CSS design (forest-green header, emerald accents, white rounded card, footer) with the approved campus logo attached inline. It covers registration OTPs, password-recovery OTP, the password-changed notice, and approval/rejection, including each bulk-decision email.
+- OTPs are large, bold and copy as exactly six digits; they never appear in links, images or preview text, and the expiry and a security reminder are shown. All dynamic values are escaped, and plain-text fallbacks keep their wording.
+- Senders keep a drop-in `send_mail`; no business rule, OTP policy, outbox, encryption, audit or SMTP setting changed.
+- Verification: design tests 8/8; email regression 255/255; 680/375 px renders; 6 previews accepted by Gmail SMTP for the approved inbox only.
+
+### 24 November 2026 — Local email delivery (-Local)
+
+- Added an owner-approved `WORKSPACE_LOCAL_EMAIL_DELIVERY` opt-in to the loopback decision profile: Gmail SMTP for OTPs, password recovery, and loopback decision-email links (DEBUG + local only).
+- Added `--watch` to `process_registration_outbox`, with a start-time watermark so historical queued rows are never sent automatically.
+- `-Local` starts and stops the watcher through a registry-declared background worker; the launcher stays feature-agnostic.
+- The three opt-in flags were added to the git-ignored `.env`; no secret or other value changed.
+- Live: Gmail SMTP accepted Student, Instructor and password-reset OTPs plus 6 separate decision notifications (individual and bulk) delivered by the real worker, all to the approved test inbox on a disposable replica. A pre-existing queued row stayed unsent.
+- Tests 99/99 (28/28 re-run). `ctug_workspace` unchanged; applicant #11's queued rejection left queued.
+
+### 24 November 2026 — Applicant Reviews: Email column (D-32 amended)
+
+- At the owner's direction the pending list API returns each applicant's `email` (or null), and the queue shows an **Email** column in place of Email proof. The Email proof filter dropdown, the proof badges and the proof footnote were removed. The empty search state now has a single Clear filters button, the one under the filters. Pagination shows `<` / `>` beside the page number.
+- Tests updated where they encoded the old "no email in the list" rule. They now refuse other private fields (password hash, verification evidence, reset token, reviewer) instead.
+- Verification: backend 38/38 (list API, HTTP contract, dashboard integration) on disposable MySQL; frontend unit 243/244 (the existing permission-inventory failure only); browser `pending-applications` 11/11, `applicant-approval` 17/17, `applicant-detail` 8/8, `applicant-rejection` 10/10; real browser 5/5 on a disposable replica; lint and build pass.
+
+### 24 November 2026 — Applicant Reviews: Select All across pages
+
+- "Select All" selects every pending applicant matching the applied filters on every page, capped at 10 pages. The selection persists across Previous/Next; search, filter and sort changes clear it. Approve All / Reject All send groups of 20 to the existing bulk endpoint one after another, and the results are combined. The run stops without retrying at any interruption, uncertain group or refusal, including the server's 3-per-minute bulk limit, and reports the rest as not attempted. The server still rechecks every applicant.
+- Verification: real browser 10/10 on a disposable replica with 25 pending applicants. Select All took 25 across 2 pages, page 2 stayed selected, a filter change cleared it, and Approve All sent 20 + 5 requests: 23 approved, and 2 skipped because they had no email proof. Mocked browser 17/17 + 11/11, including grouped and rate-limited runs; build passes. Real-data note: the owner's own `-Local` session rejected one existing applicant at 18:17 UTC (audited, notification queued); the assistant's tests never used `ctug_workspace`.
+
+### 24 November 2026 — Applicant Reviews: neutral subtitle and selection hint
+
+- Removed "This list is read-only." from the page subtitle, because decision availability depends on the session. The table now shows "Select applicants to approve or reject them." when decisions are available and nothing is selected; the toolbar itself still appears only with a selection.
+- Verification: type-check, lint and build pass; browser suites `pending-applications-errors` + `dashboard-shell-errors` 22/22 and `applicant-approval-errors` 15/15 (run on its own, after a three-file parallel run timed out from harness contention); unit 243/244 (the one failure is the existing permission-inventory mismatch).
+
+### 24 November 2026 — Applicant Reviews: automatic filtering
+
+- Removed Apply filters. Search updates after a ~300 ms pause (Enter applies at once); Requested role, Email proof and Sort by apply immediately. All of them combine in the existing server query, and each change resets to page 1 and clears the selection. Superseded responses are discarded, and the previous rows stay dimmed during loading.
+- Verification: real browser 19/19 on a disposable replica; mocked browser 26/26; unit 47/47; lint and build. `ctug_workspace` unchanged.
+
+### 24 November 2026 — Applicant Reviews: selection-first table and contextual decision controls
+
+- Moved the selection checkbox to the first column and added a header select-all checkbox. The decision toolbar now appears only while applicants are selected: Approve/Reject, renamed Approve All/Reject All when the whole current page is selected, Select All on Current Page, and Unselect All.
+- One selected applicant goes through the existing individual approve/reject endpoint; two to twenty go through the existing bulk endpoint. Each decision has its own confirmation and a results panel with honest queued/unconfirmed wording; nothing is retried automatically.
+- Without decision availability (LAN mode) the page shows no checkboxes or dead buttons and says decisions are not available in this session. No backend change.
+- Updated the design pattern (PATTERNS.md §6/§7) and the affected mocked browser tests.
+- Verification: real-browser 16/16 on a disposable replica with the real decision profile; replica database effects verified; mocked browser 25/25; unit 47/47; lint and build pass; `ctug_workspace` unchanged.
+
+### 24 November 2026 — WF-02 individual and bulk decisions working in `-Local`
+
+- Provisioned the development outbox key (v1) once in the git-ignored `backend/.env` (no prior key or outbox rows existed). The loopback decision profile now offers approve, reject and bulk approve/reject on `ctug_workspace` through `.\Start-CTUG-LAN.ps1 -Local`, with the existing permission, CSRF, audit and outbox rules. No application code or permission changed.
+- Fixed the launcher's leftover cleanup: the process record names its owning launcher, so a second start refuses while that launcher runs instead of stopping its servers.
+- Verification: 19/19 real-browser checks and 10/10 database-effect checks on a disposable schema replica; 82/82 focused decision tests (83/83 with the key loaded); safe non-mutating probes of the real `-Local` app. `ctug_workspace` unchanged; the four existing applicants were not decided.
+
+### 24 November 2026 — Synthetic LAN setup removed; launcher uses `ctug_workspace`
+
+- Removed the synthetic-database development variant: `ctug_lan_synthetic` profile/settings/URLconf, `ctug_lan` command, initializer, seeding, live synthetic verifier, local-secrets generator and `Initialize-CTUG-LAN.ps1`.
+- Restored the original Option A gate (`ctug_workspace`, `config.settings` only) and its tests.
+- Adapted `Start-CTUG-LAN.ps1` to existing profiles on `backend/.env`. LAN mode = `config.settings` + Option A for the detected address; `-Local` = the loopback decision profile. `backend/config/dev_features.py` now defines the two modes, and the new `backend/scripts/ctug_dev_preflight.py` is read-only. No application module, model, migration or permission changed.
+- Verification: `ctug_workspace` counts/checksums unchanged across 11 tables; live LAN smoke; WF-01 68/68 and WF-02/WF-03 103/103 focused tests on disposable MySQL; 43/43 registry/Option A contracts. The `ctug_lan_synthetic` schema and `.local/ctug-lan/` files are retained pending explicit deletion approval.
+
+### 24 November 2026 — Permanent one-command LAN development system (superseded the same day; see entry above)
+
+- Added `Start-CTUG-LAN.ps1` (automatic LAN IPv4 detection, preflight, Django on loopback + Vite on the LAN address, readiness and security probes, clean Ctrl+C shutdown, leftover-process recovery) and `Initialize-CTUG-LAN.ps1` (one-time synthetic setup/top-up, explicit `-Reset`). The launcher is feature-agnostic.
+- Added the central development feature registry `backend/config/dev_features.py` and the `lan-synthetic` profile (`config/dev_lan_environment.py`, `config/dev_lan_settings.py`, `config/dev_lan_urls.py`). WF-02 applicant reviews, individual and bulk decisions, and the read-only directory are approved; account-status writes and WF-03 governance are registered but forced off.
+- Added the hard-named synthetic database `ctug_lan_synthetic` with a marker table, dedicated git-ignored keys, and `manage.py ctug_lan initialize|preflight|verify`. Seeding uses the validated catalogue v2.2 and audited bindings; there are no real records and no reset without `-Reset`.
+- Option A HTTP LAN gate now requires the synthetic database (refuses `ctug_workspace`) and accepts the launcher profile. The localhost D-116 gate, the proxy guard and protected-writer refusals are unchanged; the HTTPS profile remains uncommitted and inactive.
+- Recorded the permanent development-complete rule in the workflow catalogue (v0.3.46) and the profile in the access-control gates and runbook §2A.
+- Verification: live end-to-end 34/34 on the running application; profile/Option A/HTTPS gate contracts 66/66; focused WF-02/Option A/outbox regression tests 98/98 on a disposable MySQL database; four shutdown scenarios. No `ctug_workspace` writes or migrations, and no SMTP.
+
+### 24 November 2026 — Isolated WF-02 bulk route integration
+
+- Added the existing bulk-decision view to the shared registration-review URLconf used only by the loopback local-review/decision-local profiles and synthetic sandbox. Normal `config.urls` and production routing remain unchanged; source defaults remain off, with flags enabled only in the current local processes.
+- Added a narrower loopback decision profile that retains applicant/account reads but omits account-status and WF-03 mutation routes.
+- Verified route isolation (11/11 backend tests), bulk service/release safeguard (50/50 backend tests), and the frontend bulk/API contract (36/36). Started Django/Vite on loopback with local WF-02 flags; unauthenticated API requests preserve 401 and the CSRF endpoint returns 200. Read-only MySQL counts found 4 eligible Pending applicants and 1 eligible ordinary directory account.
+- The active outbox encryption key is absent in the inspected local environment, so decision controls remain fail-closed; SMTP and the outbox worker remain off. No applicant records, migrations, secrets, or SMTP deliveries were changed.
+- Recorded the local-only route scope in the existing workflow catalogue, API contract, access-control gates, implementation status, and test evidence. This does not mark a workflow newly approved or production-ready.
+
+### 23 November 2026 — WF-02.03/02.04 durable notifications and bulk decisions
+
+- Made the durable outbox mandatory for both individual and bulk approvals/rejections. Each successful decision, individual audit record and encrypted notification row commit atomically; rejected registration/profile deletion cannot erase its queued notification. API/UI language now distinguishes queued from delivered.
+- Added fail-closed action availability checks for the active outbox encryption key, so decisions are not advertised when notification encryption is unavailable.
+- Added gated bulk applicant selection, current-page selection controls, count, action confirmation, per-applicant processing/results and no-retry handling for uncertain outcomes. The bounded backend uses explicit unique IDs (maximum 20), per-item permission/state checks, independent transactions and individual audit/outbox evidence.
+- Preserved exact permission checks, active Admin assignment, CSRF/session checks, role-context isolation and protected writer/executor boundaries. The bulk URLconf and decision writes remain unmounted from the normal application and default-off; no new Human Approval or production authorization is claimed.
+- Updated the existing WF-02 workflow catalogue, Account Management API/mobile-client contract, access-control gates, notification specification, implementation status and test results. Workflow IDs and prior Human Approval fields are unchanged.
+- Verification: backend 78/78 API/approval/bulk, 36/36 notification/outbox/review, and 6/6 dashboard action-availability tests; focused frontend 47/47; applicant-review browser 22/22, including active-gate approval and rejection UI flows; production build passed. Isolated tests used synthetic data; no real records, migrations or SMTP messages were changed.
+
+### 23 November 2026 — WF-02 Account Management dashboard integration
+
+- Reused existing WF-02.01–06 services and dashboard components. Normal routes now include only authorized read-only directory, account detail and minimized history, behind independent default-off directory flags. Applicant reads retain their existing independent gate. The shared navigation group is Account management.
+- Added backend action-availability hints and fail-closed frontend handling, so disabled/unmounted approval, rejection and status actions are not advertised by an enabled read view. Existing stored Admin-grant inheritance in Technical Super Admin context, Deny precedence and role switching remain authoritative; no role-name bypass or new permission was introduced.
+- Kept approval/rejection/status writes isolated and gated. Approval proof/attestation, transactional rejection/outbox/deletion, protected-target restrictions, audit and session revocation remain in place. The provisioning safeguard allows only five exact read mounts, refuses unexpected/write mounts, and requires both normal read switches off before provisioning.
+- Updated the existing workflow catalogue (WF-02.01–06, v0.3.44), API contract/inventory, access-control gates, development status, design pattern label and test evidence in the same task. Historical human approvals/checklists are preserved; no new approval or protected-operation readiness is claimed. No schema/DBML/migration change or live database write.
+- Verification: backend 250/250 plus 46/46 status/outbox/release supplement in 18 selected modules (both disposable MySQL databases destroyed); details in `testing/TEST_RESULTS.md`; focused frontend 73/73; browser 62/62 plus independent read-build 3/3; changed-file lint and production build passed. Full frontend unit run remains 237/238 because of the existing appointment/frozen-catalogue inventory mismatch; full lint retains 3 existing errors in unchanged WF-03 files.
+- Git: local `ronald` integration from parent `d9b58da`; code/tests/docs committed together under `feat(wf-02): integrate account management reads and verified documentation`. Resolve the commit hash with `git log --oneline -- docs/CHANGELOG.md`. Unrelated LAN work preserved; no push and no shared-HTTP real-data activation.
+
+### 23 November 2026 — WF-02 localhost-only process activation
+
+- Replaced the prior development listeners with Django and Vite bound only to `127.0.0.1`; enabled only applicant-list and account-directory reads in process-local settings. Role-context LAN/HTTPS environment conflicts were cleared only in the Django process after loading existing `.env`; no private configuration or existing LAN/HTTPS implementation was changed.
+- Verified the browser sign-in page and CSRF endpoint return 200; anonymous applicant/directory reads return 401; approval, rejection and account-status mutation paths return 404. Vite’s transformed frontend configuration has read flags on and mutation flags off.
+- No authenticated session was available, so no personal-data response or role-specific browser result is claimed. The account holder must sign in to complete live UI verification. Process flags are temporary and revert when the services stop; the local `.env` remains unchanged.
+
+### 23 November 2026 — WF-02 pre-activation runtime inspection
+
+- Read-only inspection confirmed eligible account counts, active account/access-control services, active Admin read grants, and effective WF-02 read permissions for Admin and Technical Super Admin contexts in the current `ctug_workspace` database. Student and Instructor contexts were denied.
+- Runtime frontend/backend read switches remain default-off. The current Vite listener is plain HTTP on a LAN interface, localhost is unavailable, and a fresh settings load is blocked by the existing uncommitted LAN role-context configuration. No real-data read flags were enabled, and no database mutation, migration, protected activation, or personal-data display occurred.
+- Focused isolated verification: backend 86/86, frontend/browser 60/60, and production build passed. An expanded frontend selector reproduced one existing appointment-permission/frozen-catalogue assertion failure (72/73). See `testing/TEST_RESULTS.md`.
+- Result: source integration is present and role permissions are provisioned, but live applicant/account views remain unavailable until the local runtime uses a loopback-only or approved secure origin, startup configuration is valid, and read flags are intentionally enabled.
+
 ### 20 November 2026 — WF-03.01: final closeout reconciliation
 
 - **D-87:** API activation deferred; the role-assignment API stays unmounted. Live API/UI operation is untested; the API and page are verified only in disposable databases and mocked browsers.

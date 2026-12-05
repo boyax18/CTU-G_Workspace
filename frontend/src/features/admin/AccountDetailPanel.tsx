@@ -10,22 +10,28 @@
  * row with its recorded dates ("Not recorded" when absent), and Status history lists only the
  * events Django allows (registration approval, deactivation, reactivation), 20 per page, newest
  * first, with the actor as "You" or "An administrator". Read-only; Django checks every request.
+ *
+ * MT-02.01: the directory also lists administrator, governance and the reviewer's own accounts. Their
+ * detail and history are readable, but Django marks them `protection` and offers no change, so neither the
+ * status control nor assisted recovery is shown; the services refuse such a change in any case (D-71).
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import Modal from '../../components/common/Modal';
 import { useDashboardContext } from '../../hooks/useDashboardContext';
 import AccountStatusBadge from './AccountStatusBadge';
+import AssistedRecoverySection from './AssistedRecoverySection';
+import { ASSIST_RECOVERY_PERMISSION } from './assistedRecoveryApi.ts';
+import { ACCOUNT_STATUS_ENABLED } from './accountStatusConfig.ts';
 import { changeAccountStatus, getSchoolAccount, getSchoolAccountHistory } from './accountStatusApi.ts';
 import { parseAccountParam } from './accountStatusContract.ts';
-import type { AccountStatusAction, SchoolAccountDetail, StatusHistoryEntry } from './accountStatusContract.ts';
+import type { AccountProtection, AccountStatusAction, SchoolAccountDetail, StatusHistoryEntry } from './accountStatusContract.ts';
 
 const SUSPEND = 'accounts.school_accounts.suspend';
 const ACTIVATE = 'accounts.school_accounts.activate';
-const ring = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)] disabled:cursor-not-allowed disabled:opacity-50';
-const secondaryButton = `dashboard-outline-button inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors ${ring}`;
-const primaryButton = `dashboard-primary-link inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${ring}`;
-const destructiveButton = `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#b91c1c] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#991b1b] ${ring}`;
+const secondaryButton = 'dashboard-action dashboard-outline-button';
+const primaryButton = 'dashboard-action dashboard-primary-link';
+const destructiveButton = 'dashboard-action dashboard-destructive-button';
 
 type Loaded = { status: 'loading' } | { status: 'failed'; code: string } | { status: 'ready'; data: SchoolAccountDetail };
 type Phase = 'idle' | 'confirming' | 'submitting';
@@ -63,6 +69,10 @@ function changeFailure(code: string): Problem {
 const fmt = (value: string) => new Date(value).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' });
 const notRecorded = <span className="dashboard-muted italic">Not recorded</span>;
 const byActor = (actor: StatusHistoryEntry['actor']) => (actor === 'You' ? 'By you' : 'By an administrator');
+const PROTECTION_TEXT: Record<AccountProtection, string> = {
+  own_account: 'This is your own account. Its status cannot be changed here.',
+  privileged_account: 'Administrator and governance accounts are protected. Their status cannot be changed here.',
+};
 const stateWord = (active: boolean) => (active ? 'Active' : 'Inactive');
 
 function historyFailure(code: string) {
@@ -200,7 +210,8 @@ export default function AccountDetailPanel({ raw, onBack, onChanged }: Props) {
       .then((data) => {
         if (cancelled) return;
         setLoaded({ status: 'ready', data });
-        setSubpage({ label: `${data.id_label} ${data.school_id}`, description: 'One school account. Only its active status can be changed here.' });
+        setSubpage({ label: `${data.id_label} ${data.school_id}`, description: data.protection
+          ? 'One school account. It is protected, so it is read only here.' : 'One school account. Only its active status can be changed here.' });
       })
       .catch((error: unknown) => { if (!cancelled) setLoaded({ status: 'failed', code: errorCode(error) }); });
     return () => { cancelled = true; };
@@ -236,7 +247,8 @@ export default function AccountDetailPanel({ raw, onBack, onChanged }: Props) {
 
   const data = loaded.data;
   const action: AccountStatusAction = data.is_active ? 'suspend' : 'activate';
-  const allowed = session.permissions.includes(action === 'suspend' ? SUSPEND : ACTIVATE);
+  const allowed = ACCOUNT_STATUS_ENABLED && data.protection === null && data.available_actions?.includes(action) === true
+    && session.permissions.includes(action === 'suspend' ? SUSPEND : ACTIVATE);
   const busy = phase === 'submitting';
   const name = data.full_name ?? 'this account';
 
@@ -302,6 +314,7 @@ export default function AccountDetailPanel({ raw, onBack, onChanged }: Props) {
           </Row>
         </dl>
         <p className="dashboard-muted mt-3 text-xs leading-relaxed">Registration approval and the active status are separate. Workspace status is not academic enrollment.</p>
+        {data.protection && <p className="dashboard-muted mt-2 text-xs leading-relaxed">{PROTECTION_TEXT[data.protection]}</p>}
       </section>
 
       {(notice || problem) && (
@@ -337,6 +350,10 @@ export default function AccountDetailPanel({ raw, onBack, onChanged }: Props) {
         </section>
       )}
 
+      {data.is_active && data.protection === null && session.permissions.includes(ASSIST_RECOVERY_PERMISSION) && (
+        <AssistedRecoverySection accountId={data.account_id} name={name} idLabel={data.id_label} schoolId={data.school_id} />
+      )}
+
       <StatusHistory accountId={data.account_id} version={historyVersion} headingId={`${ids}-history`} />
 
       <p className="dashboard-muted text-xs leading-relaxed">Django verifies your permission and the account rules on every request.</p>
@@ -345,7 +362,7 @@ export default function AccountDetailPanel({ raw, onBack, onChanged }: Props) {
         onClose={() => setPhase('idle')}
         actions={(
           <>
-            <button type="button" className={secondaryButton} disabled={busy} onClick={() => setPhase('idle')}>Cancel</button>
+            <button type="button" className="dashboard-action dashboard-tertiary-button" disabled={busy} onClick={() => setPhase('idle')}>Cancel</button>
             <button type="button" className={data.is_active ? destructiveButton : primaryButton} disabled={busy} onClick={confirm}>
               {busy ? (data.is_active ? 'Deactivating…' : 'Reactivating…') : (data.is_active ? 'Confirm deactivation' : 'Confirm reactivation')}
             </button>

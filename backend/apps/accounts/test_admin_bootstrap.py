@@ -185,7 +185,7 @@ class FirstAdminBootstrapTests(TransactionTestCase):
 
     def test_existing_admin_assignment_refuses_even_without_audit(self):
         other = Account.objects.create_user(
-            school_id="LEGACY-ADMIN", password="Legacy-Admin!2345"
+            school_id="LEGACY-ADMIN", password=self.admin_password
         )
         AccountRole.objects.create(account=other, role=self.admin_role)
         with self.assertRaises(BootstrapRefused):

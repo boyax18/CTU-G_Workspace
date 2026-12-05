@@ -31,6 +31,12 @@ export const API_MESSAGES: Record<string, string> = {
   recovery_unavailable: 'Password recovery is temporarily unavailable. Please try again later.',
   recovery_code_invalid: 'The code is incorrect or has expired.',
   reset_session_invalid: 'Your verification has expired. Request a new code.',
+  // Signed-in email verification (My profile). 409 states arrive as "conflict" and are re-read from Django.
+  verification_code_invalid: 'That code is incorrect. Check the latest email and try again.',
+  verification_code_expired: 'This code has expired. Send a new code.',
+  verification_locked: 'Too many incorrect codes. Send a new code when the resend button is available.',
+  verification_wait: 'Please wait before requesting another code.',
+  verification_unavailable: 'Email verification is temporarily unavailable. Please try again later.',
 };
 const STAFF_ID_ERROR = 'CTU-G ID must contain 1 to 7 digits only.';
 const INSTRUCTOR_FIELDS_ERROR = 'Student-only school information is not accepted for Instructor registration.';
@@ -38,7 +44,7 @@ const FIELD_MESSAGES: Record<string, string> = {
   school_id: 'CTU-G ID must contain 1 to 7 digits only.', email: 'Enter a valid email address.',
   first_name: 'Enter a valid first name.', middle_name: 'Enter a valid middle name.',
   last_name: 'Enter a valid last name.', suffix: 'Enter a valid suffix.',
-  requested_role: 'Select Student or Instructor.', password: 'Choose a stronger password using the requirements shown.',
+  requested_role: 'Select Student or Instructor.', password: 'Use a less predictable password.',
   password_confirmation: 'Passwords do not match.', code: 'Enter a six-digit verification code.',
   non_field_errors: 'Check the submitted registration details.',
 };
@@ -64,6 +70,7 @@ interface ErrorOptions {
   retryAfter?: number;
   outcomeUnknown?: boolean;
   context?: Record<string, number | boolean>;
+  reason?: string;
 }
 
 export class ApiError extends Error {
@@ -74,6 +81,8 @@ export class ApiError extends Error {
   retryAfter?: number;
   outcomeUnknown: boolean;
   context: Record<string, number | boolean>;
+  /** A fixed server reason code (for example a 409 conflict reason); never free text. */
+  reasonCode: string;
 
   constructor(message: string, status = 0, code = 'network_error', fields: Record<string, string[]> = {}, options: ErrorOptions = {}) {
     super(message);
@@ -85,6 +94,7 @@ export class ApiError extends Error {
     this.retryAfter = bounded(options.retryAfter);
     this.outcomeUnknown = options.outcomeUnknown ?? false;
     this.context = options.context ?? {};
+    this.reasonCode = typeof options.reason === 'string' && /^[a-z_]{1,40}$/.test(options.reason) ? options.reason : '';
   }
 }
 
@@ -129,6 +139,7 @@ async function readResponse(response: Response, mutation = false): Promise<unkno
       response.status, code, fields, {
         requestId: identifier(responseHeader(response, 'X-Request-ID')) || identifier(error.request_id), retryAfter,
         outcomeUnknown: mutation && response.status >= 500 && code !== 'delivery_failed', context,
+        reason: typeof error.reason === 'string' ? error.reason : undefined,
       },
     );
   }

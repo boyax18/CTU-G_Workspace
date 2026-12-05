@@ -70,16 +70,19 @@ export default function Modal({ open, title, onClose, busy = false, initialFocus
   }
 
   function closedByBrowser() {
-    // Some browsers close anyway after a repeated Escape; keep the state in step.
+    // Some browsers close anyway after a repeated Escape; keep the state in step. A queued close event
+    // from an unmount/remount (React StrictMode on a dialog mounted already open) arrives after the
+    // dialog was shown again: it is stale and must not dismiss the dialog.
+    if (dialog.current?.open) return;
     if (open && !busy) onClose();
   }
 
   return (
     <dialog ref={dialog} aria-labelledby={titleId} aria-describedby={bodyId} onCancel={cancel} onClose={closedByBrowser}
       className="dashboard-dialog dashboard-panel m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl border p-5 sm:p-6">
-      <h3 id={titleId} className="dashboard-heading text-lg font-semibold">{title}</h3>
+      <h3 id={titleId} className="dashboard-heading type-section">{title}</h3>
       <div id={bodyId} className="mt-3 space-y-3 text-sm">{children}</div>
-      <div className="mt-6 flex flex-wrap justify-end gap-3">{actions}</div>
+      <div className="dashboard-dialog-actions">{actions}</div>
     </dialog>
   );
 }

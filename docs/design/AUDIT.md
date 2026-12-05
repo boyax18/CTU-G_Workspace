@@ -1,29 +1,71 @@
-# UI consistency audit (baseline 16 November 2026)
+# UI consistency audit
 
-Findings from inspecting `frontend/src`. **Status: Open.** Nothing here has been fixed, and this document does not authorize any change. Fix an item only when a task covers that area, and record the fix in your report. Contrast ratios were computed with the WCAG 2.x relative-luminance formula against the flat token background.
+Baseline inspected 16 November 2026. Final reconciliation for UI-11 and UI-12 on 3 December 2026. **Resolved** indicates verified within the stated frontend scope. **Outside scope** records an existing limitation. **Pending** requires an authorized environment or owner. Ratios use the WCAG relative-luminance formula.
 
-Severity: **High** = an accessibility failure or a visible defect. **Medium** = inconsistency that agents will copy. **Low** = polish.
+Severity uses **High** for accessibility failures or visible defects, **Medium** for inconsistencies and **Low** for polish.
 
-| ID | Severity | Finding | Evidence | Proposed fix |
-| --- | --- | --- | --- | --- |
-| A-01 | High | **Fixed 17 Nov 2026** (dashboard visual refinement): `--db-accent` replaced `text-emerald-700`; verified ≥ 4.5:1 in all three themes. Original finding: `text-emerald-700` (`#047857`) on dark dashboard panels is **2.81:1** (fails AA) | `SessionDashboardPage.tsx` ("Authenticated", "Open module space"); `DashboardLayout.tsx` ("CTU-G Workspace" label in the state panels) | Add `--db-accent` (`#147647` light / `#86efac` dark, TOKENS §1.4) and use it instead of `text-emerald-700` |
-| A-02 | High | `--fg-error` fails AA for 12px error text: **4.38:1** light on `--bg-from`, **3.68:1** in green-dark | `theme.css` `--fg-error` | Light: `#b91c1c` (5.87:1). Green-dark: `#fca5a5` (5.36:1 on `#1a4a2e`). Black already passes (7.59:1) |
-| A-03 | Medium | `--fg-muted` in green-dark is 3.71:1 on the lightest gradient stop `#215b39` | `theme.css` | Text usually sits on glass, which lowers the risk. Verify in the browser. If it fails, lighten it to about `#b3c8ba` |
-| A-04 | Medium | **Dashboard fixed 17 Nov 2026**: dashboard focus uses `--db-focus` (`#15803d` light, `#86efac` dark), verified ≥ 3:1. Public surface still open: the focus outline `--accent-bright` (`#16a34a`) is 2.99:1 on the light page background (the 3:1 non-text minimum) | `.btn:focus-visible`, `.field:focus-visible` | Use `#15803d` for the light-theme focus outline, or add a 2px white inner ring |
-| A-05 | Medium | Dashboard buttons have no component, no `focus-visible` style (browser default only) and inconsistent disabled opacity (40%, 50%, 60%; public `Button` uses 70%) | `RegistrationReviewLivePanel.tsx`, `RegistrationReviewPreview.tsx`, `SessionDashboardPage.tsx`, `DashboardShell.tsx` | Use the COMPONENTS §2 class strings and then extract them into `DashboardButton`. Standard disabled opacity: 50% (dashboard). Leave the public `Button` at 70% until a combined pass |
-| A-06 | High | **Partly fixed 17 Nov 2026** (WF-02.03): `Modal.tsx` now implements COMPONENTS §6 (native `<dialog>`, inert background, Escape, focus return, scrim) and the approval confirmation uses it. Still open for the gated-off `RegistrationReviewLivePanel.tsx`. Original finding: `Modal.tsx` is empty. Confirmations are inline `role="dialog" aria-modal="true"` sections with no focus trap, Escape handling, scrim or focus return, so `aria-modal` is inaccurate | `components/common/Modal.tsx` (0 bytes); `RegistrationReviewLivePanel.tsx` | Implement the COMPONENTS §6 `Modal`. Until then, drop `aria-modal` or move focus into the section and back |
-| A-07 | Medium | There are no success or info tokens, and errors on the public surface use the amber `.notice` (warning) style, so errors and notices look identical | `ApiErrorNotice.tsx`, `theme.css` | Keep `ApiErrorNotice` as-is for approved flows. For new surfaces, use the TOKENS §1.4 feedback tokens with an icon so the meaning is not color-only |
-| A-08 | Medium | Capitalization is mixed: Title Case on public and registration ("Sign In", "Get Started", "Create Account", "Back to Home", "Welcome Back", "Forgot Password?"), sentence case in verification and the dashboard ("Verify your email", "Return to home", "Resend code") | `Navbar.tsx`, `HomeLoginForm.tsx`, `RegisterPage.tsx` vs `VerifyEmailPage.tsx`, the dashboard | The standard for new UI is sentence case (PATTERNS §9). Leave existing labels until the owner approves a copy pass, because registration copy is owner-approved |
-| A-09 | High | Footer copyright shows **"Â©"** (the © is double-encoded: bytes `C3 82 C2 A9`) | `components/navigation/Footer.tsx:31` | Replace it with a real `©` (or `&copy;`) and save the file as UTF-8 |
-| A-10 | Low | `<meta name="theme-color" content="#1e8c72">` is a teal that is not in the palette (the accent is `#15803d`) | `frontend/index.html` | Use `#15803d`, or add per-scheme `theme-color` metas (light `#eef6ef`, dark `#143823`) |
-| A-11 | Medium | Touch targets under 44px: `Button` `min-h-[40px]`, theme-toggle options `h-7 w-8` (28×32), table action buttons about 32px | `Button.tsx`, `ThemeToggle.tsx`, review panels | For new touch-first controls use `min-h-11`. Raising `Button` to 44px affects every public layout, so do it only in a deliberate pass |
-| A-12 | Low | "Checking your registration..." uses three dots where everything else uses `…` | `VerifyEmailPage.tsx:162` | Change it to `…` |
-| A-13 | Low | `Reveal` runs a 900ms animation that replays on every scroll in or out (it exceeds the 500ms motion standard) | `theme.css` `.reveal`, `Reveal.tsx` | Accepted for the public home only. Don't use `Reveal` on forms or the dashboard |
-| A-14 | Medium | **Shell fixed 17 Nov 2026**: the shell, sidebar, header, overview, states and Applicant reviews now use `--db-*` tokens that alias the public tokens. Still open in the unmounted `RegistrationReviewLivePanel.tsx` and `RegistrationReviewPreview.tsx`. Original finding: two token systems; the dashboard hard-codes hex values and Tailwind palette classes (`emerald-*`, `amber-*`, `red-100`) instead of variables | `dashboard.css`, dashboard TSX | Add new dashboard colors as `--db-*` variables. Never add new raw `emerald-*` classes |
-| A-15 | Medium | No skeleton screens. Loading is shown as text, and panels change height when data arrives | `RegistrationReviewLivePanel.tsx`, `DashboardLayout.tsx` | Use the PATTERNS §5.1 skeleton for new data views |
-| A-16 | Low | The fluid-type override covers only some classes (`text-xl`, `sm:text-3xl`, `sm:text-lg` and `text-4xl` are not included), so public sizes scale unevenly above 1280px | `theme.css` (end of file) | Add any new public size to the list |
-| A-17 | Low | Off-scale text sizes in the dashboard chrome: `text-[10px]`, `text-[11px]`, `text-[13px]`, `text-[15px]`, and `.dashboard-eyebrow` at `.7rem` with weight 800 | `DashboardShell.tsx`, `DashboardNavigation.tsx`, `dashboard.css` | Keep them in the existing chrome. New code uses the scale only |
-| A-18 | Low | Empty placeholder files and a stray file name | `features/about/AboutPage.tsx`, `announcement/AnnouncementPage.tsx`, `auth/RequestStatusPage.tsx`, `contact/ContactPage.tsx`, `help/HelpPage.tsx` (0 bytes); `hooks/useInView,.ts` (comma in the name) | Delete them or implement them when their workflows start. Don't import them meanwhile |
-| A-19 | Low | `--placeholder` contrast is 2.54:1 (light), 3.61:1 (green-dark) and 4.24:1 (black) | `theme.css` | Acceptable while labels are always visible. Never put required info in placeholders |
-| A-20 | Low | The field focus border `--field-focus` (`#5bde8b`) is 1.71:1 on white. The visible focus indicator relies on the 3px ring | `theme.css` `.field:focus` | Keep the ring. If the ring is ever removed, darken the focus border to `#15803d` |
-| A-21 | High | **Dashboard fixed 18 Nov 2026** (WF-02.06 acceptance, owner-authorized): the dashboard primary-button hover `--db-button-hover` was `var(--accent-hover)` = `#16a34a` in System-dark and Dark, so white `text-sm` button text was **3.30:1** (fails AA 4.5:1) on hover and during the 150ms `transition-colors` (an intermittent 4.27:1 reading in the WF-02.03 approval contrast test). Now `#166534` in `.dark .dashboard-app` (Dark inherits it): **7.13:1** settled, never below the 5.02:1 rest value during the transition; Light unchanged (`#166534`, 7.13:1). Verified in the browser for Approve application, Confirm approval, Reactivate account, Confirm reactivation and both Apply filters buttons at 360/768/1024/1440px in all three themes (96 measurements: rest, every transition frame, settled hover, behind the open dialog, settled focus ring ≥ 4.91:1). **Public surface still open:** `.btn-primary` hover uses `--accent-hover` `#16a34a` in both dark themes, 3.30:1 (for example "Get Started" on `/`); not changed by this fix | `dashboard.css` `.dark .dashboard-app` `--db-button-hover`; public: `theme.css` `html.dark` `--accent-hover` | Public: choose a dark-theme `.btn-primary` hover with white text ≥ 4.5:1 (for example `#166534`, 7.13:1) under a separate owner decision, since the public screens are owner-approved |
+| ID | Severity | Status | Evidence and remaining work |
+| --- | --- | --- | --- |
+| A-01 | High | Resolved | Dashboard accent text uses `--db-accent` from the active palette. The Batch 1 flat accent/on-raised minimum was 5.50:1. Focused browser checks cover composited text in both styles. |
+| A-02 | High | Resolved | Public `--fg-error` uses the error foreground. The error foreground on the three notice surfaces measures 6.56:1, 8.19:1 and 7.92:1. |
+| A-03 | Medium | Resolved | System-dark muted text is 6.70:1 on the raised panel. Against the maximum public photo overlay under a white image pixel it remains above 5:1. |
+| A-04 | Medium | Resolved | The default keyboard outline is 2px with a 2px offset. Public actions and fields use `--fg-focus`. Dashboard controls use `--db-focus` and the sidebar sets a local contrast pair. |
+| A-05 | Medium | Resolved | Shared action variants cover the review, directory, academic configuration, enrollment and governance interfaces. The two disabled legacy review implementations now use the same variants. The mounted paths are browser-tested and the legacy paths have source and gate coverage. |
+| A-06 | High | Resolved | Both disabled legacy review confirmations use native `Modal.tsx`. Existing mounted confirmations exercise Escape, focus restoration and pending writes in the browser. The legacy routes were checked through source and feature-gate tests. |
+| A-07 | Medium | Resolved | Error, warning, success and information each have distinct semantic colors. `ApiErrorNotice` now uses the error surface and keeps its existing copy, live announcement, focus and recovery controls. |
+| A-08 | Medium | Outside scope | The copy standard explicitly retains established public and registration Title Case. New copy uses sentence case. A change to approved copy requires owner direction. |
+| A-09 | High | Resolved | The public footer renders a single © glyph. The browser test checks the rendered copyright line. |
+| A-10 | Low | Resolved | The initial browser theme color is Ivory and `ThemeProvider` updates it to the resolved palette canvas. |
+| A-11 | Medium | Resolved in sampled flows | Shared touch targets include Appearance, public password toggles and footer actions. The password toggle and footer target were measured with a coarse pointer at 320 CSS pixels. Some bespoke compact controls still use local sizing. |
+| A-12 | Low | Resolved | Email verification status uses an ellipsis and retains the status announcement. Registration code, recovery and response contract tests cover the existing flow. |
+| A-13 | Low | Resolved | Hero and login entrances use opacity only. A stable login fragment keeps desktop entry at the hero start. Public section reveals run once. Appearance switching leaves those entrances finished, and reduced motion disables them. |
+| A-14 | Medium | Resolved | Both disabled legacy review panels use shared fields, tables, dialog and semantic warning styles. Six-mode browser checks cover the mounted surfaces and fallback. |
+| A-15 | Medium | Resolved in shared and priority flows | Dashboard route, applicant queue, directory and shared academic record loading blocks reserve 8rem, with a live status. The route probe holds the download and measures the reservation. Other compact feature statuses continue to use local space. |
+| A-16 | Low | Resolved | The uneven desktop fluid overrides were removed. Responsive roles use the explicit scale in TOKENS.md §2. |
+| A-17 | Low | Resolved in the type system | Shared headings, navigation, tables and technical values use the approved fonts and scale. Browser checks cover local font loading and representative overflow. Specialized captions and bespoke module controls retain their established type sizes. |
+| A-18 | Low | Not applicable | The stray `useInView,.ts` has no importers and is absent from the production runtime. The tooling and placeholder-file cleanup is outside the UI roadmap. |
+| A-19 | Low | Resolved | Public fields use opaque or recessed palette fills and the muted placeholder token. Keep visible labels with both styles. |
+| A-20 | Low | Resolved | The field focus border and outline share `--fg-focus`. The tinted ring is a supplemental cue. |
+| A-21 | High | Resolved | Public and dashboard primary actions use paired foregrounds and rest/hover/active fills. The minimum contrast across these states is 7.61:1. |
+| A-22 | Medium | Resolved | Glass content containers became opaque whenever they contained a table or field. The old sidebar-card fill also concealed the rail beneath it. The outer queue, fields and role card now show their backdrops while the table and mobile records use the opaque fill. The header background and menus filter independently, and one root gradient continues through the footer. |
+| A-23 | Medium | Resolved | Primary links now represent modules. Academic configuration has seven destinations, Group rating has a separate primary link when authorized, and account categories and school years use underlined tabs. Focused tests exercise the route map, exact permission hints, legacy links, keyboard states and browser history. |
+| A-24 | High | Resolved | At 568×224 the account menu reached y=313 and End scrolled the page. It now scrolls internally within the viewport. The regression checks End, Escape, Tab and focus restoration. The 252px mobile drawer also keeps “Workspace” on one line by tightening the header gaps. |
+| A-25 | Medium | Resolved | Both shells offer a skip link. Directory, review and shared academic data tables expose labelled horizontal scroll regions. Keyboard tests cover the public skip link and directory scrolling at 320 CSS pixels. |
+| A-26 | Medium | Resolved | Four auth routes and dashboard feature views defer JavaScript. Denied direct routes request no protected feature chunk. A held and failed download exercises the reserved status and recovery while the shell stays usable. |
+| A-27 | Medium | Pending physical acceptance | Local assets and frontend behavior were checked against loopback and mock data. The current authorized campus deployment, API connectivity and a second LAN device require owner verification. |
+
+## Measurements and verification
+
+The baseline and final production builds used the repository's `npm run build` script and Vite 8.3.5. Sizes are the build's decimal kilobytes.
+
+| Output | Baseline raw / gzip | UI-11 raw / gzip |
+| --- | --- | --- |
+| Entry file | 631.59 / 166.56 kB | 339.94 / 102.69 kB |
+| Entry plus initially preloaded JavaScript | 631.59 / 166.56 kB | 348.21 / 105.81 kB |
+| CSS | 78.38 / 15.61 kB | 78.98 / 15.65 kB |
+| Largest deferred feature | — | Access control panel, 85.51 / 20.38 kB |
+
+The final build produced no large-chunk warning. Its font files are 47.22 kB (Clash Grotesk) and 71.21 kB (Geist Mono). Both load locally with `font-display: swap`. The campus photo is 325.25 kB. These are bundle measurements, with browser checks of loading, static blur, focus behavior and interaction transitions. Device latency and backdrop rendering cost were outside the measurements.
+
+Checks cover the six palette/style combinations and representative public and dashboard views at widths from 320 to 1920 CSS pixels. A fresh Edge profile at 200% browser zoom reduced the same window from 1250 to 625 CSS pixels. The home, registration, recovery, reset, dashboard, directory and applicant reviews stayed within that width in Solid and Glass. Contrast checks composite ancestor fills, photo extremes and gradient stops for sampled text. Selected navigation, focus, native dialogs, responsive record views and reduced motion have separate checks. This is targeted verification against the applicable criteria. [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
+
+UI-12 final local run (3 December 2026, before the MT-03/MT-04 merge): `tsc -b` exit 0; `npm run lint` exit 0; `npm test` 323 passed, 0 failed; `npm run test:registration-ui` 237 passed, 0 failed; `vite build` exit 0 with the sizes above. No retries. After the MT-03/MT-04 merge (no frontend file changed) the build hashes were identical and the four real-stack scripts passed against disposable MySQL; see [Test Results](../testing/TEST_RESULTS.md) (3 December 2026) for counts, retries and the stale test drivers updated for UI-09 navigation.
+
+The browser runs use intercepted same-origin mocks. Four standalone `*-live.mjs` scripts need an approved disposable backend, database and test credentials. Physical mobile keyboard behavior and campus LAN acceptance require the corresponding devices. On a second authorized campus LAN device, open the existing Workspace URL, check the campus image and both local fonts, switch the appearance, and sign in with an approved test account. Verify the expected dashboard reads and narrow layout without changing records or network settings.
+
+## Approved task catalogue
+
+| ID | Task | Status |
+| --- | --- | --- |
+| UI-01 | Frontend and reference inspection | Complete in the prior baseline |
+| UI-02 | Existing design documentation | Complete and synchronized in UI-12 |
+| UI-03 | Clash Grotesk and Geist Mono preparation | Complete. Local assets and font loading verified |
+| UI-04 | Centralized design tokens | Complete. Tokens exercised in the appearance regression |
+| UI-05 | Three complementary palettes | Complete. Light, System and Dark exercised |
+| UI-06 | Typography implementation | Complete. Local faces and representative computed sizes verified |
+| UI-07 | Public and authentication layouts | Complete. Responsive and mocked auth regression |
+| UI-08 | Dashboard shell, appearance and motion | Complete. Solid, Glass, menus, rail and reduced motion verified |
+| UI-09 | Hierarchical navigation and HDAC compatibility | Complete. Existing routes, aliases and permission boundaries covered |
+| UI-10 | Functional buttons and shared components | Complete. Existing permitted actions and states covered |
+| UI-11 | Responsive, accessibility and performance refinements | Complete. Automated checks and representative Edge zoom verification |
+| UI-12 | Comprehensive regression, documentation and local commit | Complete locally (verification below; committed on `ronald`). Physical campus LAN acceptance pending |

@@ -22,6 +22,10 @@ from .models import AccountPermission, AccountRole, Role, RolePermission, Servic
 from .writer_boundary import WriterBoundaryUnavailable, writer_atomic
 
 INSTRUCTOR = "Instructor"
+STUDENT = "Student"
+TREASURER = "Treasurer"
+SSG_ADVISOR = "SSG Advisor"
+ORDINARY_ASSIGNMENT_CODE = "access_control.role_assignments.ordinary.manage"
 ADMIN = "Admin"
 TECHNICAL = "Technical Super Admin"
 ADMIN_ASSIGNMENT_CODE = "access_control.admin_assignments.manage"
@@ -48,7 +52,7 @@ class RoleChangeConflict(Exception):
     """A fixed, data-free reason for a target the actor may manage."""
 
     REASONS = frozenset({"state_changed", "not_eligible", "protected_account", "last_school_admin",
-                         "last_technical_super_admin"})
+                         "last_technical_super_admin", "last_role"})
 
     def __init__(self, reason):
         self.reason = reason if reason in self.REASONS else "state_changed"
@@ -142,3 +146,14 @@ def admin_revocation_refusal(target, target_roles):
 
 def snapshot(account_id, role, assignment_id):
     return {"account_id": account_id, "role_id": role.pk, "account_role_id": assignment_id}
+
+
+def framework_assignment_receipt(actor, assignment, *, grant, record=None):
+    if record is None:
+        from .audit import record_access_audit_receipt as record
+    state = snapshot(assignment.account_id, assignment.role, assignment.pk)
+    record(
+        actor=actor, target=assignment.account, role=assignment.role,
+        action=FRAMEWORK_ASSIGN_ACTION if grant else FRAMEWORK_REVOKE_ACTION,
+        old_value=None if grant else state, new_value=state if grant else None, reason=ROLE_REASON,
+    )

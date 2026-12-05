@@ -295,7 +295,9 @@ class PendingRegistrationRequestsView(RegistrationReviewAPI):
 
         start = (page - 1) * PAGE_SIZE
         rows = list(qs[start:start + PAGE_SIZE + 1])
-        # D-32: permitted fields only; no email address, hashes, tokens or reviewer data.
+        # D-32 (amended 24 Nov 2026 by the owner): permitted fields plus the applicant's email
+        # address on file, which the queue now shows instead of an email-proof column. Still no
+        # hashes, tokens, verification evidence details or reviewer data.
         results = [
             {
                 "account_id": account.pk,
@@ -304,13 +306,16 @@ class PendingRegistrationRequestsView(RegistrationReviewAPI):
                 "requested_role": account.requested_role.role_name,
                 "created_at": account.created_at.isoformat(),
                 "email_verified": bool(account.email_verified),
+                "email": account.email or None,
             }
             for account in rows[:PAGE_SIZE]
         ]
-        return Response({
+        response = Response({
             "results": results, "page": page, "page_size": PAGE_SIZE,
             "has_next": len(rows) > PAGE_SIZE,
         })
+        from .management_availability import attach_pending_registration_actions
+        return attach_pending_registration_actions(response, actor, request)
 
 
 class ApproveRegistrationRequestView(RegistrationReviewAPI):
@@ -331,7 +336,9 @@ class ApproveRegistrationRequestView(RegistrationReviewAPI):
         decided_id = approve_registration(actor=actor, target_id=account_id, attestation={
             "confirmed": data["eligibility_confirmed"], "source": data["eligibility_source"],
         })
-        return Response({"account_id": decided_id, "status": "Approved"})
+        # Success means the approval notification is durably queued in the same
+        # transaction; delivery happens later and is not claimed here.
+        return Response({"account_id": decided_id, "status": "Approved", "notification": "queued"})
 
 
 class RejectRegistrationRequestView(RegistrationReviewAPI):
@@ -424,7 +431,7 @@ class PendingRegistrationDetailView(RegistrationReviewAPI):
             if name["last"] is None:
                 notes.append("missing_last_name")
         # D-38: the full email only here, never in the list, never in logs or errors.
-        return Response({
+        response = Response({
             "account_id": account.pk,
             "school_id": account.school_id,
             "id_label": ID_LABELS[role],
@@ -438,3 +445,5 @@ class PendingRegistrationDetailView(RegistrationReviewAPI):
             "institutional_check": {"subject": INSTITUTIONAL_SUBJECT[role], "verified_by_workspace": False},
             "data_notes": notes,
         })
+        from .management_availability import attach_available_actions
+        return attach_available_actions(response, actor, account.pk, "registration")

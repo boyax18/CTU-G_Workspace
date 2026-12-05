@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import Button from '../../../components/common/Button';
 import Input from '../../../components/common/Input';
-import Reveal from '../../../components/common/Reveal';
+import PasswordInput from '../../../components/common/PasswordInput';
 import ApiErrorNotice from '../../../components/common/ApiErrorNotice';
-import { EyeIcon, EyeOffIcon } from '../../../components/common/Icons';
 import { ApiError, initializeCSRF } from '../../../api/client';
 import { getWorkspaceSession } from '../../auth/session';
 import type { AuthenticatedWorkspaceSession } from '../../auth/session';
@@ -35,7 +34,6 @@ const DASHBOARD_PATH = '/dashboard';
 export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
   const [schoolId, setSchoolId] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
@@ -45,6 +43,13 @@ export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
   const [retryWait, setRetryWait] = useState(0);
   const [signedIn, setSignedIn] = useState<AuthenticatedWorkspaceSession | null>(null);
   const submitting = useRef(false);
+  const restoreFocus = useRef(false);
+  const schoolIdField = useRef<HTMLInputElement>(null);
+
+  const updateSession = useCallback((session: AuthenticatedWorkspaceSession | null) => {
+    if (session) setPassword('');
+    setSignedIn(session);
+  }, []);
 
   // WF-01.03 P-03: a browser that already holds a valid session is offered the
   // dashboard instead of a second sign-in. A failed check simply keeps the form.
@@ -52,19 +57,26 @@ export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
     if (!onSubmit) return;
     let cancelled = false;
     getWorkspaceSession()
-      .then((session) => { if (!cancelled && session.authenticated) setSignedIn(session); })
+      .then((session) => { if (!cancelled && session.authenticated) updateSession(session); })
       .catch(() => { /* keep the sign-in form */ });
     return () => { cancelled = true; };
-  }, [onSubmit]);
+  }, [onSubmit, updateSession]);
 
   // WF-01.04 P-03: keep the signed-in card truthful when another tab signs out
   // (or signs in) or this tab is shown again. A failed read changes nothing.
   useSessionRevalidation(() => {
     if (!onSubmit || submitting.current) return;
     getWorkspaceSession()
-      .then((session) => setSignedIn(session.authenticated ? session : null))
+      .then((session) => updateSession(session.authenticated ? session : null))
       .catch(() => { /* keep the current card */ });
   });
+
+  useLayoutEffect(() => {
+    if (!signedIn && restoreFocus.current) {
+      restoreFocus.current = false;
+      schoolIdField.current?.focus({ preventScroll: true });
+    }
+  }, [signedIn]);
 
   useEffect(() => {
     if (retryWait <= 0) return;
@@ -90,7 +102,6 @@ export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
     const result = describeLoginFailure(problem);
     // Never keep a password after a failed attempt.
     setPassword('');
-    setShowPassword(false);
     if (result.recovery === 'confirm') {
       // The POST may have created a session: read it (GET) before claiming failure.
       try {
@@ -114,7 +125,7 @@ export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (submitting.current || retryWait > 0) return;
+    if (submitting.current || signedIn || retryWait > 0) return;
 
     const found = validate();
     setErrors(found);
@@ -163,8 +174,8 @@ export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
     try {
       const outcome = await signOutWorkspace();
       if (outcome === 'signed_out') {
+        restoreFocus.current = true;
         setSignedIn(null);
-        window.setTimeout(() => document.getElementById('school-id')?.focus(), 0);
       } else {
         setFailure(new ApiError(signOutMessage(outcome)));
       }
@@ -174,92 +185,82 @@ export default function HomeLoginForm({ onSubmit }: HomeLoginFormProps) {
     }
   };
 
-  if (signedIn) {
-    return (
-      <Reveal id="login" direction="right" delay={200} className={`w-full max-w-xl rounded-2xl p-6 sm:p-8 lg:max-w-md ${GLASS}`}>
-        <h2 className="fg-strong text-lg font-semibold">Welcome Back</h2>
-        <p role="status" className="fg-body mt-2 text-sm">
-          You’re signed in as <span className="fg-strong font-semibold">{signedIn.account.school_id}</span>.
-        </p>
-        {failure && <ApiErrorNotice error={failure} />}
-        <div className="mt-5 flex flex-col gap-3">
-          <Button fullWidth onClick={() => window.location.assign(DASHBOARD_PATH)}>Continue to Dashboard</Button>
-          <Button variant="outline" fullWidth loading={loading} onClick={() => void signOut()}>
-            {loading ? 'Signing out…' : 'Sign Out'}
-          </Button>
-        </div>
-      </Reveal>
-    );
-  }
-
   return (
-    <Reveal id="login" direction="right" delay={200} className={`w-full max-w-xl rounded-2xl p-6 sm:p-8 lg:max-w-md ${GLASS}`}>
-      <h2 className="fg-strong text-lg font-semibold">Welcome Back</h2>
-      <p className="fg-muted mt-1 text-xs">Sign in to access your campus services.</p>
+    <section id="login-panel" aria-label="Sign in" className={`public-login grid w-full max-w-xl p-5 sm:p-8 lg:max-w-md ${GLASS}`}>
+      {/* Keep the form's footprint when session revalidation switches the card. */}
+      <div className={`col-start-1 row-start-1 ${signedIn ? 'invisible' : ''}`} inert={Boolean(signedIn)}>
+        <h2 className="fg-strong type-auth-heading">Welcome Back</h2>
+        <p className="fg-muted type-copy mt-1">Sign in to access your campus services.</p>
 
-      <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4" aria-busy={loading}>
-        {failure && (
-          <ApiErrorNotice error={failure}>
-            {approvalHint && <p>{LOGIN_APPROVAL_HINT}</p>}
-            {recovery === 'security' && (
-              <Button type="button" disabled={loading} onClick={() => void refreshSecurity()}>Refresh security check</Button>
-            )}
-          </ApiErrorNotice>
-        )}
-        <Input
-          id="school-id"
-          label="CTU-G ID"
-          type="text"
-          autoComplete="username"
-          placeholder="Enter your CTU-G ID"
-          maxLength={50}
-          value={schoolId}
-          onChange={(e) => { setSchoolId(e.target.value); setErrors((current) => ({ ...current, schoolId: undefined })); }}
-          error={errors.schoolId}
-        />
-        <Input
-          id="password"
-          label="Password"
-          type={showPassword ? 'text' : 'password'}
-          autoComplete="current-password"
-          placeholder="Enter your password"
-          maxLength={256}
-          value={password}
-          onChange={(e) => { setPassword(e.target.value); setErrors((current) => ({ ...current, password: undefined })); }}
-          error={errors.password}
-          rightAdornment={
-            <button
-              type="button"
-              onClick={() => setShowPassword((v) => !v)}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              aria-pressed={showPassword}
-              className="icon-btn flex h-8 w-8 items-center justify-center rounded-md"
-            >
-              {showPassword ? <EyeOffIcon width={18} height={18} /> : <EyeIcon width={18} height={18} />}
-            </button>
-          }
-        />
+        <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4" aria-busy={loading}>
+          {!signedIn && failure && (
+            <ApiErrorNotice error={failure}>
+              {approvalHint && <p>{LOGIN_APPROVAL_HINT}</p>}
+              {recovery === 'security' && (
+                <Button type="button" disabled={loading} onClick={() => void refreshSecurity()}>Refresh security check</Button>
+              )}
+            </ApiErrorNotice>
+          )}
+          <Input
+            ref={schoolIdField}
+            id="school-id"
+            label="CTU-G ID"
+            type="text"
+            autoComplete="username"
+            placeholder="Enter your CTU-G ID"
+            maxLength={50}
+            value={schoolId}
+            onChange={(e) => { setSchoolId(e.target.value); setErrors((current) => ({ ...current, schoolId: undefined })); }}
+            error={errors.schoolId}
+          />
+          <PasswordInput
+            id="password"
+            label="Password"
+            autoComplete="current-password"
+            placeholder="Enter your password"
+            maxLength={256}
+            value={password}
+            disabled={Boolean(signedIn)}
+            onChange={(e) => { setPassword(e.target.value); setErrors((current) => ({ ...current, password: undefined })); }}
+            error={errors.password}
+          />
 
-        <Button type="submit" fullWidth loading={loading} disabled={retryWait > 0}
-          aria-describedby={retryWait > 0 ? 'login-retry-wait' : undefined}>
-          {loading ? 'Signing in…' : 'Sign In'}
-        </Button>
-        {retryWait > 0 && <p id="login-retry-wait" className="fg-muted text-xs">Try again in {retryWait} seconds.</p>}
+          <Button type="submit" fullWidth loading={loading} disabled={retryWait > 0}
+            aria-describedby={retryWait > 0 ? 'login-retry-wait' : undefined}>
+            {loading ? 'Signing in…' : 'Sign In'}
+          </Button>
+          {retryWait > 0 && <p id="login-retry-wait" className="fg-muted text-xs">Try again in {retryWait} seconds.</p>}
 
-        {notice && (
-          <p role="status" className="notice rounded-lg px-3 py-2 text-xs">
-            {notice}
+          {notice && (
+            <p role="status" className="notice rounded-lg px-3 py-2 text-xs">
+              {notice}
+            </p>
+          )}
+        </form>
+
+        <p className="mt-3 text-center text-xs"><a className="link-accent" href="/forgot-password">Forgot Password?</a></p>
+        {REGISTER_PATH && (
+          <p className="fg-muted mt-5 text-center text-xs">
+            Don’t have an account?{' '}
+            <a href={REGISTER_PATH} className="link-accent font-medium">Get Started</a>
           </p>
         )}
-      </form>
-
-      <p className="mt-3 text-center text-xs"><a className="link-accent" href="/forgot-password">Forgot Password?</a></p>
-      {REGISTER_PATH && (
-        <p className="fg-muted mt-5 text-center text-xs">
-          Don’t have an account?{' '}
-          <a href={REGISTER_PATH} className="link-accent font-medium">Get Started</a>
-        </p>
+      </div>
+      {signedIn && (
+        <div className="col-start-1 row-start-1 self-center">
+          <h2 className="fg-strong type-auth-heading">Welcome Back</h2>
+          <p role="status" className="fg-body mt-2 text-sm">
+            You’re signed in as <span className="fg-strong font-semibold">{signedIn.account.school_id}</span>.
+          </p>
+          {failure && <ApiErrorNotice error={failure} />}
+          <div className="mt-5 flex flex-col gap-3">
+            <Button id="login-continue" fullWidth onClick={() => window.location.assign(DASHBOARD_PATH)}>Continue to Dashboard</Button>
+            <Button variant="outline" fullWidth loading={loading} onClick={() => void signOut()}>
+              {loading ? 'Signing out…' : 'Sign Out'}
+            </Button>
+          </div>
+        </div>
       )}
-    </Reveal>
+    </section>
   );
 }

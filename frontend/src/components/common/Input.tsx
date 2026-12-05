@@ -21,7 +21,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   const descriptions = [describedBy, error ? `${id}-error` : undefined].filter(Boolean).join(' ') || undefined;
   return (
     <div>
-      <label htmlFor={id} className="fg-body mb-1.5 block text-xs font-medium">
+      <label htmlFor={id} className="fg-body mb-1.5 block">
         {label}
       </label>
       <div className="relative">
@@ -30,10 +30,10 @@ const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
           id={id}
           aria-invalid={error ? true : undefined}
           aria-describedby={descriptions}
-          className={`field w-full rounded-lg px-3 py-2.5 text-sm ${error ? 'field-error' : ''} ${rightAdornment ? 'pr-10' : ''} ${className}`}
+          className={`field w-full rounded-lg px-3 py-2.5 ${error ? 'field-error' : ''} ${rightAdornment ? 'field-with-adornment' : ''} ${className}`}
           {...rest}
         />
-        {rightAdornment && <div className="absolute inset-y-0 right-0 flex items-center pr-2">{rightAdornment}</div>}
+        {rightAdornment && <div className="field-adornment absolute inset-y-0 right-0 flex items-center pr-2">{rightAdornment}</div>}
       </div>
       {error && (
         <p id={`${id}-error`} role={announceError ? 'alert' : undefined} className="fg-error mt-1 text-xs">

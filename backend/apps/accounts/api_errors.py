@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
 from apps.access_control.writer_boundary import WriterBoundaryUnavailable
+from .password_policy import WEAK_HINT
 from .services import RegistrationUnavailable
 
 INSTRUCTOR_STAFF_ID_ERROR = "CTU-G ID must contain 1 to 7 digits only."
@@ -44,7 +45,7 @@ FIELDS = {
     "first_name": "Enter a valid first name.", "middle_name": "Enter a valid middle name.",
     "last_name": "Enter a valid last name.", "suffix": "Enter a valid suffix.",
     "requested_role": "Select Student or Instructor.",
-    "password": "Choose a stronger password using the requirements shown.",
+    "password": WEAK_HINT,
     "password_confirmation": "Passwords do not match.", "code": "Enter a six-digit verification code.",
     "non_field_errors": "Check the submitted registration details.",
 }

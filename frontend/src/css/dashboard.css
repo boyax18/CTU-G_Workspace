@@ -1,236 +1,531 @@
-/* Shared Workspace shell (Dashboard Shell v0.1, visual refinement 17 Nov 2026).
-   Dashboard-scoped semantic tokens (--db-*) for the three ThemeProvider appearances. Where a
-   value matches the public site it aliases the public token from theme.css, so both surfaces
-   stay one palette; dashboard components never use the public surface classes directly. */
+/* Paint the Glass canvas once, behind the entire shell and footer. */
+:root[data-style="glass"]:has(.dashboard-app) {
+  background-color: var(--bg-from);
+  background-image: var(--appearance-atmosphere);
+  background-attachment: fixed;
+}
+
+/* Dashboard roles derive from the site's palette and stay scoped to the dashboard. */
 .dashboard-app {
-  /* Light: the public mint gradient with a soft top-left highlight and a gentle green depth corner. */
-  --db-background:
-    radial-gradient(ellipse at 15% 0%, rgba(255, 255, 255, .65), transparent 55%),
-    radial-gradient(ellipse at 100% 100%, rgba(187, 247, 208, .45), transparent 60%),
-    linear-gradient(160deg, var(--bg-from) 0%, var(--bg-via) 55%, var(--bg-to) 100%);
-  --db-panel: rgba(252, 254, 253, .94);          /* data surfaces: tables, forms, menus (lightly mint-tinted) */
-  --db-glass: rgba(255, 255, 255, .66);          /* overview surfaces only */
-  /* Depth tokens: a soft two-part shadow and a 1px top-edge sheen, like the public glass edge. */
-  --db-shadow: 0 1px 2px rgba(10, 62, 34, .06), 0 12px 32px -12px rgba(10, 62, 34, .18);
-  --db-sheen: inset 0 1px 0 rgba(255, 255, 255, .7);
-  --db-glass-border: rgba(255, 255, 255, .78);
-  --db-glass-shadow: 0 18px 36px -14px rgba(20, 83, 45, .22), 0 6px 12px -8px rgba(20, 83, 45, .12);
-  --db-edge: rgba(21, 128, 61, .16);
+  --db-background: var(--appearance-atmosphere),
+    linear-gradient(160deg, var(--bg-from) 66%, color-mix(in srgb, var(--bg-from) 78%, var(--surface-raised)));
+  --db-panel: var(--appearance-panel);
+  --db-glass: var(--appearance-card);
+  --db-shadow: var(--appearance-card-shadow);
+  --db-sheen: var(--appearance-sheen);
+  --db-glass-border: var(--appearance-border);
+  --db-glass-shadow: var(--appearance-card-shadow);
+  --db-edge: var(--surface-edge);
   --db-text: var(--fg-strong);
   --db-muted: var(--fg-muted);
-  --db-topbar: var(--header-bg);
-  --db-topbar-border: var(--header-border);
-  --db-accent: var(--accent-hover);              /* #166534: green text on the deeper mint corner stays AA */
+  --db-topbar: var(--appearance-header);
+  --db-topbar-border: var(--appearance-border);
+  --db-accent: var(--fg-accent);
   --db-accent-soft: var(--accent-soft);
   --db-button: var(--accent);
   --db-button-hover: var(--accent-hover);
-  --db-outline-border: var(--accent);
-  --db-focus: #15803d;                           /* 3:1+ on every light surface (AUDIT A-04) */
-  --db-error: #b91c1c;
-  --db-chip: rgba(21, 128, 61, .12);
-  --db-chip-fg: #14532d;
-  --db-sidebar: linear-gradient(180deg, rgba(255, 255, 255, .74), rgba(236, 253, 245, .62)); /* frosted, lg+ */
-  --db-sidebar-solid: #f4faf6;                   /* drawer and no-blur fallback */
-  --db-sidebar-edge: rgba(21, 128, 61, .14);
-  --db-sidebar-text: var(--fg-body);
-  --db-sidebar-strong: var(--fg-strong);
-  --db-sidebar-muted: var(--fg-muted);
-  --db-sidebar-hover: rgba(21, 128, 61, .08);
-  --db-sidebar-active: rgba(21, 128, 61, .13);
-  --db-sidebar-active-fg: #14532d;
-  --db-sidebar-bar: var(--accent);
-  --db-scrim: rgba(9, 39, 27, .55);
-  /* Feedback blocks (TOKENS §1.4, Current since WF-02.03). Text stays --db-text/--db-error/--db-warning-fg. */
-  --db-success-bg: #e3f3e8;
-  --db-success-edge: #78ba96;
-  --db-error-bg: #fef2f2;
-  --db-error-edge: #fca5a5;
-  --db-warning-bg: #fffbeb;
-  --db-warning-edge: #fcd34d;
-  --db-warning-fg: #78350f;
-  background: var(--db-background);
-  background-attachment: fixed;
+  --db-button-active: var(--accent-active);
+  --db-button-fg: var(--on-accent);
+  --db-outline-border: var(--control-edge);
+  --db-focus: var(--fg-focus);
+  --db-error: var(--error-fg);
+  --db-chip: var(--accent-soft);
+  --db-chip-fg: var(--fg-accent);
+  --db-sidebar: var(--appearance-sidebar);
+  --db-sidebar-solid: var(--sidebar-bg);
+  --db-sidebar-edge: var(--appearance-sidebar-border);
+  --db-sidebar-text: var(--sidebar-fg);
+  --db-sidebar-strong: var(--sidebar-fg);
+  --db-sidebar-muted: var(--sidebar-muted);
+  --db-sidebar-hover: var(--sidebar-hover);
+  --db-sidebar-active: var(--sidebar-active);
+  --db-sidebar-active-fg: var(--sidebar-active-fg);
+  --db-sidebar-bar: var(--sidebar-marker);
+  --db-scrim: var(--scrim);
+  --db-field: var(--appearance-input);
+  --db-success-bg: var(--appearance-success);
+  --db-success-edge: var(--success-edge);
+  --db-error-bg: var(--appearance-error);
+  --db-error-edge: var(--error-edge);
+  --db-warning-bg: var(--appearance-warning);
+  --db-warning-edge: var(--warning-edge);
+  --db-warning-fg: var(--warning-fg);
+  --db-info-bg: var(--appearance-info);
+  --db-info-edge: var(--info-edge);
+  --workspace-sidebar-width: var(--db-sidebar-expanded);
+  background-color: var(--bg-from);
+  background-image: var(--db-background);
   color: var(--db-text);
 }
-/* System default on a dark OS: forest green, matching the public green theme. Layers from back to
-   front: deep-to-emerald background, public green-glass header, deeper sidebar, emerald glass cards,
-   deep data panels. Emerald lifts never exceed the public #215b39, so muted text stays AA. */
-.dark .dashboard-app {
-  --db-background:
-    radial-gradient(ellipse at 85% 0%, rgba(33, 91, 57, .85), transparent 55%),
-    radial-gradient(ellipse at 0% 100%, rgba(10, 36, 22, .9), transparent 60%),
-    linear-gradient(160deg, #102e1d 0%, #143823 45%, #1a4a2e 75%, #18452c 100%);
-  --db-panel: rgba(13, 40, 26, .95);
-  --db-glass: rgba(24, 70, 44, .50);
-  --db-shadow: 0 1px 2px rgba(0, 20, 10, .25), 0 12px 32px -12px rgba(0, 20, 10, .55);
-  --db-sheen: inset 0 1px 0 rgba(255, 255, 255, .06);
-  --db-glass-border: rgba(255, 255, 255, .14);
-  --db-glass-shadow: 0 20px 30px -10px rgba(0, 20, 10, .45);
-  --db-edge: rgba(134, 239, 172, .14);
-  --db-accent: var(--fg-accent);
-  /* White text on the dark-theme --accent-hover (#16a34a) is only 3.30:1; #166534 is 7.13:1 (AUDIT A-21).
-     Dashboard-only: System-dark and Dark (theme-black inherits this block). Public .btn-primary is unchanged. */
-  --db-button-hover: #166534;
-  --db-muted: var(--fg-body);                    /* --fg-muted is borderline on green (AUDIT A-03) */
-  --db-focus: #86efac;
-  --db-error: #fca5a5;
-  --db-chip: rgba(74, 222, 128, .16);
-  --db-chip-fg: #d3f9de;
-  --db-outline-border: rgba(74, 222, 128, .60);
-  --db-sidebar: linear-gradient(180deg, rgba(13, 41, 26, .86), rgba(18, 52, 33, .80));
-  --db-sidebar-solid: #123321;
-  --db-sidebar-edge: rgba(255, 255, 255, .12);
-  --db-sidebar-hover: rgba(255, 255, 255, .08);
-  --db-sidebar-muted: var(--fg-body);            /* --fg-muted is 4.2:1 on the identity card (AUDIT A-03) */
-  --db-sidebar-active: rgba(74, 222, 128, .16);
-  --db-sidebar-active-fg: #dcfce7;
-  --db-sidebar-bar: #86efac;
-  --db-scrim: rgba(3, 18, 10, .62);
-  --db-success-bg: #244e35;
-  --db-success-edge: #3f7a58;
-  --db-error-bg: rgba(248, 113, 113, .12);
-  --db-error-edge: rgba(248, 113, 113, .45);
-  --db-warning-bg: rgba(251, 191, 36, .12);
-  --db-warning-edge: rgba(251, 191, 36, .45);
-  --db-warning-fg: #fcd34d;
-}
-/* Explicit Dark: deeper black, mirroring the public black theme, with a quiet charcoal lift (no green). */
-.dark.theme-black .dashboard-app {
-  --db-background:
-    radial-gradient(ellipse at 20% 0%, rgba(255, 255, 255, .045), transparent 55%),
-    linear-gradient(180deg, #000000 0%, #060606 55%, #0b0b0b 100%);
-  --db-panel: linear-gradient(180deg, rgba(20, 20, 20, .96), rgba(14, 14, 14, .96));
-  --db-glass: rgba(255, 255, 255, .055);
-  --db-shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px -12px rgba(0, 0, 0, .6);
-  --db-sheen: inset 0 1px 0 rgba(255, 255, 255, .04);
-  --db-glass-border: rgba(255, 255, 255, .10);
-  --db-glass-shadow: 0 20px 30px -10px rgba(0, 0, 0, .80);
-  --db-edge: rgba(255, 255, 255, .10);
-  --db-chip: rgba(74, 222, 128, .14);
-  --db-sidebar: linear-gradient(180deg, rgba(12, 12, 12, .86), rgba(20, 20, 20, .82));
-  --db-sidebar-solid: #0b0b0b;
-  --db-sidebar-edge: rgba(255, 255, 255, .10);
-  --db-sidebar-hover: rgba(255, 255, 255, .07);
-  --db-sidebar-active: rgba(74, 222, 128, .14);
-  --db-scrim: rgba(0, 0, 0, .70);
+.dashboard-app[data-sidebar-collapsed="true"] { --workspace-sidebar-width: var(--db-sidebar-collapsed); }
+:root[data-style="glass"] .dashboard-app { background: transparent; }
+
+.dashboard-workspace { padding: 1rem; }
+@media (width >= 40rem) { .dashboard-workspace { padding: 1.5rem; } }
+@media (width >= 64rem) {
+  .dashboard-workspace { padding: 2rem; }
+  .dashboard-content {
+    margin-inline-start: var(--workspace-sidebar-width);
+    transition: margin-inline-start var(--motion-sidebar) var(--ease-out);
+  }
 }
 
 /* Default borders inside the dashboard use the edge token (Tailwind's default is currentColor).
    Base layer, so any explicit border-color utility still wins. */
 @layer base {
   .dashboard-app *, .dashboard-app ::before, .dashboard-app ::after { border-color: var(--db-edge); }
+  .dashboard-app :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) {
+    background-color: var(--db-field);
+  }
 }
 
-/* ---------- Sidebar (frosted at lg+, opaque drawer below for legibility and mobile performance) ---------- */
+/* ---------- Sidebar ---------- */
 .dashboard-sidebar {
-  background: var(--db-sidebar-solid);
+  --db-focus: var(--sidebar-focus);
+  --db-error: var(--sidebar-error);
+  inline-size: min(var(--db-sidebar-expanded), calc(100vw - 2.75rem));
+  padding-inline: .75rem;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: var(--db-sidebar);
   color: var(--db-sidebar-text);
   border-right: 1px solid var(--db-sidebar-edge);
+  box-shadow: var(--appearance-sidebar-shadow);
+  -webkit-backdrop-filter: var(--appearance-sidebar-filter);
+  backdrop-filter: var(--appearance-sidebar-filter);
 }
-@media (min-width: 1024px) {
+@media (width < 64rem) {
   .dashboard-sidebar {
-    background: var(--db-sidebar);
-    box-shadow: var(--db-sheen);
-    -webkit-backdrop-filter: blur(18px) saturate(1.2);
-    backdrop-filter: blur(18px) saturate(1.2);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition: transform var(--motion-sidebar) var(--ease-out), opacity var(--motion-sidebar) ease,
+      visibility 0s linear var(--motion-sidebar);
   }
+  .dashboard-sidebar[data-open="true"] {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition-delay: 0s;
+  }
+}
+@media (width >= 64rem) {
+  .dashboard-sidebar {
+    top: var(--db-header-height);
+    inline-size: var(--workspace-sidebar-width);
+    transition: inline-size var(--motion-sidebar) var(--ease-out);
+  }
+  .dashboard-app[data-sidebar-collapsed="true"] .dashboard-sidebar { padding-inline: .5rem; }
 }
 .dashboard-sidebar-strong { color: var(--db-sidebar-strong); }
 .dashboard-sidebar-card { background: var(--db-sidebar-hover); border: 1px solid var(--db-sidebar-edge); }
 .dashboard-sidebar-divider { border-color: var(--db-sidebar-edge); }
-.dashboard-nav-link { color: var(--db-sidebar-text); }
+.dashboard-nav-link {
+  color: var(--db-sidebar-text);
+  transition: background-color var(--motion-nav) ease, color var(--motion-nav) ease;
+}
 .dashboard-nav-link:hover { background: var(--db-sidebar-hover); color: var(--db-sidebar-strong); }
 .dashboard-nav-active, .dashboard-nav-active:hover {
   background: var(--db-sidebar-active); color: var(--db-sidebar-active-fg); box-shadow: inset 3px 0 var(--db-sidebar-bar);
 }
 .dashboard-nav-group { color: var(--db-sidebar-muted); }
-.dashboard-nav-soon { background: var(--db-chip); color: var(--db-chip-fg); }
-.dashboard-scrim { background: var(--db-scrim); }
+.dashboard-nav-soon { background: var(--db-sidebar-hover); color: var(--db-sidebar-strong); }
+.dashboard-scrim {
+  background: var(--db-scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-sidebar) ease;
+}
+.dashboard-scrim[data-open="true"] { opacity: 1; pointer-events: auto; }
+
+.dashboard-rail-tooltip {
+  position: fixed;
+  z-index: 60;
+  inset-inline-start: calc(var(--db-sidebar-collapsed) + .25rem);
+  top: clamp(calc(var(--db-header-height) + 1rem), var(--tooltip-top), calc(100dvh - 1.5rem));
+  transform: translateY(-50%);
+  max-width: 16rem;
+  padding: .375rem .625rem;
+  border-radius: var(--radius-button);
+  border: 1px solid var(--appearance-border);
+  background: var(--surface-panel);
+  color: var(--fg-strong);
+  font-size: var(--type-interface);
+  box-shadow: var(--shadow-overlay);
+}
 
 /* ---------- Header ---------- */
 .dashboard-topbar {
+  min-height: var(--db-header-height);
   background: var(--db-topbar);
   border-color: var(--db-topbar-border);
-  -webkit-backdrop-filter: blur(18px) saturate(1.3);
-  backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: var(--appearance-header-shadow, none);
+  -webkit-backdrop-filter: var(--appearance-header-filter);
+  backdrop-filter: var(--appearance-header-filter);
 }
-.dashboard-topbar-icon { color: var(--db-text); }
+.dashboard-topbar-icon { color: var(--db-text); transition: background-color var(--motion-nav) ease; }
 .dashboard-topbar-icon:hover { background: var(--db-accent-soft); }
 .dashboard-identity { border-color: var(--db-edge); }
+@media (width < 25rem) { .dashboard-header-logo { display: none; } }
 
 /* ---------- Surfaces ---------- */
-/* Data surfaces stay nearly solid: tables, forms, filters, financial and admin screens, menus. */
-.dashboard-panel { background: var(--db-panel); border-color: var(--db-edge); box-shadow: var(--db-sheen), var(--db-shadow); }
-/* Overview-only frosted surface (welcome widgets, module cards). Never for data screens. */
+.dashboard-panel { border-radius: var(--radius-card-lg); background: var(--db-panel); border-color: var(--appearance-border); box-shadow: var(--db-sheen), var(--db-shadow); }
+.dashboard-panel:where(section, article, div):not(:where(.dashboard-panel .dashboard-panel)) {
+  -webkit-backdrop-filter: var(--appearance-panel-filter);
+  backdrop-filter: var(--appearance-panel-filter);
+}
+.dashboard-app table { background-color: var(--appearance-table); }
 .dashboard-glass {
   background: var(--db-glass);
   border: 1px solid var(--db-glass-border);
   box-shadow: var(--db-sheen), var(--db-glass-shadow);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  border-radius: var(--radius-card-lg);
+  -webkit-backdrop-filter: var(--appearance-card-filter);
+  backdrop-filter: var(--appearance-card-filter);
 }
+.dashboard-account-menu {
+  inline-size: min(16rem, calc(100vw - 1.5rem));
+  max-block-size: calc(100dvh - var(--db-header-height) - 1rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--appearance-menu);
+  border-color: var(--appearance-border);
+  box-shadow: var(--db-sheen), var(--appearance-menu-shadow);
+  -webkit-backdrop-filter: var(--appearance-overlay-filter);
+  backdrop-filter: var(--appearance-overlay-filter);
+  animation: dropdown-in var(--motion-dropdown) var(--ease-out);
+}
+.dashboard-account-menu-item {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: .5rem .75rem;
+  border-radius: var(--radius-button);
+  color: var(--db-text);
+  font-size: var(--type-interface);
+  text-align: start;
+  transition: background-color var(--motion-action) ease;
+}
+.dashboard-app .dashboard-account-menu-item:focus-visible { outline-offset: -2px; }
+.dashboard-account-menu-item:hover:not(:disabled) { background: var(--db-accent-soft); }
+.dashboard-account-menu-item:disabled { color: var(--disabled-fg); cursor: not-allowed; }
 .dashboard-heading { color: var(--db-text); }
 .dashboard-muted { color: var(--db-muted); }
 .dashboard-accent { color: var(--db-accent); }
 .dashboard-error { color: var(--db-error); }
-.dashboard-eyebrow { color: var(--db-accent); font-size: .7rem; font-weight: 800; text-transform: uppercase; letter-spacing: .16em; }
+.dashboard-eyebrow { color: var(--db-accent); font-size: var(--type-caption); font-weight: var(--weight-semibold); }
+
+/* Secondary routing and lower-emphasis categories share keyboard and layout behavior. */
+.dashboard-feature-tabs { display: flex; flex-wrap: wrap; gap: .5rem; border-bottom: 1px solid var(--db-edge); padding-bottom: .5rem; }
+.dashboard-feature-tab {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  padding: .375rem .75rem;
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-button);
+  color: var(--db-text);
+  background: var(--db-field);
+  cursor: pointer;
+  transition: background-color var(--motion-nav) ease, color var(--motion-nav) ease,
+    border-color var(--motion-nav) ease, box-shadow var(--motion-nav) ease;
+}
+.dashboard-feature-tab:hover { background: var(--db-accent-soft); }
+.dashboard-feature-tab[aria-selected="true"] {
+  background: var(--db-button);
+  color: var(--db-button-fg);
+  border-color: var(--db-button);
+}
+.dashboard-category-tabs { padding-bottom: 0; gap: .25rem; }
+.dashboard-category-tabs .dashboard-feature-tab { background: transparent; border-color: transparent; color: var(--db-text); }
+.dashboard-category-tabs .dashboard-feature-tab:hover { background: var(--db-accent-soft); }
+.dashboard-category-tabs .dashboard-feature-tab[aria-selected="true"] {
+  color: var(--db-text);
+  box-shadow: inset 0 -2px 0 var(--db-accent);
+}
 
 /* ---------- Buttons ---------- */
-.dashboard-primary-link { background: var(--db-button); color: #fff; }
-.dashboard-primary-link:hover { background: var(--db-button-hover); }
-.dashboard-outline-button { color: var(--db-accent); border-color: var(--db-outline-border); }
-.dashboard-outline-button:hover:not(:disabled) { background: var(--db-accent-soft); }
+.dashboard-primary-link { background: var(--db-button); color: var(--db-button-fg); }
+.dashboard-primary-link:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--db-button-hover); }
+.dashboard-primary-link:active:not(:disabled):not([aria-disabled="true"]) { background: var(--db-button-active); }
+.dashboard-outline-button { color: var(--db-accent); border: 1px solid var(--db-outline-border); }
+.dashboard-tertiary-button { color: var(--db-accent); border: 1px solid transparent; }
+:is(.dashboard-outline-button, .dashboard-tertiary-button):hover:not(:disabled, [aria-disabled="true"]) { background: var(--db-accent-soft); }
+:is(.dashboard-outline-button, .dashboard-tertiary-button):active:not(:disabled, [aria-disabled="true"]) { background: var(--accent-pressed-surface); }
+.dashboard-destructive-button { background: var(--destructive-action); color: var(--light-white); }
+.dashboard-destructive-button:hover:not(:disabled, [aria-disabled="true"]) { background: var(--destructive-action-hover); }
+.dashboard-destructive-button:active:not(:disabled, [aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--destructive-action-hover), var(--shadow-ink) 20%);
+}
 
-/* ---------- Welcome banner: campus photo under an accessible forest-green overlay ----------
-   The overlay alone keeps white text at 4.5:1+ even over a pure-white image pixel at any crop. */
+/* ---------- Welcome banner ---------- */
 .dashboard-hero {
-  background-color: #0e543a;
-  background-image:
-    linear-gradient(115deg, rgba(8, 52, 36, .94) 0%, rgba(11, 72, 49, .90) 55%, rgba(14, 86, 58, .88) 100%),
+  border-radius: var(--radius-card-lg);
+  background-color: var(--hero-bg);
+  background-image: linear-gradient(115deg, var(--hero-depth), color-mix(in srgb, var(--hero-bg) var(--appearance-banner-opacity), transparent)),
     var(--db-hero-photo, none);
   background-size: cover;
   background-position: center 40%;
+  color: var(--hero-fg);
+  box-shadow: var(--appearance-banner-shadow);
 }
-.dashboard-hero-ring { border: 65px solid rgba(255, 255, 255, .05); pointer-events: none; }
-.dashboard-hero-eyebrow { color: #dcfce7; }
-.dashboard-hero-text { color: #ecfdf5; }
-.dashboard-hero-button { border-color: rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .06); color: #fff; }
-.dashboard-hero-button:hover { background: rgba(0, 0, 0, .18); }  /* darkens, so hover never lowers contrast */
+.dashboard-hero-ring { border: 65px solid var(--glass-ring); pointer-events: none; }
+.dashboard-hero-eyebrow, .dashboard-hero-text { color: var(--hero-muted); }
+.dashboard-hero-button { border-color: var(--hero-edge); background: var(--glass-ring); color: var(--hero-fg); }
+.dashboard-hero-button:hover { background: var(--hero-depth); }
 
 /* ---------- Feedback blocks (role="alert" for errors, role="status" otherwise; never color-only) ---------- */
-.dashboard-success { background: var(--db-success-bg); border-color: var(--db-success-edge); color: var(--db-text); }
-.dashboard-error-block { background: var(--db-error-bg); border-color: var(--db-error-edge); color: var(--db-text); }
+.dashboard-success { background: var(--db-success-bg); border-color: var(--db-success-edge); color: var(--success-fg); }
+.dashboard-error-block { background: var(--db-error-bg); border-color: var(--db-error-edge); color: var(--db-error); }
+.dashboard-info { background: var(--db-info-bg); border-color: var(--db-info-edge); color: var(--info-fg); }
 .dashboard-warning { background: var(--db-warning-bg); border-color: var(--db-warning-edge); color: var(--db-warning-fg); }
+:is(.dashboard-success, .dashboard-info) { animation: notification-in var(--motion-notification) var(--ease-out); }
 
-/* ---------- Modal dialog (components/common/Modal.tsx, COMPONENTS §6) ----------
-   Native <dialog> in the top layer: the page behind is inert. Level-4 shadow; 200ms enter. */
+/* ---------- Modal dialog (components/common/Modal.tsx) ----------
+   Native <dialog> in the top layer keeps background content inert. */
 .dashboard-dialog {
   max-height: calc(100dvh - 2rem);
   overflow: auto;
   color: var(--db-text);
-  box-shadow: var(--db-sheen), 0 24px 48px -16px rgba(0, 0, 0, .35);
+  background: var(--appearance-dialog);
+  box-shadow: var(--db-sheen), var(--appearance-menu-shadow);
+  -webkit-backdrop-filter: var(--appearance-overlay-filter);
+  backdrop-filter: var(--appearance-overlay-filter);
 }
-.dashboard-dialog::backdrop { background: var(--db-scrim, rgba(9, 39, 27, .55)); }
-.dashboard-dialog[open] { animation: dashboard-dialog-in 200ms var(--ease-out, ease-out); }
+.dashboard-dialog::backdrop {
+  background: var(--db-scrim);
+  -webkit-backdrop-filter: var(--appearance-scrim-filter);
+  backdrop-filter: var(--appearance-scrim-filter);
+}
+.dashboard-dialog[open] { animation: dashboard-dialog-in var(--motion-dialog) var(--ease-out); }
 @keyframes dashboard-dialog-in { from { opacity: 0; transform: translateY(8px) scale(.97); } }
-@media (prefers-reduced-motion: reduce) {
-  .dashboard-dialog[open] { animation: dashboard-dialog-fade 200ms ease; }
-  @keyframes dashboard-dialog-fade { from { opacity: 0; } }
-}
 
 /* ---------- Small pieces ---------- */
 .dashboard-placeholder-icon { background: var(--db-chip); color: var(--db-chip-fg); }
-.dashboard-module-card:hover { border-color: var(--db-outline-border); }
-.dashboard-skip-link { position: fixed; z-index: 100; top: -100px; left: 1rem; background: white; color: #123524; padding: .65rem 1rem; border-radius: .4rem; }
-.dashboard-skip-link:focus { top: .8rem; }
+.dashboard-module-card {
+  transition: translate var(--motion-card) var(--ease-out),
+    border-color var(--motion-card) ease, box-shadow var(--motion-card) ease;
+}
+.dashboard-module-card:hover {
+  border-color: var(--db-outline-border);
+  box-shadow: var(--db-sheen), var(--shadow-overlay);
+}
+:root:has(.dashboard-app) { scroll-padding-block-start: calc(var(--db-header-height) + var(--focus-offset)); }
 
-/* No backdrop-filter support: fall back to the solid surfaces (text never sits on raw transparency). */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  /* Same specificity as the theme blocks, so the fallback also applies in both dark themes. */
-  .dashboard-app, .dark .dashboard-app, .dark.theme-black .dashboard-app {
-    --db-glass: var(--db-panel); --db-sidebar: var(--db-sidebar-solid); --db-topbar: var(--db-panel);
+.dashboard-app :is(a[href], button, input, select, textarea, summary):focus-visible {
+  outline: var(--focus-width) solid var(--db-focus);
+  outline-offset: var(--focus-offset);
+}
+.dashboard-hero :is(a, button):focus-visible { outline-color: var(--hero-fg); }
+
+.dashboard-app :is(.dashboard-primary-link, .dashboard-outline-button, .dashboard-hero-button, .dashboard-tertiary-button, .dashboard-destructive-button) {
+  border-radius: var(--radius-button);
+  font-size: var(--type-interface);
+  font-weight: var(--weight-semibold);
+  transition: background-color var(--motion-action) ease, border-color var(--motion-action) ease;
+}
+.dashboard-app :is(.dashboard-primary-link, .dashboard-outline-button, .dashboard-hero-button, .dashboard-tertiary-button, .dashboard-destructive-button):is(:disabled, [aria-disabled="true"]) {
+  background: var(--disabled-bg);
+  border-color: var(--disabled-bg);
+  color: var(--disabled-fg);
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.dashboard-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-block-size: 44px;
+  padding: .375rem 1rem;
+  text-align: center;
+}
+.dashboard-action svg { flex-shrink: 0; }
+.dashboard-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .75rem;
+  margin-block-start: 1rem;
+}
+.dashboard-pagination .dashboard-action { min-inline-size: 44px; }
+.dashboard-route-status { min-block-size: 8rem; }
+.dashboard-table-scroll:focus-visible {
+  outline: var(--focus-width) solid var(--db-focus);
+  outline-offset: var(--focus-offset);
+}
+.dashboard-status-label {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  padding: .125rem .5rem;
+  border: 1px solid var(--db-edge);
+  border-radius: 999px;
+  font-size: var(--type-caption);
+  font-weight: var(--weight-medium);
+}
+.dashboard-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .75rem; margin-block-start: 1.5rem; }
+.dashboard-field {
+  min-block-size: 44px;
+  border: 1px solid var(--control-edge);
+  padding: .375rem .75rem;
+}
+.dashboard-field-label { display: flex; flex-direction: column; gap: .25rem; min-inline-size: 0; color: var(--db-muted); font-size: var(--type-technical); font-weight: var(--weight-medium); }
+.dashboard-app .dashboard-field:focus { border-color: var(--db-focus); }
+.dashboard-app .dashboard-field[aria-invalid="true"] { border-color: var(--db-error); }
+.dashboard-app .dashboard-field:is(:disabled, [readonly]) { background: var(--surface-raised); }
+.dashboard-field:disabled { cursor: not-allowed; }
+.dashboard-search-field { position: relative; display: block; }
+.dashboard-search-field > svg { position: absolute; inset-inline-start: .75rem; inset-block-start: 50%; translate: 0 -50%; pointer-events: none; }
+.dashboard-search-field .dashboard-field { padding-inline-start: 2.25rem; }
+
+@media (width >= 64rem) and (pointer: fine) {
+  :is(.dashboard-action, .dashboard-field, .dashboard-feature-tab) { min-block-size: 40px; }
+  .dashboard-pagination .dashboard-action { min-inline-size: 40px; }
+}
+
+.dashboard-app :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea) {
+  border-color: var(--control-edge);
+  border-radius: var(--radius-button);
+  font-size: var(--type-dashboard-input);
+  font-weight: var(--weight-regular);
+}
+.dashboard-app :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea).dashboard-panel {
+  background: var(--db-field);
+}
+.dashboard-app :is(input, textarea)::placeholder { color: var(--db-muted); }
+.dashboard-app :is(fieldset, form) { min-width: 0; }
+
+.dashboard-app th {
+  font-size: var(--type-technical);
+  font-weight: var(--weight-semibold);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.dashboard-app td:where(:not(.type-id, .type-code, .type-period, .type-money)) {
+  font-size: var(--type-interface);
+}
+.dashboard-app :is(th, td) { line-height: var(--leading-copy); }
+.dashboard-record-table :is(th, td) { padding: .625rem .75rem; }
+.dashboard-record-table tr { border-bottom: 1px solid var(--db-edge); }
+.dashboard-record-table tbody tr:last-child { border-bottom: 0; }
+
+@supports (color: color-mix(in srgb, white, transparent)) and ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-style="glass"] .dashboard-app {
+    --db-header-opacity: 48%;
+    --db-header-scrolled-opacity: 80%;
+    --db-sidebar-ink: var(--hero-depth);
+    --db-sidebar-opacity: 78%;
+    --db-panel-opacity: 36%;
+    --db-card-opacity: 34%;
+    --db-field-opacity: 60%;
+    --db-menu-opacity: 74%;
+    --db-dialog-opacity: 69%;
+    --db-glass-light: 28%;
+    --db-glass-edge: 8%;
+    --db-glass-face: linear-gradient(145deg,
+      color-mix(in srgb, var(--light-white) var(--db-glass-light), transparent),
+      transparent 54%,
+      color-mix(in srgb, var(--bg-from) var(--db-glass-edge), transparent));
+    --db-sidebar: color-mix(in srgb, var(--db-sidebar-ink) var(--db-sidebar-opacity), transparent);
+    --db-panel: color-mix(in srgb, var(--surface-panel) var(--db-panel-opacity), transparent);
+    --db-glass: color-mix(in srgb, var(--glass-card-ink) var(--db-card-opacity), transparent);
+    --db-field: color-mix(in srgb, var(--surface-panel) var(--db-field-opacity), transparent);
+    --db-menu: color-mix(in srgb, var(--surface-panel) var(--db-menu-opacity), transparent);
+    --db-dialog: color-mix(in srgb, var(--surface-panel) var(--db-dialog-opacity), transparent);
+  }
+
+  :root.dark[data-style="glass"] .dashboard-app {
+    --db-header-opacity: 57%;
+    --db-header-scrolled-opacity: 88%;
+    --db-sidebar-opacity: 55%;
+    --db-panel-opacity: 46%;
+    --db-card-opacity: 45%;
+    --db-field-opacity: 67%;
+    --db-menu-opacity: 80%;
+    --db-dialog-opacity: 76%;
+    --db-glass-light: 5%;
+    --db-glass-edge: 18%;
+  }
+
+  /* The header finish is a sibling of its menus. Each can sample the canvas. */
+  :root[data-style="glass"] .dashboard-topbar {
+    background: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :root[data-style="glass"] .dashboard-topbar::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    content: "";
+    pointer-events: none;
+    background: var(--db-glass-face), color-mix(in srgb, var(--surface-header) var(--db-header-opacity), transparent);
+    box-shadow: var(--appearance-sheen), 0 7px 22px -9px var(--shadow-ink);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+  }
+
+  :root[data-style="glass"] .dashboard-topbar.is-scrolled {
+    --db-header-opacity: var(--db-header-scrolled-opacity);
+  }
+
+  :root[data-style="glass"] .dashboard-sidebar {
+    --db-field: color-mix(in srgb, var(--surface-panel) 80%, transparent);
+    background-image: linear-gradient(155deg,
+      color-mix(in srgb, var(--sidebar-fg) 6%, transparent),
+      transparent 38%,
+      color-mix(in srgb, var(--hero-depth) 24%, transparent));
+    box-shadow: inset -1px 0 0 var(--db-sidebar-edge), var(--appearance-sheen), 10px 0 26px -14px var(--shadow-ink);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+  }
+
+  :root[data-style="glass"] .dashboard-sidebar-card {
+    background-color: color-mix(in srgb, var(--db-sidebar-hover) 43%, transparent);
+    box-shadow: inset 0 1px 0 var(--db-sidebar-edge), 0 5px 15px var(--shadow-contact);
+  }
+
+  :root[data-style="glass"] .dashboard-app :is(
+    .dashboard-panel:where(section, article, div),
+    .dashboard-glass, .dashboard-account-menu, .appearance-menu, .dashboard-dialog
+  ) { background-image: var(--db-glass-face); }
+
+  :root[data-style="glass"] .dashboard-app :is(.dashboard-account-menu, .appearance-menu) {
+    background-color: var(--db-menu);
+  }
+
+  :root[data-style="glass"] .dashboard-dialog {
+    background-color: var(--db-dialog);
+  }
+
+  :root[data-style="glass"] .dashboard-dialog::backdrop {
+    background-color: color-mix(in srgb, var(--db-scrim) 77%, transparent);
+  }
+
+  :root[data-style="glass"] .dashboard-app :is(.dashboard-account-menu, .appearance-menu, .dashboard-dialog) {
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+  }
+
+  :root[data-style="glass"] .dashboard-app :is(.dashboard-data-surface, select option) {
+    background-color: var(--appearance-table);
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .dashboard-app *, .dashboard-app *::before, .dashboard-app *::after { transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  .dashboard-app :is(.dashboard-feature-tab, .dashboard-action, .dashboard-account-menu-item) { transition: none; }
+  :is(.dashboard-account-menu, .dashboard-dialog[open], .dashboard-success, .dashboard-info) { animation: none; }
+  .dashboard-module-card:hover { translate: none; }
+  .dashboard-app *, .dashboard-app *::before, .dashboard-app *::after {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -7,6 +7,7 @@ import { contrastReport, DASHBOARD_TEXT } from './contrastProbe.mjs';
 
 process.env.VITE_WORKSPACE_REGISTRATION_REVIEW_LIST_ENABLED = '1';
 process.env.VITE_WORKSPACE_REGISTRATION_APPROVAL_ENABLED = '1';
+process.env.VITE_WORKSPACE_BULK_REGISTRATION_REVIEW_ENABLED = '1';
 
 const READ = 'accounts.registration_requests.read';
 const APPROVE = 'accounts.registration_requests.approve';
@@ -18,6 +19,7 @@ const session = (permissions) => ({ authenticated: true, account: { school_id: '
 const row = (n) => ({
   account_id: 6000 + n, school_id: `72410${String(n).padStart(2, '0')}`, full_name: `Applicant ${n} Cruz`,
   requested_role: 'Student', created_at: '2026-11-10T09:15:00+08:00', email_verified: true,
+  email: `applicant${n}@example.edu`,
 });
 const detail = (id, overrides = {}) => ({
   account_id: id, school_id: '7241001', id_label: 'CTU-G ID',
@@ -31,11 +33,33 @@ const detail = (id, overrides = {}) => ({
 });
 
 /** approve(id, state) returns [body, status] or 'abort'; it may be async (to hold the request open). */
-function server({ permissions = [READ, APPROVE], detailFor = (id) => detail(id), approve = (id) => [{ account_id: id, status: 'Approved' }] } = {}) {
-  const state = { session: session(permissions), lists: 0, details: [], approvals: [] };
+function server({
+  permissions = [READ, APPROVE], actions = 'approve,reject', bulkActions = '',
+  listPage = () => ({ results: [row(1), row(2)], page: 1, page_size: 20, has_next: false }),
+  detailFor = (id) => detail(id),
+  approve = (id) => [{ account_id: id, status: 'Approved', notification: 'queued' }],
+  bulkDecision = (body) => {
+    const outcome = body.action === 'approve' ? 'Approved' : 'Rejected';
+    const counts = { Approved: 0, Rejected: 0, Skipped: 0, Failed: 0, Unconfirmed: 0 };
+    counts[outcome] = body.account_ids.length;
+    return [{
+      action: body.action, requested: body.account_ids.length, processed: body.account_ids.length,
+      remaining: 0, interrupted: false, counts,
+      results: body.account_ids.map((account_id) => ({ account_id, outcome, notification: 'queued' })),
+    }];
+  },
+} = {}) {
+  const state = { session: session(permissions), lists: 0, details: [], approvals: [], bulkDecisions: [] };
   const handle = async ({ path, request, respond, route }) => {
     if (path.endsWith('/session/')) return respond(state.session);
     if (request.method() === 'POST') {
+      if (path === `${LIST}bulk/`) {
+        const body = request.postDataJSON();
+        state.bulkDecisions.push({ body, csrf: request.headers()['x-csrftoken'] });
+        const result = await bulkDecision(body, state);
+        if (result === 'abort') return route.abort('failed');
+        return respond(result[0], result[1] ?? 200);
+      }
       const match = path.match(/^\/api\/v1\/admin\/registration-requests\/(\d+)\/approve\/$/);
       if (!match) return route.abort('failed');
       state.approvals.push({ id: Number(match[1]), body: request.postDataJSON(), csrf: request.headers()['x-csrftoken'] });
@@ -45,16 +69,218 @@ function server({ permissions = [READ, APPROVE], detailFor = (id) => detail(id),
     }
     if (path === LIST) {
       state.lists++;
-      return respond({ results: [row(1), row(2)], page: 1, page_size: 20, has_next: false });
+      return respond(listPage(Number(new URL(request.url()).searchParams.get('page') || '1')),
+        200, bulkActions ? { 'X-Workspace-Available-Actions': bulkActions } : {});
     }
     const match = path.match(/^\/api\/v1\/admin\/registration-requests\/(\d+)\/$/);
-    if (match) { state.details.push(Number(match[1])); return respond(detailFor(Number(match[1]), state)); }
+    if (match) { state.details.push(Number(match[1])); return respond(detailFor(Number(match[1]), state), 200, { 'X-Workspace-Available-Actions': actions }); }
     return route.abort('failed');
   };
   return { state, handle };
 }
 
 const at = (id) => `${VIEW}&applicant=${id}`;
+
+const ALL = 'approve,reject,bulk-approve,bulk-reject';
+const selectAll = (page) => page.getByRole('checkbox', { name: 'Select all applicants on this page' });
+
+test('without decision availability there are no checkboxes and no decision toolbar', async () => {
+  const fake = server({ actions: '' });
+  await scene(fake.handle, async (page) => {
+    await page.getByRole('table').waitFor();
+    assert.equal(await page.getByRole('checkbox').count(), 0);
+    for (const name of [/^Approve/, /^Reject/, /Select All/, 'Unselect All']) {
+      assert.equal(await page.getByRole('button', { name }).count(), 0);
+    }
+    await page.getByText('Approve and Reject are not available in this session.').waitFor();
+    assert.equal(fake.state.approvals.length, 0);
+  }, VIEW);
+});
+
+test('selection comes first, the toolbar appears only with a selection, and labels follow it', async () => {
+  const fake = server({ bulkActions: ALL });
+  await scene(fake.handle, async (page) => {
+    const table = page.getByRole('table');
+    await table.waitFor();
+    const headers = await table.locator('thead th').allInnerTexts();
+    assert.equal(headers[1].trim().toUpperCase(), 'CTU-G ID', JSON.stringify(headers));
+    assert.equal(await table.locator('tbody tr').first().locator('td').first().locator('input[type="checkbox"]').count(), 1);
+    assert.equal(await page.getByRole('button', { name: /^Approve/ }).count(), 0, 'decision buttons hidden with no selection');
+    // Select All is offered even before anything is ticked.
+    await page.getByRole('button', { name: 'Select All', exact: true }).click();
+    await page.getByText('2 applicants selected on this page').waitFor();
+    await page.getByRole('button', { name: 'Approve All' }).waitFor();
+    await page.getByRole('button', { name: 'Unselect All' }).click();
+    await page.getByText('Select applicants to approve or reject them.').waitFor();
+    await page.getByRole('checkbox', { name: 'Select CTU-G ID 7241001' }).check();
+    await page.getByText('1 applicant selected on this page').waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Approve', exact: true }).isEnabled(), true);
+    assert.equal(await page.getByRole('button', { name: 'Reject', exact: true }).isEnabled(), true);
+    await page.getByRole('button', { name: 'Select All', exact: true }).click();
+    await page.getByText('2 applicants selected on this page').waitFor();
+    await page.getByRole('button', { name: 'Approve All' }).waitFor();
+    await page.getByRole('button', { name: 'Reject All' }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Select All', exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Unselect All' }).click();
+    assert.equal(await page.getByRole('button', { name: /^Approve/ }).count(), 0, 'toolbar hidden after Unselect All');
+    assert.equal(fake.state.approvals.length + fake.state.bulkDecisions.length, 0);
+  }, VIEW);
+});
+
+test('Select All includes every matching applicant on every page; groups of 20 are sent in turn', async () => {
+  const fake = server({
+    bulkActions: ALL,
+    listPage: (n) => (n === 1
+      ? { results: Array.from({ length: 20 }, (_, i) => row(i + 1)), page: 1, page_size: 20, has_next: true }
+      : { results: [row(21)], page: 2, page_size: 20, has_next: false }),
+  });
+  await scene(fake.handle, async (page) => {
+    await page.getByRole('table').waitFor();
+    await page.getByRole('button', { name: 'Select All', exact: true }).click();
+    await page.getByText('21 applicants selected, including 1 on other pages').waitFor();
+    await page.getByRole('button', { name: 'Approve All' }).waitFor();
+    // The selection survives moving to the next page.
+    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByText('Page 2', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('checkbox', { name: 'Select CTU-G ID 7241021' }).isChecked(), true);
+    await page.getByRole('button', { name: 'Approve All' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Confirm approval of 21 applicants?' });
+    await dialog.waitFor();
+    assert.ok((await dialog.innerText()).includes('groups of up to 20'));
+    await dialog.getByRole('checkbox').check();
+    await dialog.getByRole('button', { name: 'Confirm bulk approval' }).click();
+    const summary = page.getByRole('status', { name: 'Decision results' });
+    await summary.getByText('Approved 21; rejected 0').waitFor();
+    assert.deepEqual(fake.state.bulkDecisions.map((d) => d.body.account_ids.length), [20, 1]);
+    assert.deepEqual(new Set(fake.state.bulkDecisions.flatMap((d) => d.body.account_ids)).size, 21);
+  }, VIEW);
+});
+
+test('a rate-limited group stops the run without retrying and reports the rest as not attempted', async () => {
+  const fake = server({
+    bulkActions: ALL,
+    listPage: (n) => (n === 1
+      ? { results: Array.from({ length: 20 }, (_, i) => row(i + 1)), page: 1, page_size: 20, has_next: true }
+      : { results: [row(21), row(22)], page: 2, page_size: 20, has_next: false }),
+    bulkDecision: (body, state) => {
+      if (state.bulkDecisions.length > 1) return [{ error: { code: 'rate_limited', message: 'Too many attempts. Try later.' } }, 429];
+      const counts = { Approved: body.account_ids.length, Rejected: 0, Skipped: 0, Failed: 0, Unconfirmed: 0 };
+      return [{ action: 'approve', requested: body.account_ids.length, processed: body.account_ids.length, remaining: 0,
+        interrupted: false, counts, results: body.account_ids.map((account_id) => ({ account_id, outcome: 'Approved', notification: 'queued' })) }];
+    },
+  });
+  await scene(fake.handle, async (page) => {
+    await page.getByRole('table').waitFor();
+    await page.getByRole('button', { name: 'Select All', exact: true }).click();
+    await page.getByText('22 applicants selected, including 2 on other pages').waitFor();
+    await page.getByRole('button', { name: 'Approve All' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Confirm approval of 22 applicants?' });
+    await dialog.getByRole('checkbox').check();
+    await dialog.getByRole('button', { name: 'Confirm bulk approval' }).click();
+    const summary = page.getByRole('status', { name: 'Decision results' });
+    await summary.getByText('Approved 20; rejected 0').waitFor();
+    assert.ok((await summary.innerText()).includes('2 applicant(s) were not attempted'));
+    await page.getByRole('alert').filter({ hasText: '3 group decisions per minute' }).waitFor();
+    assert.equal(fake.state.bulkDecisions.length, 2, 'the refused group is never resent');
+  }, VIEW);
+});
+
+test('one selected applicant is approved through the individual endpoint after confirmation', async () => {
+  const fake = server({ bulkActions: ALL });
+  await scene(fake.handle, async (page) => {
+    await page.getByRole('table').waitFor();
+    await page.getByRole('checkbox', { name: 'Select CTU-G ID 7241001' }).check();
+    await page.getByRole('button', { name: 'Approve', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Confirm approval?' });
+    await dialog.waitFor();
+    assert.ok((await dialog.innerText()).includes(STUDENT_SOURCE));
+    assert.equal(await dialog.getByRole('button', { name: 'Confirm approval' }).isDisabled(), true);
+    await dialog.getByRole('checkbox').check();
+    await dialog.getByRole('button', { name: 'Confirm approval' }).click();
+    const summary = page.getByRole('status', { name: 'Decision results' });
+    await summary.waitFor();
+    assert.ok((await summary.innerText()).includes('7241001 — Approved (email queued; delivery not confirmed)'));
+    assert.equal(fake.state.bulkDecisions.length, 0);
+    assert.equal(fake.state.approvals.length, 1);
+    assert.deepEqual(fake.state.approvals[0], {
+      id: 6001, body: { eligibility_confirmed: true, eligibility_source: 'ctu_main_system_records' },
+      csrf: fake.state.approvals[0].csrf,
+    });
+    assert.ok(fake.state.approvals[0].csrf);
+  }, VIEW);
+});
+
+test('an uncertain single approval is reported as unconfirmed and never retried', async () => {
+  const fake = server({ bulkActions: ALL, approve: () => 'abort' });
+  await scene(fake.handle, async (page) => {
+    await page.getByRole('table').waitFor();
+    await page.getByRole('checkbox', { name: 'Select CTU-G ID 7241002' }).check();
+    await page.getByRole('button', { name: 'Approve', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Confirm approval?' });
+    await dialog.getByRole('checkbox').check();
+    await dialog.getByRole('button', { name: 'Confirm approval' }).click();
+    const summary = page.getByRole('status', { name: 'Decision results' });
+    await summary.waitFor();
+    assert.ok((await summary.innerText()).includes('unconfirmed 1'));
+    assert.ok((await summary.innerText()).includes('not retried automatically'));
+    assert.equal(fake.state.approvals.length, 1);
+  }, VIEW);
+});
+
+test('bulk approval confirms the selected count and reports independently queued outcomes', async () => {
+  const fake = server({ bulkActions: ALL });
+  await scene(fake.handle, async (page) => {
+    await page.getByRole('table').waitFor();
+    await selectAll(page).check();
+    await page.getByText('2 applicants selected on this page').waitFor();
+    await page.getByRole('button', { name: 'Approve All' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Confirm approval of 2 applicants?' });
+    await dialog.waitFor();
+    assert.ok((await dialog.innerText()).includes('process 2 selected applicants independently'));
+    await dialog.getByRole('checkbox').check();
+    await dialog.getByRole('button', { name: 'Confirm bulk approval' }).click();
+    const summary = page.getByRole('status', { name: 'Decision results' });
+    await summary.waitFor();
+    assert.ok((await summary.innerText()).includes('Approved 2; rejected 0; skipped 0; failed 0; unconfirmed 0.'));
+    assert.ok((await summary.innerText()).includes('7241001 — Approved (email queued; delivery not confirmed)'));
+    assert.equal(fake.state.bulkDecisions.length, 1);
+    assert.deepEqual(fake.state.bulkDecisions[0].body, {
+      action: 'approve', account_ids: [6001, 6002], eligibility_confirmed: true,
+    });
+    assert.ok(fake.state.bulkDecisions[0].csrf);
+  }, VIEW);
+});
+
+test('bulk rejection is explicitly irreversible, uses one fixed reason, and reports outcomes', async () => {
+  const fake = server({ bulkActions: ALL });
+  await scene(fake.handle, async (page) => {
+    await page.getByRole('table').waitFor();
+    await selectAll(page).check();
+    await page.getByRole('button', { name: 'Reject All' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Confirm rejection of 2 applicants?' });
+    await dialog.waitFor();
+    assert.ok((await dialog.innerText()).includes('Irreversible'));
+    await dialog.getByLabel('Reason for every selected applicant').selectOption('identity_mismatch');
+    await dialog.getByRole('button', { name: 'Confirm bulk rejection' }).click();
+    const summary = page.getByRole('status', { name: 'Decision results' });
+    await summary.waitFor();
+    assert.ok((await summary.innerText()).includes('Approved 0; rejected 2; skipped 0; failed 0; unconfirmed 0.'));
+    assert.equal(fake.state.bulkDecisions.length, 1);
+    assert.deepEqual(fake.state.bulkDecisions[0].body, {
+      action: 'reject', account_ids: [6001, 6002], rejection_code: 'identity_mismatch',
+    });
+    assert.ok(fake.state.bulkDecisions[0].csrf);
+  }, VIEW);
+});
+
+test('disabled backend approval stays hidden with a frontend flag and approve permission', async () => {
+  const fake = server({ actions: '' });
+  await scene(fake.handle, async (page) => {
+    await page.getByRole('heading', { name: 'Institutional eligibility', level: 3 }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Approve application', level: 3 }).count(), 0);
+    assert.equal(fake.state.approvals.length, 0);
+  }, at(7001));
+});
 const focusedText = (page) => page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
 async function until(check, label) {
   for (let i = 0; i < 100; i++) { if (await check()) return; await new Promise((resolve) => setTimeout(resolve, 50)); }
@@ -116,6 +342,7 @@ test('a reviewer confirms eligibility, sees a confirmation dialog, and approves 
     const result = await page.locator('main').innerText();
     assert.ok(result.includes('is now active with the Student role'));
     assert.ok(result.includes('depends on the permissions set for the Student role'));
+    assert.ok(result.includes('An approval email has been queued for delivery. Delivery happens separately and is not confirmed here.'));
     assert.deepEqual(fake.state.approvals, [{ id: 6001, body: { eligibility_confirmed: true, eligibility_source: 'ctu_main_system_records' }, csrf: fake.state.approvals[0].csrf }]);
     assert.ok(fake.state.approvals[0].csrf, 'CSRF header sent');
     await until(() => fake.state.lists > listsBefore, 'list refresh after approval');
@@ -237,7 +464,7 @@ test('an uncertain result locks approval until the application is re-read, and n
 test('while the request is in flight the dialog cannot be dismissed or submitted twice', async () => {
   let release;
   const held = new Promise((resolve) => { release = resolve; });
-  const fake = server({ approve: async (id) => { await held; return [{ account_id: id, status: 'Approved' }]; } });
+  const fake = server({ approve: async (id) => { await held; return [{ account_id: id, status: 'Approved', notification: 'queued' }]; } });
   await scene(fake.handle, async (page) => {
     await page.getByRole('heading', { name: 'Approve application' }).waitFor();
     await fillAttestation(page);
@@ -286,6 +513,43 @@ test('responsive 360–1440px in Light, System-dark and Dark with composited AA 
           assert.ok(ratio >= 4.5, `${preference} ${width}px dialog "${text}" ${ratio.toFixed(2)}`);
         }
         await page.keyboard.press('Escape');
+      }
+    }
+    assert.equal(fake.state.approvals.length, 0);
+  }, VIEW);
+});
+
+test('confirmation surfaces and their scrims follow both styles in every palette', async () => {
+  const fake = server();
+  await scene(fake.handle, async (page) => {
+    for (const [preference, scheme] of [['light', 'light'], ['system', 'dark'], ['dark', 'dark']]) {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+      for (const visualStyle of ['solid', 'glass']) {
+        await page.evaluate(([theme, style]) => {
+          localStorage.setItem('ctug-theme', theme);
+          localStorage.setItem('ctug-style', style);
+        }, [preference, visualStyle]);
+        await page.setViewportSize({ width: visualStyle === 'glass' ? 768 : 360, height: 840 });
+        await page.goto(new URL(at(6501), page.url()).href);
+        await fillAttestation(page);
+        await page.getByRole('button', { name: 'Approve application' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Confirm approval?' });
+        await dialog.waitFor();
+        assert.deepEqual(await dialog.evaluate((element) => [
+          getComputedStyle(element).backdropFilter,
+          getComputedStyle(element, '::backdrop').backdropFilter,
+          getComputedStyle(element).animationName,
+        ]), visualStyle === 'glass' ? ['blur(20px)', 'blur(8px)', 'none'] : ['none', 'none', 'none']);
+        const opacity = await dialog.evaluate((element) => {
+          const color = getComputedStyle(element).backgroundColor;
+          return Number(color.match(/[\d.]+/g)?.[3] ?? 1);
+        });
+        assert.equal(opacity, visualStyle === 'solid' ? 1 : preference === 'light' ? 0.69 : 0.76);
+        for (const { text, ratio } of await contrastReport(page, 'dialog h3, dialog p, dialog button')) {
+          assert.ok(ratio >= 4.5, `${preference} ${visualStyle} "${text}" ${ratio.toFixed(2)}`);
+        }
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'hidden' });
       }
     }
     assert.equal(fake.state.approvals.length, 0);

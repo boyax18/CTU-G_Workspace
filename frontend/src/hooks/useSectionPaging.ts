@@ -3,6 +3,8 @@ import { scrollToSection } from '../utils/scroll';
 
 export function useSectionPaging(ids: readonly string[]) {
   useEffect(() => {
+    if (ids.length === 0) return;
+    const paged = window.matchMedia('(min-width: 1024px) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
     let locked = false;
     let accumulated = 0;
     let unlockTimer: number | undefined;
@@ -15,21 +17,21 @@ export function useSectionPaging(ids: readonly string[]) {
     // Scroll position where each section would land, sorted top to bottom
     const getStops = () => {
       const seen = new Set<Element>();
-      const stops: { id: string; y: number }[] = [];
+      const stops: { id: string; y: number; end: number }[] = [];
       for (const id of ids) {
         const el = document.getElementById(id);
         if (!el || seen.has(el)) continue;
         seen.add(el);
         const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
         const y = id === 'home' ? 0 : el.getBoundingClientRect().top + window.scrollY - margin;
-        stops.push({ id, y });
+        stops.push({ id, y, end: y + el.getBoundingClientRect().height + margin });
       }
       return stops.sort((a, b) => a.y - b.y);
     };
 
     const onWheel = (event: WheelEvent) => {
       if (
-        event.ctrlKey ||
+        !paged.matches || event.ctrlKey ||
         Math.abs(event.deltaY) < 2 ||
         (event.target instanceof Element &&
           event.target.closest(
@@ -48,6 +50,10 @@ export function useSectionPaging(ids: readonly string[]) {
       const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
       const y = window.scrollY;
       const stops = getStops();
+      const current = stops.findLast((stop) => stop.y <= y + 8);
+      const sectionBottom = current && current.end - window.innerHeight;
+      if (current && sectionBottom && sectionBottom > current.y + 8 &&
+        (direction > 0 ? y < sectionBottom - 8 : y > current.y + 8)) return;
 
       const next =
         direction > 0

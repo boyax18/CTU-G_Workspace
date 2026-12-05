@@ -58,7 +58,7 @@ Students; instructors; SSG Treasurer; SSG Advisor (also called Finance Monitor);
 | Approved account | Account explicitly reviewed and activated under the account-approval workflow; a requested role never conveys authority. |
 | Technical Super Admin | Canonical name for the **single application-level Super Admin tier**, inheriting School Admin operations plus separately protected governance authority; distinct from Django Superuser. |
 | Academic Period | Campus-scoped School Year + Semester combination with a designated lifecycle; exactly one Active period is the proposed operating rule. |
-| Student Semester Onboarding | Proposed period-specific confirmation of Student academic details through the student-facing **Semester Academic Information Setup** page; not an enrollment-management authority. |
+| Student Semester Onboarding | Proposed period-specific confirmation of Student academic details through the student-facing **Semester Academic Information Setup** page, presented as **Enrollment Verification** since MT-01 (2 Dec 2026); not an enrollment-management authority. |
 | Verified academic eligibility | Enrollment/subjects verified using CTU's main system or an expressly authorized verification procedure; self-report alone is not proof. |
 | Organizational fee obligation | A fee assessment tied to a verified eligible Student, academic period and fee type under an approved rate/exemption policy, independent of login timing. |
 | Hybrid Group Management | WF-08 formation: Instructor selects leaders, accepted leaders invite classmates, and Instructor resolves placement and finalizes the roster. |
@@ -284,6 +284,107 @@ Related decision register: D-79, D-80, D-81, D-82, D-85, D-88, D-89, D-90, and p
 | FR-ACA-08 | P0 | Self-reported academic information SHALL be Provisional/Draft/Submitted/Needs Correction until verified against CTU's main system or an authorized manual-verification process. The Workspace SHALL NOT become the authoritative enrollment or reenrollment system, nor treat Student input as proof of eligibility. |
 | FR-ACA-09 | P1 | Onboarding SHALL be distinct for each Student and academic period, preserve previous-period submissions, accept controlled corrections/reverification, and show a clear status (Not Started, Draft, Submitted, Needs Correction, Verified). If official verification is unavailable, it SHALL support a recoverable pending state without falsely declaring eligibility. |
 | FR-ACA-10 | P0 | Verified subject-to-class/Instructor assignments for clearance or group-rating eligibility SHALL originate from official CTU information or authorized verification, not merely from a typed subject name. Irregular, transferee, newcomer, absent and returning Student cases SHALL be assessed for the selected period without retroactively fabricating enrollment. |
+
+#### Academic Configuration revisions for FR-ACA-01 and FR-ACA-04
+
+- **AC-V01** adds optional Subject MIS code text to create, edit, list and search. The Workspace format preserves leading zeros and case. Offering MIS codes retain their separate semester-scoped identity.
+- **MIS Code policy** (FR-ACA-04, enforced 2 Dec 2026): a Subject MIS Code is optional at creation and may be entered once when missing. A recorded code SHALL NOT be changed or removed (frontend and backend, including concurrent updates). Other permitted fields stay editable. Instructor Subject Assignments and Enrollment Verification require a valid MIS Code, historical class codes and their constraints are preserved, and referenced Subjects cannot be deleted.
+- **AC-V02** names the interface **Class sections**. The existing Class Section authority can assign, replace or clear an eligible Instructor as Adviser. This relationship carries zero additional privileges or student-record access.
+- Existing Subject and Class Section records retain their identities and history. The fields are nullable, and version checking and auditing apply to changes through Academic Configuration.
+- **AC-V03** removes Subject Offerings as a separate mini-feature and its standalone write operations. Internal class records (`academic_subject_offerings`) are kept with their history and are created only through Instructor Subject Assignments.
+- **AC-V05** renames Instructor Assignments to **Instructor Subject Assignments**. The School Admin assigns several curriculum Subjects of one Class Section and Semester to one eligible Instructor in a single atomic request. MIS Code, Subject Code and Title / Description come from the Subject record, and a class is identified by semester, Class Section and Subject, never by MIS code. A Subject needs a valid MIS code to be assigned (owner decision, 1 Dec 2026).
+- **AC-V06** (2 Dec 2026) replaces Lecture Units and Laboratory Units with one optional, unclassified **Units** value: a decimal from 0.0 to 30.0 with one decimal place (MySQL `DECIMAL(3,1) NULL`). Empty means not recorded (NULL), distinct from 0.0. Existing values were converted exactly by `academic.0009`.
+- **MT-05 MIS Code Architecture** (FR-ACA-01, FR-ACA-04, FR-ACA-07; 4 Dec 2026) supersedes the Subject MIS Code policy and the AC-V05 rule that the MIS code comes from the Subject.
+  - A Subject is reusable and SHALL hold only Subject Code, Title / Description and optional Units; it has no MIS code. Curriculum remains a reusable template without class MIS codes.
+  - The MIS code SHALL belong to the class record (semester + Class Section + Subject). The School Admin SHALL enter it for each new class in Instructor Subject Assignments, and the instructor assignment SHALL reference that class.
+  - The code is stored exactly as entered (leading zeros and letter case kept) and SHALL be unique per semester without regard to letter case.
+  - Replacing an instructor SHALL NOT change the code. A new semester SHALL NOT modify earlier classes. A class referenced by any Student record SHALL keep its code.
+  - Students SHALL select actual classes and SHALL NOT create or edit codes.
+  - `academic.0010` reconciles existing codes without fabricating or overwriting any. It was applied to the local development database on 4 Dec 2026.
+- **AC-V04** (FR-ACA-06, owner-approved 1 Dec 2026) adds a reversible **Deactivated** semester status (Active ⇄ Deactivated) that keeps every record, frees the single Active slot and stops new onboarding. Closed and Archived semesters are still never reopened.
+
+Implementation evidence is recorded in [WF-11.01](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-1101--manage-authorized-academic-period-settings) and [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v01-and-ac-v02).
+
+#### Manual acceptance revisions MT-01 and MT-02 (2 Dec 2026)
+
+- **MT-01 (FR-ACA-07, FR-ACA-09, FR-AUTH-09).** The Semester Academic Information Setup is presented to Students as
+  **Enrollment Verification** in the existing Dashboard Shell. The sidebar item stays available before and after
+  completion; internal identifiers, routes, database names and permission codes are unchanged, and no separate
+  administrative verification follows submission. Until the Student finalizes the Active semester, only the four
+  steps (or the eligibility state) are shown. Afterwards the Student's own finalized records are shown by
+  **School Year** buttons generated from actual finalized participations only. Each semester shows School Year,
+  Semester, Course, Year Level, Class Section, Student Classification, Enrollment Status, the enrolled subjects
+  (MIS Code, Subject Code, Title / Description, Units, Class Section, Instructor), the subject count and total
+  Units. A semester without a finalized participation is shown as Not enrolled. The records are read only and come
+  from each semester's own participation and enrolled-subject rows. The server refuses the history until the Active
+  semester is finalized, keeps it readable while no semester is Active, and accepts no student identifier.
+- **MT-02 (FR-ADM-06).** The Account Directory shows two tables, **Student** and **Instructor**, chosen with the same
+  mini-feature buttons. They are categorized by the account's actual assigned roles, and an account holding both
+  appears in both tables. The Student table (CTU-G ID, Full Name, Class Section, Roles, Status, Actions) takes the
+  Class Section from the finalized participation in the Active semester only and distinguishes Not enrolled,
+  enrolled without a Class Section, and no active semester. The Instructor table has CTU-G ID, Full Name, Roles,
+  Status and Actions. Roles lists every assigned role, including permitted custom roles, read only; role management
+  stays in Access Control Management. The eligible population, account actions and School Admin boundaries are
+  unchanged.
+- **Owner decisions (final corrections, 2 Dec 2026).** The Verified status for finalized records is accepted, and
+  the student-confirmed versus independently verified distinction is kept. The Enrollment Verification label is
+  accepted in both the Student and School Admin contexts, each with its own functionality. School Admins still
+  cannot see protected administrator accounts. The Finance client recognizes the AC-V04 Deactivated status (a
+  compatibility correction only).
+
+Implementation evidence is recorded in [WF-05.05](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-0505--complete-student-semester-onboarding--semester-academic-information-setup),
+[WF-02.05](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-0205--activate-or-deactivate-an-existing-account)
+and [Test Results](../testing/TEST_RESULTS.md#2-december-2026--mt-01-enrollment-verification-and-mt-02-account-directory).
+
+#### Manual acceptance revisions MT-03 and MT-04 (2 Dec 2026)
+
+- **MT-03 (FR-ACL-03, FR-ACL-04, FR-ACL-06, FR-ACL-08, FR-ACL-12, FR-ADM-01, FR-ADM-03, FR-ADM-05).** Access Control
+  Management is one dashboard item with five mini-features: Roles, Role assignments, Role permissions, Account
+  overrides and the read-only Permission catalogue. A Technical Super Admin with the exact
+  `access_control.roles.custom.manage` permission may create, edit, activate and deactivate **custom roles**. A custom
+  role starts with no permissions and is never deleted. Its name is unique and may not imitate a system or
+  administrative role. It may hold only ordinary permissions that the reviewed catalogue gives Students or
+  Instructors. Custom roles are assigned only to approved Student or Instructor accounts, never to School Admin or
+  Technical Super Admin accounts or to the actor. System roles stay protected. Only the Django Superuser grants or
+  revokes Technical Super Admin, so no custom role or account override can reproduce a protected privilege. Every
+  change is confirmed, single, server-authorized and audited with a fixed reason code. An explicit Deny takes
+  precedence over every Grant.
+- **MT-04 (FR-CLR-02, FR-CLR-04, FR-CLR-08).** An account holding the exact `clearance.signatures.self.manage`
+  permission (never a role name) manages **its own** signature. It can draw one or upload a PNG or JPEG (re-encoded as
+  a metadata-free PNG), preview it, save, replace or deactivate it, and see its status, last update and version
+  history. The server validates every image. Images are stored privately in the database and returned only to their
+  owner (no public media URL). Each save is a new version; at most one is active, and earlier versions are kept for
+  the approvals that used them. A signature never grants approval authority. Signing a clearance requirement
+  additionally needs the effective signing permission, assignment as that requirement's signatory, an active
+  signature and an explicit confirmed action. It records the requirement, approver, role context, decision, time and
+  exact signature version. The signing screen itself belongs to WF-06.03 and is not yet implemented.
+
+- **Local activation and delegation (3 Dec 2026).** Both are active in local development on `ctug_workspace` (LOCAL
+  launcher mode only). A Technical Super Admin may give `clearance.signatures.self.manage` to, or remove it from, an
+  active custom role (catalogue v2.5, custom roles only); predefined role bindings and account overrides of that code
+  cannot be changed that way. Clearance signing (WF-06.03) is still not exposed. Human Approval, independent catalogue
+  review and physical campus LAN acceptance remain pending.
+- **Ordinary self-service delegation (catalogue v2.6, 4 Dec 2026).** Also active in local development (LOCAL mode
+  only). A Technical Super Admin may grant or revoke six self-service permissions (`academic.catalogue.read`,
+  `academic.profile.self.read`, `academic.semester_onboarding.self.submit`, `clearance.signatures.self.manage`,
+  `clearance.assignments.self.read`, `clearance.requests.assigned.read`) on the eligible predefined role (Student,
+  Instructor, per permission) and on active custom roles, and may give one account a role-scoped Allow or a Deny of
+  those permissions and remove either. An explicit Deny always wins. Admin, Technical Super Admin, Treasurer and SSG
+  Advisor bindings, the acting account's own roles, governance permissions and School Admin-structural permissions
+  are never changed this way, and Admin or Technical Super Admin holders are never override targets.
+- **Ordinary-permission management (catalogue v2.7, 4 Dec 2026).** Active in local development (LOCAL mode only); it
+  supersedes the v2.6 limits above. A Technical Super Admin manages every permission the catalogue classifies as
+  ordinary, in every registered service: on Student, Instructor, School Admin, Treasurer, SSG Advisor and active custom
+  roles (its own roles included), through role-scoped Allow and account-wide Deny overrides for eligible accounts (its
+  own account and School Admin holders included) and through custom-role assignments; unused custom roles can be
+  deleted. Treasurer and SSG Advisor appointments are explicit Technical Super Admin decisions with a fixed reason code
+  and an audit receipt (D-100, local development only; never counted as independent verification). Governance, blocked
+  and unclassified permissions and the Technical Super Admin role are never changed this way (only the Django framework
+  superuser grants or revokes Technical Super Admin), and an explicit Deny always wins.
+
+Implementation evidence is recorded in [WF-03](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-03--access-control-management-1),
+[WF-06.03](../workflows/CTU-G_Workspace_System_Workflow_Catalogue.md#wf-0603--review-and-decide-assigned-clearance-items)
+and [Test Results](../testing/TEST_RESULTS.md#2-december-2026--mt-03-access-control-management-and-mt-04-signatures).
 
 ### 5.6 Finance and the SSG Advisor (Finance Monitor) responsibility
 

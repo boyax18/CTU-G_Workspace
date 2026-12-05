@@ -58,7 +58,7 @@ export default function UserMenu({ schoolId, roles, items, navigate, signOut, si
     else if (event.key === 'Home') move(0);
     else if (event.key === 'End') move(list.length - 1);
     else if (event.key === 'Escape') { event.preventDefault(); close(true); }
-    else if (event.key === 'Tab') close(false);
+    else if (event.key === 'Tab') close(true);
   };
 
   const choose = (view: DashboardView) => { close(false); navigate(view); };
@@ -78,7 +78,7 @@ export default function UserMenu({ schoolId, roles, items, navigate, signOut, si
       >
         <span aria-hidden="true" className="dashboard-placeholder-icon flex h-8 w-8 items-center justify-center rounded-full"><DashboardIcon name="user" width={16} height={16} /></span>
         <span className="hidden min-w-0 md:block">
-          <span className="block text-xs font-semibold">{schoolId}</span>
+          <span className="type-id block">{schoolId}</span>
           <span className="dashboard-muted block max-w-40 truncate text-xs">{roles}</span>
         </span>
         <DashboardIcon name="chevronDown" width={15} height={15} />
@@ -90,16 +90,16 @@ export default function UserMenu({ schoolId, roles, items, navigate, signOut, si
           role="menu"
           aria-label="Account"
           onKeyDown={onMenuKey}
-          className="dashboard-panel absolute right-0 z-[60] mt-2 w-64 rounded-xl border p-2 shadow-lg"
+          className="dashboard-account-menu absolute right-0 z-[60] mt-2 rounded-xl border p-2"
         >
           <div className="border-b px-3 pb-2 pt-1 md:hidden" role="none">
-            <p className="dashboard-heading text-xs font-semibold">{schoolId}</p>
+            <p className="dashboard-heading type-id">{schoolId}</p>
             <p className="dashboard-muted truncate text-xs">{roles}</p>
           </div>
           {items.map((item) => (
             <button key={item.id} type="button" role="menuitem" tabIndex={-1}
               onClick={() => choose(item.id)}
-              className="dashboard-heading flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-[var(--db-accent-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--db-focus)]">
+              className="dashboard-account-menu-item">
               <DashboardIcon name={item.icon} />
               <span className="flex-1">{item.label}</span>
               {item.integration === 'planned' && <span className="dashboard-muted text-xs">Soon</span>}
@@ -108,7 +108,7 @@ export default function UserMenu({ schoolId, roles, items, navigate, signOut, si
           <div role="separator" className="my-1 border-t border-[var(--db-edge)]" />
           <button type="button" role="menuitem" tabIndex={-1} disabled={signingOut}
             onClick={() => { close(false); signOut(); }}
-            className="dashboard-heading flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-[var(--db-accent-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--db-focus)] disabled:cursor-not-allowed disabled:opacity-50">
+            className="dashboard-account-menu-item">
             <DashboardIcon name="signout" />
             {signingOut ? 'Signing out…' : 'Sign out of Workspace'}
           </button>

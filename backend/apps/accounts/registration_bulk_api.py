@@ -1,4 +1,4 @@
-"""Detached AR-6C5C bulk API: NEVER include in config.urls without approval.
+"""Isolated AR-6C5C bulk API; never include it in the normal config.urls.
 
 Requires three independent feature gates and the existing exact-permission
 Workspace session / CSRF / scoped-review checks. No role-name bypass.
@@ -39,7 +39,7 @@ class BulkRegistrationReviewView(RegistrationReviewAPI):
 
     def post(self, request):
         # Validate the entire batch *before* any decision is committed.
-        action, ids, rejection_code = validate_bulk_request(request.data)
+        action, ids, rejection_code, eligibility_confirmed = validate_bulk_request(request.data)
         permission = APPROVE_CODE if action == "approve" else REJECT_CODE
         actor = self.require_actor(request, permission)
 
@@ -48,6 +48,7 @@ class BulkRegistrationReviewView(RegistrationReviewAPI):
             action=action,
             account_ids=ids,
             rejection_code=rejection_code,
+            eligibility_confirmed=eligibility_confirmed,
             recheck_authority=lambda: self.require_actor(request, permission),
         )
         return Response(report, status=status.HTTP_200_OK)

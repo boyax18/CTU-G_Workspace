@@ -145,7 +145,7 @@ class AccountCreationTests(SimpleTestCase):
                 account.has_perm("access_control.role_permissions.manage")
             )
 
-        self.assertFalse(account.has_module_perms("accounts"))
+        self.assertTrue(account.has_module_perms("accounts"))
 
     def test_authorization_fails_closed(self):
         account = Account(request_status="Approved", is_active=True)

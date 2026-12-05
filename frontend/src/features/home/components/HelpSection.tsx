@@ -13,8 +13,8 @@ export default function HelpSection() {
     <section id="help" className="screen-section scroll-mt-16 py-14 md:py-16">
       <div className="mx-auto w-full max-w-[1920px] px-4 sm:px-6 lg:px-8">
         <Reveal>
-          <h2 className="fg-strong text-2xl font-bold">Help</h2>
-          <p className="fg-body mt-2 text-sm">Having trouble accessing the portal? Start here.</p>
+          <h2 className="fg-strong type-public-heading">Help</h2>
+          <p className="fg-body type-copy mt-2">Having trouble accessing the portal? Start here.</p>
         </Reveal>
         <Reveal delay={100} className={`mt-5 rounded-2xl p-6 ${GLASS}`}>
           <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2">

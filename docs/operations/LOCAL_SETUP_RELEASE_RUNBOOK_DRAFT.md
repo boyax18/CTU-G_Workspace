@@ -27,6 +27,87 @@ git rev-parse --show-toplevel
 4. Verify your local MySQL service is available. The current settings/active database engine must come from `backend/config/settings.py` and sanitized environment variable names, not this older checkpoint.
 5. Do **not** enable recovery SMTP, outbox worker, registration-review routes or permission grants as part of normal startup.
 
+## 2A. One-command development startup on `ctug_workspace` (updated 24 Nov 2026)
+
+`Start-CTUG-LAN.ps1` uses the normal development configuration in `backend/.env` (`ctug_workspace`, your
+existing CTU-G accounts and data). There is no setup step and no separate database. It never applies
+migrations, seeds accounts or resets data; its preflight (`backend/scripts/ctug_dev_preflight.py`) is
+read-only and prints aggregate counts only.
+
+```powershell
+.\Start-CTUG-LAN.ps1                        # LAN mode, auto-detected Wi-Fi/Ethernet address
+.\Start-CTUG-LAN.ps1 -InterfaceAlias Wi-Fi  # or -LanIp 192.168.x.y if several adapters qualify
+.\Start-CTUG-LAN.ps1 -Local                 # loopback mode, http://127.0.0.1:5173 (this laptop only)
+.\Start-CTUG-LAN.ps1 -CheckOnly             # detection + preflight only
+```
+
+| Mode | Settings profile (existing) | Available | Not available |
+| --- | --- | --- | --- |
+| LAN (default) | `config.settings` + Option A gate for the detected address | Sign-in, registration/OTP and password recovery per `.env`; Active Role switching; Pending Applicants and details; Account Directory, details and history | Approve/reject/bulk: those routes are mounted only by the loopback decision profile |
+| `-Local` | `config.review_decision_local_settings` (`CTUG_REVIEW_LOCAL_ACK`, D-113 role context) | The above plus individual and bulk approve/reject once a valid outbox key exists; mail stays in-process (locmem) | Account-status writes and WF-03 governance mutations (separately gated) |
+
+**How configuration is chosen.** `backend/config/dev_features.py` defines both modes and the features
+approved in each. The launcher passes the mode's environment to Django and Vite, which avoids per-session
+flag edits; it names no feature itself. In LAN mode it sets the existing Option A variables for the
+detected address (ack, address, allowed hosts, CSRF origin, public URL), so `.env` needs no edit when the
+Wi-Fi address changes. The Option A gate still requires `ctug_workspace` on local MySQL, DEBUG, HTTP-only
+cookies settings, loopback Django behind Vite (proxy guard) and disabled protected-writer flags.
+
+**Startup behaviour.** The launcher ignores loopback, APIPA, VPN/overlay, WSL and Hyper-V adapters. If
+ports 8000/5173 are taken it names the program and stops (it never stops it). It prints the URL only after
+verifying the page, the API proxy, sign-in-required protected reads and (LAN) that Django is not
+reachable directly. Ctrl+C stops both process trees; a launcher window closed abruptly is cleaned up on
+the next start (only processes it recorded). Logs: `.local\ctug-dev\logs\`.
+
+**Applicant decisions (`-Local`).** Run `.\Start-CTUG-LAN.ps1 -Local`, open `http://127.0.0.1:5173`, and sign in as
+School Admin or Technical Super Admin (no role switch needed). *Applicant reviews* then offers Review
+application → Approve / Reject (each with confirmation), plus row selection, Select All on Current Page,
+Clear Selection, and Bulk Approve / Bulk Reject (1–20). Decisions really change `ctug_workspace`.
+Approval activates the account and assigns the requested role. Rejection deletes the registration so the
+person can register again. Each decision writes its audit record and one encrypted `Pending` notification;
+nothing is emailed because the profile keeps mail in-process and the delivery worker is off (queued ≠
+delivered).
+
+**Outbox key.** A development key `WORKSPACE_OUTBOX_KEK_V1_B64` (v1) was generated once on 24 Nov 2026
+and stored in the git-ignored `backend/.env`. Never print, commit or regenerate it while outbox rows exist;
+queued notifications can only be decrypted with it. This is local development key storage, not an
+approved production KMS.
+
+**Email in `-Local` (one-time opt-in, owner-approved 24 Nov 2026).** Gmail SMTP must already be configured in
+`backend/.env`: `WORKSPACE_EMAIL_SMTP_ENABLED=1`, `WORKSPACE_EMAIL_USERNAME`, `WORKSPACE_EMAIL_APP_PASSWORD`
+(a Gmail App Password) and `WORKSPACE_EMAIL_FROM` (Gmail sends from the authenticated account unless the From
+address is a configured "Send mail as" alias). Then add once:
+
+```dotenv
+WORKSPACE_LOCAL_EMAIL_DELIVERY=1
+WORKSPACE_OUTBOX_WORKER_ENABLED=1
+WORKSPACE_OUTBOX_SMTP_DELIVERY_APPROVED=1
+```
+
+With these, `.\Start-CTUG-LAN.ps1 -Local` behaves as follows:
+
+- Registration and password-recovery OTPs are sent through Gmail.
+- The launcher starts the existing outbox worker (`manage.py process_registration_outbox --deliver --watch 15`, log
+  `worker-1.log`) and stops it with the servers.
+- Approval and rejection notifications, one per applicant including bulk decisions, are delivered within about 15 s.
+  Each is marked `Delivered` only after Gmail accepts it; that means SMTP acceptance, not confirmed inbox arrival.
+- Decision emails link to `http://localhost:5173`, allowed only in this DEBUG loopback profile.
+- The watcher only sends notifications queued **after it starts**. Older queued rows are listed in the startup warning
+  and wait for a deliberate one-off `manage.py process_registration_outbox --deliver`, run with the same `-Local`
+  settings.
+- Failures follow the existing worker policy: retry with backoff up to 5 attempts, then `Dead`; recipients are erased on
+  terminal states; output is aggregate only.
+- LAN mode is unchanged and has no decision routes. Its OTP mail follows `WORKSPACE_EMAIL_SMTP_ENABLED`, as before.
+
+**Running twice.** If a launcher is already running in another window, a new start refuses and leaves it
+alone. Only servers from a launcher window that has closed are stopped.
+
+**Known blockers (unchanged by the launcher).** `access_control` migrations 0004/0005 are not applied to
+`ctug_workspace`; the preflight reports them and never applies them (the decision path does not use those
+tables). Plain HTTP over Wi-Fi exposes passwords and applicant data to the
+network (Option A policy: trusted networks only; HTTPS Option B remains deferred). Windows may classify
+the Wi-Fi as Public, which blocks other devices; the launcher reports this and changes nothing.
+
 ## 3. Start backend and frontend in separate terminals
 
 **Terminal 1 — backend:**

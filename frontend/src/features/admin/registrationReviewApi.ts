@@ -5,11 +5,13 @@ import { ApiError, initializeCSRF, postJSON, timeoutSignal } from '../../api/cli
 import {
   buildApplicantDetailRequest,
   buildApprovalRequest,
+  buildBulkRegistrationDecisionRequest,
   buildPendingReviewRequest,
   buildRejectionRequest,
   buildReviewDecisionRequest,
   parseApplicantDetail,
   parseApprovalRefusal,
+  parseBulkRegistrationDecision,
   parsePendingRegistrationPage,
   parseRegistrationReviewDecision,
   parseRegistrationReviewError,
@@ -18,6 +20,7 @@ import {
 } from './registrationReviewApiContract.ts';
 import type {
   ApplicantDetail,
+  BulkRegistrationDecisionResult,
   EligibilitySource,
   PendingApplicationsQuery,
   PendingRegistrationPage,
@@ -27,12 +30,14 @@ import type {
 } from './registrationReviewApiContract.ts';
 import { REGISTRATION_REVIEW_LIVE_API_ENABLED } from './registrationReviewApiGate.ts';
 import {
+  BULK_APPLICANT_DECISIONS_ENABLED,
   APPLICANT_APPROVAL_ENABLED,
   APPLICANT_REJECTION_ENABLED,
   PENDING_APPLICATIONS_LIST_ENABLED,
   PENDING_APPLICATIONS_ROUTE_ROOT,
 } from './pendingApplicationsConfig.ts';
 import { notifyAuthenticationRequired } from '../../utils/sessionSignals.ts';
+import { availableActions } from './managementAvailability.ts';
 
 function requireApprovedActivation(): void {
   if (!REGISTRATION_REVIEW_LIVE_API_ENABLED) {
@@ -40,7 +45,7 @@ function requireApprovedActivation(): void {
   }
 }
 
-async function getReviewJSON(path: string): Promise<unknown> {
+async function getReviewJSON(path: string, onResponse?: (response: Response) => void): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(path, {
@@ -65,6 +70,7 @@ async function getReviewJSON(path: string): Promise<unknown> {
     if (response.status === 401) notifyAuthenticationRequired();
     throw new ApiError(message, response.status, code);
   }
+  onResponse?.(response);
   return value;
 }
 
@@ -87,7 +93,60 @@ export async function listPendingApplications(
   // MUST remain first: no fetch or path access while the list is switched off.
   if (!enabled) throw new ApiError('Pending applications are not activated.', 503, 'review_unavailable');
   const plan = buildPendingReviewRequest(PENDING_APPLICATIONS_ROUTE_ROOT, page, query);
-  return parsePendingRegistrationPage(await getReviewJSON(plan.path));
+  let actions: string[] = [];
+  const data = parsePendingRegistrationPage(
+    await getReviewJSON(plan.path, (response) => { actions = availableActions(response); }),
+  );
+  return { ...data, available_actions: actions };
+}
+
+const bulkUncertain = () => new ApiError(
+  'We could not confirm all selected outcomes. Do not submit the batch again; refresh the list and review each application.',
+  0, 'outcome_unknown', {}, { outcomeUnknown: true },
+);
+
+/** WF-02.03/02.04 bulk decision; one same-origin CSRF POST, never automatically retried. */
+export async function decideBulkApplications(
+  accountIds: readonly number[],
+  action: 'approve' | 'reject',
+  rejectionCode?: RegistrationReviewRejectionCode,
+  enabled: boolean = BULK_APPLICANT_DECISIONS_ENABLED,
+): Promise<BulkRegistrationDecisionResult> {
+  if (!enabled) throw new ApiError('Bulk applicant decisions are not activated.', 503, 'review_unavailable');
+  const plan = buildBulkRegistrationDecisionRequest(
+    PENDING_APPLICATIONS_ROUTE_ROOT, accountIds, action, rejectionCode,
+  );
+  const csrfToken = await initializeCSRF();
+  let response: Response;
+  try {
+    response = await fetch(plan.path, {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+      body: JSON.stringify(plan.body), signal: timeoutSignal(),
+    });
+  } catch {
+    throw bulkUncertain();
+  }
+  let value: unknown;
+  try {
+    value = await response.json();
+  } catch {
+    if (response.ok || response.status >= 500) throw bulkUncertain();
+    value = null;
+  }
+  if (response.ok) {
+    try {
+      return parseBulkRegistrationDecision(value, accountIds, action);
+    } catch {
+      throw bulkUncertain();
+    }
+  }
+  const { code, message } = parseRegistrationReviewError(response.status, value);
+  if (response.status >= 500 && !(response.status === 503 && code === 'review_unavailable')) {
+    throw bulkUncertain();
+  }
+  if (response.status === 401) notifyAuthenticationRequired();
+  throw new ApiError(message, response.status, code);
 }
 
 /** WF-02.02: one application, read-only, behind the same read switch (D-37). GET only. */
@@ -98,7 +157,9 @@ export async function getPendingApplication(
   // MUST remain first: no fetch or path access while the read switch is off.
   if (!enabled) throw new ApiError('Pending applications are not activated.', 503, 'review_unavailable');
   const plan = buildApplicantDetailRequest(PENDING_APPLICATIONS_ROUTE_ROOT, accountId);
-  return parseApplicantDetail(await getReviewJSON(plan.path), accountId);
+  let actions: string[] = [];
+  const value = await getReviewJSON(plan.path, (response) => { actions = availableActions(response); });
+  return { ...parseApplicantDetail(value, accountId), available_actions: actions };
 }
 
 export async function approveRegistrationRequest(

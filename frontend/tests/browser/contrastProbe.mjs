@@ -1,4 +1,4 @@
-// Worst-case WCAG contrast for text on translucent, layered dashboard surfaces.
+// Worst-case WCAG contrast for text on translucent public and dashboard surfaces.
 // For each visible text element the probe composites every ancestor background from <html> down:
 // background-color, then each background-image layer bottom-up. Gradients contribute every stop
 // (each stop is a separate candidate), and an image (url) layer is unknown content, so it is
@@ -9,7 +9,8 @@
 function probe({ selector, extraLayers }) {
   const parse = (value) => {
     const n = value.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 0];
-    return [n[0], n[1], n[2], n.length > 3 ? n[3] : 1];
+    const scale = value.startsWith('color(srgb ') ? 255 : 1;
+    return [n[0] * scale, n[1] * scale, n[2] * scale, n.length > 3 ? n[3] : 1];
   };
   const over = (top, under) => [0, 1, 2].map((i) => top[3] * top[i] + (1 - top[3]) * under[i]);
   const lum = ([r, g, b]) => {
@@ -20,8 +21,9 @@ function probe({ selector, extraLayers }) {
     const sorted = [...list].sort((a, b) => lum(a) - lum(b));
     return sorted.length > 2 ? [sorted[0], sorted.at(-1)] : sorted;
   };
-  const layers = (element) => {
-    const style = getComputedStyle(element);
+  const layers = (element, pseudo = null) => {
+    const style = getComputedStyle(element, pseudo);
+    if (pseudo && style.content === 'none') return [];
     const result = [];
     const color = parse(style.backgroundColor);
     if (color[3] > 0) result.push({ kind: 'color', colors: [color] });
@@ -39,7 +41,7 @@ function probe({ selector, extraLayers }) {
       for (const part of parts.reverse()) {
         if (part.includes('url(')) result.push({ kind: 'image' });
         else if (part.includes('gradient')) {
-          const stops = (part.match(/rgba?\([^)]+\)/g) ?? []).map(parse);
+          const stops = (part.match(/(?:rgba?\(|color\(srgb )[^)]+\)/g) ?? []).map(parse);
           if (stops.length) result.push({ kind: 'color', colors: stops });
         }
       }
@@ -48,10 +50,16 @@ function probe({ selector, extraLayers }) {
   };
   const chain = (element) => {
     const nodes = [];
-    for (let node = element; node; node = node.parentElement) nodes.unshift(node);
+    for (let node = element; node; node = node.parentElement) {
+      // The public photo and tint are siblings behind the content.
+      if (node.matches('.app-bg')) nodes.unshift(...node.querySelectorAll(':scope > .site-bg > *'));
+      nodes.unshift(node);
+    }
     let candidates = [[255, 255, 255]];
     for (const node of nodes) {
-      for (const layer of layers(node)) {
+      const backgrounds = layers(node);
+      if (node.matches('.dashboard-topbar')) backgrounds.push(...layers(node, '::before'));
+      for (const layer of backgrounds) {
         if (layer.kind === 'image') { candidates = [[255, 255, 255], [0, 0, 0]]; continue; }
         const next = [];
         for (const base of candidates) for (const color of layer.colors) next.push(over(color, base));
@@ -90,4 +98,4 @@ export const DASHBOARD_TEXT = [
 ].join(', ');
 
 /** The banner's decorative ring is a sibling layer over the photo, not an ancestor. */
-export const HERO_RING = [{ within: '.dashboard-hero', color: 'rgba(255, 255, 255, .05)' }];
+export const HERO_RING = [{ within: '.dashboard-hero', color: 'rgba(255, 255, 255, .07)' }];

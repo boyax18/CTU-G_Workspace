@@ -9,7 +9,9 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
-from django.core.mail import send_mail
+from . import email_design
+from .email_design import send_mail
+from .email_trace import mask, new_correlation_id, trace
 from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -146,9 +148,10 @@ def _summary(stage, now, *, status="verification_required"):
 class _PendingDelivery:
     """A code whose digest is stored; it is mailed only after that write commits."""
 
-    def __init__(self, stage, code, digest, recipient, role, now):
+    def __init__(self, stage, code, digest, recipient, role, now, first_name=None):
         self.stage, self.code, self.digest = stage, code, digest
         self.recipient, self.role, self.now = recipient, role, now
+        self.first_name = first_name  # greeting only; held in memory, never logged
 
 
 def _prepare_code(stage, now):
@@ -174,7 +177,25 @@ def _prepare_code(stage, now):
     stage.otp_expires_at = min(stage.expires_at, now + timedelta(seconds=policy()["otp_seconds"]))
     stage.last_sent_at = now
     stage.save()
-    return _PendingDelivery(stage, code, digest, payload["email"], role, now), None
+    return _PendingDelivery(stage, code, digest, payload["email"], role, now,
+                            first_name=payload.get("first_name") or None), None
+
+
+def _trace_id(token_hash, otp_digest):
+    """Correlation ID shared by a registration code's send and its later redemption.
+
+    Registration codes have no outbox row, so the ID is derived from the stage's keyed code
+    digest (itself an HMAC): it identifies one message, reveals nothing about the code, and
+    lets the correct-code step prove receipt of exactly that message (25 Nov 2026).
+    """
+    try:
+        return _digest("email-trace", f"{token_hash}:{otp_digest}")[:16]
+    except RegistrationUnavailable:
+        return new_correlation_id()
+
+
+def _flow(role):
+    return f"registration_otp_{role.lower()}"
 
 
 def _deliver_code(delivery):
@@ -185,18 +206,26 @@ def _deliver_code(delivery):
     back (WF-01 R-02, owner-approved 16 Nov 2026).
     """
     stage, now = delivery.stage, delivery.now
+    corr, flow = _trace_id(stage.token_hash, delivery.digest), _flow(delivery.role)
+    message_id = email_design.new_message_id()
+    trace("otp_created", corr, flow=flow)
     try:
-        delivered = send_mail(
-            "CTU-G Workspace registration verification code",
-            f"Your {delivery.role} registration verification code is: {delivery.code}\n\n"
-            f"This code expires in {policy()['otp_seconds'] // 60} minutes. "
-            "It does not approve or activate your account.\n"
-            "If you did not request this registration, ignore this email.",
-            settings.DEFAULT_FROM_EMAIL, [delivery.recipient], fail_silently=False,
+        subject, text, html = email_design.registration_otp(
+            role=delivery.role, code=delivery.code, minutes=policy()["otp_seconds"] // 60,
+            first_name=delivery.first_name,
         )
+        trace("smtp_attempt", corr, flow=flow, attempt=1 + stage.resend_count, to=mask(delivery.recipient))
+        delivered = send_mail(subject, text, settings.DEFAULT_FROM_EMAIL, [delivery.recipient],
+                              fail_silently=False, html_message=html, headers={"Message-ID": message_id})
         if delivered != 1:
             raise RuntimeError("Mail backend did not accept the message.")
-    except Exception:
+        trace("smtp_accepted", corr, flow=flow, msgid=message_id, reply=email_design.last_smtp_reply(),
+              to=mask(delivery.recipient))
+        trace("recipient_unconfirmed", corr, flow=flow, status="awaiting_recipient")
+    except Exception as exc:
+        # Registration OTPs are not retried automatically: the code is invalidated and the
+        # applicant can press Resend (existing WF-01 behaviour).
+        trace("permanent_failure", corr, flow=flow, code=type(exc).__name__[:40], status="user_may_resend")
         # Retain encrypted stage for bounded resend; the uncertain code is invalid.
         # The digest guard never clears a newer code issued by a concurrent resend.
         # Never log the exception/message/recipient/code or claim delivery succeeded.
@@ -360,6 +389,9 @@ def student_verification_action(token, action, code=""):
                     return _summary(stage, now, status="attempts_exhausted" if not stage.otp_digest else "otp_invalid")
                 # The stage lock serializes verification/resend/cancel and code replay.
                 # Verification proof and permanent creation share the SAME transaction.
+                # Receipt proven: this code exists only in the newest email (server log only).
+                trace("recipient_confirmed", _trace_id(stage.token_hash, stage.otp_digest),
+                      flow=_flow(role_name), status="code_redeemed")
                 payload = _decrypt(stage)
                 stage.email_verified_at = now
                 stage.save(update_fields=["email_verified_at"])

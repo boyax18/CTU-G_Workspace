@@ -26,7 +26,7 @@ The column "Observed in earlier project context" is a **clue for auditing**, not
 | Individual registration review | Candidate views exist; exact prefixes **to verify** | **Detached** from live root routes | Session+CSRF, approved reviewer permission, scope, self-review denial, atomic audit |
 | Immediate bulk selection (1–20) | Detached service/API; exact prefixes **to verify** | **Detached** from live route config | Per-item reauthorization/eligibility, bounded selection, explicit partial results |
 | Large bulk durable queue (~200) | **No live route asserted** | Official DBML text only, no confirmed migration/worker | No API until schema/model/concurrency/security reviews approved |
-| Django framework Admin | `/admin/` | Read-only registrations tested per audit | Reviewed model allowlist only; no custom Workspace bypass |
+| Django framework Admin | `/admin/` | Separate administrative CRUD for active Django staff superusers | Django model permissions, transactional mutation handlers and evidence retention |
 | Academic/finance/clearance/rating/announcements | Route set **not yet accepted here** | No live modules inferred from ERD or shell placeholders | Explicit permission + object/period scope and privacy contract per module |
 
 ## 3. Fill-in endpoint contract template

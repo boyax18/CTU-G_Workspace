@@ -7,6 +7,14 @@
 export type AccountStatusFilter = 'active' | 'inactive';
 export type AccountStatusAction = 'suspend' | 'activate';
 export type AccountStatusConflictReason = 'state_changed' | 'protected_account' | 'no_operational_role';
+/** MT-02.01: why a visible account is read only here (D-71); a hint only, Django re-checks every change. */
+export type AccountProtection = 'own_account' | 'privileged_account';
+
+/** MT-02: the two Account Directory tables, decided by the account's actual assigned roles on the server. */
+export type AccountCategory = 'student' | 'instructor';
+/** MT-02: the Student's Class Section from the finalized Active-semester enrollment only (read only). */
+export type ClassSectionState = 'enrolled' | 'no_section' | 'not_enrolled' | 'unavailable';
+export interface ClassSection { state: ClassSectionState; name: string | null }
 
 export interface SchoolAccountItem {
   account_id: number;
@@ -15,6 +23,8 @@ export interface SchoolAccountItem {
   full_name: string | null;
   roles: string[];
   is_active: boolean;
+  /** Student table only. */
+  class_section?: ClassSection;
 }
 
 export interface SchoolAccountPage {
@@ -22,6 +32,12 @@ export interface SchoolAccountPage {
   page: number;
   page_size: 20;
   has_next: boolean;
+  /** Present only for a category request. */
+  category?: AccountCategory;
+  /** Student table only: the Active semester the Class Section belongs to, or null when none is Active. */
+  current_semester?: { label: string; school_year_label: string } | null;
+  /** Eligible accounts holding neither the Student nor the Instructor role (never silently dropped). */
+  unclassified_count?: number;
 }
 
 /** WF-02.06 D-74: the only history events, each with its fixed description. */
@@ -47,11 +63,15 @@ export interface StatusHistoryPage {
 }
 
 export interface SchoolAccountDetail extends SchoolAccountItem {
+  /** Client-only hint read from the response header, never part of the JSON body. */
+  available_actions?: string[];
   name: { first: string | null; middle: string | null; last: string | null; suffix: string | null };
   request_status: 'Approved';
   created_at: string;
   /** A hint only; Django re-checks it inside the lock. */
   can_reactivate: boolean;
+  /** MT-02.01: visible is not changeable. null when the account may be offered status changes. */
+  protection: AccountProtection | null;
   /** WF-02.06 D-75: null means "Not recorded"; never inferred. */
   approved_at: string | null;
   last_status_change: StatusHistoryEntry | null;
@@ -59,7 +79,7 @@ export interface SchoolAccountDetail extends SchoolAccountItem {
 
 export interface AccountStatusResult { account_id: number; is_active: boolean }
 
-export interface AccountsQuery { q?: string; status?: AccountStatusFilter }
+export interface AccountsQuery { q?: string; status?: AccountStatusFilter; category?: AccountCategory }
 
 const MAX_ID = 2_147_483_647;
 const INVALID = 'The account service returned an unexpected response.';
@@ -102,8 +122,12 @@ export function buildAccountsRequest(root: string, page = 1, query: AccountsQuer
   const base = validateRoot(root);
   if (!Number.isInteger(page) || page < 1 || page > 10_000) throw new Error('Invalid page.');
   const raw: unknown = query;
-  if (!isRecord(raw) || Object.keys(raw).some((k) => k !== 'q' && k !== 'status')) throw new Error('Unsupported query.');
+  if (!isRecord(raw) || Object.keys(raw).some((k) => k !== 'q' && k !== 'status' && k !== 'category')) throw new Error('Unsupported query.');
   const params = new URLSearchParams({ page: String(page) });
+  if (query.category !== undefined) {
+    if (query.category !== 'student' && query.category !== 'instructor') throw new Error('Unsupported category.');
+    params.set('category', query.category);
+  }
   if (query.q !== undefined) {
     const term = normalizeAccountSearch(query.q);
     if (term) params.set('q', term);
@@ -177,10 +201,22 @@ export function buildStatusChangeRequest(root: string, accountId: number, action
   return { method: 'POST' as const, path: `${validateRoot(root)}${accountId}/${action}/`, body: { expected_active: expectedActive } };
 }
 
-function parseItem(item: unknown, detail = false): SchoolAccountItem {
-  const keys = ['account_id', 'school_id', 'id_label', 'full_name', 'roles', 'is_active'];
+const SECTION_STATES: readonly ClassSectionState[] = ['enrolled', 'no_section', 'not_enrolled', 'unavailable'];
+
+function parseClassSection(value: unknown): ClassSection {
+  if (!isRecord(value) || !exactKeys(value, ['state', 'name'])) fail();
+  const v = value as Record<string, unknown>;
+  const state = v.state as ClassSectionState;
+  if (!SECTION_STATES.includes(state)) fail();
+  // A name exists exactly when the finalized enrollment has a Class Section; never inferred otherwise.
+  if (state === 'enrolled' ? !(typeof v.name === 'string' && v.name.length >= 1 && v.name.length <= 40) : v.name !== null) fail();
+  return { state, name: v.name as string | null };
+}
+
+function parseItem(item: unknown, detail = false, section = false): SchoolAccountItem {
+  const keys = ['account_id', 'school_id', 'id_label', 'full_name', 'roles', 'is_active', ...(section ? ['class_section'] : [])];
   const all = detail
-    ? [...keys, 'name', 'request_status', 'created_at', 'can_reactivate', 'approved_at', 'last_status_change'] : keys;
+    ? [...keys, 'name', 'request_status', 'created_at', 'can_reactivate', 'protection', 'approved_at', 'last_status_change'] : keys;
   if (!isRecord(item) || !exactKeys(item, all)) fail();
   const v = item as Record<string, unknown>;
   if (!isAccountId(v.account_id) || typeof v.school_id !== 'string' || v.school_id.length < 1 || v.school_id.length > 50
@@ -191,17 +227,40 @@ function parseItem(item: unknown, detail = false): SchoolAccountItem {
   return {
     account_id: v.account_id as number, school_id: v.school_id as string, id_label: v.id_label as SchoolAccountItem['id_label'],
     full_name: v.full_name as string | null, roles: [...(v.roles as string[])], is_active: v.is_active as boolean,
+    ...(section ? { class_section: parseClassSection(v.class_section) } : {}),
   };
 }
 
-export function parseAccountPage(value: unknown): SchoolAccountPage {
-  if (!isRecord(value) || !exactKeys(value, ['results', 'page', 'page_size', 'has_next'])) fail();
+/** Without a category: the original WF-02.05 page. With one (MT-02): exactly that table's shape. */
+export function parseAccountPage(value: unknown, category?: AccountCategory): SchoolAccountPage {
+  const student = category === 'student';
+  const keys = ['results', 'page', 'page_size', 'has_next',
+    ...(category ? ['category', 'unclassified_count'] : []), ...(student ? ['current_semester'] : [])];
+  if (!isRecord(value) || !exactKeys(value, keys)) fail();
   const v = value as Record<string, unknown>;
   if (!Array.isArray(v.results) || v.results.length > 20 || v.page_size !== 20 || typeof v.has_next !== 'boolean'
     || !Number.isInteger(v.page) || (v.page as number) < 1 || (v.has_next && v.results.length !== 20)) fail();
-  const results = (v.results as unknown[]).map((item) => parseItem(item));
+  const results = (v.results as unknown[]).map((item) => parseItem(item, false, student));
   if (new Set(results.map((r) => r.account_id)).size !== results.length) fail();
-  return { results, page: v.page as number, page_size: 20, has_next: v.has_next as boolean };
+  const page: SchoolAccountPage = { results, page: v.page as number, page_size: 20, has_next: v.has_next as boolean };
+  if (!category) return page;
+  const count = v.unclassified_count;
+  if (v.category !== category || typeof count !== 'number' || !Number.isInteger(count) || count < 0 || count > MAX_ID) fail();
+  page.category = category;
+  page.unclassified_count = count as number;
+  if (student) {
+    const current = v.current_semester;
+    if (current === null) page.current_semester = null;
+    else {
+      if (!isRecord(current) || !exactKeys(current, ['label', 'school_year_label']) || !optionalText(current.label, 40)
+        || current.label === null || !optionalText(current.school_year_label, 20) || current.school_year_label === null) fail();
+      const c = current as Record<string, string>;
+      page.current_semester = { label: c.label, school_year_label: c.school_year_label };
+    }
+    // With no Active semester no Class Section is current; with one, "unavailable" is impossible.
+    if (results.some((r) => (r.class_section?.state === 'unavailable') !== (page.current_semester === null))) fail();
+  }
+  return page;
 }
 
 export function parseAccountDetail(value: unknown, expectedId: number): SchoolAccountDetail {
@@ -210,6 +269,7 @@ export function parseAccountDetail(value: unknown, expectedId: number): SchoolAc
   const name = v.name;
   if (base.account_id !== expectedId || v.request_status !== 'Approved' || !isTimestamp(v.created_at)
     || typeof v.can_reactivate !== 'boolean' || !isRecord(name) || !exactKeys(name, ['first', 'middle', 'last', 'suffix'])
+    || (v.protection !== null && v.protection !== 'own_account' && v.protection !== 'privileged_account')
     || !optionalText(name.first, 100) || !optionalText(name.middle, 100) || !optionalText(name.last, 100)
     || !optionalText(name.suffix, 20) || (v.approved_at !== null && !isTimestamp(v.approved_at))) fail();
   const last = v.last_status_change === null ? null : parseHistoryEntry(v.last_status_change);
@@ -218,7 +278,7 @@ export function parseAccountDetail(value: unknown, expectedId: number): SchoolAc
   return {
     ...base, name: { first: n.first, middle: n.middle, last: n.last, suffix: n.suffix }, request_status: 'Approved',
     created_at: v.created_at as string, can_reactivate: v.can_reactivate as boolean,
-    approved_at: v.approved_at as string | null, last_status_change: last,
+    protection: v.protection as AccountProtection | null, approved_at: v.approved_at as string | null, last_status_change: last,
   };
 }
 

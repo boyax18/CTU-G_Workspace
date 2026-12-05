@@ -23,12 +23,12 @@ export default function Footer() {
         </div>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-2">
           {LINKS.map((l) => (
-            <button key={l.id} type="button" onClick={() => scrollToSection(l.id)} className="link-muted text-xs">
+            <button key={l.id} type="button" onClick={() => scrollToSection(l.id)} className="link-muted public-footer-link text-xs">
               {l.label}
             </button>
           ))}
         </nav>
-        <p className="fg-muted text-xs">Â© {new Date().getFullYear()} {BRAND_NAME}. All rights reserved.</p>
+        <p className="fg-muted text-xs">© {new Date().getFullYear()} {BRAND_NAME}. All rights reserved.</p>
       </div>
     </footer>
   );

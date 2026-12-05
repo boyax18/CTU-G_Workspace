@@ -40,6 +40,7 @@ const example = () => ({
     requested_role: 'Student',
     created_at: '2026-11-10T09:15:00+08:00',
     email_verified: false,
+    email: null,
   }],
   page: 1,
   page_size: 20,
@@ -60,9 +61,13 @@ test('allows empty pages without inventing a total count', () => {
 
 test('rejects unexpected or sensitive fields instead of forwarding them to the UI', () => {
   assert.throws(() => parsePendingRegistrationPage({ ...example(), total: 5 }));
-  const payload = example();
-  payload.results[0].email = 'must-not-display@example.invalid';
-  assert.throws(() => parsePendingRegistrationPage(payload));
+  // D-32 (amended 24 Nov 2026) allows the email address; every other private field is still refused.
+  for (const [field, value] of [['password_hash', 'pbkdf2$x'], ['email_verified_address', 'a@example.invalid'],
+    ['password_reset_token', 'token'], ['reviewed_by', 1]]) {
+    const payload = example();
+    payload.results[0][field] = value;
+    assert.throws(() => parsePendingRegistrationPage(payload), undefined, field);
+  }
 });
 
 test('rejects invalid role, CTU-G ID and missing required fields', () => {
@@ -158,20 +163,25 @@ test('rejects unsupported actions, never defaults to a decision', () => {
   assert.throws(() => buildReviewDecisionRequest(TEST_ROOT, 910001, 'bulk'));
 });
 
-test('accepts only the expected account and decision response', () => {
-  assert.deepEqual(parseRegistrationReviewDecision({ account_id: 910001, status: 'Approved' }, 910001, 'Approved'), {
-    account_id: 910001, status: 'Approved',
+test('accepts only the expected decision and a durably queued notification', () => {
+  assert.deepEqual(parseRegistrationReviewDecision({
+    account_id: 910001, status: 'Approved', notification: 'queued',
+  }, 910001, 'Approved'), {
+    account_id: 910001, status: 'Approved', notification: 'queued',
   });
-  assert.deepEqual(parseRegistrationReviewDecision({ account_id: 910001, status: 'Rejected' }, 910001, 'Rejected'), {
-    account_id: 910001, status: 'Rejected',
+  assert.deepEqual(parseRegistrationReviewDecision({
+    account_id: 910001, status: 'Rejected', notification: 'queued',
+  }, 910001, 'Rejected'), {
+    account_id: 910001, status: 'Rejected', notification: 'queued',
   });
 });
 
 test('rejects wrong target ID, wrong status, extra server fields and malformed response', () => {
   for (const data of [
-    { account_id: 910002, status: 'Approved' },
-    { account_id: 910001, status: 'Rejected' },
-    { account_id: 910001, status: 'Approved', email: 'private' },
+    { account_id: 910002, status: 'Approved', notification: 'queued' },
+    { account_id: 910001, status: 'Rejected', notification: 'queued' },
+    { account_id: 910001, status: 'Approved', notification: 'sent' },
+    { account_id: 910001, status: 'Approved', notification: 'queued', email: 'private' },
     { account_id: '910001', status: 'Approved' },
     null,
   ]) {
@@ -271,13 +281,17 @@ test('WF-02.01 parser requires an accurate has_next and typed name/proof fields'
   }
   for (const patch of [
     { email_verified: 'true' }, { email_verified: 1 }, { email_verified: undefined },
+    { email: 42 }, { email: '' }, { email: 'no-at-sign' }, { email: `${'x'.repeat(251)}@a.b` }, { email: undefined },
     { full_name: '' }, { full_name: 42 }, { full_name: 'x'.repeat(401) },
   ]) {
     const payload = example();
     Object.assign(payload.results[0], patch);
-    if ('email_verified' in patch && patch.email_verified === undefined) delete payload.results[0].email_verified;
+    for (const key of ['email_verified', 'email']) if (key in patch && patch[key] === undefined) delete payload.results[0][key];
     assert.throws(() => parsePendingRegistrationPage(payload), undefined, JSON.stringify(patch));
   }
+  const withEmail = example();
+  withEmail.results[0].email = 'fictional.applicant@example.edu';
+  assert.equal(parsePendingRegistrationPage(withEmail).results[0].email, 'fictional.applicant@example.edu');
   const nameless = example();
   nameless.results[0].full_name = null;
   assert.equal(parsePendingRegistrationPage(nameless).results[0].full_name, null);
@@ -300,11 +314,16 @@ test('WF-02.01 list client, when enabled, issues exactly one GET and never a wri
   const before = globalThis.fetch;
   globalThis.fetch = async (path, init) => {
     calls.push({ path, method: init.method, credentials: init.credentials, cache: init.cache });
-    return { ok: true, status: 200, json: async () => example() };
+    return {
+      ok: true, status: 200,
+      headers: new Headers({ 'X-Workspace-Available-Actions': 'approve,reject,bulk-approve,bulk-reject' }),
+      json: async () => example(),
+    };
   };
   try {
     const page = await api.listPendingApplications(2, { role: 'Student' }, true);
     assert.equal(page.results[0].school_id, '9900001');
+    assert.deepEqual(page.available_actions, ['approve', 'reject', 'bulk-approve', 'bulk-reject']);
   } finally {
     globalThis.fetch = before;
   }

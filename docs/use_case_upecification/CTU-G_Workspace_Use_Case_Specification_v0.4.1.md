@@ -47,6 +47,14 @@ This specification presents the actions that five primary application user types
 
 ## 2. Actors and system boundary
 
+**SA-01 implementation update (4 December 2026).** Active Django staff
+superusers can maintain accounts, reset passwords, administer roles and
+permissions, and work with mutable records in Django Admin. They can grant
+and revoke Technical Super Admin for eligible Workspace Instructors while
+retaining Instructor and the required Admin role during elevation. Technical
+Super Admin remains a Workspace role governed by HDAC. See the
+[Django Admin walkthrough](../setup/DEVELOPMENT_SETUP.md#administer-workspace-data-in-django-admin).
+
 | Actor | Description and authority boundary |
 |---|---|
 | Technical Super Admin | **Application-level Super Admin**, built from normal School Admin authority plus separately protected access-governance permissions. It is **not** a separate third admin tier and not automatically a Django Superuser. No blanket right to view every business record. |
@@ -56,7 +64,7 @@ This specification presents the actions that five primary application user types
 | Student | Completes proposed semester-specific onboarding and uses own academic, clearance, finance, group invitation and peer point-allocation, announcement and account services. Cannot access other students' records. |
 | Student/Instructor Applicant | Public, pre-approval actor who can start email-OTP registration; no dashboard or assigned application role from registration alone. |
 | CTU Main System / authorized verifier | **External authoritative source** for enrollment/reenrollment and verified academic status; CTU-G Workspace must not create a competing authoritative enrollment module. |
-| Django Superuser / technical operator | Separate framework-level highest configuration authority over system data and all account roles, **including exclusive grant/revoke of Technical Super Admin** via reviewed, audited, protected Django administration. No implicit ordinary Workspace API permission bypass. |
+| Django Superuser / technical operator | Separate framework-level highest configuration authority over system data and all account roles, **including exclusive grant/revoke of Technical Super Admin** through Django Admin and the existing CLI. Django Admin uses native framework permissions. Workspace dashboard and API authorization continue to use HDAC. |
 
 ### 2.1 Authorization principles
 
@@ -106,7 +114,7 @@ These are **target requirements, not implemented access paths**. An Instructor a
 | ACT-TS-05 | Review role/permission audit events | WF-03.06, WF-12.02 | Redacted, scoped and attributable access-governance history. |
 | ACT-TS-06 | Configure protected service permissions | WF-11.03, WF-03 | Only approved governance configuration; review impact on active users. |
 | ACT-TS-07 | Provision/promote eligible ordinary School Admin | WF-03.01; SRS UC-08 | Independently authorized change with role allowlist, actor identity and audit trail. |
-| ACT-TS-08 | Await first Technical Super Admin provisioning by Django Superuser | WF-03.01; SRS UC-09 | Only Django Superuser may grant/revoke Technical Super Admin to an approved Instructor; existing two-Admin/three-signer bootstrap and protected executor require reconciled replacement authorization. Technical Super Admin cannot perform elevation. |
+| ACT-TS-08 | Await first Technical Super Admin provisioning by Django Superuser | WF-03.01; SRS UC-09 | Only Django Superuser may grant/revoke Technical Super Admin to an approved Instructor; the framework operator can use the Django Admin action or the existing CLI. Application Technical Super Admin lacks this elevation authority. |
 | ACT-TS-09 | Review authorized security/system events | WF-12.01–04 | Access redacted diagnostics as granted; no blanket read of financial or rating records. |
 | ACT-TS-10 | Review backup/retention controls | WF-12.05 | Only when assigned separate operational powers; procedures and evidence require approval. |
 
@@ -449,7 +457,7 @@ The detailed cases below are **design descriptions**. For cases whose workflow i
 | AT-10 Last operator | ACT-TS-08 | No self-grant or last-governance-operator removal outside recovery. |
 | AT-11 Deny override | ACT-TS-03, ACT-TS-04 | Active Deny wins over any assigned role Grant on next request. |
 | AT-12/13 Logs/framework | ACT-TS-09, ACT-SA-11, Django Superuser protected config | School Admin receives only granted redacted views; Django Superuser controls reviewed administrative configurations but never obtains an implicit ordinary Workspace API bypass. |
-| AT-15 Audit rollback | ACT-TS-02, ACT-TS-11, protected Django Superuser configuration | Required audit failure rolls back protected role mutation; there is no unreviewed raw Django Admin role editing. |
+| AT-15 Audit rollback | ACT-TS-02, ACT-TS-11, protected Django Superuser configuration | A failed audit write rolls back the Django Admin role change and the affected account's session revocation. |
 | AT-16 Row scope | ACT-IN-03, ACT-ST-07 | Assigned-class and own-payment constraints enforced server-side. |
 | Proposed fee tests AT-25–31 | ACT-TR-01–08 | Only after finance policy approval; verified official status, no gap charges, dedupe, actor trace and conflict controls. |
 | Candidate SAP-01 Active period uniqueness | ACT-SA-07, ACT-SA-12 | Cannot activate duplicate/concurrent campus periods; previous period and audit roll back together on failure. |
@@ -546,4 +554,4 @@ All numbered workflows must follow **Inspect → Reconcile → Approve → Imple
 
 > **Implementation status (18 Nov 2026, WF-03.01 staged, local development only):** ACT-TS-11 is implemented for School Admin assignment/revocation only (ordinary Treasurer/SSG Advisor assignment is not implemented; the Permission Catalogue v2.1 overlay that binds ordinary-role management to the Technical Super Admin was validated on 19 Nov 2026 (D-89) but is not provisioned, and eligibility decisions D-100 remain open); under the Permission Catalogue v2.2 overlay (D-103, 19 Nov 2026) School Admin holds no access_control default, supporting ACT-SA-06 (validated specification, not provisioned); ACT-TS-08 and UC-09 are implemented as the Django-Superuser-exclusive protected command, verified only in the disposable test database; ACT-SA-06 (denial) is enforced and tested. No real administrator was provisioned. Owner direction (19 November 2026, D-104): Permission Catalogue v2.2 is the current target specification; v2.1 is maintained only as its verified dependency, not a separate operational target. The v2.1 validator was corrected under D-101 F-1 (commit 9e259e7; effective catalogue digests unchanged). Operational adoption still requires the independent D-101 sign-offs (v2.1, then v2.2), D-102 and separate consumer-switch and provisioning authorization; nothing is provisioned.
 
-> **Governance note (18 Nov 2026):** This revision leaves earlier historical design status and test evidence unchanged. ACT-SA-06 is retained as a negative/legacy traceability identifier; ACT-TS-11 identifies the new positive ordinary-role operation. The framework-superuser configuration contract and protected bootstrap remain pending.
+> **Governance note (18 Nov 2026):** This revision leaves earlier historical design status and test evidence unchanged. ACT-SA-06 is retained as a negative/legacy traceability identifier; ACT-TS-11 identifies the new positive ordinary-role operation. This note records the design state on 18 November 2026. SA-01 implements framework administration and retains the completed CLI bootstrap.

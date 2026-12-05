@@ -5,6 +5,14 @@
 **Status:** Owner-directed functional requirement recorded; protected implementation decision **OPEN**. Not approval to provision or release.  
 **Scope:** WF-03.01 and affected requirements, use cases, permission catalogue and test specification.
 
+> **SA-01 amendment, 4 December 2026.** The owner restored full Django model
+> permissions for active staff superusers at `/admin/`. Routine account, role,
+> permission and operational CRUD uses that authenticated surface. Assigning
+> Technical Super Admin there keeps Instructor, ensures Admin is assigned, records
+> the operator and invalidates the target's sessions. This supersedes the earlier
+> Admin-surface restrictions in the historical record below. Workspace API authorization, the
+> protected CLI and database evidence protections retain their respective rules.
+
 ## Context
 
 The previous WF-03.01 inspection found the operational development database had one School Admin (`Admin`), no Technical Super Admin role, and only a read-only Django Admin. Existing technical executor code supports `technical_role.provision` and `technical_admin.bootstrap` with two different Admin accounts, three independent Ed25519 signers, a tightly bound state hash and protected `wex-1` infrastructure. Its release status and operator setup were blocked. Older SRS text permitted School Admin to assign ordinary roles and earlier pinned governance material assigned some ordinary role permissions to `Admin`.
@@ -23,10 +31,10 @@ The owner clarified that an administrator is **not a separate registration type*
 
 ## Security migration issues requiring approval before implementation
 
-1. **Admin surface** — Choose a protected Django Admin action or tightly scoped management command; the present Django Admin is read-only. No raw unrestricted ModelAdmin CRUD or direct SQL for governance/audit data.
+1. **Original Admin-surface decision** — The November review considered a protected Django Admin action or tightly scoped management command while Django Admin offered inspection only. SA-01 now authorizes the Django Admin CRUD described above.
 2. **Target eligibility** — Approved active Instructor with retained Instructor membership for School Admin/Technical Super Admin assignment; validate account, approval status, role compatibility and prohibited self-target behavior.
 3. **First operator and safety** — Adapt the current two-Admin/three-signer ceremony without removing provenance, independent oversight or last-effective-operator safeguards. The owner-designated superuser is the *exclusive technical authorizer* of Technical Super Admin membership; whether separate institutional and security signoffs are additionally required remains a security decision.
-4. **Executor/writer** — Reconcile signed request protocol, root-signed roster, 120-second validity, `wex-1` storage/DDL approval, protected writer gating, current read-only Django Admin and compatibility with previous audit receipts. No executor activation from this ADR alone.
+4. **Executor/writer** — Reconcile signed request protocol, root-signed roster, 120-second validity, `wex-1` storage/DDL approval, protected writer gating and compatibility with previous audit receipts. No executor activation from this ADR alone.
 5. **Permission manifest** — Move `access_control.role_assignments.ordinary.manage` away from School Admin; preserve Technical Super Admin's explicit effective permission requirements. Pin-controlled `SRS_v1.md`, AR-2, AR-3A, AR-3B2A, historical C1, and missing runtime `v2_0.json` cannot be modified via docs ZIP. Require a versioned manifest/validator update with new approved digests and tests.
 6. **P3B/P4 and compensation** — Existing snapshot and compensation logic refuse unexpected permission bindings or unsafe last-operator states. Design narrow compatibility and a supported recovery/release plan before activation.
 7. **Audit/transaction/session** — Attribution of *Django Superuser framework actor*, target, exact changed role, evidence, approvals, timestamps and state digest; transactional mutation + append-only receipt; monotonic session invalidation on any privileged grant/revoke and protections against role removal/re-add session resurrection.

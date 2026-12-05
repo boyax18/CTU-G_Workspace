@@ -1,0 +1,4 @@
+# Candidate integrity evidence must survive Windows checkout byte-for-byte (pinned by SHA-256 in
+# backend/apps/access_control/catalogue/validation_v2_4.py). Not approved catalogue pins.
+ADDENDUM_PROPOSED.md -text
+v2_4_delta.json -text

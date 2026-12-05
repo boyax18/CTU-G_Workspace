@@ -3,13 +3,15 @@
  * Lists approved Instructor and School Admin accounts the server says this actor may see and offers
  * exactly one change per account: make an approved Instructor a School Admin, or remove School Admin
  * (the Instructor role always stays). Technical Super Admin is never granted or removed here (Django
- * Superuser only), and ordinary roles are not offered until the catalogue revision is approved.
+ * Superuser only), and ordinary-role controls remain separately gated pending independent appointment evidence and S1 governance adoption.
  * Buttons are hints; Django re-checks the profile, the exact permission and every rule inside the
  * lock. One POST per confirmation, never repeated; an uncertain result pauses until reload.
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import Modal from '../../components/common/Modal';
+import OrdinaryRoleAssignmentsPanel from './OrdinaryRoleAssignmentsPanel.tsx';
+import { ORDINARY_ROLE_ENABLED } from './ordinaryRoleAssignmentApi.ts';
 import { changeSchoolAdmin, listRoleAssignments } from './roleAssignmentApi.ts';
 import { ROLE_SEARCH_MAX, normalizeRoleSearch } from './roleAssignmentContract.ts';
 import type { RoleAssignmentItem, RoleAssignmentPage, RoleRestriction, SchoolAdminAction } from './roleAssignmentContract.ts';
@@ -18,11 +20,10 @@ type Listing = { status: 'loading' } | { status: 'failed'; code: string } | { st
 interface Pending { item: RoleAssignmentItem; action: SchoolAdminAction }
 interface Problem { code: string; title: string; detail: string; reload: boolean }
 
-const ring = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)] disabled:cursor-not-allowed disabled:opacity-50';
-const fieldClass = `dashboard-panel min-h-11 rounded-lg border px-3 py-2 text-sm ${ring}`;
-const primaryButton = `dashboard-primary-link inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${ring}`;
-const secondaryButton = `dashboard-outline-button inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors ${ring}`;
-const destructiveButton = `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#b91c1c] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#991b1b] ${ring}`;
+const fieldClass = 'dashboard-panel dashboard-field';
+const primaryButton = 'dashboard-action dashboard-primary-link';
+const secondaryButton = 'dashboard-action dashboard-outline-button';
+const destructiveButton = 'dashboard-action dashboard-destructive-button';
 
 const errorCode = (error: unknown) => error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : '';
 
@@ -62,7 +63,11 @@ function changeFailure(code: string): Problem {
   }
 }
 
-export default function RoleAssignmentsPanel() {
+/** `embedded` (MT-03): inside Access Control Management → Role assignments, whose page already has the h2 "Role
+ * assignments". The heading becomes the h3 "School Admin assignments" and ordinary-role assignments move to their
+ * own sub-tab. */
+export default function RoleAssignmentsPanel({ permissions, embedded = false }: { permissions: readonly string[]; embedded?: boolean }) {
+  const Heading = embedded ? 'h3' : 'h2';
   const ids = useId();
   const searchRef = useRef<HTMLInputElement>(null);
   const noticeRef = useRef<HTMLDivElement>(null);
@@ -139,10 +144,11 @@ export default function RoleAssignmentsPanel() {
 
   return (
     <div className="space-y-5">
+      {!embedded && ORDINARY_ROLE_ENABLED && permissions.includes('access_control.role_assignments.ordinary.manage') && <OrdinaryRoleAssignmentsPanel />}
       <section className="dashboard-panel rounded-2xl border p-4 sm:p-6" aria-labelledby={`${ids}-title`} aria-busy={loading}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 id={`${ids}-title`} className="dashboard-heading text-lg font-semibold">Role assignments</h2>
+            <Heading id={`${ids}-title`} className="dashboard-heading text-lg font-semibold">{embedded ? 'School Admin assignments' : 'Role assignments'}</Heading>
             <p className="dashboard-muted mt-1 text-xs leading-relaxed">Make an approved Instructor a School Admin, or remove School Admin. The Instructor role always stays. Only the Django Superuser can grant or remove Technical Super Admin. Up to 20 accounts are shown per page.</p>
           </div>
           <button type="button" className={secondaryButton} disabled={loading} onClick={() => { setProblem(null); setNotice(''); reload(); }}>Refresh list</button>
@@ -219,7 +225,7 @@ export default function RoleAssignmentsPanel() {
         title={pending?.action === 'revoke' ? 'Remove School Admin?' : 'Make this account a School Admin?'}
         actions={(
           <>
-            <button type="button" className={secondaryButton} disabled={busy} onClick={() => setPending(null)}>Cancel</button>
+            <button type="button" className="dashboard-action dashboard-tertiary-button" disabled={busy} onClick={() => setPending(null)}>Cancel</button>
             <button type="button" className={pending?.action === 'revoke' ? destructiveButton : primaryButton} disabled={busy} onClick={confirm}>
               {busy ? (pending?.action === 'revoke' ? 'Removing…' : 'Assigning…') : (pending?.action === 'revoke' ? 'Confirm removal' : 'Confirm School Admin')}
             </button>

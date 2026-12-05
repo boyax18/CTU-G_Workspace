@@ -1,0 +1,43 @@
+{
+  "schema_version": "catalogue-delta-v2.4",
+  "base": {
+    "manifest_version": "catalogue-v2.3",
+    "effective_digest": "32df12b862697a665e4f4083dffec1a529ea0821ede2940eb5f75e0600caa6e2",
+    "addendum_sha256": "e9c3d4f094a465cf946c7ab89167b84a367a9d122957c71a7f130914a315e552"
+  },
+  "addendum": {
+    "path": "review_only/access_control_v2_4/ADDENDUM_PROPOSED.md",
+    "sha256": "2d1b4fa2775a4922a49c29703ec7d6dd3ff651a189632cfb4888c8ef62b1f75b"
+  },
+  "result": {
+    "schema_version": "static-catalogue-v2.4",
+    "manifest_version": "catalogue-v2.4",
+    "source_revision": "v2.4-candidate-1"
+  },
+  "operations": [
+    {
+      "op": "add_permission",
+      "permission": {
+        "service_code": "access_control",
+        "permission_code": "access_control.roles.custom.manage",
+        "permission_name": "Manage custom ordinary roles",
+        "module_name": "custom_roles",
+        "action_name": "manage",
+        "description": "Create, edit, activate or deactivate custom ordinary roles and assign or revoke them for eligible other accounts; never system, protected or governance roles or permissions.",
+        "readiness": "P",
+        "origin": "ADD",
+        "scope": "GOV",
+        "grant_protection": "GOV"
+      }
+    },
+    {
+      "op": "add_default_binding",
+      "role_name": "Technical Super Admin",
+      "permission_code": "access_control.roles.custom.manage"
+    }
+  ],
+  "independent_review": {
+    "status": "OPEN",
+    "note": "Candidate only; independent governance and pin approval not performed. Provisioning on ctug_workspace NOT_AUTHORIZED."
+  }
+}

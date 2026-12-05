@@ -16,6 +16,7 @@ const anonymous = { authenticated: false };
 const row = (n, role = 'Student') => ({
   account_id: 5000 + n, school_id: `72400${String(n).padStart(2, '0')}`, full_name: `Applicant ${n} Santos`,
   requested_role: role, created_at: '2026-11-10T09:15:00+08:00', email_verified: true,
+  email: `applicant${n}@example.edu`,
 });
 const listPage = (number, hasNext) => ({
   results: Array.from({ length: hasNext ? 20 : 2 }, (_, i) => row(i + 1 + (number - 1) * 20, i % 2 ? 'Instructor' : 'Student')),
@@ -60,6 +61,33 @@ async function until(check, label) {
 }
 const crumbs = async (page) => (await page.getByRole('navigation', { name: 'Breadcrumb' }).innerText()).replace(/\s+/g, ' ').trim();
 
+test('a confirmed role switch retains only the permitted view and clears the previous record scope', async () => {
+  const fake = server();
+  const choices = [{ role_id: 1, role_name: 'Admin' }, { role_id: 2, role_name: 'Records assistant' },
+    { role_id: 3, role_name: 'Instructor' }];
+  fake.state.session = { ...admin, account: { ...admin.account, roles: choices.map((role) => role.role_name) },
+    role_context: { enabled: true, active_role_id: 1, choices } };
+  await scene((args) => {
+    if (!args.path.endsWith('/role-context/')) return fake.handle(args);
+    const { role_id } = args.request.postDataJSON();
+    fake.state.session = { ...fake.state.session, permissions: role_id === 2 ? [READ] : [],
+      role_context: { enabled: true, active_role_id: role_id, choices } };
+    return args.respond(fake.state.session);
+  }, async (page, seen) => {
+    await page.getByRole('heading', { name: 'Maria Luz Santos' }).waitFor();
+    const role = page.getByRole('combobox', { name: 'Active role' });
+    await role.selectOption('2');
+    await page.waitForURL(`**${VIEW}`);
+    await page.getByRole('table').waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Maria Luz Santos' }).count(), 0);
+    assert.equal(await page.getByRole('link', { name: 'Account management' }).getAttribute('aria-current'), 'page');
+    await role.selectOption('3');
+    await page.waitForURL('**/dashboard');
+    assert.equal(await page.getByRole('link', { name: 'Account management' }).count(), 0);
+    assert.deepEqual(seen.mutations.map(({ body }) => body.role_id), [2, 3]);
+  }, VIEW + '&applicant=5001');
+});
+
 test('a reviewer opens one application read-only: three panels, exact evidence wording, no decision controls', async () => {
   const fake = server();
   await scene(fake.handle, async (page) => {
@@ -67,8 +95,8 @@ test('a reviewer opens one application read-only: three panels, exact evidence w
     await page.getByRole('link', { name: 'Review application for CTU-G ID 7240001' }).click();
     await page.getByRole('heading', { name: 'Maria Luz Santos', level: 2 }).waitFor();
     assert.ok(page.url().endsWith('applicant=5001'));
-    assert.equal(await crumbs(page), 'Dashboard / Account operations / Applicant reviews / CTU-G ID 7240001');
-    assert.equal(await page.locator('h1').innerText(), 'Applicant reviews');
+    assert.equal(await crumbs(page), 'Dashboard / Account management / Applicant reviews / CTU-G ID 7240001');
+    assert.equal(await page.locator('h1').innerText(), 'Account management');
     // Focus moves to the applicant heading for keyboard and screen-reader users.
     assert.ok(await page.getByRole('heading', { name: 'Maria Luz Santos', level: 2 }).evaluate((el) => el === document.activeElement));
     const main = await page.locator('main').innerText();
@@ -93,7 +121,6 @@ test('Back restores filters, sort and page without refetching, and returns focus
   await scene(fake.handle, async (page) => {
     await page.getByRole('table').waitFor();
     await page.getByLabel('Sort by').selectOption('-submitted');
-    await page.getByRole('button', { name: 'Apply filters' }).click();
     await until(() => fake.state.lists.some((q) => q.includes('sort=-submitted')), 'sorted list');
     await page.getByRole('button', { name: 'Next' }).click();
     await page.getByText('Page 2', { exact: true }).waitFor();
@@ -104,7 +131,7 @@ test('Back restores filters, sort and page without refetching, and returns focus
     await page.getByText('Page 2', { exact: true }).waitFor();
     assert.equal(await page.getByLabel('Sort by').inputValue(), '-submitted');
     assert.equal(fake.state.lists.length, before, 'no refetch on Back');
-    assert.equal(await crumbs(page), 'Dashboard / Account operations / Applicant reviews');
+    assert.equal(await crumbs(page), 'Dashboard / Account management / Applicant reviews');
     const focused = await page.evaluate(() => document.activeElement?.getAttribute('data-review-link'));
     assert.equal(focused, '5021');
     // Browser Back/Forward and the breadcrumb work too.
@@ -143,7 +170,7 @@ test('every evidence state, the Instructor CTU-G ID and missing data have their 
     const main = await page.locator('main').innerText();
     assert.ok(main.includes('CTU-G ID') && main.includes('0012345') && main.includes('Name not recorded'));
     assert.ok(main.includes('No name record exists for this application.'));
-    assert.equal(await crumbs(page), 'Dashboard / Account operations / Applicant reviews / CTU-G ID 0012345');
+    assert.equal(await crumbs(page), 'Dashboard / Account management / Applicant reviews / CTU-G ID 0012345');
   }, VIEW);
 });
 

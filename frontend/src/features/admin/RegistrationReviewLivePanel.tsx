@@ -1,6 +1,7 @@
 /** AR-6C7E.1: Real-data review UI, but UNMOUNTED and hard-disabled until release.
  * This component must not be used to authorize a request. Django rechecks everything.
  */
+import Modal from '../../components/common/Modal';
 import { useEffect, useMemo, useState } from 'react';
 import {
   approveRegistrationRequest,
@@ -142,16 +143,16 @@ function AuthorizedReviewPanel({ permissions, routeRoot }: { permissions: readon
             <h3 className="dashboard-heading text-lg font-semibold">Review queue</h3>
             <p className="dashboard-muted mt-1 text-xs">Filters search only the current page; the server returns up to 20 requests per page.</p>
           </div>
-          <button type="button" disabled={submitting} className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50" onClick={reload}>Refresh list</button>
+          <button type="button" disabled={submitting} className="dashboard-action dashboard-outline-button" onClick={reload}>Refresh list</button>
         </div>
         <div className="my-4 flex flex-wrap gap-3">
           <label className="dashboard-muted flex flex-col gap-1 text-xs">
             Filter CTU-G ID on this page
-            <input value={search} maxLength={50} onChange={(event) => setSearch(event.target.value)} placeholder="CTU-G ID" className="dashboard-panel w-52 rounded-lg border px-3 py-2 text-sm" />
+            <input value={search} maxLength={50} onChange={(event) => setSearch(event.target.value)} placeholder="CTU-G ID" className="dashboard-panel dashboard-field w-52 max-w-full" />
           </label>
           <label className="dashboard-muted flex flex-col gap-1 text-xs">
             Filter requested role on this page
-            <select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value as PageRoleFilter)} className="dashboard-panel rounded-lg border px-3 py-2 text-sm">
+            <select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value as PageRoleFilter)} className="dashboard-panel dashboard-field">
               <option value="All">All roles</option>
               <option value="Student">Student</option>
               <option value="Instructor">Instructor</option>
@@ -166,7 +167,7 @@ function AuthorizedReviewPanel({ permissions, routeRoot }: { permissions: readon
           <p className="dashboard-muted py-8 text-sm">No matching pending registrations on this page.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[590px] text-left text-sm">
+            <table className="dashboard-record-table w-full min-w-[590px] text-left text-sm">
               <thead><tr className="dashboard-muted border-b text-xs uppercase tracking-wide"><th scope="col" className="px-2 py-3">CTU-G ID</th><th scope="col" className="px-2 py-3">Requested role</th><th scope="col" className="px-2 py-3">Submitted</th><th scope="col" className="px-2 py-3">Actions</th></tr></thead>
               <tbody>{filtered.map((item) => (
                 <tr key={item.account_id} className="border-b last:border-0">
@@ -174,42 +175,45 @@ function AuthorizedReviewPanel({ permissions, routeRoot }: { permissions: readon
                   <td className="px-2 py-3">{item.requested_role}</td>
                   <td className="dashboard-muted px-2 py-3">{new Date(item.created_at).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' })}</td>
                   <td className="px-2 py-3"><div className="flex gap-2">
-                    <button type="button" disabled={submitting || !canApprove} className="dashboard-primary-link rounded-lg px-3 py-2 text-xs disabled:opacity-40" onClick={() => startDecision(item, 'approve')}>Approve</button>
-                    <button type="button" disabled={submitting || !canReject} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40" onClick={() => startDecision(item, 'reject')}>Reject</button>
+                    <button type="button" disabled={submitting || !canApprove} className="dashboard-action dashboard-primary-link" onClick={() => startDecision(item, 'approve')}>Approve</button>
+                    <button type="button" disabled={submitting || !canReject} className="dashboard-action dashboard-outline-button" onClick={() => startDecision(item, 'reject')}>Reject</button>
                   </div></td>
                 </tr>
               ))}</tbody>
             </table>
           </div>
         )}
-        <div className="mt-4 flex items-center justify-between border-t pt-3 text-sm">
-          <button type="button" disabled={page <= 1 || submitting} className="rounded-lg border px-3 py-2 disabled:opacity-40" onClick={() => { setPage((p) => p - 1); setSelection(null); setListing({ status: 'loading' }); }}>Previous</button>
+        <div className="dashboard-pagination border-t pt-3 text-sm">
+          <button type="button" disabled={page <= 1 || submitting} className="dashboard-action dashboard-outline-button" onClick={() => { setPage((p) => p - 1); setSelection(null); setListing({ status: 'loading' }); }}>Previous</button>
           <span className="dashboard-muted">Page {page}</span>
-          <button type="button" disabled={listing.status !== 'ready' || !listing.data.has_next || submitting || page >= 10000} className="rounded-lg border px-3 py-2 disabled:opacity-40" onClick={() => { setPage((p) => p + 1); setSelection(null); setListing({ status: 'loading' }); }}>Next</button>
+          <button type="button" disabled={listing.status !== 'ready' || !listing.data.has_next || submitting || page >= 10000} className="dashboard-action dashboard-outline-button" onClick={() => { setPage((p) => p + 1); setSelection(null); setListing({ status: 'loading' }); }}>Next</button>
         </div>
       </div>
 
-      {selection && (
-        <section role="dialog" aria-modal="true" aria-labelledby="review-decision-heading" className="dashboard-panel rounded-2xl border-2 border-emerald-600 p-5">
-          <h3 id="review-decision-heading" className="dashboard-heading text-lg font-bold">Confirm {selection.action === 'approve' ? 'approval' : 'rejection'}?</h3>
+      <Modal open={Boolean(selection)} busy={submitting} title={`Confirm ${selection?.action === 'approve' ? 'approval' : 'rejection'}?`}
+        onClose={() => { setSelection(null); setReason(''); }}
+        actions={selection && <>
+          <button type="button" disabled={submitting} className="dashboard-action dashboard-tertiary-button"
+            onClick={() => { setSelection(null); setReason(''); }}>Cancel</button>
+          <button type="button" className={`dashboard-action ${selection.action === 'reject' ? 'dashboard-destructive-button' : 'dashboard-primary-link'}`}
+            disabled={submitting || (selection.action === 'reject' && !reason)}
+            onClick={() => { void confirmDecision(); }}>{submitting ? 'Submitting…' : 'Confirm decision'}</button>
+        </>}>
+        {selection && <>
           <p className="dashboard-muted mt-2 text-sm">CTU-G ID {selection.item.school_id} · {selection.item.requested_role}. This is a real account action and will be audited.</p>
           {selection.action === 'reject' && (
             <p className="dashboard-muted mt-2 text-sm">Rejection removes this applicant’s account and profile. The decision stays in the audit history. They can register again using the standard form.</p>
           )}
           {selection.action === 'reject' && (
             <label className="mt-4 block text-sm font-medium">Rejection reason
-              <select className="dashboard-panel mt-2 block w-full max-w-md rounded-lg border p-3" value={reason} onChange={(event) => setReason(event.target.value as RegistrationReviewRejectionCode | '')}>
+              <select className="dashboard-panel dashboard-field mt-2 block w-full max-w-md" value={reason} onChange={(event) => setReason(event.target.value as RegistrationReviewRejectionCode | '')}>
                 <option value="">Choose a reason</option>
                 {REJECTION_OPTIONS.map((entry) => <option key={entry.code} value={entry.code}>{entry.label}</option>)}
               </select>
             </label>
           )}
-          <div className="mt-5 flex flex-wrap gap-3">
-            <button type="button" className="dashboard-primary-link rounded-lg px-4 py-2 text-sm disabled:opacity-40" disabled={submitting || (selection.action === 'reject' && !reason)} onClick={() => { void confirmDecision(); }}>{submitting ? 'Submitting…' : 'Confirm decision'}</button>
-            <button type="button" disabled={submitting} className="rounded-lg border px-4 py-2 text-sm disabled:opacity-40" onClick={() => { setSelection(null); setReason(''); }}>Cancel</button>
-          </div>
-        </section>
-      )}
+        </>}
+      </Modal>
     </section>
   );
 }

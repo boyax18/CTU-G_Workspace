@@ -5,8 +5,9 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from .models import Account
 from .email_identity import normalize_account_email
+from .models import Account
+from .password_policy import MAX_LENGTH
 
 
 class StringField(serializers.CharField):
@@ -29,8 +30,8 @@ class RegistrationSerializer(serializers.Serializer):
         choices=["Student", "Instructor"],
         error_messages={"invalid_choice": "Select Student or Instructor."},
     )
-    password = StringField(max_length=128, trim_whitespace=False, write_only=True)
-    password_confirmation = StringField(max_length=128, trim_whitespace=False, write_only=True)
+    password = StringField(max_length=MAX_LENGTH, trim_whitespace=False, write_only=True)
+    password_confirmation = StringField(max_length=MAX_LENGTH, trim_whitespace=False, write_only=True)
 
     def to_internal_value(self, data):
         if not isinstance(data, Mapping):
@@ -66,7 +67,6 @@ class RegistrationSerializer(serializers.Serializer):
             raise serializers.ValidationError({"password_confirmation": ["Passwords do not match."]})
         candidate = Account(school_id=data["school_id"], email=data["email"])
         candidate.first_name, candidate.last_name = data["first_name"], data["last_name"]
-        candidate.username = data["school_id"]
         try:
             validate_password(data["password"], user=candidate)
         except DjangoValidationError as exc:

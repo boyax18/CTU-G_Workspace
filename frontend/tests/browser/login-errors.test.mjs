@@ -93,8 +93,11 @@ test('an existing session is offered the dashboard, and Sign Out returns to the 
     return respond(loginError('invalid_credentials'), 401);
   }, async (page, seen) => {
     await page.getByText('You’re signed in as').waitFor();
-    assert.match(await page.locator('#login').innerText(), /2026001/);
-    await page.getByRole('button', { name: 'Continue to Dashboard' }).waitFor();
+    assert.match(await page.locator('#login-panel').innerText(), /2026001/);
+    const dashboard = page.getByRole('button', { name: 'Continue to Dashboard' });
+    await dashboard.waitFor();
+    await page.locator('header').getByRole('button', { name: 'Sign In', exact: true }).press('Enter');
+    assert.ok(await dashboard.evaluate(button => button === document.activeElement && button.matches(':focus-visible')));
     await page.getByRole('button', { name: 'Sign Out', exact: true }).last().press('Enter');
     await page.getByLabel('CTU-G ID', { exact: true }).waitFor();
     assert.deepEqual(seen.mutations.map((m) => m.path), ['/api/v1/auth/logout/']);

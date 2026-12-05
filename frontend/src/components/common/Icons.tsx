@@ -53,3 +53,15 @@ export const MoonIcon = (p: P) => (
 export const ArrowUpIcon = (p: P) => (
   <svg {...base} {...p}><path d="M12 19V5M5 12l7-7 7 7" /></svg>
 );
+export const ChevronDownIcon = (p: P) => (
+  <svg {...base} {...p}><path d="m6 9 6 6 6-6" /></svg>
+);
+export const CheckIcon = (p: P) => (
+  <svg {...base} {...p}><path d="m5 12 4 4L19 6" /></svg>
+);
+export const SquareIcon = (p: P) => (
+  <svg {...base} {...p}><rect x="4" y="4" width="16" height="16" rx="3" /></svg>
+);
+export const LayersIcon = (p: P) => (
+  <svg {...base} {...p}><path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5" /></svg>
+);

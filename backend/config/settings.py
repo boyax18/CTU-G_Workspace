@@ -42,6 +42,12 @@ from .security_settings import build_security_settings
 
 globals().update(build_security_settings(os.environ))
 
+WORKSPACE_FIRST_ADMIN_BOOTSTRAP_ENABLED = (
+    DEBUG is True
+    and WORKSPACE_DEPLOYMENT_PROFILE == "local"
+    and os.environ.get("WORKSPACE_FIRST_ADMIN_BOOTSTRAP_ENABLED", "0") == "1"
+)
+
 # Comma-separated hosts Django will serve. Add LAN IPs/hostnames here so other
 # devices on the network can reach the app through the Vite dev server proxy.
 ALLOWED_HOSTS = [
@@ -56,7 +62,7 @@ ALLOWED_HOSTS = [
 
 
 INSTALLED_APPS = [
-    'django.contrib.admin',
+    'config.admin_apps.WorkspaceAdminConfig',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
@@ -73,6 +79,7 @@ INSTALLED_APPS = [
     'apps.academic.apps.AcademicConfig',
     'apps.finance.apps.FinanceConfig',
     'apps.clearance.apps.ClearanceConfig',
+    'apps.signatures.apps.SignaturesConfig',
     'apps.group_rating.apps.GroupRatingConfig',
     'apps.announcements.apps.AnnouncementsConfig',
     'apps.notifications.apps.NotificationsConfig',
@@ -136,18 +143,7 @@ DATABASES = {
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 
 AUTH_PASSWORD_VALIDATORS = [
-    {
-        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
-    },
+    {'NAME': 'apps.accounts.password_policy.WorkspacePasswordValidator'},
 ]
 
 
@@ -167,6 +163,9 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+WORKSPACE_UI_ASSETS = BASE_DIR.parent / 'frontend' / 'dist' / 'assets'
+if WORKSPACE_UI_ASSETS.is_dir():
+    STATICFILES_DIRS = [('workspace-ui', WORKSPACE_UI_ASSETS)]
 
 
 # Email
@@ -210,6 +209,66 @@ WORKSPACE_REGISTRATION_REAPPLICATION_EMAIL_ENABLED = os.environ.get(
 WORKSPACE_REGISTRATION_REVIEW_LIST_ENABLED = os.environ.get(
     "WORKSPACE_REGISTRATION_REVIEW_LIST_ENABLED", "0"
 ) == "1"
+# WF-02.03/02.04: detached bounded bulk endpoint; disabled unless explicitly enabled.
+WORKSPACE_BULK_REGISTRATION_REVIEW_ENABLED = os.environ.get(
+    "WORKSPACE_BULK_REGISTRATION_REVIEW_ENABLED", "0"
+) == "1"
+# WF-02: independent read-only directory/detail/history gate. Never enables status writes.
+WORKSPACE_ACCOUNT_DIRECTORY_ENABLED = os.environ.get(
+    "WORKSPACE_ACCOUNT_DIRECTORY_ENABLED", "0"
+) == "1"
+# WF-11.01 (restricted local development, 25 Nov 2026): Draft School Year/semester management.
+# Off unless explicitly "1"; never in the production profile. No fee write exists under any switch.
+WORKSPACE_ACADEMIC_PERIODS_ENABLED = os.environ.get("WORKSPACE_ACADEMIC_PERIODS_ENABLED", "0") == "1"
+# Independently gated on top of the base switch: activation/closure/archive confirmations, and
+# Active-semester edits / historical corrections. Enabling Draft management enables neither.
+WORKSPACE_ACADEMIC_PERIOD_TRANSITIONS_ENABLED = (
+    os.environ.get("WORKSPACE_ACADEMIC_PERIOD_TRANSITIONS_ENABLED", "0") == "1")
+WORKSPACE_ACADEMIC_PERIOD_CORRECTIONS_ENABLED = (
+    os.environ.get("WORKSPACE_ACADEMIC_PERIOD_CORRECTIONS_ENABLED", "0") == "1")
+# Academic configuration (courses, subjects, sections; reads of curricula/offerings/assignments).
+# Each write area with a governance dependency has its own switch; none enables period transitions.
+WORKSPACE_ACADEMIC_CONFIGURATION_ENABLED = os.environ.get("WORKSPACE_ACADEMIC_CONFIGURATION_ENABLED", "0") == "1"
+# Curriculum and offering writes have NO approved exact permission yet (proposed mapping only).
+WORKSPACE_ACADEMIC_CURRICULUM_WRITES_ENABLED = (
+    os.environ.get("WORKSPACE_ACADEMIC_CURRICULUM_WRITES_ENABLED", "0") == "1")
+WORKSPACE_ACADEMIC_OFFERING_WRITES_ENABLED = (
+    os.environ.get("WORKSPACE_ACADEMIC_OFFERING_WRITES_ENABLED", "0") == "1")
+WORKSPACE_ACADEMIC_TEACHING_ASSIGNMENTS_ENABLED = (
+    os.environ.get("WORKSPACE_ACADEMIC_TEACHING_ASSIGNMENTS_ENABLED", "0") == "1")
+# Semester organizational fee configuration (Draft + reads) and, separately, fee approval. Neither
+# changes HDAC: writes still need the exact finance.fee_schedule.manage granted through a genuine Admin
+# role, which the pinned v2.2 catalogue does not provide (Treasurer default; governance pending).
+WORKSPACE_SEMESTER_FEE_CONFIGURATION_ENABLED = (
+    os.environ.get("WORKSPACE_SEMESTER_FEE_CONFIGURATION_ENABLED", "0") == "1")
+WORKSPACE_SEMESTER_FEE_APPROVAL_ENABLED = os.environ.get("WORKSPACE_SEMESTER_FEE_APPROVAL_ENABLED", "0") == "1"
+# Read-only academic catalogue (current period) for academic.catalogue.read holders (FR-ACA-03/07).
+WORKSPACE_ACADEMIC_CATALOGUE_ENABLED = os.environ.get("WORKSPACE_ACADEMIC_CATALOGUE_ENABLED", "0") == "1"
+# WF-05.05 Student Semester Onboarding (Draft + reads) and, separately, its atomic finalization; School
+# Admin CTU-evidence / verified-gap recording; and the WF11-D14 evidenced historical participation
+# correction. All default off; writes use PROPOSED permission mappings pending HDAC governance.
+def _flag(name):
+    return os.environ.get(name, "0") == "1"
+WORKSPACE_STUDENT_ONBOARDING_ENABLED = _flag("WORKSPACE_STUDENT_ONBOARDING_ENABLED")
+WORKSPACE_STUDENT_ONBOARDING_FINALIZATION_ENABLED = _flag("WORKSPACE_STUDENT_ONBOARDING_FINALIZATION_ENABLED")
+WORKSPACE_ENROLLMENT_VERIFICATION_ENABLED = _flag("WORKSPACE_ENROLLMENT_VERIFICATION_ENABLED")
+WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED = _flag("WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED")
+# Instructor read-only class lists (own current offerings and enrolled students); default off.
+WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED = _flag("WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED")
+# MT-04 the account's own signature (clearance.signatures.self.manage); default off, local profile only. Needs
+# migrations signatures.0001 and clearance.0002. Clearance signing (WORKSPACE_CLEARANCE_SIGNING_ENABLED) has no
+# route before WF-06.03 and is deliberately not read from the environment here.
+WORKSPACE_SIGNATURES_ENABLED = _flag("WORKSPACE_SIGNATURES_ENABLED")
+if ((WORKSPACE_ACADEMIC_PERIODS_ENABLED or WORKSPACE_ACADEMIC_PERIOD_TRANSITIONS_ENABLED
+        or WORKSPACE_ACADEMIC_PERIOD_CORRECTIONS_ENABLED or WORKSPACE_ACADEMIC_CONFIGURATION_ENABLED
+        or WORKSPACE_ACADEMIC_CURRICULUM_WRITES_ENABLED or WORKSPACE_ACADEMIC_OFFERING_WRITES_ENABLED
+        or WORKSPACE_ACADEMIC_TEACHING_ASSIGNMENTS_ENABLED or WORKSPACE_SEMESTER_FEE_CONFIGURATION_ENABLED
+        or WORKSPACE_SEMESTER_FEE_APPROVAL_ENABLED or WORKSPACE_ACADEMIC_CATALOGUE_ENABLED
+        or WORKSPACE_STUDENT_ONBOARDING_ENABLED or WORKSPACE_STUDENT_ONBOARDING_FINALIZATION_ENABLED
+        or WORKSPACE_ENROLLMENT_VERIFICATION_ENABLED or WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED
+        or WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED or WORKSPACE_SIGNATURES_ENABLED)
+        and WORKSPACE_DEPLOYMENT_PROFILE != "local"):  # noqa: F821
+    raise ImproperlyConfigured("WF-11.01 academic-period management is not authorized for production.")
 EMAIL_BACKEND = (
     "django.core.mail.backends.smtp.EmailBackend"
     if WORKSPACE_EMAIL_SMTP_ENABLED
@@ -238,3 +297,93 @@ EMAIL_TIMEOUT = 10
 
 # Public support only. Empty means "Contact the School Admin office".
 WORKSPACE_REGISTRATION_SUPPORT_CONTACT = os.environ.get("WORKSPACE_REGISTRATION_SUPPORT_CONTACT", "")
+
+
+# WF-03.01 D-116: explicitly opted-in, localhost-only role context in the NORMAL
+# development profile. No role grants, executor operations or database writes.
+# The review/sandbox overlays retain their separate D-113 opt-in gates.
+_WORKSPACE_NORMAL_ROLE_CONTEXT_ACK = (
+    os.environ.get("CTUG_ROLE_CONTEXT_NORMAL_DEV_ACK") == "LOCAL_ONLY_WF0301_D116"
+)
+if _WORKSPACE_NORMAL_ROLE_CONTEXT_ACK:
+    if (
+        os.environ.get("DJANGO_SETTINGS_MODULE") != "config.settings"
+        or os.environ.get("WORKSPACE_DEPLOYMENT_SETTINGS") == "1"
+        or DEBUG is not True
+        or DATABASES["default"]["ENGINE"] != "django.db.backends.mysql"
+        or DATABASES["default"]["NAME"] != "ctug_workspace"
+        or DATABASES["default"].get("HOST") not in {"localhost", "127.0.0.1", "::1"}
+        or not ALLOWED_HOSTS
+        or any(host not in {"localhost", "127.0.0.1", "[::1]"} for host in ALLOWED_HOSTS)
+    ):
+        raise ImproperlyConfigured(
+            "Normal role switching requires the local DEBUG profile, local "
+            "ctug_workspace MySQL, and loopback-only ALLOWED_HOSTS."
+        )
+# Option A is separate from D-116. The normal localhost-only acknowledgment
+# remains unchanged, and LAN tests are default-off and fail closed at startup.
+from .lan_role_context import validate_lan_dev_role_context
+
+try:
+    WORKSPACE_ROLE_CONTEXT_LAN_DEV_IP = validate_lan_dev_role_context(
+        os.environ,
+        debug=DEBUG,
+        allowed_hosts=ALLOWED_HOSTS,
+        database=DATABASES["default"],
+        csrf_origins=CSRF_TRUSTED_ORIGINS,
+        session_secure=SESSION_COOKIE_SECURE,
+        csrf_secure=CSRF_COOKIE_SECURE,
+    )
+except ValueError as exc:
+    raise ImproperlyConfigured(str(exc)) from exc
+
+# WF-03.01: separate fail-closed HTTPS LAN *development* role context.
+# Existing localhost and HTTP Option A activation remain unchanged.
+from .https_lan_role_context import validate_https_lan_dev_role_context
+
+try:
+    WORKSPACE_ROLE_CONTEXT_HTTPS_LAN_IPS = validate_https_lan_dev_role_context(
+        os.environ,
+        debug=DEBUG,
+        allowed_hosts=ALLOWED_HOSTS,
+        database=DATABASES["default"],
+        csrf_origins=CSRF_TRUSTED_ORIGINS,
+        session_secure=SESSION_COOKIE_SECURE,
+        csrf_secure=CSRF_COOKIE_SECURE,
+        ssl_redirect=SECURE_SSL_REDIRECT,
+        proxy_ssl_header=SECURE_PROXY_SSL_HEADER,
+        hsts_seconds=SECURE_HSTS_SECONDS,
+    )
+except ValueError as exc:
+    raise ImproperlyConfigured(str(exc)) from exc
+
+WORKSPACE_ACTIVE_ROLE_CONTEXT_ENABLED = (
+    _WORKSPACE_NORMAL_ROLE_CONTEXT_ACK
+    or WORKSPACE_ROLE_CONTEXT_LAN_DEV_IP is not None
+    or WORKSPACE_ROLE_CONTEXT_HTTPS_LAN_IPS is not None
+)
+if WORKSPACE_ROLE_CONTEXT_LAN_DEV_IP is not None:
+    # Django must stay loopback-only behind Vite; refuse direct LAN callers.
+    MIDDLEWARE = ["apps.accounts.lan_dev_proxy_guard.LANDevLoopbackProxyGuard", *MIDDLEWARE]
+if WORKSPACE_ROLE_CONTEXT_HTTPS_LAN_IPS is not None:
+    # Both the loopback source address and Vite's forced HTTPS proxy header
+    # are required before Django may accept authenticated API requests.
+    MIDDLEWARE = [
+        "apps.accounts.https_lan_proxy_guard.HTTPSLANProxyGuard",
+        "apps.accounts.lan_dev_proxy_guard.LANDevLoopbackProxyGuard",
+        *MIDDLEWARE,
+    ]
+if WORKSPACE_ACTIVE_ROLE_CONTEXT_ENABLED:
+    # After authentication + session timeout, before any API view permission checks.
+    MIDDLEWARE = [*MIDDLEWARE, "apps.accounts.active_role_context.ActiveRoleContextMiddleware"]
+
+# 24 Nov 2026: internal email-delivery diagnostics (apps.accounts.email_trace) at INFO on the
+# console, i.e. the launcher's backend.log. Correlation IDs, masked recipients and Message-IDs
+# only: never codes, message bodies, passwords or keys. Django's default logging is kept.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"ctug": {"format": "[{asctime}] {name} {message}", "style": "{"}},
+    "handlers": {"ctug_console": {"class": "logging.StreamHandler", "formatter": "ctug"}},
+    "loggers": {"ctug.email": {"handlers": ["ctug_console"], "level": "INFO", "propagate": False}},
+}

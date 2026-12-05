@@ -3,13 +3,24 @@ SYSTEM DOCUMENTATION  /  WORKFLOW CLASSIFICATION
 # CTU-G Workspace
 System Workflow Catalogue
 
-Draft version 0.3.41  |  20 November 2026  |  For stakeholder review
+Consolidated documentation version 0.3.53  |  25 November 2026  |  WF-11 planning and R-01–R-03 documentation targets approved; individual workflows, HDAC governance and institutional evidence authorization remain pending
 
 ## 1. Purpose and scope
 
 This catalogue organizes the proposed CTU-G Workspace processes into 13 functional workflow categories. It is intended to support the Software Requirements Specification (SRS), use-case descriptions, acceptance criteria, and test-case planning. **v0.3.8 adds requirements-only proposals to unstarted workflows**, grounded in SRS v0.4 and Use Case Specification v0.4.1. All previously started WF-01.01–WF-01.06 and WF-02.01–WF-02.03 entries are preserved byte-for-byte, including their evidence, approvals and checklists.
 
 These entries are proposed workflow definitions, not a statement that each function is implemented or approved. Detailed steps, business rules, permission codes, exception handling, and integration contracts must be reconciled with the approved SRS and actual system design.
+
+### Django framework administration (SA-01)
+
+Active Django staff superusers administer accounts, access control configuration
+and operational data at `/admin/`. For WF-02 maintenance, they can change account
+status and passwords. For WF-03 maintenance, they can assign and revoke Workspace
+roles, including Technical Super Admin for an eligible Instructor who retains
+Instructor and Admin. These operations record the actor and revoke sessions where
+applicable. Workspace dashboard authorization still uses the selected role, HDAC
+and Explicit Deny. Historic workflow evidence below describes the behavior at the
+time of each recorded review. See the [Django Admin walkthrough](../setup/DEVELOPMENT_SETUP.md#administer-workspace-data-in-django-admin).
 
 ## 2. Workflow classification
 
@@ -19,7 +30,7 @@ These entries are proposed workflow definitions, not a statement that each funct
 | WF-02 | Account Management | Group A | 6 |
 | WF-03 | Access Control Management | Group A | 6 |
 | WF-04 | Profile Management | Group A | 5 |
-| WF-05 | Academic Information | Group B | 4 |
+| WF-05 | Academic Information | Group B | 5 |
 | WF-06 | Clearance Management | Group B | 5 |
 | WF-07 | SSG Financial Management | Group B | 8 |
 | WF-08 | Group Rating | Group B | 6 |
@@ -50,12 +61,12 @@ Index only. Actor and status are documented here; detailed specifications are in
 
 | Workflow ID | Proposed workflow | Actor | Status |
 | --- | --- | --- | --- |
-| WF-02.01 | View pending applications | School Admin with accounts.registration_requests.read (Technical Super Admin through effective permissions) | Owner-approved; P-01 to P-08 implemented and tested; committed (bbbc8db); list switch off by default; Human Approval recorded |
-| WF-02.02 | Verify and review applicant information | School Admin with accounts.registration_requests.read (Technical Super Admin through effective permissions) | Owner-approved; P-01 to P-08 implemented and tested; committed (5e7a2c6); read switch off by default; Human Approval recorded |
-| WF-02.03 | Approve applicant account | School Admin with accounts.registration_requests.approve (Technical Super Admin through effective permissions) | Owner-approved (P-01 to P-09, D-44 to D-53); implemented, tested and committed locally; reachable only in local review mode and the sandbox; Human Approval recorded by the owner (Ronald C. Arias, November 18, 2026) |
-| WF-02.04 | Reject applicant, notify by email, and delete rejected registration data | School Admin with accounts.registration_requests.reject (Technical Super Admin through effective permissions) | Owner-approved (stages 1 and 2, D-54 to D-62); implemented, tested and committed locally; local review mode and sandbox only (in-memory mail); production blocked; Human Approval recorded by the owner for local development (Ronald C. Arias, November 18, 2026) |
-| WF-02.05 | Activate or deactivate an existing account | School Admin with accounts.school_accounts.suspend / .activate and .read (Technical Super Admin through effective permissions) | Completed for local development only: stages 1–3C owner-authorized 18 Nov 2026; implemented, tested and committed locally (f476294; documentation ce784e8 and 53f0616; test 85212e4; not pushed); governed permissions provisioned and verified in ctug_workspace; production blocked; Human Approval recorded by the owner (Ronald C. Arias, November 18, 2026) for local development only |
-| WF-02.06 | View account status and permitted history | School Admin with accounts.school_accounts.read (Technical Super Admin through an actual Admin assignment; D-72) | Completed for local development only: D-72 to D-78 owner-approved 18 Nov 2026; implemented, tested and committed locally (ec6a145; documentation f51a9c6; accessibility correction 32ca7fa; not pushed); full WF-02 category regression passed; closes WF-02 Account Management (WF-02.01 to WF-02.06) for local development; production blocked; Human Approval recorded by the owner (Ronald C. Arias, November 18, 2026) for local development only |
+| WF-02.01 | View pending applications | School Admin with accounts.registration_requests.read (Technical Super Admin through effective permissions) | Existing owner-approved local implementation retained; normal list/detail read gate off; current role-context/read integration evidence and release blockers recorded below; no new Human Approval |
+| WF-02.02 | Verify and review applicant information | School Admin with accounts.registration_requests.read (Technical Super Admin through effective permissions) | Existing owner-approved local implementation retained; backend-reported decision availability integrated; normal read gate off and decisions unmounted; no new Human Approval |
+| WF-02.03 | Approve applicant account | School Admin with accounts.registration_requests.approve (Technical Super Admin through effective permissions) | Historical owner approval (18 Nov, local development) retained; individual and bounded bulk decisions use isolated review routes; normal routes unmounted and protected executor unavailable; operational in the loopback `-Local` development mode on `ctug_workspace` since 24 Nov (outbox key provisioned outside Git; individual and bulk approval browser-verified on a disposable replica); no new Human Approval |
+| WF-02.04 | Reject applicant, notify by email, and delete rejected registration data | School Admin with accounts.registration_requests.reject (Technical Super Admin through effective permissions) | Historical owner approval (18 Nov, local development) retained; individual and bounded bulk decisions use isolated review routes; normal routes unmounted; operational in the loopback `-Local` development mode on `ctug_workspace` since 24 Nov (encrypted rejection notice queued, registration deleted; individual and bulk rejection browser-verified on a disposable replica); SMTP delivery worker still off; no new Human Approval |
+| WF-02.05 | Activate or deactivate an existing account | School Admin with accounts.school_accounts.suspend / .activate and .read (Technical Super Admin through effective permissions) | Historical owner approval (18 Nov, local development) retained; normal directory/detail reads integrated behind independent default-off gate; status writes isolated and protected; no new Human Approval |
+| WF-02.06 | View account status and permitted history | School Admin with accounts.school_accounts.read (Technical Super Admin through an actual Admin assignment; D-72) | Historical owner approval (18 Nov, local development) retained; normal minimized history read integrated behind default-off directory gate; release and full-check blockers remain; no new Human Approval |
 
 #### WF-03  Access Control Management
 
@@ -87,15 +98,15 @@ Index only. Actor and status are documented here; detailed specifications are in
 | WF-05.01 | View authorized academic information | Not yet inspected | Draft |
 | WF-05.02 | View assigned subjects (instructor) | Not yet inspected | Draft |
 | WF-05.03 | View enrolled students where authorized | Not yet inspected | Draft |
-| WF-05.04 | Obtain or verify academic status from CTU main system | Not yet inspected | Draft |
-| Not assigned (WF-05 candidate) | Complete Student Semester Onboarding — Semester Academic Information Setup | Student (own current-period information); authorized verifier | Proposed addition; subflow ID/count not approved |
+| WF-05.04 | Obtain or verify academic status from CTU main system | Authorized CTU source / verified School Admin process | Source-inspected reconciliation draft; minimum in-person verification lane implemented and tested in isolation (default-off, 26 Nov 2026); CTU integration not implemented; workflow approval pending |
+| WF-05.05 | Complete Student Semester Onboarding — Semester Academic Information Setup | Student (own Active semester); School Admin for in-person corrections/verified gap | **Workflow ID adopted for documentation (R-03)**; individual workflow Human Approval unchecked; Steps 1–4, Pending Verification, the atomic finalization and the Student dashboard boundary (WF11-D17) implemented and tested in isolation (default-off, 26 Nov 2026); permission governance proposal pending; not operationally accessible |
 
 #### WF-06  Clearance Management
 
 | Workflow ID | Proposed workflow | Actor | Status |
 | --- | --- | --- | --- |
-| WF-06.01 | Request clearance | Not yet inspected | Draft |
-| WF-06.02 | Verify clearance eligibility and requirements | Not yet inspected | Draft |
+| WF-06.01 | Request clearance | System at onboarding finalization; Student owns view (legacy title retained) | Source-inspected reconciliation draft; minimum clearance creation at finalization implemented and tested in isolation (default-off, 26 Nov 2026); signing not implemented; workflow approval pending |
+| WF-06.02 | Verify clearance eligibility and requirements | Authorized service and assigned signatories | Source-inspected reconciliation draft; previous-clearance eligibility, verified gaps and requirement derivation implemented and tested in isolation (default-off, 26 Nov 2026); workflow approval pending |
 | WF-06.03 | Review and decide assigned clearance items | Not yet inspected | Draft |
 | WF-06.04 | Track clearance progress and decisions | Not yet inspected | Draft |
 | WF-06.05 | Generate an authorized clearance PDF | Not yet inspected | Draft |
@@ -104,14 +115,14 @@ Index only. Actor and status are documented here; detailed specifications are in
 
 | Workflow ID | Proposed workflow | Actor | Status |
 | --- | --- | --- | --- |
-| WF-07.01 | Verify academic-period fee eligibility | Not yet inspected | Draft |
-| WF-07.02 | Assess organizational fee obligation | Not yet inspected | Draft |
+| WF-07.01 | Verify academic-period fee eligibility | Verified eligibility service; Treasurer read as permitted | Source-inspected reconciliation draft; assessment eligibility rules used by onboarding implemented and tested in isolation (default-off, 26 Nov 2026); workflow approval pending |
+| WF-07.02 | Assess organizational fee obligation | System at onboarding finalization; School Admin configures fee | Source-inspected reconciliation draft; semester fee rate source (Draft/approval, default-off, HDAC-gated) implemented and tested in isolation; obligation snapshot at onboarding finalization implemented and tested in isolation (default-off, 26 Nov 2026); no payment or receipt; workflow approval pending |
 | WF-07.03 | Record and validate payments | Not yet inspected | Draft |
 | WF-07.04 | Generate and view authorized receipts | Not yet inspected | Draft |
 | WF-07.05 | Record and categorize expenses | Not yet inspected | Draft |
 | WF-07.06 | View balances, payment status, and history | Not yet inspected | Draft |
 | WF-07.07 | Prepare authorized financial reports | Not yet inspected | Draft |
-| WF-07.08 | Process returning, transferee, and newcomer scenarios | Not yet inspected | Draft |
+| WF-07.08 | Process returning, transferee, and newcomer scenarios | School Admin verified gap; Student/Finance authorized scope | Source-inspected reconciliation draft; returning/newcomer/transferee onboarding rules implemented and tested in isolation (default-off, 26 Nov 2026); workflow approval pending |
 
 #### WF-08  Group Rating
 
@@ -148,7 +159,7 @@ Implementation record: [WF-08 Group Peer Rating implementation](group_a/WF-08_Gr
 
 | Workflow ID | Proposed workflow | Actor | Status |
 | --- | --- | --- | --- |
-| WF-11.01 | Manage authorized academic-period settings | Not yet inspected | Draft |
+| WF-11.01 | Manage authorized academic-period settings | School Admin via effective HDAC operational permissions; Super Admin via genuine Admin inheritance | Source-inspected reconciliation draft; planning approved; restricted Draft management and lifecycle/correction/history code implemented and tested in isolation (all default-off, 25 Nov 2026); academic configuration foundation (courses, subjects, sections, curricula, offerings, instructor assignments) implemented and tested in isolation, offering and approved-fee prerequisites now real; semester fee configuration implemented but refused at runtime until the `finance.fee_schedule.manage` Admin overlay is reviewed; read-only current period (FR-ACA-07) and actionable readiness implemented; all switches off, nothing applied to `ctug_workspace`; closure, Active-edit and historical-correction impact now evaluated from real participation/clearance/obligation counts and the WF11-D14 evidenced historical participation correction implemented and tested in isolation (26 Nov 2026); consolidated permission governance proposal (items A–E) awaiting review; workflow Human Approval pending |
 | WF-11.02 | Manage system operational settings | Not yet inspected | Draft |
 | WF-11.03 | Configure services within authorized boundaries | Not yet inspected | Draft |
 | WF-11.04 | Review operational configuration changes | Not yet inspected | Draft |
@@ -190,6 +201,14 @@ Each flow has a consistent header, main flow, alternative flow, errors, links an
 | Evidence and approval | Record verification level; do not tick Approved without the project owner |
 
 Original reusable-template intent retained: purpose/scope, actors/permissions, trigger/preconditions, postconditions, requirement/data traceability, acceptance/testing, approval and version must be confirmed during each flow’s inspection. For **unstarted** entries, the AI Agent Guidelines Checklist is **Inspect → Reconcile → Approve → Implement → Test → Commit**; all stages and the distinct Human Approval stay unchecked until separately evidenced. Historical checklists in already started workflows are not altered.
+
+**Development-complete rule (24 November 2026, permanent).** A workflow is not development-complete until its backend API, frontend interface, authorized routes, exact permissions and development availability are integrated and verified. Development availability is declared once, as a `Feature` entry in `backend/config/dev_features.py` (backend env gate, frontend build flags, launch modes, dependencies, prerequisites); `.\Start-CTUG-LAN.ps1` then provides it on the normal development database without launcher edits. Server-side permission, Active Role and service-state checks remain the authority. Launcher availability is not production activation, and protected governance operations stay separately gated.
+
+**Email evidence (24 November 2026, local development):** live checks used the real views and the real Gmail SMTP backend on a disposable replica, with every recipient a +alias of the owner-approved test inbox. Gmail SMTP accepted:
+- WF-01.01 Student registration OTP, WF-01.02 Instructor registration OTP and WF-01.05 password-recovery OTP; no account was created before OTP verification, and an unknown address received no email;
+- WF-02.03/02.04 approval and rejection notifications, individual and bulk, each delivered by the outbox worker as a separate email.
+
+Acceptance by Gmail is recorded separately from inbox arrival, which the owner confirms. Human Approval fields are unchanged.
 
 ### Group A - Core System Workflows
 
@@ -976,6 +995,8 @@ Next flow: WF-02.01. Do not start until Approved is ticked.
 - R-17 UI design. The panel follows PATTERNS §6 (table, muted dates, labelled filters, overflow-x-auto) and §5 states. Gaps: loading and empty states lack the aria-live pattern of §5.1; the decision dialog is out of scope; no name column.
 
 **Implementation basis:** On 17 November 2026 the owner approved P-01 to P-08 and decided D-31 (mount only the read-only list behind an independent switch, off by default), D-32 (applicant name and email-verification state; no email address or sensitive registration data), D-33 (server-side search, filters and sort; 20 per page; stable oldest-first default; accurate next-page flag), D-34 (list eligible legacy Pending applications marked "No email proof on record"; missing proof is never verified or approval-eligible), D-35 (keep excluding anomalous rows, document the limitation and track count-only visibility as a follow-up; never hide valid Pending applications) and D-36 (separate 60-per-minute per-account listing limit). Additional owner conditions: reuse the existing services, evaluator, API patterns and components; no parallel access control; navigation follows the backend's effective-permission result, never role names; read-only; no tables, migrations or ERD changes; registration, authentication, session and CSRF behavior preserved; isolated test data only. Files changed:
+
+**Amendment (24 November 2026, owner-directed):** D-32 is amended so the pending list also returns `email` (the address on file, or null), and the queue shows an Email column in place of the Email proof column and filter. `email_verified` stays in the response, and the `proof` query parameter stays supported but is no longer offered in the UI. Hashes, tokens, verification evidence details and reviewer data remain excluded. The list is also served in LAN mode over plain HTTP, so addresses are visible on that network. Original decisions and approval records above are unchanged.
 - backend/apps/accounts/registration_review_api.py. PendingRegistrationRequestsView: own review_gate_open() (list gate, or the existing decision-gate pair used by the isolated review URLconfs); strict single-valued page, status, q, role, proof and sort; up to 5 search terms, each matching School ID prefix or any name part (ORM lookups, wildcards literal); proof annotation (email, email_verified_at and email_verified_address present and the address equal to the current email, case-insensitive); allowlisted sorts with account_id tie-breaker; 21-row look-ahead for has_next; select_related requested_role and profile (constant query count). New ReviewListThrottle (60/min keyed by the session account; address only for anonymous callers). RegistrationReviewAPI: gate check moved to review_gate_open(); DatabaseError now returns 503 review_unavailable for every review view (status code unchanged, error code corrected). Eligibility filter unchanged.
 - backend/config/urls.py. Adds only path('api/v1/admin/registration-requests/', PendingRegistrationRequestsView.as_view()).
 - backend/config/settings.py. WORKSPACE_REGISTRATION_REVIEW_LIST_ENABLED from the environment, "1" only; default off.
@@ -1046,6 +1067,14 @@ Depends on: WF-01.01 and WF-01.02 (create Pending accounts, profiles and email p
 Feeds: WF-02.02 (open one application for review), WF-02.03 (approve), WF-02.04 (reject); each remains unmounted and separately gated. WF-12 (read events, if D-17 later requires them). FU-02.01-A (count-only anomaly visibility).
 
 Traceability: SRS v1 UC-02 (precondition: reviewer sees eligible Pending applications), FR-REG-02, FR-AUTH-03, FR-ADM-06; Use Case Specification v0.4.1 ACT-SA-01 and UC-D03; ERD tables accounts, users, roles, account_roles, role_permissions, account_permissions (no change).
+
+##### 23 November 2026 implementation checkpoint
+
+Existing Pending Student/Instructor list is reused with real authorized backend queries, search, category/proof filters, sort, pagination and loading/empty/error states. The normal read gate and paired frontend flag remain default off. No applicant records were created in the development database. Synthetic tests cover School Admin and Technical Super Admin in its own context, ordinary-role denials and role switching.
+
+Current status: implemented read integration; normal read gates remain off pending safe activation. Existing isolated mutations are not declared fully operational. Evidence and exact observed failures/counts: [23 November verification](../../testing/TEST_RESULTS.md#23-november-2026--wf-02-dashboard-integration). API contract: [verified Account Management API](../../api/AR-6C-registration-review-api-contract-proposal.md#0-verified-wf-02-implementation--23-november-2026). No schema change or development-database migration in this task. Production/real-data shared-HTTP use remains blocked.
+
+The existing AI Agent Guidelines Checklist (Inspect → Reconcile → Approve → Implement → Test → Commit) and historical human approvals below are preserved. No new Human Approval is recorded for this checkpoint. Git: local integration commit on ronald, parent d9b58da; resolve its hash with git log --oneline -- docs/DEVELOPMENT_STATUS.md. No push.
 
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
@@ -1172,6 +1201,14 @@ Feeds: WF-02.03 (approve) and WF-02.04 (reject) — both stay unmounted and sepa
 
 Traceability: Use Case Specification v0.4.1 ACT-SA-02 ("Validate email proof and Student/Instructor eligibility using approved evidence; OTP alone does not prove enrollment/employment") and UC-D03 step 1; SRS v1 UC-02 and FR-ADM-06; SRS v0.4 draft definitions of "Approved account" and "Verified academic eligibility"; ERD tables accounts, users, roles, account_roles (read only; no change).
 
+##### 23 November 2026 implementation checkpoint
+
+Existing minimized applicant detail and current-address email evidence are reused. The server now reports X-Workspace-Available-Actions on successful details; controls require that hint, the exact session permission and the separate mutation build flag. Missing/empty headers hide actions. Normal applicant detail has no mounted decision endpoints. Institutional eligibility still requires the approved external attestation.
+
+Current status: implemented read integration; normal read gates remain off pending safe activation. Existing isolated mutations are not declared fully operational. Evidence and exact observed failures/counts: [23 November verification](../../testing/TEST_RESULTS.md#23-november-2026--wf-02-dashboard-integration). API contract: [verified Account Management API](../../api/AR-6C-registration-review-api-contract-proposal.md#0-verified-wf-02-implementation--23-november-2026). No schema change or development-database migration in this task. Production/real-data shared-HTTP use remains blocked.
+
+The existing AI Agent Guidelines Checklist (Inspect → Reconcile → Approve → Implement → Test → Commit) and historical human approvals below are preserved. No new Human Approval is recorded for this checkpoint. Git: local integration commit on ronald, parent d9b58da; resolve its hash with git log --oneline -- docs/DEVELOPMENT_STATUS.md. No push.
+
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
 AI Agent Checklist: ☒ Inspected   ☒ Reconciled   ☒ Approved   ☒ Implemented   ☒ Tested   ☒ Committed
@@ -1202,10 +1239,10 @@ Next flow: WF-02.03. Do not start until Approved is ticked.
 | Field | Definition |
 | --- | --- |
 | Actor / required permission | School Admin (Normal Administrator): an approved, active, non-staff, non-superuser account with an active Admin role assignment and the exact effective permission accounts.registration_requests.approve (catalogue v2: SCHOOL scope, bound to Admin only). Technical Super Admin (Super Administrator) only through effective permissions, that is while also holding Admin (v2 contract Admin + Technical Super Admin); the Technical Super Admin role has no registration binding of its own. No role-name bypass; Django is_staff/is_superuser confer nothing; requested_role never authorizes. |
-| Trigger | From the WF-02.02 applicant detail, a reviewer who has completed the required checks selects Approve application and confirms. |
+| Trigger | Individually from the WF-02.02 applicant detail, or as a confirmed bulk approval of explicit IDs from the pending-applications list. For bulk approval the reviewer confirms eligibility checks for every selected applicant. |
 | Preconditions | Valid Workspace session and CSRF token (WF-01.03, WF-01.06); accounts and access_control services active and the Admin approve grant active; approval reachable only in an approved release mode (D-46); the application still eligible (Pending, inactive, not staff or superuser, reviewed_by and reviewed_at empty, requested role active Student or Instructor, no assigned role, not the reviewer); email ownership verified (D-44); institutional eligibility confirmed by the reviewer (D-45). |
-| Result | In one transaction: request_status Approved, is_active true, reviewed_by and reviewed_at set, rejection_reason cleared, exactly one account_roles row for the requested base role (assigned_by the reviewer), and one access_audit_logs record (account.registration.approve) with before/after state and the reviewer's eligibility attestation (D-45). The application leaves the WF-02.01 queue and its WF-02.02 page reports it as no longer pending. Any notification is sent only after commit and never decides the approval (D-49). |
-| Status | Owner-approved 17 November 2026 (P-01 to P-09; D-44 to D-51; the narrow audit-contract authorization D-52; the bulk decision D-53). Implemented and tested 18 November 2026: verified email (D-44) and the reviewer's attestation (D-45) are enforced in the locked transaction and recorded in the existing approval audit; the approve body is the attestation only; policy refusals are 409; the WF-02.02 detail has an approval section with an accessible confirmation dialog behind its own build switch (off by default). Approval stays reachable only in the loopback local review mode and the sandbox (D-46); config.urls, the release safeguard, P1–P4, the executor and the writer boundary are unchanged. Committed locally on ronald (b974087), not pushed. Human Approval recorded by the owner (Ronald C. Arias, November 18, 2026) after reviewing the finished implementation, with the ninth bulk-test change and the WF-02.03-only baseline lint exception accepted. |
+| Result | In one transaction: request_status Approved, is_active true, reviewed_by and reviewed_at set, rejection_reason cleared, exactly one account_roles row for the requested base role (assigned_by the reviewer), one access_audit_logs record (account.registration.approve) with before/after state and the reviewer's eligibility attestation (D-45), and one encrypted Pending notification outbox row linked to that audit. The application leaves the WF-02.01 queue and its WF-02.02 page reports it as no longer pending. A queued notification is not a delivered email; the existing worker processes delivery after commit. |
+| Status | Owner-approved 17 November 2026 (P-01 to P-09; D-44 to D-51; the narrow audit-contract authorization D-52; the bulk decision D-53). Implemented and tested 18 November 2026: verified email (D-44) and the reviewer's attestation (D-45) are enforced in the locked transaction and recorded in the existing approval audit; the approve body is the attestation only; policy refusals are 409; the WF-02.02 detail has an approval section with an accessible confirmation dialog behind its own build switch (off by default). Approval stays reachable only in the loopback local review mode and the sandbox (D-46); config.urls, the release safeguard, P1–P4, the executor and the writer boundary are unchanged. Committed locally on ronald (b974087), not pushed. Human Approval recorded by the owner (Ronald C. Arias, November 18, 2026) after reviewing the finished implementation, with the ninth bulk-test change and the WF-02.03-only baseline lint exception accepted. Current notification and bulk implementation status is documented in the addendum below; it does not change this approval record or release the protected routes. |
 
 **Inspection basis:** On 17 November 2026 the owner requested Inspect and Reconcile of WF-02.03 only (no implementation, no WF-02.04). Branch ronald at fa525a1 (5e7a2c6 WF-02.02, fa525a1 its Human Approval), 2 commits ahead of origin/ronald, working tree clean. Prerequisites verified: WF-02.01 and WF-02.02 Human Approvals recorded (Ronald C. Arias, November 17, 2026). Inspected read-only:
 - Backend: accounts/registration_review.py (_decide, approve_registration), registration_review_api.py (ApproveRegistrationRequestView, require_actor, ReviewBurstThrottle, error mapping), registration_review_urls.py, config/urls.py, config/review_local_settings.py and review_local_urls.py, config/review_sandbox_*.py, registration_notifications.py, registration_outbox.py, outbox_models.py, outbox_worker.py and process_registration_outbox, access_control/services.py, audit.py, writer_boundary.py, executor/client.py, engine.py and protocol.py, and every registration-review release command (P1 metadata, P2 inactive bindings, P3A readiness, P3B recovery test-only, P3C operational gate, P3D transition candidate, P3E release gates, P4 local release).
@@ -1301,6 +1338,14 @@ Feeds: WF-01.03 (the approved account can sign in), WF-04 (profile of the approv
 
 Traceability: SRS v1 and v0.4 UC-02 and AT-02; FR-AUTH-03; Use Case Specification v0.4.1 ACT-SA-03 and UC-D03 (including "Unverified legacy Pending account … refuse"); ERD tables accounts, account_roles, access_audit_logs, registration_notification_outbox (no change).
 
+##### 23 November 2026 implementation checkpoint
+
+Existing locked approval, current-address mailbox proof, exact eligibility attestation, initial Student/Instructor base-role assignment and audit behavior are retained. No normal approve route is mounted. Action availability is now confirmed by the backend route/gate/permission checks; the protected executor remains unavailable for this UI path. Tests exercise isolated approval and read integration, not live approval or privileged provisioning.
+
+Current status: implemented read integration; normal read gates remain off pending safe activation. Existing isolated mutations are not declared fully operational. Evidence and exact observed failures/counts: [23 November verification](../../testing/TEST_RESULTS.md#23-november-2026--wf-02-dashboard-integration). API contract: [verified Account Management API](../../api/AR-6C-registration-review-api-contract-proposal.md#0-verified-wf-02-implementation--23-november-2026). No schema change or development-database migration in this task. Production/real-data shared-HTTP use remains blocked.
+
+The existing AI Agent Guidelines Checklist (Inspect → Reconcile → Approve → Implement → Test → Commit) and historical human approvals below are preserved. No new Human Approval is recorded for this checkpoint. Git: local integration commit on ronald, parent d9b58da; resolve its hash with git log --oneline -- docs/DEVELOPMENT_STATUS.md. No push.
+
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
 AI Agent Checklist: ☒ Inspected   ☒ Reconciled   ☒ Approved   ☒ Implemented   ☒ Tested   ☒ Committed
@@ -1334,10 +1379,10 @@ Next flow: WF-02.04. Do not start until Approved is ticked.
 | Field | Definition |
 | --- | --- |
 | Actor / required permission | School Admin (Normal Administrator): an approved, active, non-staff, non-superuser account with an active Admin role assignment and the exact effective permission accounts.registration_requests.reject (catalogue v2: "Reject school registration", SCHOOL scope, GOV grant protection, default binding Admin only). Technical Super Admin (Super Administrator) only through effective permissions while also holding Admin; that role has no registration binding of its own. Account-level Deny wins over role grants; no role-name bypass; Django is_staff/is_superuser confer nothing. |
-| Trigger | From the WF-02.02 applicant detail, a reviewer selects Reject application, chooses one fixed rejection reason and confirms. |
+| Trigger | Individually from the WF-02.02 applicant detail, or as a confirmed bulk rejection of explicit IDs from the pending-applications list using one fixed rejection reason for the batch. |
 | Preconditions | Valid Workspace session and CSRF token (WF-01.03, WF-01.06); accounts and access_control services active and the Admin reject grant active; rejection reachable only in an approved release mode (D-62); the application eligible (Pending, inactive, not staff or superuser, reviewed_by and reviewed_at empty, requested role active Student or Instructor, no assigned role, no direct permission rows, no other audit or framework history referencing it, not the reviewer); the durable notification outbox available (D-54). Email-ownership proof and the D-45 attestation are approval requirements and are NOT rejection preconditions (D-55). |
 | Result | In one transaction: an append-only access_audit_logs record (account.registration.reject) with no applicant identity beyond the internal account_id (old {account_id, Pending, inactive}; new {account_id, Rejected, inactive, rejection_code, account_deleted: true}; target NULL; the reviewer as actor), one encrypted notification outbox row bound to that audit record, and the deletion of the applicant's users (profile) and accounts rows (credentials, email, email proof and reset fields with them). After commit the outbox worker delivers the rejection email using the audit snapshot (D-54). The School ID and email become free for an ordinary new registration (WF-01.01/01.02) that starts again as a new Pending application. No account reuse (D-61). |
-| Status | Inspected and reconciled 18 November 2026; stage 1 and stage 2 owner-authorized the same day. Implemented and tested 18 November 2026 (uncommitted work committed locally on ronald, not pushed): the durable outbox and v2 template are mandatory (D-54); a verified, deliverable recipient is required, so no-email rejection is refused (D-55 revised); conflicts are fixed 409s and stale targets 404 (D-58); success reports the email as queued; the rejection section is behind its own switch (off); the encrypted recipient is erased in the same lease-fenced update that makes a notification Delivered or Dead (D-57); legacy reapplication is disabled in the executor settings (D-61, partial); local review mode and the sandbox enable the outbox with in-memory mail only (D-62). Rejection stays out of config.urls; production stays blocked. Committed locally as fac37a9. Human Approval recorded by the owner (Ronald C. Arias, November 18, 2026) for completed local development after reviewing the finished implementation, the reported test results and the WF-02.04-only baseline lint exception; it does not authorize production release. |
+| Status | Inspected and reconciled 18 November 2026; stage 1 and stage 2 owner-authorized the same day. Implemented and tested 18 November 2026 (uncommitted work committed locally on ronald, not pushed): the durable outbox and v2 template are mandatory (D-54); a verified, deliverable recipient is required, so no-email rejection is refused (D-55 revised); conflicts are fixed 409s and stale targets 404 (D-58); success reports the email as queued; the rejection section is behind its own switch (off); the encrypted recipient is erased in the same lease-fenced update that makes a notification Delivered or Dead (D-57); legacy reapplication is disabled in the executor settings (D-61, partial); local review mode and the sandbox enable the outbox with in-memory mail only (D-62). Rejection stays out of config.urls; production stays blocked. Committed locally as fac37a9. Human Approval recorded by the owner (Ronald C. Arias, November 18, 2026) for completed local development after reviewing the finished implementation, the reported test results and the WF-02.04-only baseline lint exception; it does not authorize production release. Current mandatory notification and bulk implementation status is documented in the addendum below and does not alter this approval or production release status. |
 
 **Inspection basis:** On 18 November 2026 the owner requested Inspect and Reconcile of WF-02.04 only (no implementation, no WF-02.05). Branch ronald at 1615d8e (b974087 WF-02.03, 1615d8e its Human Approval), 4 commits ahead of origin/ronald, not pushed. Prerequisites verified: WF-02.01, WF-02.02 and WF-02.03 Human Approvals recorded (Ronald C. Arias, November 17, 17 and 18, 2026). Working tree: only this catalogue modified, holding another editor's uncommitted drafts (header text, WF-05 to WF-11.01, the 0.3.8 change-log row and the standardized WF-02.04 footer lines), all preserved. Inspected read-only:
 - Backend: accounts/registration_review.py (_decide reject path, _delete_rejected_registration, REJECTION_CODES), registration_review_api.py (RejectRegistrationRequestView), registration_review_urls.py, config/urls.py, review_local_settings/urls, review_sandbox_*, registration_outbox.py, outbox_models.py, outbox_crypto.py, outbox_worker.py, registration_email_templates.py, registration_notifications.py, registration_staging.py, reapplication.py and reapplication_api.py, registration_bulk.py, access_control/audit.py, executor client, protocol, engine and schema.py (writer triggers), catalogue v2_0.json.
@@ -1457,6 +1502,14 @@ The following content is retained verbatim from the original sample use case for
 | Postcondition | Rejected applicant cannot use the rejected registration; normal fresh registration is possible, including reuse of the School ID/email when permitted by the approved deletion workflow. |
 | Verification | Tests cover authorized rejection, denial to unauthorized actors, notification behavior, deletion, and fresh registration; privacy/audit handling requires explicit approval. |
 
+##### 23 November 2026 implementation checkpoint
+
+Existing rejection reason allowlist, encrypted outbox snapshot and transactional rejection/deletion are retained. Notification success means queued, not delivered. Rejected registration data are deleted only if the existing dependency checks permit; normal registration may reuse the ID/email where policy permits. No normal reject route is mounted, no rejected-account reactivation exists, and local review remains locmem-only. Outbox/template readiness is required before advertising rejection; target/key readiness is rechecked by the service.
+
+Current status: implemented read integration; normal read gates remain off pending safe activation. Existing isolated mutations are not declared fully operational. Evidence and exact observed failures/counts: [23 November verification](../../testing/TEST_RESULTS.md#23-november-2026--wf-02-dashboard-integration). API contract: [verified Account Management API](../../api/AR-6C-registration-review-api-contract-proposal.md#0-verified-wf-02-implementation--23-november-2026). No schema change or development-database migration in this task. Production/real-data shared-HTTP use remains blocked.
+
+The existing AI Agent Guidelines Checklist (Inspect → Reconcile → Approve → Implement → Test → Commit) and historical human approvals below are preserved. No new Human Approval is recorded for this checkpoint. Git: local integration commit on ronald, parent d9b58da; resolve its hash with git log --oneline -- docs/DEVELOPMENT_STATUS.md. No push.
+
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
 AI Agent Guidelines Checklist: ☒ Inspect   ☒ Reconcile   ☒ Approve   ☒ Implement   ☒ Test   ☒ Commit
@@ -1483,6 +1536,14 @@ Evidence level: Code-verified and automated-test verified, 18 November 2026 (bra
 - Not verified: an interactive run in local review mode or the sandbox against a running server (covered by settings and service tests), the second-server executor harness, and production deployment.
 
 Human Approval: ☒ Approved by: Ronald C. Arias  Date: November 18, 2026
+
+#### WF-02.03 / WF-02.04 — Current notification and bulk-decision implementation addendum
+
+- **Durable notification integration:** A successful individual or bulk approval/rejection now requires the existing durable outbox, a usable active encryption key and a valid recipient. The decision, its individual audit record, and one encrypted notification row are committed atomically. Approval no longer falls back to best-effort email. Rejection preserves the notification payload before deleting the registration account and profile, so deletion cannot remove the outbox row. A response of `notification: queued` means only that the row was created, not that email was delivered.
+- **Delivery states:** Existing worker states are `Pending`, `Leased`, `Retry`, `Delivered`, and `Dead`. `Delivered` means the worker completed delivery; `Dead` is terminal failure; transient delivery failures remain retryable under the worker's existing policy. No UI/API decision response claims SMTP delivery. Local tests use the in-memory email backend; live SMTP delivery is not verified.
+- **Bulk interface and processing:** The existing Pending Applicants table supports row selection, Select All on Current Page, Clear Selection, selected count, and Bulk Approve/Bulk Reject confirmations. Bulk requests contain explicit unique account IDs only, are capped at 20, and are processed independently through the existing locked single-applicant decision service. Current authority is rechecked per item; each completed decision has its own audit and notification row. Responses distinguish Approved/Rejected, Skipped, Failed, and Unconfirmed outcomes without applicant personal data. An uncertain outcome stops the batch and is never automatically retried.
+- **Access and gates:** School Admin requires the exact effective action permission and active Admin assignment. Technical Super Admin is authorized only through the same effective inherited grant with its active Admin assignment; no role-name bypass exists. Protected targets, Student/Instructor contexts, CSRF, session, service, audit, and writer checks remain in force. The bulk endpoint remains unmounted from `config.urls`; backend and frontend bulk gates default off. Approval/rejection routes remain detached from the normal URL configuration and their UI/build gates remain off by default.
+- **Evidence and limits:** Focused isolated MySQL verification passed: 78/78 API/approval/bulk tests, 36/36 notification/outbox/review tests, and 6/6 dashboard action-availability integration tests. Focused frontend tests passed 47/47, applicant-review browser tests 22/22 (including enabled-gate approval and rejection UI flows), and the production build passed. Tests use synthetic data; no real registration records were changed and no SMTP messages were sent. This addendum records source implementation and automated verification only; it is not local activation, live authenticated decision verification, production readiness, or a new Human Approval. The workflow IDs and prior Human Approval fields above are unchanged.
 
 Next flow: WF-02.05. Do not start until Approved is ticked.
 
@@ -1622,6 +1683,14 @@ Feeds: WF-01.03 (an inactive account cannot sign in), WF-02.06 (status history),
 
 Traceability: SRS v0.4/v1 FR-AUTH-03, FR-ADM-02 to FR-ADM-06 and the last-effective Super Admin rule; Use Case Specification v0.4.1 ACT-SA-05; catalogue v2 accounts.school_accounts.read/suspend/activate; ERD tables accounts, account_roles, access_audit_logs and django_session (no change).
 
+##### 23 November 2026 implementation checkpoint
+
+Normal application now mounts only the existing school-account directory/detail reads, behind independent WORKSPACE_ACCOUNT_DIRECTORY_ENABLED and VITE_WORKSPACE_ACCOUNT_DIRECTORY_ENABLED switches (both default off). The existing isolated status gate also opens reads. Search, status filtering and pagination are retained; protected administrator/governance/framework targets and the viewer remain excluded. Suspend/activate stay unmounted in normal routes and separately gated in isolated profiles; locked state validation, audit, session revocation and executor refusal are unchanged.
+
+Current status: implemented read integration; normal read gates remain off pending safe activation. Existing isolated mutations are not declared fully operational. Evidence and exact observed failures/counts: [23 November verification](../../testing/TEST_RESULTS.md#23-november-2026--wf-02-dashboard-integration). API contract: [verified Account Management API](../../api/AR-6C-registration-review-api-contract-proposal.md#0-verified-wf-02-implementation--23-november-2026). No schema change or development-database migration in this task. Production/real-data shared-HTTP use remains blocked.
+
+The existing AI Agent Guidelines Checklist (Inspect → Reconcile → Approve → Implement → Test → Commit) and historical human approvals below are preserved. No new Human Approval is recorded for this checkpoint. Git: local integration commit on ronald, parent d9b58da; resolve its hash with git log --oneline -- docs/DEVELOPMENT_STATUS.md. No push.
+
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
 AI Agent Guidelines Checklist: ☒ Inspect   ☒ Reconcile   ☒ Approve   ☒ Implement   ☒ Test   ☒ Commit
@@ -1652,6 +1721,37 @@ Evidence level: Code-verified and automated-test verified in the disposable test
 - Stage 3B: local commit f476294; before it the focused suites 367/367, `git diff --check` clean, check and migration check clean. Read-only verification of ctug_workspace (recorded above under stage 3B): target, release, receipts, operator and companion preconditions pass; no school-account rows; verify refuses as expected before metadata; P4 compensation preview available; checksums unchanged.
 - Stage 3C: governed provisioning of ctug_workspace (recorded above): metadata CREATED, bindings CREATED, activate ACTIVATED, verify VERIFIED after each phase and at the end; 3 permissions, 3 active Admin bindings, 9 receipts; everything outside the three codes unchanged; compensation preview AVAILABLE. New isolated test test_stage3c_role_coverage_school_admin_deny_and_protected_writer (committed as 85212e4 after the owner's review; focused suites 412/412 before that commit): after the real release and all phases, Admin and Admin+Technical Super Admin hold exactly the three codes; Technical Super Admin alone, Student, Instructor, Treasurer and Student+Treasurer hold none (effective set and has_permission); a School Admin's own Deny on read removes only read and not suspend, and does not affect another Admin; with the protected writer enabled a suspension is refused with WriterBoundaryUnavailable, the target stays active and no audit is written. test_wf0205_school_accounts_provisioning 7/7. Security regression (broader run required because protected authorization state changed): all 84 accounts and access_control test modules, including authentication, session security, the protected writer and executor, the registration-review governance (P1–P4) and the release safeguards, 1780/1780 OK (0 failures, 0 errors, 0 skipped, no timeouts; 566.8 s; 1779 before plus the new stage 3C test). `manage.py check`: no issues. `makemigrations --check --dry-run`: no changes detected. Frontend not affected in stage 3C (no frontend file changed); stage 3 frontend results and the lint exception stand.
 - Not verified: a live status change, P4 compensation and any destructive rollback against ctug_workspace (deliberately not run), the protected executor path, production.
+
+**MT-02 Account Directory revision (2 Dec 2026, implemented locally; no schema change).** The approval above covers the
+original WF-02.05 stage only; this revision has no Human Approval yet.
+- **Layout.** Two mini-feature buttons, **Student** and **Instructor** (the Academic Configuration design), replace the
+  combined list.
+  - Student table: CTU-G ID, Full Name, Class Section, Roles, Status, Actions.
+  - Instructor table: CTU-G ID, Full Name, Roles, Status, Actions.
+  - **View** opens the existing detail; status actions and authorization are unchanged.
+- **API.** `GET api/v1/admin/school-accounts/?category=student|instructor`. Without `category` the original contract is
+  unchanged. Accounts are categorized by their actual active Student or Instructor role assignments, never by a role
+  context; an account holding both appears in both tables as the same record. The response adds `category` and
+  `unclassified_count`. For Students it also adds `current_semester` and `class_section` `{state, name}`.
+- **Class Section** comes from the finalized participation in the Active semester only: `enrolled` (its Class Section),
+  `no_section` (finalized without one, Irregular), `not_enrolled`, or `unavailable` (no Active semester, so an earlier
+  section is never shown as current). It is read only and never inferred.
+- **Roles** lists every active assigned role name, including permitted custom roles, read only.
+- **Search, filter and pages.** Search covers the CTU-G ID prefix and name, and Class Section in the Student table
+  only. Status filtering and pagination run on the server within the selected table. Roles and Class Sections are read
+  for the whole page in constant queries.
+- **Visibility (MT-02.01, 4 Dec 2026; supersedes the earlier administrator exclusion):** every Approved, non-framework
+  account is listed under each of the Student and Instructor roles it holds, including accounts that also hold Admin,
+  Technical Super Admin, Treasurer, SSG Advisor or custom roles, and the signed-in reviewer's own account. Pending,
+  Rejected and framework (Django staff/superuser) accounts are never listed. Each table has one row per account.
+- **Visibility is not authority (D-71 unchanged):** the detail and status history of an administrator, governance or own
+  account are readable, but the detail reports `protection` (`privileged_account` or `own_account`), Django advertises
+  no status action for it, and the page shows a read-only note instead of Deactivate/Reactivate or assisted recovery.
+  The suspend/activate and assisted-recovery services still refuse such accounts inside their locks
+  (`protected_account`, `privileged_account`, `own_account`).
+- **Accounts holding neither role** are counted and named in a notice, never silently dropped. A read-only aggregate
+  check of `ctug_workspace` on 2 Dec 2026 found 3 eligible accounts (2 Student, 1 Instructor, 0 holding neither), so
+  there is no classification blocker.
 
 Human Approval: ☒ Approved by: Ronald C. Arias  Date: November 18, 2026
 
@@ -1759,6 +1859,14 @@ Full WF-02 category regression plan (mandatory after implementation, before WF-0
 - Frontend: `npm test` (all unit suites), `npm run test:registration-ui` (all browser suites at 360, 768, 1024 and 1440px in light, dark and system themes, including the account-directory suite), `npm run build`, `npm run lint`. Lint baseline exceptions are reported separately; the WF-02.05 exception does not carry over (D-78). Flaky or timed-out browser tests are reported as such.
 - Read-only checks over ctug_workspace (GET only, rolled back, checksums unchanged), as in WF-02.05 stage 3C.
 
+##### 23 November 2026 implementation checkpoint
+
+Normal application now mounts the existing minimized account history read behind the directory gate and exact accounts.school_accounts.read permission, with the same target exclusions as detail. Approval/status dates remain recorded values or null; only approval/deactivation/reactivation history is returned, newest first, with actor labels You/An administrator. No raw governance audit, private reasons or identities are exposed. This is read integration only; protected operations and release approval remain outstanding.
+
+Current status: implemented read integration; normal read gates remain off pending safe activation. Existing isolated mutations are not declared fully operational. Evidence and exact observed failures/counts: [23 November verification](../../testing/TEST_RESULTS.md#23-november-2026--wf-02-dashboard-integration). API contract: [verified Account Management API](../../api/AR-6C-registration-review-api-contract-proposal.md#0-verified-wf-02-implementation--23-november-2026). No schema change or development-database migration in this task. Production/real-data shared-HTTP use remains blocked.
+
+The existing AI Agent Guidelines Checklist (Inspect → Reconcile → Approve → Implement → Test → Commit) and historical human approvals below are preserved. No new Human Approval is recorded for this checkpoint. Git: local integration commit on ronald, parent d9b58da; resolve its hash with git log --oneline -- docs/DEVELOPMENT_STATUS.md. No push.
+
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
 AI Agent Guidelines Checklist: ☒ Inspect   ☒ Reconcile   ☒ Approve   ☒ Implement   ☒ Test   ☒ Commit
@@ -1796,6 +1904,81 @@ Next flow: WF-03.01. Do not start until Approved is ticked.
 
 ### WF-03  Access Control Management
 
+**MT-03 Access Control Management revision (2 Dec 2026, implemented locally; no new Human Approval).** It reorganizes
+WF-03.01–03.04 and adds custom roles and a read-only catalogue. Every route stays in the isolated review URLconfs
+(`config.review_local_urls`, `config.review_sandbox_urls`), never `config.urls`, and every switch is default-off.
+- **Navigation (three levels).** One sidebar item, **Access control management** (view `access-control`), with five
+  mini-feature buttons (the Academic Configuration design): **Roles**, **Role assignments** (sub-tabs School Admin,
+  Ordinary roles, Custom roles), **Role permissions**, **Account overrides** (sub-tabs Allow (Grant), Deny and revoke) and
+  **Permission catalogue**. Each tab needs its exact permission code and its build flag. The former view ids
+  (`role-assignments`, `role-permissions`, `account-overrides`, `account-restrictions`, `permission-catalogue`)
+  still open their tab. WF-03.05 Access reviews and WF-03.06 Access audit logs stay under Security & audit.
+- **Roles.** System roles (Student, Instructor, Treasurer, Admin, Technical Super Admin, SSG Advisor) are protected and
+  read only. A Technical Super Admin holding `access_control.roles.custom.manage` (catalogue v2.4 candidate, see below)
+  creates a custom role (Role Name, Description), edits it, activates or deactivates it. A custom role starts with no
+  permissions. Names are unique ignoring case, spaces and punctuation; system and administrative names (for example
+  "School-Admin", "superuser") are reserved. A role is never deleted. Its name can change only while nothing references
+  it. Deactivation keeps assignments and bindings and ends the holders' sessions. The table shows type, status,
+  assigned accounts and active permissions, with search and status and type filters.
+- **Role assignments → Custom roles.** Table: CTU-G ID, Full Name, Assigned Roles, Status, Actions (**Manage**). Targets
+  are approved accounts holding an active Student or Instructor role. School Admin, Technical Super Admin (dormant
+  assignments included) and the actor's own account are refused. Each assign or revoke is one confirmed request with
+  the expected state and a fixed reason. It ends the target's sessions. The School Admin and ordinary-role (D-100)
+  assignments are unchanged: only the Django framework superuser grants or revokes Technical Super Admin, and Treasurer
+  and SSG Advisor still need appointment evidence.
+- **Role permissions.** A searchable role selector, a service selector and an assignment filter; permissions grouped by
+  service with Assigned / Not assigned indicators and protection markers (Governance · Protected, Not eligible for
+  custom roles, Restricted). One permission per confirmation with a fixed reason; there is no bulk path. A custom role
+  may receive only the ordinary (ORD) permissions that the reviewed catalogue default-binds to Student or Instructor
+  (owner decision 3). Governance and administration permissions can never be given to a custom role or by an override.
+- **Account overrides.** Allow (WF-03.03 role-scoped Grant) and Deny and revoke (WF-03.04), unchanged except for a fixed
+  reason. A custom role is accepted as a Grant scope only for eligible codes. An explicit Deny always takes precedence.
+- **Permission catalogue** (read only, `access_control.catalogue.read` plus the composite Technical Super Admin
+  profile, switch `WORKSPACE_PERMISSION_CATALOGUE_ENABLED`). Shows every permission with its service and status,
+  protection (governance, blocked, ordinary), custom-role eligibility, catalogue scope and readiness, and associated
+  roles. Search, service, status and protection filters.
+- **Audit.** Every change writes an access audit receipt with a fixed reason code (`assignment_change`,
+  `permission_change`, `access_review`, `policy_enforcement`, `account_status_change`, `correction`), never free
+  text. New actions: `role.custom.create`, `role.custom.update`, `role.custom.activate`, `role.custom.deactivate`.
+- **Authorization** is decided on every request by Django (direct API tests included): composite Technical Super Admin
+  (Admin + Technical Super Admin + the exact code), writer boundary, protected-executor refusal, lock order,
+  delegation policy (`ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED`) and expected-state checks.
+- **Permission governance.** `access_control.roles.custom.manage` is added by the pinned catalogue v2.4 delta
+  (`review_only/access_control_v2_4/`) under the owner's local-development authorization
+  (`docs/security/MT03_MT04_Owner_Local_Development_Authorization_2026-12-02.md`). Independent review stays **OPEN**.
+  The local-only command `provision_access_control_mt03_mt04_local_dev` binds it to Technical Super Admin and binds
+  `clearance.signatures.self.manage` to Instructor, Treasurer and Admin (their pinned catalogue defaults).
+- **Local activation (3 Dec 2026, owner-authorized maintenance window).** On `ctug_workspace` (local development
+  only): migrations `signatures.0001` and `clearance.0002` applied (ledger 43 → 45); the command above run by an Admin
+  actor without Technical Super Admin (+2 permissions, +4 bindings, +6 receipts); catalogue v2.5 provisioned (below).
+  The launcher (`Start-CTUG-LAN.ps1 -Local`) enables MT-03, MT-04 and the delegation only when its read-only database
+  prerequisite checks pass (fail-closed R1). **Status:** implemented, tested, migrated, provisioned and locally active
+  in LOCAL mode only; not in LAN mode or production; Human Approval and independent catalogue review remain open.
+- **Delegation (catalogue v2.5 candidate 2, custom roles only).** `access_control.delegate.clearance` is bound to
+  Technical Super Admin only. The local policy lets the Technical Super Admin grant or revoke exactly
+  `clearance.signatures.self.manage` on active custom roles. Predefined role bindings (Student, Instructor, Treasurer,
+  SSG Advisor, Admin, Technical Super Admin) and Allow/Deny account overrides of that code are refused through
+  delegation; every other code and service is refused. Owner record
+  `docs/security/MT03_V2_5_Owner_Local_Development_Authorization_2026-12-03.md`; independent review **OPEN**.
+- **Delegation extended (catalogue v2.6 candidate 1, provisioned 4 Dec 2026, LOCAL mode only).**
+  `access_control.delegate.academic` is now bound to Technical Super Admin as well (+1 permission, +1 binding,
+  +2 receipts; no migration). The local policy (launcher feature `mt03.ordinary_delegation_v26`) lets the Technical
+  Super Admin grant or revoke six self-service codes on the eligible predefined roles (Student, Instructor, per code)
+  and on active custom roles, and manage role-scoped Allow and Deny overrides of those codes for Student/Instructor
+  accounts. Explicit Deny wins. Reserved roles (Admin, Technical Super Admin), Treasurer and SSG Advisor, the actor's
+  own roles, governance and School Admin-structural codes stay refused; every management tab shows the server's
+  reason. Scope: `docs/security/MT03_V2_6_Consolidated_Approval_Package_2026-12-03.md`; owner record
+  `docs/security/MT03_V2_6_Owner_Local_Development_Authorization_2026-12-03.md`; independent review **OPEN**.
+- **Ordinary-permission management (catalogue v2.7 candidate 2, provisioned 4 Dec 2026, LOCAL mode only).** The
+  catalogue classification replaces the per-code delegation allowlist (+1 permission
+  `access_control.role_assignments.ordinary.manage` bound to Technical Super Admin, +1 role SSG Advisor, +3 receipts; no
+  migration). The local policy (launcher feature `mt03.ordinary_management_v27`) lets the Technical Super Admin change
+  every ordinary permission on every role except Technical Super Admin (its own roles included), manage Allow and Deny
+  overrides for eligible accounts (itself and School Admin holders included), assign custom roles, delete unreferenced
+  custom roles and record Treasurer and SSG Advisor appointment decisions (WF-03.01; D-100 simplified for local
+  development). Governance, blocked and unclassified codes stay protected; every tab shows the server's reason. Owner
+  record `docs/security/MT03_V2_7_Owner_Local_Development_Authorization_2026-12-04.md`; independent review **OPEN**.
+
 #### WF-03.01 — Assign or revoke account roles
 
 | Field | Definition |
@@ -1804,7 +1987,7 @@ Next flow: WF-03.01. Do not start until Approved is ticked.
 | Trigger | **Proposed:** Technical Super Admin uses Access control → Role assignments for authorized roles; Django Superuser uses a separately reviewed Django administrative configuration action for all eligible system data/roles, including Technical Super Admin. No public privileged registration or working privileged route exists yet. |
 | Preconditions | **Proposed/blocked:** targets promoted to School Admin or Technical Super Admin are already approved Instructors retaining Instructor. Technical Super Admin account has Instructor+Admin+Technical Super Admin and exact governance permissions. Django Superuser action is authenticated, privileged, audited and protected against replay, partial transactions and last-operator loss. Current two-Admin/three-signer bootstrap, `wex-1`, P3B/P4, session epoch and catalogue pins require approved engineering reconciliation first. |
 | Result | Proposed: one account_roles row created (assign) or deleted (revoke; the table has no active flag) together with one append-only audit receipt in the same transaction; effective permissions change on the next request; privileged role changes also end existing sessions (D-83). |
-| Status | **Staged implementation (18 Nov 2026, owner-authorized, local development only):** stages A (Django-Superuser-exclusive protected command), B (Technical Super Admin School Admin assign/revoke service and isolated API), C (role-change session epoch) and E (Role assignments page) implemented and tested in the disposable test database and with mocked browsers; stage D: D-85 (P3B/P4 compatibility), D-89 (Permission Catalogue v2.1 overlay) and D-103 (Permission Catalogue v2.2 overlay) implemented and tested; v2.1 and v2.2 are validated specifications, nothing provisioned; executor items remain proposals. The role-assignment API was default-off and unmounted at closeout. The D-87 follow-up code patch prepares the isolated local-review/sandbox mounts with separate default-off opt-in markers; no role changes are activated or tested by preparing that patch, and config.urls remains unchanged. The superuser command refuses ctug_workspace unless every D-93/D-95 development-gate condition holds; its only real change is the first protected S0 grant (20 Nov 2026; account 9 is the first Technical Super Admin, verified). Closeout (20 Nov 2026): D-98 lint findings fixed; ordinary-role assignment (Treasurer, SSG Advisor) belongs to WF-03.01 but is NOT implemented and is deferred under D-100. WF-03.01 is not complete; Human Approval pending the owner's decision. |
+| Status | **Staged implementation (18 Nov 2026, owner-authorized, local development only):** stages A (Django-Superuser-exclusive protected command), B (Technical Super Admin School Admin assign/revoke service and isolated API), C (role-change session epoch) and E (Role assignments page) implemented and tested in the disposable test database and with mocked browsers; stage D: D-85 (P3B/P4 compatibility), D-89 (Permission Catalogue v2.1 overlay) and D-103 (Permission Catalogue v2.2 overlay) implemented and tested; v2.1 and v2.2 are validated specifications, nothing provisioned; executor items remain proposals. The role-assignment API was default-off and unmounted at closeout. The D-87 follow-up code patch prepares the isolated local-review/sandbox mounts with separate default-off opt-in markers; no role changes are activated or tested by preparing that patch, and config.urls remains unchanged. The superuser command refuses ctug_workspace unless every D-93/D-95 development-gate condition holds; its only real change is the first protected S0 grant (20 Nov 2026; account 9 is the first Technical Super Admin, verified). Closeout (20 Nov 2026): D-98 lint findings fixed; ordinary-role assignment (Treasurer, SSG Advisor) belongs to WF-03.01; subsequently D-100 service/API/UI code was staged behind separate default-off gates, with grants still fail-closed pending independent appointment evidence, D-101 and D-102. D-110 added a separately gated, unapplied appointment registry migration, independent recorder/reviewer checks and audit-receipt-linked evidence; no campus verifier or permission was provisioned. D-111 stages per-request ordinary-role permission and session-label enforcement with an independent default-off runtime gate, fail-closed verified appointment and assigner checks, and a guard against direct account-Grant bypass of ordinary-bound permissions. New ordinary grants require this runtime guard; existing ordinary role revocations remain possible under their other gates. No migration or activation, and D-111 tests remain deferred. D-112 stages the separate Account operations → Appointment evidence interface (recorder/verifier permission hints only), local-browser SHA-256 fingerprinting without file uploads, exact CTU-G ID candidate lookup, recorder submission history, independent review and verified-evidence queues, and separate default-OFF frontend gate; server-side D-110 authorization remains authoritative, and no appointments or governance permissions were provisioned. D-112 introduces isolated read-only routes under the already gated local-review/sandbox appointment registry; normal config.urls remains unchanged. D-113 additionally stages session-held active-role selection, selected-role RolePermission scoping on every isolated API request, backend-enforced Student/Instructor vs School Admin separation, stored-grant-based Technical Super Admin inheritance of an assigned Admin role, and an accessible dashboard selector. It is default-OFF in independently gated local-review/sandbox settings; ordinary roles remain dependent on D-111 evidence. Account-specific Grants do not expand role context until WF-03.03 policy reconciliation; global Deny still applies. No test was run and no feature was activated; the protected executor deployment and concurrency/revocation testing remain release blockers. The campus reviewer authority and authentic source remain unapproved, D-110 migration unapplied, and all WF-03 tests deferred. WF-03.01 is not complete; Human Approval pending the owner's decision. |
 
 **Inspection basis:** On 18 November 2026 the owner requested Inspect and Reconcile of WF-03.01 only (no implementation, provisioning, commit or push). Branch ronald at d274837 ("workflow 2 completed", the owner's commit of the remaining catalogue drafts on top of 3b693b1), level with origin/ronald, working tree clean. Prerequisites verified in this catalogue: WF-01.01 to WF-01.06 and WF-02.01 to WF-02.06 carry Human Approval (Ronald C. Arias, 16 to 18 November 2026); WF-02.06 Human Approval and the WF-02 category closure are recorded for local development only, with the closing regression (backend 1792/1792, frontend 211/211, browser 122/122, build passed, lint only under the WF-02.06 exception, AUDIT A-21 7.13:1). Production stays blocked (writer_boundary RELEASE_STATUS BLOCKED; no governance routes in config.urls). Read-only database inspection of ctug_workspace (no write). No Figma or FigJam file is in the repository; the design was reconciled against the repository design documents only.
 
@@ -2099,51 +2282,78 @@ Human Approval: ☐ Approved by: ______  Date: ______
 
 D-87 patch note (20 Nov 2026): files authored for download and guarded local installation. The Test stage and full WF-03 regression remain deferred, not removed or marked complete; no role-assignment gate is activated. This note is not an authorization for D-100 ordinary roles, D-101 independent pin adoption, D-102 governance provisioning, production deployment or a workflow final approval.
 
+**D-115 protected executor boundary reconciliation (21 November 2026; source staged, NOT tested):** Source inspection confirms the existing executor `role.assign` operates on School Admin-managed base Student/Instructor roles, not Technical Super Admin School Admin promotion, Treasurer/SSG Advisor assignments or revocations, appointment registry transactions or selected-role authorization. New isolated role-management/appointment API families now reject all requests with a stable 503 when protected-writer enforcement is enabled; role-context switching also rejects directly even without middleware. Direct service guards and the protected database fence remain unchanged. The executor protocol, trust, roles, permissions, audit format, session counters and production routes remain untouched. See `docs/security/WF0301_D115_PROTECTED_EXECUTOR_BOUNDARY_RECONCILIATION.md` and deferred `test_wf0301_d115_executor_boundary.py`. D-101 independent sign-off, D-102 authorization, campus reviewer appointment, S1 provisioning, D-110 migration, WF-03.03 Grant-context policy and final Human Approval remain OPEN; no tests run, gates enabled, or migrations applied.
+
+**D-114 continuous ordinary-role eligibility (20 November 2026; code staged, NOT tested):** Inspection identified a runtime gap: D-100 checked Student/Instructor base-role eligibility and role conflicts at assignment time, but D-111 continuously checked appointment evidence only. The D-114 guard now also requires the live base role and refuses dormant or active conflicting role assignments during each Treasurer/SSG Advisor permission evaluation; staff/superuser accounts are excluded. The persisted role is not deleted, base permissions remain independent, and no new grants, migrations, protected executor changes or production route changes are made. Deferred tests and the read-only reconciliation report are retained under docs/security. D-101/D-102, campus verifier authority, role-context AccountPermission Grant policy, protected executor parity, D-110 migration authorization and final Human Approval all remain OPEN.
+
+**D-113 active role-context switching (20 November 2026; code staged, NOT tested):** Owner authorized accelerated implementation after D-112. Adds a session-only selected role ID, a freshly revalidated available-role list, a per-request isolated-review role-scope middleware, role-scoped stored permissions (no role-name authorization shortcut), automatic least-privilege initial selection, independent default-OFF review flags and a dashboard selector. Stored Technical Super Admin and Admin role assignments combine only when the Technical Super Admin context is chosen, preserving the intended School Admin operational inheritance without creating new grants. Account-level Deny remains effective; direct Grant is held out of selected role contexts pending WF-03.03 design. Invalid/stale/unselected role is fail-closed. The isolated switch API changes only the Django session and is never mounted in production config.urls. No migrations, role/permission grants or feature activation. All tests authored but deferred; final Human Approval not recorded. **Do not activate with protected executor mode or unreviewed appointment governance.**
+
+**D-110 appointment-evidence registry foundation (20 November 2026; code staged, NOT tested):** Owner asked to proceed from D-100 into appointment verification without specifying the official campus verifier. A new `ordinary_appointments` data model and unapplied `0004` migration, exact-permission-gated recorder and independent reviewer services, isolated local-review/sandbox APIs, audit-receipt FKs (preserving protected `audit.py` unchanged), and a server-side appointment verification adapter were authored. Appointment submission is never proof; independent reviewer, recorder and eventual Technical Super Admin assigner must be three different accounts. No permission is provisioned, no campus reviewing authority is designated, no migration or DB write was executed, and the independent evidence-use gate remains OFF in every settings module. No new ordinary grant can succeed from these files by default. **Release blockers:** official appointment authority/source policy, D-101/D-102 governance, SSG Advisor initialization, and continuous enforcement when an assigned role's appointment expires. Test stage is explicitly deferred until all WF-03 features are implemented. See `docs/security/WF0301_D110_APPOINTMENT_REGISTRY_POLICY_DRAFT.md`. WF-03.01 checklist and Human Approval remain unchecked.
+
+**D-100 owner authorization and staged code (20 November 2026; WF-03-only accelerated execution):** The project owner approved implementing Treasurer and SSG Advisor ordinary-role assignment/revocation behind separate default-off local-review/sandbox gates, retaining the Student/Instructor base role, exact `access_control.role_assignments.ordinary.manage` permission, S1 composite Technical Super Admin requirement, privilege and self-change refusal, in-lock eligibility, one audit receipt and one session-revocation advance on success. The uploaded source has no reviewed Treasurer appointment or independently authorized SSG Advisor appointment record/verifier. `ordinary_appointment_evidence.appointment_verified_for` therefore **refuses every new ordinary-role grant** by design until a reviewed independent evidence integration is implemented and approved; no client checkbox, typed appointment ID, role claim or environment switch substitutes for proof. The dormant implementation includes the ordinary service, isolated API, S1-only UI, and authored test coverage. Existing ordinary-role revocation can proceed only after S1 governance adoption, separate gates and a reviewed activation, never by School Admin. **D-101 independent sign-offs remain OPEN, D-102 S0→S1 is not implemented, SSG Advisor provisioning/evidence integration is absent, and no tests, live role changes, migrations, or activation have been run by this patch.** Official Test checklist remains unchecked for deferred category-wide execution after WF-03.06. WF-03.01 is *not* fully implemented or finally approved.
+
+
 Next flow: WF-03.02. Do not start until Approved is ticked.
 
 #### WF-03.02 — Manage role-based permission assignments
 
 | Field | Definition |
 | --- | --- |
-| Actor / required permission | Not yet inspected |
-| Trigger | Not yet inspected |
-| Preconditions | Not yet inspected |
-| Result | Not yet inspected |
-| Status | Not yet inspected |
+| Actor / required permission | Technical Super Admin with effective `access_control.role_permissions.manage`; scoped delegation authority for each eligible target permission |
+| Trigger | Authorized operator opens Role permissions or requests a single grant/revoke |
+| Preconditions | Approved active Technical Super Admin profile and services; eligible ordinary role; independently approved service delegation scope; isolated local-review or sandbox mode; protected-writer compatibility before release |
+| Result | Read-only role/permission directory; when separately authorized, one atomic grant or revoke with an append-only audit record |
+| Status | Implementation staged in source; NOT TESTED, NOT ACTIVATED, final Human Approval pending |
 
 #### Main flow
 
-Not yet inspected.
+1. Authorized Technical Super Admin opens Access Control → Role permissions in a separately enabled isolated profile.
+2. The API checks session, exact effective management permission, Technical Super Admin profile and active service state; unauthorized and unavailable sessions are denied.
+3. Server returns bounded role directory; operator selects a role and reviews its stored permission bindings and non-authoritative change eligibility hints.
+4. The operator filters permissions and selects Grant or Revoke for one eligible non-governance permission on an ordinary role.
+5. UI requires an explicit confirmation and sends the previously observed active state.
+6. Server checks the independent mutation gate, approved delegation scope, eligible target role, exact actor authority, and the protected-executor boundary.
+7. The existing mutation service rechecks authority, delegation, and expected binding state under primary MySQL READ COMMITTED locks; it performs one state change and audit append atomically.
+8. UI refreshes from the server after success and never treats a client-side hint as authorization or an uncertain response as success.
 
 #### Alternative flows
 
-Not yet inspected.
+A. No scope/permission/gate or protected executor incompatibility: refuse; no write.
+B. Protected Admin/Technical Super Admin role, governance permission, own role, or out-of-scope role: read only/refused; no write.
+C. Stale binding state: return 409; reload before another action; no audit/write.
+D. Delegated permission changes effective access for other holders: subsequent backend checks recompute permissions; account-specific Deny continues to win.
+E. Display unavailable: the isolated API is not exposed by normal production routes; navigation shows planned/unavailable when the client gate is off.
 
 #### Errors
 
 | Step | Problem | What happens |
 | --- | --- | --- |
-| Not yet inspected | Not yet inspected | Not yet inspected |
+| 2–3 | Missing session, active service, or required authority | 401/403/503; no data or changes |
+| 4–7 | Invalid request or ineligible binding | 400/403/404, no unauthorized change |
+| 7 | Concurrent modification | 409 and refresh; transaction rolls back |
+| 6–8 | Protected writer unavailable or uncertain response | 503/no assumed success; refuse/reload |
 
 #### Links
 
-Depends on: Not yet inspected.
+Depends on: WF-03.01 active-role context and Technical Super Admin authorization; existing delegation.py, mutations.py, audit.py, and protected-writer policy. No new catalogue rows or migrations provisioned.
 
-Feeds: Not yet inspected.
+Feeds: WF-03.03 account-specific Grants and WF-03.05 effective permissions; WF-03.06 audit review.
 
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
-AI Agent Guidelines Checklist: ☐ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
+AI Agent Guidelines Checklist: ☒ Inspect   ☒ Reconcile   ☒ Approve (staged implementation only)   ☒ Implement (source staged)   ☐ Test   ☐ Commit (pending user's local commit)
 
-Blocked by: Unknown – needs confirmation
+Blocked by: Approved delegation scopes, S1 authority provisioning, executor compatibility, separately approved activation; consolidated WF-03 testing and final Human Approval remain pending.
 
-Evidence level: Unknown – needs confirmation
+Evidence level: Source-staged (API/UI/transactional mutation integration and deferred tests); no new executed test evidence.
 
 Human Approval: ☐ Approved by: ______  Date: ______
 
-Next flow: WF-03.03. Do not start until Approved is ticked.
+Next flow: WF-03.03. Do not mark WF-03.02 finally Approved before deferred verification and sign-off.
 
 #### WF-03.03 — Grant account-specific permission
+**Implementation checkpoint (21 November 2026, source staged — not executed):** WF-03.03 adds a gated individual Grant dashboard and protected API, CTU-G ID lookup, role-binding of account-specific Grants, a separate 0005 scope-table migration, transactional delegation/audit controls, stale-state refusal, and active-role-specific permission evaluation. Existing unscoped overrides do not become cross-role Grants. The protected executor is not extended. Default-off gates, required migration approval, D-101/D-102 delegated authority, and consolidated WF-03 tests remain unresolved. No operational or test success claimed. WF-03.04 retains Deny and grant-revocation scope. Human Approval remains unchecked.
+
 
 | Field | Definition |
 | --- | --- |
@@ -2187,129 +2397,170 @@ Next flow: WF-03.04. Do not start until Approved is ticked.
 
 #### WF-03.04 — Deny or revoke account-specific permission
 
+**Implementation checkpoint (21 November 2026, source staged; not tested or activated):** Added an independent, default-off restrictions API and Technical Super Admin screen for account-specific Deny, individual Grant revocation, and explicit Deny removal. Existing writer authority, primary MySQL transaction, delegation and append-only audit contracts are reused. The new writer checks the expected override and role scope *inside* the governance transaction and removes stale role-scope mappings when a Grant ends. A Deny affects the entire account, including all active role contexts, per the existing evaluator. Source stage only; no migration applied and no role, service, grant, or authorization modified. Consolidated tests and final Human Approval remain pending.
+
 | Field | Definition |
 | --- | --- |
-| Actor / required permission | Not yet inspected |
-| Trigger | Not yet inspected |
-| Preconditions | Not yet inspected |
-| Result | Not yet inspected |
-| Status | Not yet inspected |
+| Actor / required permission | Technical Super Admin, active `access_control.account_permissions.manage`, approved delegation scope and protected writer |
+| Trigger | Authorized management of an approved, active ordinary account's direct permission override |
+| Preconditions | Authenticated approved actor, verified active Technical Super Admin context, approved delegation for the exact non-governance permission, eligible ordinary target; active role context; authorized WF-03.03 scope migration and evaluator; independent WF-03.04 gates |
+| Result | Exact account permission becomes Deny, an individual Grant is deactivated, or a Deny is explicitly removed; matching role-scope mapping cleared; one append-only audit receipt |
+| Status | Source implemented and staged; disabled by default; installation/commit/activation/tests pending |
 
 #### Main flow
 
-Not yet inspected.
+1. Technical Super Admin opens the independently gated Account restrictions page and searches by CTU-G ID.
+2. Backend authorizes the request and returns a bounded approved-account directory.
+3. Admin opens one account and sees eligible permissions, current override effect, and role-scope hints.
+4. Admin chooses Deny, Revoke Grant, or Remove Deny (only where the current state permits).
+5. UI warns that a Deny applies across active role contexts and removing a Deny may restore role-granted access.
+6. Admin confirms, submitting the exact action and last observed effect/scope as concurrency preconditions.
+7. Backend rechecks management authority, reviewed delegation, target status and protected writer under a durable transaction.
+8. Backend locks the override and role scope, rejects stale state, and writes the requested change; role-scope hint is cleared when a scoped Grant ends.
+9. Backend appends one audited action without broadening the pinned audit schema; the UI requires a fresh directory read before allowing another mutation.
 
 #### Alternative flows
 
-Not yet inspected.
+A. No active override: Deny may create a new record; revoke/remove actions reject without creating a placeholder.
+B. Existing Grant: Deny replaces the Grant or Revoke Grant disables it. Neither changes the role's shared permissions.
+C. Existing Deny: Remove Deny disables it; effective role-based access may return. A second Deny request is rejected as stale.
+D. Active-role switching: the Deny remains account-wide; a revoked scoped Grant cannot be inherited in a different context.
+E. Stale or mismatched effect/scope, concurrent writer, missing migration, inactive gate or executor mode: reject/503/409 without a partial mutation.
 
 #### Errors
 
 | Step | Problem | What happens |
 | --- | --- | --- |
-| Not yet inspected | Not yet inspected | Not yet inspected |
+| 1–3 | Unapproved actor, self-target, reserved/admin account, or wrong permission | 403/404; no account data or mutation |
+| 4–7 | Unsupported action, unapproved delegation or governance permission | 400/403/503; no mutation |
+| 6–8 | Override changed after loading, including role-scope change | HTTP 409; require reload |
+| 7–9 | Missing migration, invalid DB state, audit/writer failure | Fail closed, transaction rollback; no claimed success |
 
 #### Links
 
-Depends on: Not yet inspected.
+Depends on: WF-03.01 active-role context; WF-03.02 approved delegation; WF-03.03 scoped Grant storage and authorized migration.
 
-Feeds: Not yet inspected.
+Feeds: WF-03.05 effective permission evaluation; WF-03.06 audit review.
 
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
-AI Agent Guidelines Checklist: ☐ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
+AI Agent Guidelines Checklist: ☒ Inspect   ☒ Reconcile   ☒ Approve (staged implementation)   ☒ Implement (source prepared)   ☐ Test   ☐ Commit (owner pending)
 
-Blocked by: Unknown – needs confirmation
+Blocked by: Owner-approved 0005 migration, independently reviewed delegation and S1 authorization, protected-executor feature parity, gates and consolidated WF-03 tests.
 
-Evidence level: Unknown – needs confirmation
+Evidence level: Source prepared against `5428c08`; no application test, migration or live activation evidence.
 
 Human Approval: ☐ Approved by: ______  Date: ______
 
-Next flow: WF-03.05. Do not start until Approved is ticked.
+Next flow: WF-03.05; only implementation planning until final verification and Human Approval.
 
 #### WF-03.05 — Evaluate effective permissions and service state
 
 | Field | Definition |
 | --- | --- |
-| Actor / required permission | Not yet inspected |
-| Trigger | Not yet inspected |
-| Preconditions | Not yet inspected |
-| Result | Not yet inspected |
-| Status | Not yet inspected |
+| Actor / required permission | Authorized Technical Super Admin with exact `access_control.effective_permissions.inspect` in the selected Technical Super Admin session context. Other users remain subject to the existing evaluator at every protected API. |
+| Trigger | Authorized inspector searches for an approved account by CTU-G ID, selects a currently eligible assigned role, and opens its effective-access snapshot. |
+| Preconditions | Approved active target and authorized actor; selected role belongs to target; `access_control` and `accounts` services active; explicit local inspection gate and active-role-context feature enabled; protected executor disabled for this isolated API. |
+| Result | Read-only current effective permissions for selected role, including stored Technical Super Admin inheritance, account-wide Denies, role-scoped Grants (only when separately enabled), and service availability. No account, service, permission or session mutation. |
+| Status | Staged implementation (not tested, not activated, awaiting owner installation/commit) |
 
 #### Main flow
 
-Not yet inspected.
+1. Authorized Technical Super Admin opens **Access reviews** in the dashboard while their active role context has the inspection permission.
+2. Search approved, active accounts by CTU-G ID prefix (capped results, no sensitive account data).
+3. Choose target and an eligible active assigned role. Invalid or revoked role contexts are not offered.
+4. Backend rechecks session, Technical Super Admin composite profile, exact effective inspection permission, active `accounts` and `access_control` services, local flag and protected-executor boundary.
+5. Read-only evaluator binds target role context for a single response, then restores the original actor context. The evaluator remains the *same* `get_effective_permissions` used by protected actions.
+6. Show effective permission codes, service active/inactive states, explicit Deny indicators, recorded role grants and the permitted role-inheritance IDs. Treat these as explanatory snapshots, never authorization tokens.
+7. Role changes or refreshing the snapshot require another server evaluation. All actual protected actions still call `has_permission` with current stored state.
 
 #### Alternative flows
 
-Not yet inspected.
+- Permission or service revoked while viewing: refreshed read uses the new state; inactive services yield no effective permissions from that service.
+- Missing, unassigned, inactive or invalid target role: refuse the inspection (404) and do not fall back to all roles.
+- Account-specific Grant scope migration not authorized: scoped Grant gate remains OFF; no new scope-table query is required for this inspector; grants do not escape selected-role evaluation.
+- Appointment invalidity (where the D-111 runtime gate is enabled): role context excludes unverified Treasurer/SSG Advisor; no forged role access.
+- No matching account: return an empty bounded search result, not an unprotected directory.
 
 #### Errors
 
 | Step | Problem | What happens |
 | --- | --- | --- |
-| Not yet inspected | Not yet inspected | Not yet inspected |
+| 1–4 | No actor permission, invalid session, unsupported executor or disabled gate | 401/403/503, fail closed with no inspection data |
+| 2–3 | Malformed search, stale target or unassigned role | 400/404, no union-role fallback |
+| 4–6 | Database unavailable or catalogue exceeds bounded read limits | 503; no grants or mutations |
+| 5–7 | Role, Deny, Grant or service state changes between reads | Snapshot is informational only; re-evaluate on refresh/action, never authorize from stale UI |
 
 #### Links
 
-Depends on: Not yet inspected.
+Depends on: WF-03.01 active-role context, D-111/D-114 appointment and eligibility gates; WF-03.02 role grants; WF-03.03 scoped Grants and authorized migration; WF-03.04 explicit Deny precedence; existing `access_control.services` evaluator.
 
-Feeds: Not yet inspected.
+Feeds: WF-03.06 audit review; runtime permission checks across all protected APIs.
 
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
-AI Agent Guidelines Checklist: ☐ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
+AI Agent Guidelines Checklist: ☒ Inspect   ☒ Reconcile   ☒ Approve (source-only scope)   ☒ Implement (source prepared)   ☐ Test   ☐ Commit (owner pending)
 
-Blocked by: Unknown – needs confirmation
+Blocked by: Existing D-101/D-102 governance, protected executor parity, approved migration and feature activation; consolidated WF-03 testing. New inspector is isolated and default-OFF; no service-activation writer is added.
 
-Evidence level: Unknown – needs confirmation
+Evidence level: Source prepared against `7360c39`, not tested or activated. Existing evaluator (`services.py`) already enforces service `is_active`, selected role, and active account-wide Deny per protected request.
 
 Human Approval: ☐ Approved by: ______  Date: ______
 
-Next flow: WF-03.06. Do not start until Approved is ticked.
+Next flow: WF-03.06 for staged feature development; defer consolidated tests and final approval.
 
 #### WF-03.06 — Record and review access-control changes
 
 | Field | Definition |
 | --- | --- |
-| Actor / required permission | Not yet inspected |
-| Trigger | Not yet inspected |
-| Preconditions | Not yet inspected |
-| Result | Not yet inspected |
-| Status | Not yet inspected |
+| Actor / required permission | Technical Super Admin with active Technical Super Admin role context and exact `access_control.audit.read` effective permission. |
+| Trigger | Authorized reviewer opens **Access audit logs**, filters events, pages through results, and opens one event for controlled before/after details. |
+| Preconditions | Approved active account with Admin + Technical Super Admin, active accounts and access-control services, isolated review URL configuration and independent audit-read gate. Unsupported protected-executor configuration refuses access. |
+| Result | Read-only, bounded audit history from the existing `access_audit_logs` table; no writer changes, audit record edits, grants, or migrations. |
+| Status | Source implementation prepared for local commit; tests and activation deferred until consolidated WF-03 verification. |
 
 #### Main flow
 
-Not yet inspected.
+1. Authorized Technical Super Admin opens the **Access audit logs** dashboard entry in an eligible active-role context.
+2. Backend rechecks the signed-in session, exact effective `access_control.audit.read` permission, composite Technical Super Admin authority, required services, isolated gate, and protected-executor boundary.
+3. Reviewer optionally enters exact actor/target CTU-G IDs, an exact audit action code, and UTC from/to dates (maximum 366-day range when both dates are provided).
+4. Backend uses bounded 20-row pages with descending recorded time and audit ID; the UI does not request full log exports.
+5. Reviewer opens an event to view its actor/target CTU-G ID, role, permission, controlled reason code, and controlled before/after state.
+6. Before showing snapshots, the reader revalidates them against the existing `audit.py` state allowlist. Invalid legacy JSON is redacted, never sent verbatim.
+7. Further pages and details require new server-side authorization. The reader never creates, edits or deletes audit records.
 
 #### Alternative flows
 
-Not yet inspected.
+- No matching history: return an empty page without disclosing unfiltered records.
+- Filters cleared: begin a fresh query, not a cached authorization decision.
+- Old audit row contains noncanonical state or reason: redact unsupported values, preserving only approved metadata.
+- Audit log references a deleted account: this schema uses protected foreign keys; no synthetic replacement identities are created.
 
 #### Errors
 
 | Step | Problem | What happens |
 | --- | --- | --- |
-| Not yet inspected | Not yet inspected | Not yet inspected |
+| 1–2 | Gate disabled, unsupported executor, inactive service, unauthorized or expired session | Fail closed (401/403/503) with no audit data. |
+| 3–4 | Invalid filters, repeated query field, date window too wide or out-of-range page | Reject with 400; no expensive unrestricted query. |
+| 5–6 | Audit ID absent, malformed historical JSON or database error | 404 for absent ID; redact invalid snapshot; 503 on database failure. |
 
 #### Links
 
-Depends on: Not yet inspected.
+Depends on: WF-03.01 active-role context and Technical Super Admin authorization; WF-03.02–03.05 mutation/effective-permission infrastructure; existing append-only `access_audit_logs` writer and v2 permission catalogue.
 
-Feeds: Not yet inspected.
+Feeds: WF-12 security audit and final consolidated WF-03 testing.
 
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
-AI Agent Guidelines Checklist: ☐ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
+AI Agent Guidelines Checklist: ☒ Inspect   ☒ Reconcile   ☒ Approve (source-only scope)   ☒ Implement (package prepared)   ☐ Test   ☐ Commit (owner pending)
 
-Blocked by: Unknown – needs confirmation
+Blocked by: Feature activation, exact permission provisioning, protected executor parity, final governance approval and deferred WF-03 regression. Read-only implementation remains isolated and default OFF.
 
-Evidence level: Unknown – needs confirmation
+Evidence level: Source prepared against commit `16dcddc`; no migration, live activation, application tests or runtime verification performed.
 
 Human Approval: ☐ Approved by: ______  Date: ______
 
-Next flow: WF-04.01. Do not start until Approved is ticked.
+Next flow: WF-04.01 only after required verification and Human Approval; consolidated WF-03 testing is deferred but not deleted.
 
 ### WF-04  Profile Management
 
@@ -2545,15 +2796,15 @@ Next flow: WF-05.01. Do not start until Approved is ticked.
 
 2. Read approved period-specific academic profile and verification state; distinguish official data from submitted provisional details.
 
-3. For a Student, present **Student Semester Onboarding** status and direct them to **Semester Academic Information Setup** if the active-period record is not Verified.
+3. For an eligible Student without **completed and verifiably valid** onboarding for the Active period, automatically direct to required **Semester Academic Information Setup** before ordinary Student dashboard access. A continuing Student with uncleared adjacent prior clearance sees the prior-clearance resolution state; a returning Student may use a School Admin-verified non-enrollment-gap exception (WF11-D15–D17).
 
 4. Display approved historical periods without changing their records; link only to authorized corrections or support.
 
 #### Alternative flows
 
-- A1. Missing active-period onboarding: provide the onboarding entry/status link, not an invented enrollment record.
+- A1. Missing current-period onboarding: enforce required onboarding on the backend, not merely a passive entry link. Preserve independent authorized roles, logout and historical clearance/fee resolution.
 - A2. Irregular/mixed-section or returning Student: display verified subject-level assignments without assuming a single section.
-- A3. CTU source unavailable: show provisional/pending status and historical information where authorized.
+- A3. CTU source unavailable: show provisional/pending status and permitted historical information; do not finalize participation, clearance, fee or official subject evidence on self-confirmation alone.
 
 #### Errors
 
@@ -2567,7 +2818,7 @@ Next flow: WF-05.01. Do not start until Approved is ticked.
 
 Depends on: WF-01.03/01.06, WF-03.05, WF-11.01; official academic verification in WF-05.04.
 
-Feeds: Proposed Student Semester Onboarding (ID pending), WF-06.01/02, WF-07.01, WF-08 proposed activity eligibility.
+Feeds: Required Student Semester Onboarding (WF-05.05), WF-06.01/02, WF-07.01, WF-08 proposed activity eligibility.
 
 Requirement/use-case traceability (proposed): SRS v0.4 FR-ACA-03, FR-ACA-07–10, FR-AUTH-09; UC-D12 and Section 6.2.
 
@@ -2685,236 +2936,342 @@ Evidence level: Requirements-only proposal (SRS v0.4; Use Case Specification v0.
 
 Human Approval: ☐ Approved by: ______  Date: ______
 
-Next flow: WF-05.04.. Do not start until Approved is ticked.
+Next flow: WF-05.04. Do not start until Approved is ticked.
 
 #### WF-05.04 — Obtain or verify academic status from CTU main system
 
 | Field | Definition |
 | --- | --- |
-| Actor / required permission | **Proposed, not inspected:** Authorized academic verification process or institutional verifier; CTU main system remains authoritative |
-| Trigger | **Proposed:** Student submits onboarding details, authorized synchronization arrives, or an eligible staff member requests reverification. |
-| Preconditions | **Proposed:** Identifiable Student and academic period; authenticated trusted upstream evidence or approved manual-verification authority. |
-| Result | **Proposed:** Attributable, period-specific Verified/Needs Correction/Not Enrolled outcome; no authoritative Workspace enrollment administration. |
-| Status | **Draft — Not inspected, not approved, not implemented.** Requirements-only proposal; exact permissions, services and schema require Inspect and Reconcile. |
+| Actor / required permission | Institutional CTU authoritative source or School Admin with **explicit operational verification permission**; Student cannot self-verify official enrollment and access-control governance alone does not authorize academic writes. |
+| Trigger | School Admin prepares curriculum/offering evidence, trusted CTU status is available, returning-student gap is reviewed, or Student attempts onboarding final confirmation. |
+| Preconditions | Identifiable Student and period; trusted official CTU evidence or accountable authorized manual verification. Verification is an eligibility safeguard, not a Workspace enrollment-management module. |
+| Result | Attributable period-specific verified/not verified/not enrolled or needs-correction determination, including separate **verified non-enrollment gap** decisions. Existing academic and historical records retained. |
+| Status | **Reconciliation draft — stakeholder planning decisions approved; individual workflow Human Approval unchecked; not implemented.** Inspected archive baseline v0.3.50. Exact permissions, SRS, data schema and verification gates remain subject to reconciliation. |
 
 #### Main flow
 
-**Proposed target flow (not implementation evidence):**
+**Reconciled target behavior (requirements, not implementation evidence):**
 
-1. Receive a submitted Student Semester Onboarding record or an authorized CTU academic-status event for a defined period.
+1. Locate a Student+semester-specific enrollment-verification record derived either from an authorized CTU source or from an **earlier documented, authorized School Admin review** of CTU evidence. Verify provenance, source/reference, verification time, period, CTU-G identity match, reviewer/integration authority, any expiry/revocation and access scope. **A configured curriculum/offering by itself does not prove an individual Student is enrolled.**
 
-2. Validate the institutional source, course/program, year level, section where applicable, each subject/class and assigned Instructor evidence.
+2. Verify the Student's enrollment eligibility and match the actual course/year, enrolled subject identifiers, eligible offered sections and effective Instructor/signatory assignments to the student's final selections. Student-selected subjects and a mere declared Regular/Irregular type are **not** official evidence. Preserve the provenance of each source-backed result.
 
-3. Compare the submission with CTU records or log authorized manual verification; do not accept typed subjects as official evidence.
+3. For a claimed skipped semester/year, verify **non-enrollment** using supporting official CTU records. Record School Admin actor, evidence reference, decision, time and reason; treat missing Workspace records as unknown, not proof of non-enrollment (WF11-D16).
 
-4. Record verified or correction-needed status and evidence references within approved scope, preserving past periods.
+4. Apply the **two-lane verification gate**: **(a) trusted source/preverified lane** — if a currently valid, attributable Student+semester evidence record already supports enrollment and the exact subjects, course/year and Instructor assignment map, the student's explicit final confirmation may complete immediately **without a new routine School Admin approval** (WF11-D23); **(b) manual evidence lane** — if no adequate preverified record exists, keep onboarding `Pending Verification` and direct the Student to personally present official CTU enrollment evidence to an authorized School Admin for verification. Once recorded and validated, the student resumes their final confirmation. This does not add an online correction-request feature.
 
-5. Provide resulting verified enrollment/subject eligibility to WF-07.01, WF-06.02 and WF-08.
+5. If source evidence is unavailable, expired, contradictory, mismatched or invalid, keep `Pending Verification`/`Needs Correction`, deny official completion and route to authorized manual resolution. Do not prematurely create new semester participation, clearance, fee or signatories; do not claim CTU official enrollment based solely on Workspace data.
+
+6. Preserve separate period-specific verification outcomes and historical audit; provide scoped result to WF-05 onboarding, WF-06 and WF-07.
 
 #### Alternative flows
 
-- A1. Student irregular/no single section: verify subjects individually rather than reject legitimate mixed sections.
-- A2. Integration unavailable or evidence conflicts: retain Submitted/Needs Correction; no fee or clearance assignment on provisional subjects.
-- A3. Official non-enrollment or return after gap: record eligibility for that period only; no invented gap-period enrollment.
+- A1. Irregular or mixed-section enrolment: verify the actual offered subject list individually; do not force a single section.
+- A2. Trusted integration absent: use documented, evidence-backed School Admin manual verification; if the Student+semester evidence has not yet been verified, leave `Pending Verification` and allow in-person verification and subsequent final confirmation; never silently approve Student input.
+- A3. Officially not enrolled during a gap: no clearance or new fee is assigned for that gap, while old uncleared signature status and historical debts remain untouched.
+- A4. A catalogue of preverified **offerings only** is available but no Student+semester CTU enrollment evidence exists: that catalogue permits subject selection but **cannot unlock final onboarding or create fees**.
+- A5. Previously verified Student evidence is stale, revoked or newly contradicted: revalidate or route to authorized School Admin; do not treat the earlier check as perpetual enrollment authority.
 
 #### Errors
 
 | Step | Problem | What happens |
 | --- | --- | --- |
-| 2 | Untrusted/contradictory source | Refuse verification; require authorized reconciliation. |
-| 4 | Write or evidence verification failure | No false Verified status, no downstream assessment. |
+| 1–3 | Untrusted/contradictory academic source or absent proof of skipped enrollment | Refuse verification/exception; do not infer enrollment or skipped term. |
+| 4–6 | Evidence or audit-write failure | No false Verified status; protect downstream atomic onboarding transaction. |
 
 #### Links
 
-Depends on: WF-11.01, CTU-owned academic records or authorized verification procedure.
+Depends on: WF-11.01 and CTU-owned academic information or authorized accountable manual-verification procedure, WF-03.05.
 
-Feeds: Proposed Student Semester Onboarding (ID pending), WF-07.01, WF-06.02, WF-08 group eligibility.
+Feeds: WF-05.05 Student Semester Onboarding, WF-06.02, WF-07.01 and WF-08 eligibility.
 
-Requirement/use-case traceability (proposed): SRS v0.4 FR-ACA-08–10, FR-FIN-09–14, UC-D12/D13.
+Requirement/use-case traceability (reconciliation draft): WF11-D15/D16/D19/D22/D23/D24; SRS v0.4 FR-ACA-08–10, FR-FIN-09–14, FR-CLR-06.
 
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
-AI Agent Guidelines Checklist: ☐ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
+AI Agent Guidelines Checklist: ☑ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
 
-Blocked by: Official source contract, verifier appointment, retention and schema reconciliation; no new enrollment-management table. No ERD, migration, permission grant or code change is approved by this proposal.
+Blocked by: Formal approval and feasibility of the **proposed two-lane Student+semester verification contract**, exact source/evidence freshness and retention policy, a scoped verifier operational permission and safe audit storage; the contract is drafted in `WF11_Official_CTU_Verification_Contract_PROPOSED.md`. No ERD, migration, permission grant, runtime change, or new workflow approval is authorized by this documentation pass.
 
-Evidence level: Requirements-only proposal (SRS v0.4; Use Case Specification v0.4.1); **no code, database or test inspection claimed.**
+Evidence level: **Source-inspected documentation baseline** (2026-11-25 uploaded project archive: Catalogue v0.3.50, SRS v0.4, permission catalogue v2 proposal, DBML, placeholder academic/finance/clearance models); stakeholder-approved WF-11 planning **is not workflow implementation approval**. No API, database, UI or test verification of these target flows is claimed. **Restricted local development (owner-authorized, 26 Nov 2026), implemented and tested in isolation only:** minimum official verification for onboarding (R-02). Lane 1: an existing Verified `EnrollmentEvidence` row with source `ctu_integration` is honoured, but **no CTU integration, API, evidence source or freshness rule exists**; that lane has no runtime writer and is exercised only by throwaway-database fixtures. Lane 2: School Admin in-person recording (`apps/academic/verification.py`: record/supersede/revoke evidence with subjects, course, year level and entry classification; controlled reference only, never written to audit; no self-verification; proposed `academic.profiles.manage` mapping; `WORKSPACE_ENROLLMENT_VERIFICATION_ENABLED` default off). Recording never onboards the Student. Not implemented: any CTU integration, privacy/retention approval, document handling. Tests on disposable MySQL `test_ctug_registration_*` only: `apps.academic.test_student_onboarding` 36/36, `test_student_onboarding_concurrency` 6/6 (real committed transactions), `test_student_onboarding_http` 6/6 (including the 18-step isolated end-to-end flow), `test_wf1101_residual` 7/7; full backend regression 2423 run, 2419 passed, the same 4 pre-existing `apps.accounts` failures as before WF-11. Frontend: `npm test` 284/285 (pre-existing `dashboard-navigation` failure), all 20 browser suites 181/181 (new `student-onboarding-errors` 9/9, AA contrast in three themes at 360–1440px), build passed, lint 3 pre-existing errors in unchanged files. Stage status: Implemented (minimum slice only, not the whole workflow); Tested (isolated only); Committed (local `ronald`, not pushed; SHA in docs/database/MIGRATION_LOG.md); Human-approved: **no** (field below unchanged); Operationally accessible: **no** (every switch off; academic.0004, clearance.0001, finance.0002 not applied to `ctug_workspace`; real Student access not enabled); Production-ready: **no**. **Correction pass (26 Nov 2026, local commits `ae583ad` code and `35fb7a1` governance):** verification still runs on `academic.profiles.manage`. The narrower `academic.enrollment_verifications.record` is proposed (governance package item B) and is proven inactive by an isolated test. No CTU integration, evidence source or institutional verification approval exists. Correction-pass tests (disposable MySQL `test_ctug_registration_*` only): new `apps.academic.test_student_dashboard_boundary` 12/12; onboarding, concurrency, HTTP and residual suites 55/55; full backend regression 2435 run, 2431 passed, the same 4 pre-existing `apps.accounts` failures (`test_wf0201_pending_list` ×2, `test_wf0202_applicant_detail` ×1, `test_registration_review_p3c_authenticated_boundary` ×1). Frontend: `npm test` 285/286 (pre-existing `dashboard-navigation` `appointment-evidence` failure), browser suites 188/188 (new `student-dashboard-boundary-errors` 7/7), build passed, lint 3 pre-existing errors in unchanged files. Stage status unchanged: Implemented and Tested (isolated only); Committed locally on `ronald` (not pushed); Human-approved **no**; Operationally accessible **no** (all switches off; migrations not applied to `ctug_workspace`); Production-ready **no**.
 
 Human Approval: ☐ Approved by: ______  Date: ______
 
-Next flow: WF-06.01.. Do not start until Approved is ticked.
+Next flow: WF-05.05 / WF-06.01. Do not start until Approved is ticked.
 
-#### WF-05 (ID pending) — Complete Student Semester Onboarding — Semester Academic Information Setup (proposed additional subflow)
+#### WF-05.05 — Complete Student Semester Onboarding — Semester Academic Information Setup
 
 | Field | Definition |
 | --- | --- |
-| Actor / required permission | **Proposed, not inspected:** Approved Student; authorized academic verifier for review (separate duties) |
-| Trigger | **Proposed:** First eligible login in Active period, or newly Active semester with no Verified onboarding for that Student/period. |
-| Preconditions | **Proposed:** Authenticated approved Student; one Active period; CTU main system or an authorized verifier is the enrollment authority. |
-| Result | **Proposed:** Verified period-specific course/program, year level, section and subjects are available to eligible services; no self-created official enrollment. |
-| Status | **Draft — Not inspected, not approved, not implemented.** Requirements-only proposal; exact permissions, services and schema require Inspect and Reconcile. |
+| Actor / required permission | Approved **Student acting in selected Student role context**, own current-period record; School Admin only for in-person correction/evidence verification using separate operational permissions. Backend must enforce effective permission, selected role, service state, own-record scope, and account-specific Deny; an alternate active role cannot bypass Student-context restrictions. |
+| Trigger | Eligible Student login with a campus Active semester and no completed participation/onboarding for that period (WF11-D17). |
+| Preconditions | Exactly one campus Active semester; authenticated/approved Student in selected Student role context; previous-clearance eligibility evaluated according to WF11-D15/16 **before** the wizard (an uncleared immediately previous Workspace semester, an unverified gap, or missing first-time evidence once earlier Workspace semesters exist blocks onboarding with remediation guidance); configured MIS-coded subject offerings with eligible assigned Instructors (Regular: the section's complete curriculum plan for the term); approved full semester fee. **Revised 30 Nov 2026:** current-semester enrollment evidence is no longer a finalization prerequisite; when a Verified CTU record exists it must agree with the submission. |
+| Result | One completed **Student + Active semester** participation and confirmed-subject record; in the same transaction one period clearance with required signatories and one full organization-fee obligation. Student Dashboard is unlocked only after commit; no routine School Admin approval for a valid, already-verifiable submission (WF11-D23/24). |
+| Status | **Reconciliation draft — stakeholder planning decisions approved; individual workflow Human Approval unchecked; not implemented.** Inspected archive baseline v0.3.50. Exact permissions, SRS, data schema and verification gates remain subject to reconciliation. |
+
+**Revised behaviour (30 Nov 2026, owner-reviewed revision scope; implemented and tested in isolation only; local commit `53a9a65` on `ronald`, not pushed):** this supersedes Steps 4–8 and A6 below where they conflict.
+
+1. Exactly four steps: **1 Student classification** (Regular = the prescribed curriculum of one section; Irregular = a different combination of offerings, possibly across sections of the course; freshman, transferee and returning are eligibility categories, not choices), **2 Academic information** (course and year level required; section required for Regular, optional for Irregular; only existing Active sections), **3 Enrolled subjects** (Regular: retrieved automatically, not editable; Irregular: searchable selection of valid offerings, one per subject), **4 Review and submit** (identity, period, classification, course/year, section, offerings with MIS codes and Instructors, subject count, recorded units with unknown units distinguished, the approved fee, and the explicit accuracy confirmation).
+2. Regular completeness compares the **entire** curriculum plan of the section's version (year level + term) with the actual offerings: a missing prescribed offering, a missing MIS code, a missing/ineligible Instructor, mixed curriculum versions or no offerings refuse with an academic configuration error; the Student is never switched to Irregular.
+3. Submission → automatic validation → one atomic finalization → Academic setup completed → Student dashboard. There is no post-submission enrollment verification queue. The participation records honest provenance: `student_confirmed` (no evidence row is fabricated, never labelled verified) or `verified_evidence` when a Verified CTU record exists and agrees; a contradicting record is an actionable refusal. The confirmation is bound to the reviewed semester, offerings, fee revision and Draft version.
 
 #### Main flow
 
-**Proposed target flow (not implementation evidence):**
+**Reconciled target behavior (requirements, not implementation evidence):**
 
-1. After login, Student service checks Verified onboarding for the campus Active period and opens **Semester Academic Information Setup** when missing.
+1. After Student login, check active role and service state, whether Student has already finalized this Active period, and previous-clearance eligibility. If completed, open dashboard. If a continuing Student has an uncleared immediately previous applicable enrolled semester, show the prior Clearance Required resolution view rather than onboarding (WF11-D15).
 
-2. Show School Year and Semester read-only; prefill trusted course/program, year level, section and subjects where available.
+2. If a return after a **genuinely un-enrolled intervening semester/year** is claimed, require School Admin verification against official CTU records and attributable audit **before granting the gap exception**; this bypasses the *old clearance prerequisite*, not prior debt or history. Missing Workspace records are not proof of non-enrollment (WF11-D15/16).
 
-3. Student reviews or enters permitted current academic details, including irregular/mixed-section subjects; Save Draft or Submit for Verification.
+3. For eligible Students, automatically open required onboarding before the normal Student dashboard. Keep Logout, account/help and authorized historical clearance/fee resolution available where needed (WF11-D17).
 
-4. Authorized verification compares official CTU information or approved manual evidence; return Verified or Needs Correction and retain audit/evidence references.
+4. **Step 1 — Student Type:** Student selects **Regular** or **Irregular**. School Year, Semester and CTU-G ID are assigned/read-only from trusted active-period/account data (WF11-D18).
 
-5. Upon Verified, allow normal Student Dashboard; trigger/confirm separate period-specific fee eligibility and clearance preparation.
+5. **Step 2 — Subject Confirmation:** For **Regular**, prepare curriculum subjects from relevant approved course/year context and let Student explicitly confirm; for **Irregular**, let Student select eligible configured offered subjects. Reject unoffered, incompatible, unverifiable or incomplete Instructor assignment; do not infer official CTU enrollment from a student tick-box (WF11-D18/19).
+
+6. If a subject is missing/incorrect, Student **visits School Admin personally**, who verifies CTU records and corrects the authoritative Workspace offering data within their permissions and audit. Student resumes and confirms the corrected list; **no online correction-request/approval workflow** is introduced (WF11-D20 skipped, WF11-D22).
+
+7. **Step 3 — Course and Year Level Confirmation:** Student reviews and confirms course and year level. If this makes prepared subjects inconsistent, redirect to subject re-confirmation before finalizing (WF11-D18).
+
+8. Present a final review of student type, confirmed subjects, course, year level, active school year and semester. Student explicitly confirms. If a valid Student+semester official verification/evidence record already covers these selections, finalization proceeds immediately without a new routine School Admin approval. Otherwise, show recoverable `Pending Verification` and direct the Student to **in-person** School Admin verification; after verification, the Student resumes final review and confirmation (WF11-D23, proposed evidence contract).
+
+9. Under a server-validated, atomic transaction, revalidate the selected Student context, effective permission/Denies, campus Active semester, **fresh applicable Student+period CTU evidence**, verified subject/offering/Instructor mapping, approved rate snapshot and uniqueness constraints. Create or reuse unique semester participation, subject links, one clearance with required signatures and one **snapshotted full semester organizational-fee obligation**; commit all or none (WF11-D24). Do not bill merely because a Student began onboarding, logged in, or appears on a campus offering list.
+
+10. After transaction commit, allow normal Student dashboard; display current clearance and organizational fee status. **Cleared means all required signatures and final approval**, not simply paid. Payment is a separate Treasurer cash workflow; repeated submissions never create duplicate records.
 
 #### Alternative flows
 
-- A1. Student remains Draft/Submitted/Needs Correction: restrict normal Student services but preserve Logout, support, onboarding status/correction and permitted historical obligations; other independently authorized roles are not blocked.
-- A2. Not officially enrolled: no invented enrollment, fee or clearance; show corrections/support.
-- A3. Student already verified by an upstream integration: prefill/confirm as policy allows; never duplicate fee assessments.
-- A4. School period changes during entry: prevent write into the wrong period; preserve previous submission and request confirmation.
+- A1. Already completed: return existing participation, clearance and obligation records without duplication; dashboard allowed.
+- A2. Continuing Student, directly adjacent prior eligible period Uncleared: block new onboarding and provide old clearance completion/resolution; no new fee or clearance for the new period.
+- A3. Returning Student after School Admin-verified CTU non-enrollment gap: onboard despite old **Uncleared** signatures; preserve that old status and any unpaid past fees, with audited exception. Do not create clearances for truly non-enrolled skipped periods.
+- A4. First-time student with no relevant previous participation: proceed through first-time eligibility and official-evidence checks; missing Workspace history is not enrollment proof (student-category policy beyond this remains out of scope).
+- A5. Missing subject/instructor or conflicting course/year: hold onboarding; Student approaches School Admin in person; resume only after record correction and explicit reconfirmation.
+- A6. No Active semester, switched Active semester, CTU evidence unavailable, or verification cannot be established: hold safely in draft/pending; do not commit records or falsely claim official enrollment.
+- A7. Another independently authorized role on same account: its permitted non-Student operations remain available but Student-context onboarding and self-dealing restrictions cannot be bypassed.
 
 #### Errors
 
 | Step | Problem | What happens |
 | --- | --- | --- |
-| 2 | No Active period | Hold onboarding; do not accept period selected by Student. |
-| 4 | Source unavailable or discrepancy | Retain Submitted/Needs Correction, not Verified. |
-| 5 | Unverified subject or official class assignment | No clearance signatory or Group Rating eligibility. |
+| 1–2 | Claimed skipped period not verified or previous clearance prerequisite unmet | Do not grant exception or onboard; give safe route to School Admin/previous clearance. |
+| 4–7 | Missing or invalid subject, course, year-level or teaching-assignment data | Hold finalization; direct to in-person School Admin correction without invented online workflow. |
+| 8–9 | Official CTU enrollment/subject evidence absent or contradicted | Do not infer Verified from self-confirmation; preserve draft/pending and require authorized evidence. |
+| 9 | Semester changed, duplicate request, concurrency or database/audit failure | Revalidate on transaction boundary; return existing unique records or rollback all creations. |
 
 #### Links
 
-Depends on: WF-01.03/01.06, WF-11.01, WF-05.04, WF-03.05.
+Depends on: WF-01.03/01.06, WF-03.05, WF-11.01, WF-05.04, WF-06.02, WF-07.01/02 and verified gap determination.
 
-Feeds: WF-05.01, WF-06.01/02, WF-07.01/02, WF-08 group formation.
+Feeds: WF-05.01, WF-06.01/02, WF-07.06, Student dashboard and future authorized services.
 
-Requirement/use-case traceability (proposed): SRS v0.4 FR-ACA-07–10, FR-AUTH-09, FR-FIN-15–16; UC-D12/D13, Section 6.2.
+Requirement/use-case traceability (reconciliation draft): WF11-D15–D19, WF11-D22–D24 approved; WF11-D20/D21 intentionally **skipped**; SRS v0.4 FR-ACA-07–10, FR-AUTH-09, FR-FIN-09–16, FR-CLR-06–08; UC-D12/D13.
 
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
-AI Agent Guidelines Checklist: ☐ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
+AI Agent Guidelines Checklist: ☑ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
 
-Blocked by: Owner adoption of new subflow ID/count, onboarding gate, verification authority, correction policy, and compatibility with existing WF-01.01 registration field contract. No ERD, migration, permission grant or code change is approved by this proposal.
+Blocked by: WF-05.05 ID/count **adopted for documentation only under R-03**; separate workflow Human Approval still required. The R-02 two-lane verification requirements are reconciled at documentation level but implementation remains blocked by authorized CTU evidence source, privacy/freshness and verification permission contracts; course/curriculum/subject schema, exact permission/selected-role contract, signatory mapping and transaction/unique constraints. No ERD, migration, permission grant, runtime change, or new workflow approval is authorized by this documentation pass.
 
-Evidence level: Requirements-only proposal (SRS v0.4; Use Case Specification v0.4.1); **no code, database or test inspection claimed.**
+**Correction pass (30 Nov 2026, independent post-implementation review findings AC-R01–AC-R06; Implemented and Tested in isolation, real-stack verified on a disposable database; local commit `93e7e63`, not pushed; Human Approval not given; nothing applied to `ctug_workspace`):** both onboarding paths re-verified unchanged on the real stack (Regular automatic prescribed offerings; Irregular offerings from two sections with remove/replace; no post-submission verification; completion screen then dashboard; an injected finalization failure rolled everything back and kept the dashboard restricted; a duplicate submission returned the existing records; a stale fee revision was refused; a Regular Student of an incompletely configured section was refused with a configuration error; a Student with an uncleared previous semester was refused in the next semester). MIS codes are accepted as stored (letter case kept). An assigned instructor without a recorded profile name is shown as "Instructor assigned (name not recorded)", never as missing. Evidence: full backend regression on disposable MySQL 8.4 `test_ctug_registration_98fa6b3e33c3e275` (146 explicit modules): 2488 run, 2484 passed, 4 failed, 0 errors, 0 skipped (exit 1). The 4 failures are the pre-existing stale `apps.accounts` tests (`test_wf0201_pending_list` ×2, `test_wf0202_applicant_detail` ×1, `test_registration_review_p3c_authenticated_boundary` ×1), identical at baseline `466da16`. Academic 220/220 (configuration 42, configuration HTTP 6, readiness 5, onboarding 42, onboarding concurrency 8, onboarding HTTP 6, instructor access 3, dashboard boundary 12, migration 0005 4, schema reconciliation 2, WF-11.01 90), finance 24/24; real-stack acceptance `backend/scripts/verify_academic_onboarding_live.py` (real Django live server, real Vite, headless Edge, disposable `test_ctug_registration_5f7be201659bf27b`): 1 test, 5 browser phases, OK, exit 0; 27 screenshots in `docs/testing/evidence/2026-11-30-academic-corrections/real-stack/`; Node unit 295 run, 294 passed, 1 pre-existing failure (`dashboard-navigation` permission registry, identical at `466da16`); mocked-API browser 197/197 with `--test-concurrency=3` (the default-concurrency run was 196/197: one first-page load timeout in the untouched `dashboard-shell` file, which passes 11/11 alone); `tsc -b` clean; `vite build` passes; eslint only the 3 pre-existing errors in 2 untouched files.
+
+Evidence level: **Source-inspected documentation baseline** (2026-11-25 uploaded project archive: Catalogue v0.3.50, SRS v0.4, permission catalogue v2 proposal, DBML, placeholder academic/finance/clearance models); stakeholder-approved WF-11 planning **is not workflow implementation approval**. No API, database, UI or test verification of these target flows is claimed. **Restricted local development (owner-authorized, 26 Nov 2026), implemented and tested in isolation only:** `apps/academic/onboarding.py` + `student_api.py` (`api/v1/academic/onboarding/`): Student-context HDAC (`student_access.py`: genuine Student assignment, selected Student context when enforced, pinned Student defaults `academic.profile.self.read` / `clearance.requests.self.submit`, Deny precedence, own records only); Step 1 type, Step 2 subjects (Regular: the full prepared section list; Irregular: chosen course offerings; valid offering and eligible assigned instructor required), Step 3 course/year with subject re-confirmation, Step 4 review with the approved fee; read-only School Year, Semester and CTU-G ID; in-person correction instructions only (WF11-D20/D21 stay skipped). Without matching Verified evidence the confirmation records Pending Verification and nothing else. Finalization is one durable transaction (lock order services → permission → account → Active semester → fee schedule → onboarding → evidence) creating participation, subjects, clearance with requirements, fee obligation snapshot, audit rows and Completed state together; failure injection at every step and concurrency tests (double submit, two Students, closure, fee revision, evidence revocation, activation switch) pass; repeated confirmations return the existing records. Backend dashboard gate: `my-semester` answers `onboarding_required` until finalized; own history always available. Frontend: views `semester-onboarding`, `my-subjects`, overview notice (no redirect). Switches `WORKSPACE_STUDENT_ONBOARDING_ENABLED` and `..._FINALIZATION_ENABLED` default off and refused in production. Tests on disposable MySQL `test_ctug_registration_*` only: `apps.academic.test_student_onboarding` 36/36, `test_student_onboarding_concurrency` 6/6 (real committed transactions), `test_student_onboarding_http` 6/6 (including the 18-step isolated end-to-end flow), `test_wf1101_residual` 7/7; full backend regression 2423 run, 2419 passed, the same 4 pre-existing `apps.accounts` failures as before WF-11. Frontend: `npm test` 284/285 (pre-existing `dashboard-navigation` failure), all 20 browser suites 181/181 (new `student-onboarding-errors` 9/9, AA contrast in three themes at 360–1440px), build passed, lint 3 pre-existing errors in unchanged files. Stage status: Implemented (minimum slice only, not the whole workflow); Tested (isolated only); Committed (local `ronald`, not pushed; SHA in docs/database/MIGRATION_LOG.md); Human-approved: **no** (field below unchanged); Operationally accessible: **no** (every switch off; academic.0004, clearance.0001, finance.0002 not applied to `ctug_workspace`; real Student access not enabled); Production-ready: **no**. **Correction pass (26 Nov 2026, local commits `ae583ad` code and `35fb7a1` governance):** the overview-notice-only behaviour recorded above is **superseded** (WF11-D17). A shared Student dashboard boundary (`frontend/src/features/onboarding/StudentDashboardGate.tsx`, `studentGateRules.ts`) routes a session operating as a Student to Semester onboarding until the server reports a finalized onboarding for the CURRENT Active semester. The onboarding view renders Scenario A (no active semester), B (onboarding; Draft preserved), C (Clearance Required with own history and outstanding fees), D (Pending Verification with in-person instructions) and the verification-needed states. Semester-dependent views (the Student dashboard home and My semester) never mount before completion: direct URLs, refresh, Back, bookmarks, stale state and other tabs are re-routed with history replaced (no loops), and the state is re-read from the server on mount, role switch, focus, page show and another tab's ping (no browser storage). Scenario E: completion opens the normal dashboard once. Scenario F: a newly activated semester is re-evaluated on its own. Other role contexts and multi-role sessions keep their modules; an unconfirmable state blocks only semester views. Backend: every API route is classified (`apps/academic/student_gate.py`, enforced by test). Only `my-semester` depends on current-semester participation and answers `onboarding_required` with the server `state` and `route`. Account, period, onboarding and historical routes are never gated, and the announcements, notifications, group-rating, support, reports and clearance apps expose no routes, so no policy was invented for them. Onboarding writes still use `clearance.requests.self.submit` (fail closed); the dedicated `academic.semester_onboarding.self.submit` is a governance proposal only (`docs/security/WF11_AcademicSettings_Permission_Governance_Proposal_2026-11-26.md`, item C). Correction-pass tests (disposable MySQL `test_ctug_registration_*` only): new `apps.academic.test_student_dashboard_boundary` 12/12; onboarding, concurrency, HTTP and residual suites 55/55; full backend regression 2435 run, 2431 passed, the same 4 pre-existing `apps.accounts` failures (`test_wf0201_pending_list` ×2, `test_wf0202_applicant_detail` ×1, `test_registration_review_p3c_authenticated_boundary` ×1). Frontend: `npm test` 285/286 (pre-existing `dashboard-navigation` `appointment-evidence` failure), browser suites 188/188 (new `student-dashboard-boundary-errors` 7/7), build passed, lint 3 pre-existing errors in unchanged files. Stage status unchanged: Implemented and Tested (isolated only); Committed locally on `ronald` (not pushed); Human-approved **no**; Operationally accessible **no** (all switches off; migrations not applied to `ctug_workspace`); Production-ready **no**. **Revision pass (30 Nov 2026, owner-reviewed revision scope; implemented and tested in isolation only; local commit `53a9a65` on `ronald`, not pushed):** four-step wizard (`apps/academic/onboarding.py`; routes `type/`, `academic-info/`, `subjects/`, `review/`, `finalize/`; `course/` removed), `PendingVerification` removed (academic.0005 returns legacy rows to an editable Draft, none existed on `ctug_workspace` per the read-only preflight), `verification_required` now a pre-onboarding blocker, participation `verification_basis` + nullable evidence + `section` with a provenance CHECK, finalization bound to `expected_semester_id`/`expected_offering_ids`, selected offerings locked inside the transaction, completion screen "Academic setup completed" and dashboard access only after commit. Changed expectations are marked `CHANGED EXPECTATION` in the tests. Evidence: full backend regression on disposable MySQL 8.4 `test_ctug_registration_4c86cfb9907cfa67` (145 explicit modules): 2476 run, 2472 passed, 4 failed, 0 errors, 0 skipped (exit 1). The 4 failures are the pre-existing stale `apps.accounts` tests (`test_wf0201_pending_list` ×2, `test_wf0202_applicant_detail` ×1, `test_registration_review_p3c_authenticated_boundary` ×1), reproduced identically at baseline `466da16`. Academic 208/208 (configuration 37, configuration HTTP 6, onboarding 41, onboarding HTTP 6, onboarding concurrency 7, dashboard boundary 12, migration 4, instructor access 3, schema reconciliation 2), finance 24/24. Frontend: Node unit 291 run, 290 passed, 1 pre-existing failure (`dashboard-navigation` permission-registry inventory, identical at `466da16`); mocked-API browser 194/194 (headless Edge: AA contrast, 360–1440 px, three themes); `tsc -b` clean; `vite build` passes; eslint only the 3 pre-existing errors in 2 untouched files. Stage status: Implemented and Tested (isolated only); Committed locally (not pushed); checklist boxes unchanged because workflow Human Approval is **not** given; Operationally accessible **no** (academic.0005/0006 not applied to `ctug_workspace`); Production-ready **no**.
+
+**MIS identifier maintenance (30 Nov 2026).** Irregular search trims Unicode whitespace around MIS fragments and uses the stored offering column's MySQL collation for substring matching. Regular and Irregular confirmation refuse offerings with missing or invalid codes. Historical values remain available in existing records, and the School Admin can correct an eligible offering using its original value as the concurrency check. See [isolated verification evidence](../testing/TEST_RESULTS.md#30-november-2026--maintenance-tasks-26).
+
+**Loopback development smoke, 30 Nov 2026.** The onboarding and finalization switches are active on the migrated local schema. Both eligible Student contexts returned `no_active_semester`. The first semester is Archived and the second is Draft. The owner will configure and activate the appropriate semester through School Admin to satisfy the normal academic prerequisite. The live check was read-only, and interactive acceptance remains pending. [Local activation evidence](../database/MIGRATION_LOG.md#owner-authorized-instructor-class-list-activation)
+
+**AC-V03/AC-V04/AC-V05 integration (1 Dec 2026, local implementation; `academic.0008` and `0009` applied to `ctug_workspace` on 2 Dec 2026).** The four-step wizard is unchanged.
+- Regular Students receive their section's complete prescribed subjects with the instructors assigned through Instructor Subject Assignments.
+- Irregular Students search eligible classes by MIS code, subject code, title or class section. Each option shows its class section and instructor, because one Subject MIS code can belong to several class sections.
+- Subject displays show the MIS Code, Subject Code and Title / Description, with the MIS code taken from the Subject (or a preserved historical class code). *MT-05 (4 Dec 2026): the MIS code is each class's own code; Subjects have none.*
+- A prescribed subject that is not yet assigned to an instructor is shown as an academic configuration error, and Regular submission stays unavailable.
+- A Deactivated semester accepts no onboarding or finalization. Drafts are kept, and reactivation creates no participation, clearance or fee record and never duplicates one.
+
+**AC-V06 (2 Dec 2026).** Subject options, the review, records and My semester show one **Units** value with one
+decimal place, or "Units not recorded". The review total is the sum of recorded Units, and subjects without
+Units are counted separately, never as zero. The four steps and every eligibility rule are unchanged.
+
+**MT-01 Enrollment Verification (2 Dec 2026, implemented locally; no schema change; no new Human Approval).**
+- **Name.** Students see **Enrollment verification** in the sidebar, page heading, descriptions, completion message and
+  buttons. The view `semester-onboarding`, the routes under `api/v1/academic/onboarding/`, database names and
+  permission codes are unchanged. There is still no administrative verification after submission.
+- **Before completion** for the Active semester: the existing four steps or the eligibility state, inside the existing
+  Dashboard Shell. No School Year buttons. Semester-dependent restrictions are unchanged.
+- **Subject columns** in the Regular prescribed list, the Irregular selected-subjects table (with Remove) and the
+  review: MIS Code, Subject Code, Title / Description, Units, Class Section, Instructor.
+- **After the atomic finalization:** a one-time completion summary, then **Enrollment records**. School Year buttons
+  (the Academic Configuration mini-feature design) are generated from the Student's finalized participations only.
+  The current School Year is selected by default. Each School Year shows its First and Second semester:
+  - School Year, Semester, Course, Year Level, Class Section, Student Classification and Enrollment Status.
+  - Enrollment Status is **Verified**, with "Confirmed by you" or "Matched a verified CTU record".
+  - The subject table, the subject count and total Units (AC-V06).
+  - A semester without a finalized participation shows "Not enrolled".
+- **API.** `GET api/v1/academic/onboarding/my-enrollments/` (route class `enrollment_history`) returns the Student's own
+  records only and accepts no identifier. It answers `409 onboarding_required` until the Active semester is finalized
+  and stays readable while no semester is Active. Two queries cover every participation and subject row.
+- **New semester:** the four steps again, with the history hidden until finalized. Reactivating a Deactivated semester
+  shows the existing completion; nothing is duplicated.
+- **Historical integrity.** Values come from each participation (classification, course, year level, Class Section) and
+  its subject rows (Subject, class record and the instructor recorded at finalization). Course codes, Subject codes,
+  titles and Units, and Class Section identities cannot be edited once referenced. An AC-V05 class record has no
+  MIS code of its own (`mis_code` NULL) and shows its Subject's code. Since the final corrections (2 Dec 2026) a
+  recorded Subject MIS code is immutable (see the MIS Code policy under WF-11.01), so the codes shown in history
+  cannot change. *MT-05 (4 Dec 2026):* `academic.0010` copies each displayed code onto its class, and a class referenced
+  by a Student record keeps its code permanently (`mis_code_locked`), so history keeps showing the original code.
+  Remaining limitation: instructor and course names come from the current profile and course
+  definition.
+- **Fix:** the onboarding client now accepts the AC-V04 `Deactivated` period status, so own records of a deactivated
+  semester stay readable.
+- **Owner decisions (final corrections, 2 Dec 2026):**
+  - The **Verified** status for finalized records is accepted. The student-confirmed versus independently verified
+    distinction stays, with no post-submission Admin verification.
+  - The "Enrollment verification" label is accepted for both the Student item and the School Admin WF-05.04 item
+    (view `student-verification`); each shows its own role-specific functionality.
 
 Human Approval: ☐ Approved by: ______  Date: ______
 
-Next flow: WF-05.04 / next approved academic service. Do not start until Approved is ticked.
-
-### WF-06  Clearance Management
+Next flow: WF-05.04 / WF-06.01. Do not start until Approved is ticked.
 
 #### WF-06.01 — Request clearance
 
 | Field | Definition |
 | --- | --- |
-| Actor / required permission | **Proposed, not inspected:** Approved eligible Student |
-| Trigger | **Proposed:** Student requests current-period clearance. |
-| Preconditions | **Proposed:** Eligible academic period; approved prior-semester clearance policy; verified enrollment and required signatories where applicable. |
-| Result | **Proposed:** One valid period-linked clearance request, without auto-clearing previous-period obligations. |
-| Status | **Draft — Not inspected, not approved, not implemented.** Requirements-only proposal; exact permissions, services and schema require Inspect and Reconcile. |
+| Actor / required permission | System creates current-semester clearance atomically at verified Student onboarding finalization; Student may view their **own** clearance. Instructor/Treasurer/School Admin signatory actions require separate effective permissions and real assignments. **Existing title retained pending explicit owner-approved rename**; Student does not manually create a duplicate request. |
+| Trigger | WF-05.05 Student Semester Onboarding successfully finalized for Student + Active semester; existing clearance is opened for tracking. |
+| Preconditions | Officially verifiable, confirmed subject offerings and valid required Instructor/Treasurer/final School Admin signatories; School Admin configured period; eligibility under WF11-D15/16; authorized fee amount/unique record creation. |
+| Result | Exactly one pending period clearance associated with confirmed participation and its required signatures; no historical clearance is auto-cleared, reused across periods, or deleted. |
+| Status | **Reconciliation draft — stakeholder planning decisions approved; individual workflow Human Approval unchecked; not implemented.** Inspected archive baseline v0.3.50. Exact permissions, SRS, data schema and verification gates remain subject to reconciliation. |
 
 #### Main flow
 
-**Proposed target flow (not implementation evidence):**
+**Reconciled target behavior (requirements, not implementation evidence):**
 
-1. Identify current period and check Student ownership.
+1. Within the **same onboarding finalization transaction** as participation, confirmed subjects and fee creation (WF11-D24), verify one Student + period scope and effective service/permission safeguards.
 
-2. Check Verified period academic eligibility and separately approved previous-clearance prerequisite; never infer from self-reported subjects.
+2. Derive required academic and organizational/final-approval signatories from period-specific verified subjects, actual teaching assignments, applicable fee requirement and authorized signatory appointments.
 
-3. Load verified current-period subjects, required signatories and applicable fee-clearance item.
+3. Create or return exactly one clearance with **Pending** required signatures and correctly scoped status; never mark Cleared just because the organization fee is paid.
 
-4. Create/return the scoped request idempotently and show pending requirements.
+4. Provide Student own current clearance tracking and old historical clearance resolution links under proper permissions; do not create another clearance when Student accesses a “request” or tracking UI.
 
 #### Alternative flows
 
-- A1. First-year, returning, transferee or irregular Student: follow separately approved exception policy, not an arbitrary block.
-- A2. Older clearance outstanding: show separately and apply only approved gating; do not erase it.
+- A1. Returning Student with verified non-enrolled gap: do not demand completion of old signatures as a prerequisite; preserve previous records as **Uncleared** and unpaid fees as balances (WF11-D15/16).
+- A2. Continuing Student with uncleared adjacent previous semester: no new onboarding/future clearance until old required signatures/final approval are complete.
+- A3. Retry or concurrent onboarding: return existing period clearance, never create duplicate signatory rows or fee.
+- A4. Closed-period authorized historical late-entry under WF11-D14: allow an evidenced, audited unique historical record without reopening period or duplicating obligations.
 
 #### Errors
 
 | Step | Problem | What happens |
 | --- | --- | --- |
-| 2 | No verified eligibility | Keep request pending/ineligible; link to onboarding/verification. |
-| 4 | Duplicate request/concurrent creation | Return existing valid period request; prevent duplicates. |
+| 1–2 | Unverified subject, missing teaching assignment, fee schedule or no matching CTU evidence | Refuse finalization/roll back onboarding; no phantom clearance. |
+| 3 | Concurrent/duplicate clearance creation or missing audit | Uniqueness and atomic rollback; preserve existing valid record. |
+| 4 | User lacks own or assigned permission | Deny read/sign; do not leak a signature or other Student record. |
 
 #### Links
 
-Depends on: WF-05.04, proposed Student Semester Onboarding, WF-07.01/02, WF-11.01.
+Depends on: WF-05.04, WF-05.05 Student Semester Onboarding, WF-06.02, WF-07.01/02, WF-11.01, WF-03.05.
 
-Feeds: WF-06.02–05.
+Feeds: WF-06.02–05 and Student clearance tracking.
 
-Requirement/use-case traceability (proposed): SRS v0.4 FR-CLR-01, FR-CLR-06–08; UC-D07/D13.
+Requirement/use-case traceability (reconciliation draft): WF11-D15/D16/D23/D24; SRS v0.4 FR-CLR-01/02/04/06–08 (FR-CLR-01 student-request language requires SRS reconciliation).
 
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
-AI Agent Guidelines Checklist: ☐ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
+AI Agent Guidelines Checklist: ☑ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
 
-Blocked by: Previous-period prerequisite/exception policy, idempotent schema and signing contracts. No ERD, migration, permission grant or code change is approved by this proposal.
+Blocked by: SRS FR-CLR-01/request-title mismatch, unique clearance/signature schema, preverified source and signed item controls; approval of any rename is separate. No ERD, migration, permission grant, runtime change, or new workflow approval is authorized by this documentation pass.
 
-Evidence level: Requirements-only proposal (SRS v0.4; Use Case Specification v0.4.1); **no code, database or test inspection claimed.**
+**Correction pass (30 Nov 2026, independent post-implementation review findings AC-R01–AC-R06; Implemented and Tested in isolation, real-stack verified on a disposable database; local commit `93e7e63`, not pushed; Human Approval not given; nothing applied to `ctug_workspace`):** AC-R05 fail-closed guard in `apps.academic.teaching` (`_guard_requirements`, using `apps.clearance.services.unresolved_instructor_requirements`; every non-Signed status is unresolved): reassigning or revoking an offering is refused while a pending subject-instructor requirement would be stranded; the offering's pending count is shown to the School Admin; reassignment after every requirement is Signed keeps the signed decision and its signatory; the replacement instructor then reads the class list and the former one cannot. No signatory ID is rewritten and no permission was added. Safe responsibility transfer needs a future governed WF-06 mechanism. Evidence: full backend regression on disposable MySQL 8.4 `test_ctug_registration_98fa6b3e33c3e275` (146 explicit modules): 2488 run, 2484 passed, 4 failed, 0 errors, 0 skipped (exit 1). The 4 failures are the pre-existing stale `apps.accounts` tests (`test_wf0201_pending_list` ×2, `test_wf0202_applicant_detail` ×1, `test_registration_review_p3c_authenticated_boundary` ×1), identical at baseline `466da16`. Academic 220/220 (configuration 42, configuration HTTP 6, readiness 5, onboarding 42, onboarding concurrency 8, onboarding HTTP 6, instructor access 3, dashboard boundary 12, migration 0005 4, schema reconciliation 2, WF-11.01 90), finance 24/24; real-stack acceptance `backend/scripts/verify_academic_onboarding_live.py` (real Django live server, real Vite, headless Edge, disposable `test_ctug_registration_5f7be201659bf27b`): 1 test, 5 browser phases, OK, exit 0; 27 screenshots in `docs/testing/evidence/2026-11-30-academic-corrections/real-stack/`; Node unit 295 run, 294 passed, 1 pre-existing failure (`dashboard-navigation` permission registry, identical at `466da16`); mocked-API browser 197/197 with `--test-concurrency=3` (the default-concurrency run was 196/197: one first-page load timeout in the untouched `dashboard-shell` file, which passes 11/11 alone); `tsc -b` clean; `vite build` passes; eslint only the 3 pre-existing errors in 2 untouched files.
+
+Evidence level: **Source-inspected documentation baseline** (2026-11-25 uploaded project archive: Catalogue v0.3.50, SRS v0.4, permission catalogue v2 proposal, DBML, placeholder academic/finance/clearance models); stakeholder-approved WF-11 planning **is not workflow implementation approval**. No API, database, UI or test verification of these target flows is claimed. **Restricted local development (owner-authorized, 26 Nov 2026), implemented and tested in isolation only:** minimum creation only: `apps/clearance` (`SemesterClearance`, `ClearanceRequirement`; migration `clearance.0001_semester_clearance`), `apps/clearance/services.py` `create_semester_clearance`, called only inside the onboarding finalization or the WF11-D14 correction. One Uncleared clearance per Student and semester with one Pending requirement per confirmed subject bound to its real assigned instructor (re-validated; unassigned or ineligible instructors refuse finalization, nobody is substituted), one SSG Treasurer fee sign-off and one School Admin final approval as role requirements without an invented person. Nothing signs, approves or clears. Not implemented: signing, approval, Student clearance tracking beyond the own read-only summary. Tests on disposable MySQL `test_ctug_registration_*` only: `apps.academic.test_student_onboarding` 36/36, `test_student_onboarding_concurrency` 6/6 (real committed transactions), `test_student_onboarding_http` 6/6 (including the 18-step isolated end-to-end flow), `test_wf1101_residual` 7/7; full backend regression 2423 run, 2419 passed, the same 4 pre-existing `apps.accounts` failures as before WF-11. Frontend: `npm test` 284/285 (pre-existing `dashboard-navigation` failure), all 20 browser suites 181/181 (new `student-onboarding-errors` 9/9, AA contrast in three themes at 360–1440px), build passed, lint 3 pre-existing errors in unchanged files. Stage status: Implemented (minimum slice only, not the whole workflow); Tested (isolated only); Committed (local `ronald`, not pushed; SHA in docs/database/MIGRATION_LOG.md); Human-approved: **no** (field below unchanged); Operationally accessible: **no** (every switch off; academic.0004, clearance.0001, finance.0002 not applied to `ctug_workspace`; real Student access not enabled); Production-ready: **no**. **Correction pass (26 Nov 2026, local commits `ae583ad` code and `35fb7a1` governance):** signatory structure re-verified against WF-06.02 step 4 and SRS v0.4 FR-CLR-02/06/08. Each confirmed subject has one Pending requirement for its real assigned instructor, plus the Treasurer fee sign-off and the School Admin final approval. Nothing is signed, cleared, invented or substituted, requirements are UNIQUE per clearance, and a failure rolls back the whole finalization. New fail-closed rule: a Student who is the assigned instructor of a selected subject is refused (`instructor_conflict`; clearance service `signatory_conflict`), so nobody signs their own clearance. Open policy item: FR-CLR-02 also names adviser and fixed-signatory appointments, which WF-06.02 step 4 does not require; none is created. Correction-pass tests (disposable MySQL `test_ctug_registration_*` only): new `apps.academic.test_student_dashboard_boundary` 12/12; onboarding, concurrency, HTTP and residual suites 55/55; full backend regression 2435 run, 2431 passed, the same 4 pre-existing `apps.accounts` failures (`test_wf0201_pending_list` ×2, `test_wf0202_applicant_detail` ×1, `test_registration_review_p3c_authenticated_boundary` ×1). Frontend: `npm test` 285/286 (pre-existing `dashboard-navigation` `appointment-evidence` failure), browser suites 188/188 (new `student-dashboard-boundary-errors` 7/7), build passed, lint 3 pre-existing errors in unchanged files. Stage status unchanged: Implemented and Tested (isolated only); Committed locally on `ronald` (not pushed); Human-approved **no**; Operationally accessible **no** (all switches off; migrations not applied to `ctug_workspace`); Production-ready **no**. **Revision pass (30 Nov 2026, owner-reviewed revision scope; implemented and tested in isolation only; local commit `53a9a65` on `ronald`, not pushed):** onboarding finalization still creates the semester clearance through `apps.clearance.services.create_semester_clearance` (one requirement per enrolled offering bound to its real current Instructor, plus Treasurer and School Admin final requirements) inside the same transaction; Irregular Students' requirements follow each selected section's Instructor; reassignment after finalization never rewrites an existing requirement's signatory (tested). No signing workflow is implemented. Instructors read their own current offerings and enrolled students' subject requirement status through the default-off `WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED` routes (pinned Instructor codes `clearance.assignments.self.read`, `clearance.requests.assigned.read`).
+
+**Local migration and activation evidence, 30 Nov 2026.** The local database contained zero semester clearances and zero requirements before and after the migration. Creation through eligible onboarding finalization remains covered by isolated tests. The owner authorized the two pinned clearance reads and their Instructor-only provisioning for loopback development. Both eligible Instructor contexts passed the live class-list read and saw an empty list because no semester was Active. Archived rosters were refused. Assignment-scoped enrolled-student reads and Explicit Deny precedence passed on disposable MySQL. [Local activation evidence](../database/MIGRATION_LOG.md#owner-authorized-instructor-class-list-activation)
 
 Human Approval: ☐ Approved by: ______  Date: ______
 
-Next flow: WF-06.02.. Do not start until Approved is ticked.
+Next flow: WF-06.02. Do not start until Approved is ticked.
 
 #### WF-06.02 — Verify clearance eligibility and requirements
 
 | Field | Definition |
 | --- | --- |
-| Actor / required permission | **Proposed, not inspected:** Student (own status) and authorized clearance/verifier service |
-| Trigger | **Proposed:** Clearance requirement evaluation for a valid period. |
-| Preconditions | **Proposed:** Verified period enrollment and instructor/signatory assignments; current fee assessment evidence. |
-| Result | **Proposed:** Correct current-period academic and financial clearance requirements without false auto-approval. |
-| Status | **Draft — Not inspected, not approved, not implemented.** Requirements-only proposal; exact permissions, services and schema require Inspect and Reconcile. |
+| Actor / required permission | Authorized clearance service with effective scoped permissions; Student views own eligibility, Instructor/Treasurer/School Admin only their relevant signed/assigned items. |
+| Trigger | Before new-semester onboarding access; while preparing its atomic clearance; when checking current/historical clearance progress. |
+| Preconditions | Authenticated and role-context scoped; real CTU-verified academic participation/gap evidence; approved period subject/signatory and fee rules. |
+| Result | Clear eligible/blocked/onboarding-pending state and accurate period-specific list of still-required signatures and financial item; old balances/signatures preserved. |
+| Status | **Reconciliation draft — stakeholder planning decisions approved; individual workflow Human Approval unchecked; not implemented.** Inspected archive baseline v0.3.50. Exact permissions, SRS, data schema and verification gates remain subject to reconciliation. |
 
 #### Main flow
 
-**Proposed target flow (not implementation evidence):**
+**Reconciled target behavior (requirements, not implementation evidence):**
 
-1. Validate Student and period, including current or approved historical scope.
+1. At eligible Student login and again inside finalization transaction, identify latest actually participated/officially verified prior semester(s) and skipped non-enrolled gaps; missing Workspace record alone does not prove a gap.
 
-2. Retrieve verified subject/class-to-Instructor signatory assignments and current-period fee status.
+2. For consecutive participation, require the applicable prior clearance to be **Cleared = all required signatures plus final clearance approval** before new onboarding; fee paid alone is insufficient (WF11-D15).
 
-3. Apply separately approved previous-term clearance and exception rules, without changing academic enrollment records.
+3. For return after one or more School Admin-verified skipped semesters/years, permit onboarding despite old **Uncleared** clearance; preserve old missing signatures and unpaid organization-fee balances and audit the exception (WF11-D15/D16).
 
-4. Record or present current-period clearance requirements and explicit unresolved items, preserving historical records.
+4. For the current period, derive signature requirements only from verified confirmed enrolled subjects and real Instructor appointments, applicable Treasurer organizational fee sign-off and School Admin final approval; bind requirements to period.
+
+5. Show Student unresolved old requirements and current pending signatures without misleading “Cleared” status. Never auto-create skipped-period clearances or reset old signatures.
 
 #### Alternative flows
 
-- A1. Official subject or Instructor assignment missing: hold that academic item for verification.
-- A2. Fee not yet assessed or eligibility unresolved: show pending verification, not a paid/cleared state.
-- A3. Prior semester uncleared: show a distinct historical issue and follow approved exception rules.
+- A1. New Student with no prior applicable clearance: use first-time verification and onboarding; do not invent an old debt/clearance.
+- A2. Official enrollment gap unverifiable: hold exception pending manual School Admin evidence-based review, not a presumed automatic gap.
+- A3. Period closed/archived: old clearance and fee resolution remain available through authorized historical operations; do not reopen or auto-clear.
 
 #### Errors
 
 | Step | Problem | What happens |
 | --- | --- | --- |
-| 2 | Provisional subjects | Do not create official Instructor clearance assignments. |
-| 3 | No approved previous-clearance gate | Do not silently apply an invented rule. |
+| 1–3 | Unverified skipped term or uncleared consecutive previous semester | Block onboarding unless applicable verified-gap exception is recorded; show permitted resolution access. |
+| 4 | Missing Instructor assignment or conflicting academic/fee state | Hold creation; do not assign unverified signatories or falsely grant Cleared. |
 
 #### Links
 
-Depends on: WF-05.04, WF-07.01/02, WF-11.01.
+Depends on: WF-05.04, WF-05.05 Student Semester Onboarding, WF-07.01/02, WF-11.01, WF-03.05.
 
-Feeds: WF-06.01, WF-06.03–05.
+Feeds: WF-06.01 and WF-06.03–05.
 
-Requirement/use-case traceability (proposed): SRS v0.4 FR-CLR-02–04, FR-CLR-06–08; UC-D13.
+Requirement/use-case traceability (reconciliation draft): WF11-D15/D16/D24; SRS v0.4 FR-CLR-02–04/06–08.
 
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
-AI Agent Guidelines Checklist: ☐ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
+AI Agent Guidelines Checklist: ☑ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
 
-Blocked by: Signatory rules, old-clearance exceptions, fee interpretation and approval policy. No ERD, migration, permission grant or code change is approved by this proposal.
+Blocked by: Exact first-time case rules for edge cases, assigned signatory source and guarded historical clearance operations; schema and source verification. No ERD, migration, permission grant, runtime change, or new workflow approval is authorized by this documentation pass.
 
-Evidence level: Requirements-only proposal (SRS v0.4; Use Case Specification v0.4.1); **no code, database or test inspection claimed.**
+Evidence level: **Source-inspected documentation baseline** (2026-11-25 uploaded project archive: Catalogue v0.3.50, SRS v0.4, permission catalogue v2 proposal, DBML, placeholder academic/finance/clearance models); stakeholder-approved WF-11 planning **is not workflow implementation approval**. No API, database, UI or test verification of these target flows is claimed. **Restricted local development (owner-authorized, 26 Nov 2026), implemented and tested in isolation only:** previous-clearance eligibility (`apps/academic/eligibility.py`) at onboarding entry and again inside the finalization: prior applicable periods are semesters ever Active in the Workspace; an Uncleared immediately previous participation shows the Clearance Required view; School Admin-verified non-enrollment gaps (`EnrollmentGapException`, Closed/Archived only) let a returning Student proceed while the older clearance stays Uncleared and its fee Unpaid; missing records never prove non-enrollment or first-time status. Requirements are derived from verified confirmed subjects and real assignments. Not implemented: signatory appointment mapping beyond role requirements, signing workflow. Tests on disposable MySQL `test_ctug_registration_*` only: `apps.academic.test_student_onboarding` 36/36, `test_student_onboarding_concurrency` 6/6 (real committed transactions), `test_student_onboarding_http` 6/6 (including the 18-step isolated end-to-end flow), `test_wf1101_residual` 7/7; full backend regression 2423 run, 2419 passed, the same 4 pre-existing `apps.accounts` failures as before WF-11. Frontend: `npm test` 284/285 (pre-existing `dashboard-navigation` failure), all 20 browser suites 181/181 (new `student-onboarding-errors` 9/9, AA contrast in three themes at 360–1440px), build passed, lint 3 pre-existing errors in unchanged files. Stage status: Implemented (minimum slice only, not the whole workflow); Tested (isolated only); Committed (local `ronald`, not pushed; SHA in docs/database/MIGRATION_LOG.md); Human-approved: **no** (field below unchanged); Operationally accessible: **no** (every switch off; academic.0004, clearance.0001, finance.0002 not applied to `ctug_workspace`; real Student access not enabled); Production-ready: **no**. **Correction pass (26 Nov 2026, local commits `ae583ad` code and `35fb7a1` governance):** the Clearance Required state is now the routed Student view (WF11-D15); the old clearance and unpaid fees stay visible in the own history. Eligibility and verified-gap rules are unchanged. Correction-pass tests (disposable MySQL `test_ctug_registration_*` only): new `apps.academic.test_student_dashboard_boundary` 12/12; onboarding, concurrency, HTTP and residual suites 55/55; full backend regression 2435 run, 2431 passed, the same 4 pre-existing `apps.accounts` failures (`test_wf0201_pending_list` ×2, `test_wf0202_applicant_detail` ×1, `test_registration_review_p3c_authenticated_boundary` ×1). Frontend: `npm test` 285/286 (pre-existing `dashboard-navigation` `appointment-evidence` failure), browser suites 188/188 (new `student-dashboard-boundary-errors` 7/7), build passed, lint 3 pre-existing errors in unchanged files. Stage status unchanged: Implemented and Tested (isolated only); Committed locally on `ronald` (not pushed); Human-approved **no**; Operationally accessible **no** (all switches off; migrations not applied to `ctug_workspace`); Production-ready **no**.
 
 Human Approval: ☐ Approved by: ______  Date: ______
 
-Next flow: WF-06.03.. Do not start until Approved is ticked.
+Next flow: WF-06.03. Do not start until Approved is ticked.
 
 #### WF-06.03 — Review and decide assigned clearance items
+
+**MT-04 signing integration prepared (2 Dec 2026; no route, no UI; WF-06.03 itself is not implemented).** The reusable
+service `apps.signatures.signing.sign_requirement(actor, requirement_id, confirmed)` (default-off
+`WORKSPACE_CLEARANCE_SIGNING_ENABLED`) records an approval only when all of these hold: the account is eligible, it is
+the requirement's assigned signatory, it has the effective signing permission in its selected role context
+(`clearance.subject_requests.sign` for subject requirements, `clearance.organization_requests.sign` for the
+Treasurer fee and School Admin final requirements; an explicit Deny wins), it has an active signature, and the call
+confirms an explicit action. Eligibility never depends on a role name, so a permitted custom role can sign once it is
+assigned as signatory. The new `clearance_requirement_signoffs` row keeps the requirement, signer, acting role, decision
+(`approved`), timestamp, and the exact signature version with its SHA-256. A later replacement never changes it, and a
+used version can never be deleted. Refusals use fixed codes: `not_enabled`, `not_eligible`, `not_found`,
+`already_decided`, `signatory_unresolved`, `not_signatory`, `not_authorized`, `signature_required`,
+`confirmation_required`. Lock order: requirement, account, signature.
+
+**Remaining WF-06 dependency:**
+- The WF-06.03 endpoint and screen for the explicit decision.
+- Rejection decisions.
+- Signatory resolution for the Treasurer fee and School Admin final requirements (their `signatory` is NULL by the
+  `clearance_requirement_shape` CHECK, so they refuse with `signatory_unresolved`).
+- Dynamic requirement configuration and clearance completion.
+- WF-06.05 rendering of the signed image through `signoff_signature_image`.
 
 | Field | Definition |
 | --- | --- |
@@ -3046,111 +3403,119 @@ Next flow: WF-07.01. Do not start until Approved is ticked.
 
 | Field | Definition |
 | --- | --- |
-| Actor / required permission | **Proposed, not inspected:** Authorized SSG Finance eligibility service / Treasurer reviewing permitted evidence |
-| Trigger | **Proposed:** Active-period eligibility check, verified upstream sync, or Student onboarding confirmation. |
-| Preconditions | **Proposed:** Verifiable CTU enrollment state for the exact period and an approved fee policy. |
-| Result | **Proposed:** An explainable eligible/ineligible/unverified fee decision for the period; no arbitrary charge. |
-| Status | **Draft — Not inspected, not approved, not implemented.** Requirements-only proposal; exact permissions, services and schema require Inspect and Reconcile. |
+| Actor / required permission | Authorized Finance/academic eligibility service; Treasurer may inspect authorized results, **not** set School Admin-approved full semester fee amount by default; exact permission/grant boundary pending v2 catalogue reconciliation. |
+| Trigger | Immediately before Student onboarding finalization or authorized, evidenced historical late-entry. |
+| Preconditions | Exactly one semester scope, CTU-backed or authorized manual verification of current actual participation; approved school fee and no previous failed prerequisites; active student role context. |
+| Result | Explicit eligible/ineligible/unverified decision; eligible may be assessed once **in the same successful onboarding transaction**, not at login or semester activation. |
+| Status | **Reconciliation draft — stakeholder planning decisions approved; individual workflow Human Approval unchecked; not implemented.** Inspected archive baseline v0.3.50. Exact permissions, SRS, data schema and verification gates remain subject to reconciliation. |
 
 #### Main flow
 
-**Proposed target flow (not implementation evidence):**
+**Reconciled target behavior (requirements, not implementation evidence):**
 
-1. Identify Student, academic period and fee type; verify authorization and policy version.
+1. Identify Student + relevant period and read official CTU enrollment status/authorized evidence, student onboarding verification, approved fee amount and relevant fee-rule version.
 
-2. Fetch trusted enrollment status or recorded authorized manual verification.
+2. Check valid current-period actual participation only; never infer enrollment from Student login, missing Workspace record, calendar activation, or checked boxes alone.
 
-3. Classify eligible, verified not enrolled, or unresolved; explain decision source/date.
+3. For verified consecutive Students or returning Students, apply WF11-D15/16 clearance gating independently of fee eligibility; old debt persists but gap exemption allows new onboarding.
 
-4. Pass only verified eligible outcomes to WF-07.02; preserve gap-period and past-balance history.
+4. Pass verified eligible result to atomic WF-07.02 assessment executed only with successful onboarding confirmation; preserve reasoning, source/evidence, time and actor for audit.
 
 #### Alternative flows
 
-- A1. First-year/newcomer/transferee: use verified first applicable enrolled period.
-- A2. Returning after gap: assess only the return period; do not charge gap periods automatically.
-- A3. Conflicting or unavailable evidence: hold for review and never silently mark enrolled.
+- A1. First-year/newcomer/transferee: assess only verified applicable periods when onboarding is finalized.
+- A2. Non-enrolled skipped semester/year: create no new participation, clearance or fee for that gap; preserve past assessed balance.
+- A3. Upstream or authorized evidence missing: hold onboarding and fee assessment; no speculative charge.
+- A4. WF11-D14 authorized late historical participation: guarded duplicate-free historical fee and clearance assessment without reopening Closed semester.
 
 #### Errors
 
 | Step | Problem | What happens |
 | --- | --- | --- |
-| 2 | Untrusted or absent evidence | No new obligation; show pending verification. |
-| 3 | Invalid fee period | Refuse and preserve existing records. |
+| 1–2 | Official status missing, untrusted or contradicted | No fee; no falsely finalized semester participation. |
+| 3–4 | Incorrect fee schedule or earlier unpaid debt misinterpreted as a new charge | Hold or correct policy; do not duplicate balances. |
 
 #### Links
 
-Depends on: WF-05.04; WF-11.01; approved campus fee policy.
+Depends on: WF-05.04, WF-05.05 Student Semester Onboarding, WF-11.01 and official fee policy.
 
-Feeds: WF-07.02, WF-06.02.
+Feeds: WF-07.02 and WF-06.02.
 
-Requirement/use-case traceability (proposed): SRS v0.4 FR-FIN-09–14, FR-FIN-16; UC-D13.
+Requirement/use-case traceability (reconciliation draft): WF11-D14–D16, WF11-D23/24; SRS v0.4 FR-FIN-09–16, with FR-FIN-15/16 scope-conflict pending.
 
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
-AI Agent Guidelines Checklist: ☐ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
+AI Agent Guidelines Checklist: ☑ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
 
-Blocked by: CTU verification contract, effective fee policy, audit/retention safeguards. No ERD, migration, permission grant or code change is approved by this proposal.
+Blocked by: SRS allows assessment from upstream verified eligibility without onboarding whereas owner requires final onboarding as creation trigger; fee authority permission policy and idempotent unique scheme. No ERD, migration, permission grant, runtime change, or new workflow approval is authorized by this documentation pass.
 
-Evidence level: Requirements-only proposal (SRS v0.4; Use Case Specification v0.4.1); **no code, database or test inspection claimed.**
+Evidence level: **Source-inspected documentation baseline** (2026-11-25 uploaded project archive: Catalogue v0.3.50, SRS v0.4, permission catalogue v2 proposal, DBML, placeholder academic/finance/clearance models); stakeholder-approved WF-11 planning **is not workflow implementation approval**. No API, database, UI or test verification of these target flows is claimed. **Restricted local development (owner-authorized, 26 Nov 2026), implemented and tested in isolation only:** eligibility for assessment is the WF-06.02 evaluator plus Verified evidence and the approved semester fee (`fee_readiness` with the configuration switch and finance service required); no obligation is created from activation, login, date passage, a Draft, subject selection, verification alone or unverified eligibility. Not implemented: any separate fee-eligibility policy beyond these rules. Tests on disposable MySQL `test_ctug_registration_*` only: `apps.academic.test_student_onboarding` 36/36, `test_student_onboarding_concurrency` 6/6 (real committed transactions), `test_student_onboarding_http` 6/6 (including the 18-step isolated end-to-end flow), `test_wf1101_residual` 7/7; full backend regression 2423 run, 2419 passed, the same 4 pre-existing `apps.accounts` failures as before WF-11. Frontend: `npm test` 284/285 (pre-existing `dashboard-navigation` failure), all 20 browser suites 181/181 (new `student-onboarding-errors` 9/9, AA contrast in three themes at 360–1440px), build passed, lint 3 pre-existing errors in unchanged files. Stage status: Implemented (minimum slice only, not the whole workflow); Tested (isolated only); Committed (local `ronald`, not pushed; SHA in docs/database/MIGRATION_LOG.md); Human-approved: **no** (field below unchanged); Operationally accessible: **no** (every switch off; academic.0004, clearance.0001, finance.0002 not applied to `ctug_workspace`; real Student access not enabled); Production-ready: **no**.
 
 Human Approval: ☐ Approved by: ______  Date: ______
 
-Next flow: WF-07.02.. Do not start until Approved is ticked.
+Next flow: WF-07.02. Do not start until Approved is ticked.
 
 #### WF-07.02 — Assess organizational fee obligation
 
 | Field | Definition |
 | --- | --- |
-| Actor / required permission | **Proposed, not inspected:** Authorized SSG Finance assessment service / Treasurer with protected approval rights |
-| Trigger | **Proposed:** Verified eligible enrollment in an applicable academic period, even before Student first login. |
-| Preconditions | **Proposed:** WF-07.01 positive verified eligibility; approved rate and exemption policy; trusted period and identity. |
-| Result | **Proposed:** Exactly one valid obligation for Student + period + fee type, with policy/effective-date evidence and unchanged historical balances. |
-| Status | **Draft — Not inspected, not approved, not implemented.** Requirements-only proposal; exact permissions, services and schema require Inspect and Reconcile. |
+| Actor / required permission | **System** creates one organizational fee obligation as part of successful verified Student onboarding (or WF11-D14 authorized historical correction). **School Admin** alone configures/approves each semester **full organizational fee amount** through an eligible **Admin-context effective operational permission**. A **proposed future versioned catalogue overlay** would move the sole `finance.fee_schedule.manage` default from Treasurer (`T`) to Admin (`A`), retain explicit Deny precedence and constrain the operation to school-period fee policy; this is **NOT an applied grant or approved v2.2 change**. Treasurer retains scoped cash collection/receipts/financial views, not the organization-fee rate mutation. See `WF11_Fee_Authority_HDac_Change_PROPOSED.md`. |
+| Trigger | Verified eligible Student confirms the final onboarding review for Active semester; exceptional historical correction after School Admin verification and audit. |
+| Preconditions | Valid CTU-backed eligibility, approved semester full fee (including specifically approved zero), unique participation+period, correct policy/rate snapshot and locked consistent transaction; no automatic pre-login charge. |
+| Result | Exactly **one full semester organizational fee obligation** for each successful Student+semester onboarding, with amount/rate/version snapshot, original period and unpaid status; no duplicate or silent rewriting of prior obligations. |
+| Status | **Reconciliation draft — stakeholder planning decisions approved; individual workflow Human Approval unchecked; not implemented.** Inspected archive baseline v0.3.50. Exact permissions, SRS, data schema and verification gates remain subject to reconciliation. |
 
 #### Main flow
 
-**Proposed target flow (not implementation evidence):**
+**Reconciled target behavior (requirements, not implementation evidence):**
 
-1. Read verified eligibility and approved current-period fee schedule, including any lawful exemption.
+1. In the onboarding transaction, verify period, effective fee policy, official/authorized enrollment evidence and successfully confirmed Student academic details.
 
-2. Check existing assessed obligation for the same Student, period and fee type.
+2. Acquire/enforce unique Student+period+fee-type protection. Reuse an existing legitimate obligation on idempotent retry; reject conflicting duplicate amounts for independent review.
 
-3. Atomically create one valid obligation or return existing obligation, with evidence and audit according to approved schema.
+3. Atomically persist the **full configured semester amount** and policy version/effective snapshot with participation, confirmed subjects and clearance; if any component or required audit fails, roll back all records (WF11-D24).
 
-4. Present current obligation separately from historic unpaid balances and send only approved notifications.
+4. Show Student current-period organizational fee **Unpaid/Outstanding** until confirmed cash payment through Treasurer workflow, separate from the overall clearance signature status; retain all previous semesters and their unpaid balance history.
 
 #### Alternative flows
 
-- A1. Student submits onboarding repeatedly, logs in late or background sync repeats: return existing charge without duplication.
-- A2. Not enrolled/verification missing: assess nothing.
-- A3. Approved exemption, amendment or reversal: require separate attributable action, never silently rewrite posted history.
+- A1. No Student onboarding yet: **do not create** fee solely on school-period activation, upstream status refresh or time of login, even if source reports enrollment (owner WF11-D24 takes priority over current draft/SRS until formal SRS alignment).
+- A2. Zero fee: permitted only as an explicit School Admin-approved zero amount, captured in snapshot; do not imply paid simply because no money is due.
+- A3. Student with verified non-enrolled gaps: only returning enrolled period is assessed, and old unpaid balances remain; no gap-period charges.
+- A4. School Admin historical late entry (WF11-D14): safely create/reuse original-period fee with evidence, snapshot and nonduplication; do not reopen the period.
+- A5. Rate correction while Active or historical reversal: require controlled audited financial adjustment and preserve prior fee snapshots/ledger integrity; never bulk-silently rewrite.
 
 #### Errors
 
 | Step | Problem | What happens |
 | --- | --- | --- |
-| 1 | Missing approved rate or verified enrollment | Stop; no speculative charge. |
-| 3 | Concurrent assessments or failure | Unique/transaction protection prevents double obligation or partial write. |
+| 1 | Missing confirmed fee amount, official academic proof, or active/historical authority | Do not assess; fail onboarding atomically or request authorized historical review. |
+| 2–3 | Concurrent submissions, mismatched amounts or write/audit failure | Uniqueness guard, return same valid record or rollback entire transaction. |
+| 4 | Attempt to treat payment receipt as complete clearance | Show separate financial and signature statuses; never auto-mark Cleared. |
 
 #### Links
 
-Depends on: WF-07.01, WF-11.01; approved fee amount/exemption policy.
+Depends on: WF-07.01, WF-05.05 Student Semester Onboarding, WF-11.01, WF-06.01, WF-03.05.
 
-Feeds: WF-07.06, WF-06.02, WF-07.03/04.
+Feeds: WF-07.03/04/06 and WF-06.02.
 
-Requirement/use-case traceability (proposed): SRS v0.4 FR-FIN-13–18, UC-D13.
+Requirement/use-case traceability (reconciliation draft): WF11-D03/D06/D14/D15/D24; SRS v0.4 FR-FIN-01/13–18 (FR-FIN-01, 15/16 amendments required).
 
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
-AI Agent Guidelines Checklist: ☐ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
+AI Agent Guidelines Checklist: ☑ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
 
-Blocked by: Unique/index design against official ERD, amount/effective date policy, exemption/reversal and audit governance. No ERD, migration, permission grant or code change is approved by this proposal.
+Blocked by: Fee-setting authority conflict with SRS and v2 catalogue; official eligibility vs onboarding-timing conflict; original fee snapshot/schema, audited adjustment rules, uniqueness and atomic workflow implementation. No ERD, migration, permission grant, runtime change, or new workflow approval is authorized by this documentation pass. Rate source (25–26 Nov 2026): the approved semester fee now exists as `finance.SemesterFeeRevision` (see WF-11.01 evidence); it still needs a reviewed post-v2.2 overlay giving Admin `finance.fee_schedule.manage` (docs/security/WF11_FeeSchedulePermission_Overlay_Proposal_2026-11-25.md), migration `finance.0001` on `ctug_workspace`, and its switches. Obligation creation, snapshots, adjustments, payments, receipts and clearance remain unimplemented.
 
-Evidence level: Requirements-only proposal (SRS v0.4; Use Case Specification v0.4.1); **no code, database or test inspection claimed.**
+**Correction pass (30 Nov 2026, independent post-implementation review findings AC-R01–AC-R06; Implemented and Tested in isolation, real-stack verified on a disposable database; local commit `93e7e63`, not pushed; Human Approval not given; nothing applied to `ctug_workspace`):** unchanged; the fee obligation is created atomically with the participation and clearance (verified on the real stack: ₱1,500.00 obligations for both onboarding paths, none after the injected failure, none duplicated). Evidence: full backend regression on disposable MySQL 8.4 `test_ctug_registration_98fa6b3e33c3e275` (146 explicit modules): 2488 run, 2484 passed, 4 failed, 0 errors, 0 skipped (exit 1). The 4 failures are the pre-existing stale `apps.accounts` tests (`test_wf0201_pending_list` ×2, `test_wf0202_applicant_detail` ×1, `test_registration_review_p3c_authenticated_boundary` ×1), identical at baseline `466da16`. Academic 220/220 (configuration 42, configuration HTTP 6, readiness 5, onboarding 42, onboarding concurrency 8, onboarding HTTP 6, instructor access 3, dashboard boundary 12, migration 0005 4, schema reconciliation 2, WF-11.01 90), finance 24/24; real-stack acceptance `backend/scripts/verify_academic_onboarding_live.py` (real Django live server, real Vite, headless Edge, disposable `test_ctug_registration_5f7be201659bf27b`): 1 test, 5 browser phases, OK, exit 0; 27 screenshots in `docs/testing/evidence/2026-11-30-academic-corrections/real-stack/`; Node unit 295 run, 294 passed, 1 pre-existing failure (`dashboard-navigation` permission registry, identical at `466da16`); mocked-API browser 197/197 with `--test-concurrency=3` (the default-concurrency run was 196/197: one first-page load timeout in the untouched `dashboard-shell` file, which passes 11/11 alone); `tsc -b` clean; `vite build` passes; eslint only the 3 pre-existing errors in 2 untouched files.
+
+Evidence level: **Source-inspected documentation baseline** (2026-11-25 uploaded project archive: Catalogue v0.3.50, SRS v0.4, permission catalogue v2 proposal, DBML, placeholder academic/finance/clearance models); stakeholder-approved WF-11 planning **is not workflow implementation approval**. No API, database, UI or test verification of these target flows is claimed. **Rate source only (restricted local development, 25–26 Nov 2026):** `apps/finance/models.py` (`SemesterFeeSchedule`, `SemesterFeeRevision`, `FinanceAuditLog`; migration `finance.0001_semester_fee_configuration`), `apps/finance/fees.py` (Draft, explicit approval, reasoned revisions, `fee_readiness`, fail-closed `ObligationImpact` contract that never reports zero when unknown). Approved amounts are immutable; a new approval supersedes the previous rate, which stays in history. No Student fee obligation, payment, receipt or clearance record is created. Tests on disposable MySQL: `apps.finance.test_semester_fees` 24/24. Step-level obligation assessment is **not** implemented or tested. **Restricted local development (owner-authorized, 26 Nov 2026), implemented and tested in isolation only:** obligation assessment minimum: `FeeObligation` (migration `finance.0002_fee_obligation`; UNIQUE Student + semester; Unpaid only) created by `apps/finance/obligations.py` inside the finalization from the locked, re-validated current approved revision; the Student confirms the reviewed revision id and the amount is never client-supplied; later revisions never change it and approval of a new rate is refused (`obligations_assessed`) once obligations exist (real `ObligationImpact` count). No payment, receipt or paid status exists. Tests on disposable MySQL `test_ctug_registration_*` only: `apps.academic.test_student_onboarding` 36/36, `test_student_onboarding_concurrency` 6/6 (real committed transactions), `test_student_onboarding_http` 6/6 (including the 18-step isolated end-to-end flow), `test_wf1101_residual` 7/7; full backend regression 2423 run, 2419 passed, the same 4 pre-existing `apps.accounts` failures as before WF-11. Frontend: `npm test` 284/285 (pre-existing `dashboard-navigation` failure), all 20 browser suites 181/181 (new `student-onboarding-errors` 9/9, AA contrast in three themes at 360–1440px), build passed, lint 3 pre-existing errors in unchanged files. Stage status: Implemented (minimum slice only, not the whole workflow); Tested (isolated only); Committed (local `ronald`, not pushed; SHA in docs/database/MIGRATION_LOG.md); Human-approved: **no** (field below unchanged); Operationally accessible: **no** (every switch off; academic.0004, clearance.0001, finance.0002 not applied to `ctug_workspace`; real Student access not enabled); Production-ready: **no**. **Correction pass (26 Nov 2026, local commits `ae583ad` code and `35fb7a1` governance):** fee revision safeguard re-verified. Revision before any obligation is allowed; approval of a new rate after any obligation is refused (`obligations_assessed`); snapshots are never rewritten or deleted; the Draft is kept, not applied; later Students receive the same approved rate; concurrent revision and finalization serialize. No adjustment, waiver, credit or refund workflow exists. **Owner confirmation of this rule is pending.** Correction-pass tests (disposable MySQL `test_ctug_registration_*` only): new `apps.academic.test_student_dashboard_boundary` 12/12; onboarding, concurrency, HTTP and residual suites 55/55; full backend regression 2435 run, 2431 passed, the same 4 pre-existing `apps.accounts` failures (`test_wf0201_pending_list` ×2, `test_wf0202_applicant_detail` ×1, `test_registration_review_p3c_authenticated_boundary` ×1). Frontend: `npm test` 285/286 (pre-existing `dashboard-navigation` `appointment-evidence` failure), browser suites 188/188 (new `student-dashboard-boundary-errors` 7/7), build passed, lint 3 pre-existing errors in unchanged files. Stage status unchanged: Implemented and Tested (isolated only); Committed locally on `ronald` (not pushed); Human-approved **no**; Operationally accessible **no** (all switches off; migrations not applied to `ctug_workspace`); Production-ready **no**. **Revision pass (30 Nov 2026, owner-reviewed revision scope; implemented and tested in isolation only; local commit `53a9a65` on `ronald`, not pushed):** the obligation is still created by `apps.finance.obligations.create_fee_obligation` from the locked, validated current approved revision, now also for student-confirmed participations; the Student cannot enter the amount and a confirmation bound to an older fee revision is refused. No payment or Treasurer obligation view is implemented (later WF-07 slices).
+
+**Local migration integration evidence, 30 Nov 2026.** Authorized fee reads passed after migration. The two fee schedules and two revisions were preserved, and the fee-obligation count stayed zero. Creation through eligible onboarding finalization remains covered by the earlier isolated run. [Migration and smoke evidence](../database/MIGRATION_LOG.md#local-academic-migration-and-loopback-activation)
 
 Human Approval: ☐ Approved by: ______  Date: ______
 
-Next flow: WF-07.03.. Do not start until Approved is ticked.
+Next flow: WF-07.03. Do not start until Approved is ticked.
 
 #### WF-07.03 — Record and validate payments
 
@@ -3378,59 +3743,58 @@ Next flow: WF-07.08. Do not start until Approved is ticked.
 
 | Field | Definition |
 | --- | --- |
-| Actor / required permission | **Proposed, not inspected:** Authorized Treasurer / eligibility verification workflow |
-| Trigger | **Proposed:** Fee evaluation of Student newly entering, transferring or returning after an inactive period. |
-| Preconditions | **Proposed:** Official period-by-period enrollment evidence and applicable fee schedule. |
-| Result | **Proposed:** Correct treatment of newcomer, transferee and returning Student without fabricated retroactive charges. |
-| Status | **Draft — Not inspected, not approved, not implemented.** Requirements-only proposal; exact permissions, services and schema require Inspect and Reconcile. |
+| Actor / required permission | Authorized School Admin verified-gap determination (not Treasurer-only permission), Student own onboarding, Treasurer read/record permitted finance; no role-name bypass. |
+| Trigger | Student returns after a confirmed non-enrolled gap or first joins CTU-G; separate verified fee eligibility checks are needed. |
+| Preconditions | Per-period authoritative CTU enrollment evidence or authorized School Admin verification, audited gap decision, current active semester and configured fee. |
+| Result | No fee/clearance created for confirmed skipped terms; old uncleared signatures and unpaid fees remain visible; approved returner may proceed and incur current full-period fee once upon successful onboarding. |
+| Status | **Reconciliation draft — stakeholder planning decisions approved; individual workflow Human Approval unchecked; not implemented.** Inspected archive baseline v0.3.50. Exact permissions, SRS, data schema and verification gates remain subject to reconciliation. |
 
 #### Main flow
 
-**Proposed target flow (not implementation evidence):**
+**Reconciled target behavior (requirements, not implementation evidence):**
 
-1. Classify each relevant period using trusted CTU enrollment evidence.
+1. Classify recorded CTU attendance for relevant periods; distinguish actual non-enrollment from missing Workspace onboarding data.
 
-2. Apply fee eligibility and policy for the first/current eligible enrolled period.
+2. For a skipped term/year, require School Admin verification with CTU supporting evidence and log decision/evidence/time/actor (WF11-D16).
 
-3. For absences, leave non-enrolled periods unassessed; preserve legitimate earlier debts unchanged.
+3. If a student returns after one or more verified non-enrolled periods, permit new-period onboarding **without completing older clearance signatures**; preserve historical clearance as **Uncleared** and unpaid prior fees (WF11-D15).
 
-4. Document decision and exceptions, sending eligible period for idempotent assessment.
+4. For a continuing Student without qualifying enrollment gap, enforce immediate previous clearance-signature completion as an onboarding prerequisite.
+
+5. On verified and successfully confirmed return/newcomer onboarding, create current-period participation, clearance and one full fee obligation together, with strict uniqueness; do not assess skipped periods.
 
 #### Alternative flows
 
-- A1. Irregular program or subject mix: apply verified enrolled status, not number of subjects entered.
-- A2. Conflict between sources: require authorized reconciliation.
+- A1. First-time Student with no older record: apply normal current-period identity/enrollment verification; do not invent previous clearance.
+- A2. Unclear history or inadequate CTU evidence: hold the gap exception; route in person to School Admin for verification.
+- A3. Legitimate old unpaid fees: remain collectible/visible historically and do not morph into new semester fees.
 
 #### Errors
 
 | Step | Problem | What happens |
 | --- | --- | --- |
-| 1 | Enrollment status not verified | No automatic charge. |
-| 4 | Retry | Existing valid obligation is reused. |
+| 1–2 | Gap inferred only from absence of Workspace record | Do not grant exception; retain status pending official verification. |
+| 3–5 | Attempt to auto-clear old signatures or double-bill | Refuse, preserve old statuses, enforce transactional unique current obligation. |
 
 #### Links
 
-Depends on: WF-05.04, WF-07.01/02.
+Depends on: WF-05.04, WF-05.05 Student Semester Onboarding, WF-06.02, WF-07.01/02, WF-11.01 and WF-03.05.
 
-Feeds: WF-07.02 and WF-07.06.
+Feeds: WF-07.02/06 and authorized historical clearance access.
 
-Requirement/use-case traceability (proposed): SRS v0.4 FR-FIN-09–18; UC-D13.
+Requirement/use-case traceability (reconciliation draft): WF11-D15/D16/D24; SRS v0.4 FR-FIN-10–18, FR-CLR-07–08.
 
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
-AI Agent Guidelines Checklist: ☐ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
+AI Agent Guidelines Checklist: ☑ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
 
-Blocked by: Institutional verification, fee exemptions/returner policy and evidence retention. No ERD, migration, permission grant or code change is approved by this proposal.
+Blocked by: Case-specific Student evidence retention, approval of exact technical privilege and compatibility with SRS fee timing. No ERD, migration, permission grant, runtime change, or new workflow approval is authorized by this documentation pass.
 
-Evidence level: Requirements-only proposal (SRS v0.4; Use Case Specification v0.4.1); **no code, database or test inspection claimed.**
+Evidence level: **Source-inspected documentation baseline** (2026-11-25 uploaded project archive: Catalogue v0.3.50, SRS v0.4, permission catalogue v2 proposal, DBML, placeholder academic/finance/clearance models); stakeholder-approved WF-11 planning **is not workflow implementation approval**. No API, database, UI or test verification of these target flows is claimed. **Restricted local development (owner-authorized, 26 Nov 2026), implemented and tested in isolation only:** returning (verified gap), newcomer and transferee handling for onboarding: first-time eligibility only from Verified newcomer/transferee evidence; contradicting history is `evidence_conflict`; continuing evidence without Workspace history needs verified gaps (`history_unverified`); old balances and signatures are preserved. Not implemented: finance-side balance resolution or transfer policies beyond this. Tests on disposable MySQL `test_ctug_registration_*` only: `apps.academic.test_student_onboarding` 36/36, `test_student_onboarding_concurrency` 6/6 (real committed transactions), `test_student_onboarding_http` 6/6 (including the 18-step isolated end-to-end flow), `test_wf1101_residual` 7/7; full backend regression 2423 run, 2419 passed, the same 4 pre-existing `apps.accounts` failures as before WF-11. Frontend: `npm test` 284/285 (pre-existing `dashboard-navigation` failure), all 20 browser suites 181/181 (new `student-onboarding-errors` 9/9, AA contrast in three themes at 360–1440px), build passed, lint 3 pre-existing errors in unchanged files. Stage status: Implemented (minimum slice only, not the whole workflow); Tested (isolated only); Committed (local `ronald`, not pushed; SHA in docs/database/MIGRATION_LOG.md); Human-approved: **no** (field below unchanged); Operationally accessible: **no** (every switch off; academic.0004, clearance.0001, finance.0002 not applied to `ctug_workspace`; real Student access not enabled); Production-ready: **no**.
 
 Human Approval: ☐ Approved by: ______  Date: ______
 
-Next flow: WF-09.01.. Do not start until Approved is ticked.
-
-### WF-08  Group Rating
-
-**Category status: Draft — proposed breakdown for discussion only. No WF-08.xx identifiers are assigned or approved.** This section incorporates SRS v0.4 FR-RAT-01–17 and Use Case Specification v0.4.1 UC-D09, UC-D14–D16. It does not approve any scoring formula, grades, privacy/release policy, ERD changes, or implementation.
+Next flow: WF-09.01. Do not start until Approved is ticked.
 
 #### WF-08 (ID pending) — Create group-rating activity and Instructor-defined rating sheet (proposed subflow)
 
@@ -4164,58 +4528,300 @@ Next flow: WF-11.01. Do not start until Approved is ticked.
 
 | Field | Definition |
 | --- | --- |
-| Actor / required permission | **Proposed, not inspected:** School Admin with approved academic-period operational permission; Technical Super Admin inherits via effective Admin permissions |
-| Trigger | **Proposed:** Admin creates, schedules, or requests activation of a new School Year/Semester. |
-| Preconditions | **Proposed:** Authorized account, validated campus calendar and proposed period metadata; prior-period active state known. |
-| Result | **Proposed:** Exactly one Active campus semester; prior period closed transactionally, with complete historical data retained. |
-| Status | **Draft — Not inspected, not approved, not implemented.** Requirements-only proposal; exact permissions, services and schema require Inspect and Reconcile. |
+| Actor / required permission | **School Admin through effective selected Admin-context operational permissions** (existing catalogue proposes `academic.periods.manage`; `academic.courses.manage`, `academic.sections.manage`, `clearance.teaching_assignments.manage` apply to their actions). **Super Admin inherits operations only through genuine Admin assignment/effective HDAC permissions.** Student/Instructor/Treasurer have no implicit settings-write access. Semester **fee-amount** write is a separate protected operational action requiring a school-scoped/Admin-eligible and non-Denied `finance.fee_schedule.manage` under the **proposed future catalogue revision**; the existing pinned v2.2 default remains Treasurer and **must not be enabled for this write** until permission governance resolves that conflict. |
+| Trigger | School Admin creates/edits a School Year, configures semesters/curricula/offerings and semester fee, activates/closes/archives a period, or makes an authorized historical correction (WF11-D01–D14). |
+| Preconditions | Authenticated selected role context and effective permission; one campus scope; database integrity and transaction support; CTU retains enrollment authority. Before activation: valid configured dates, explicitly approved full organization fee (zero only if explicitly authorized), and at least one applicable curriculum/subject offering. Required assignments for any individual Student must be complete before that Student confirms the affected offering. |
+| Result | Draft/Active/Closed/Archived period records and derived School Year status are consistent, auditable and preserved; at most one campus-wide Active semester. Activation alone never creates Student participation, clearance, fee, or official CTU enrollment. |
+| Status | **Reconciliation draft — stakeholder planning decisions approved; individual workflow Human Approval unchecked; not implemented.** Inspected archive baseline v0.3.50. Exact permissions, SRS, data schema and verification gates remain subject to reconciliation. |
 
 #### Main flow
 
-**Proposed target flow (not implementation evidence):**
+**Reconciled target behavior (requirements, not implementation evidence):**
 
-1. Create draft/Scheduled period with verified school year, semester and applicable dates; reject overlaps/duplicates.
+1. School Admin creates a new School Year. The system automatically creates **First Semester and Second Semester as Draft**; never activates them automatically (WF11-D01). Existing school years/semesters remain unique.
 
-2. Preflight eligibility of proposed transition, single-Active invariant and downstream service dependencies.
+2. School Admin configures start/end dates, applicable course/curriculum version, subject offerings, assigned instructors when available and the **full organizational fee amount** for each semester. The fee write requires the independently governed HDAC operational permission **and** School Admin eligibility, school-period scope and explicit Deny checks. The current Treasurer default in pinned v2.2 does **not** authorize this policy; the proposed future v2.3 default move must be reviewed before implementation. CTU enrollment management is not duplicated.
 
-3. Show confirmation/impact preview, obtain authorized School Admin confirmation and write attributable audit.
+3. Validate within-year chronology and nonoverlapping First/Second Semester ranges; allow a break. Warn on cross-year overlaps or activation inconsistent with dates; separately authorize and audit exceptions without allowing two Active semesters (WF11-D10).
 
-4. Atomically close prior Active period and activate next, or roll back everything; never mass-assign fees or claim student enrollment.
+4. Allow future school years and their Draft semesters to be prepared while another semester is Active (WF11-D08). School Year status is **derived** from semester statuses (Draft/Active/Between Semesters/Completed/Archived), never activated by an independent School Year switch (WF11-D09).
 
-5. Publish the current academic period for Student Semester Onboarding; Finance and Clearance independently evaluate verified eligibility.
+5. Before activation, check all mandatory preconditions: dates, approved fee amount, at least one applicable curriculum/subject offering and permissions. Unfinished instructor assignments/other offerings may be completed later but must not be treated as valid subject confirmations while incomplete (WF11-D03).
+
+6. Show School Admin a transition preview/warnings; request explicit manual confirmation. **Date thresholds do not automatically activate or close a semester** (WF11-D02).
+
+7. Inside **one atomic DB transaction**, recheck locks/constraints, close the previous Active semester (if any), activate the chosen semester, write attributable audit and commit; on failure, roll back everything. Do not assume fees, clearances, or enrollment for all existing students (WF11-D04).
+
+8. While Active, authorized School Admin edits require impact review and reason/audit; protect existing confirmed academic records and already-created fee obligations. Any full-fee rate change uses controlled financial adjustment policy rather than silently changing old snapshots (WF11-D06).
+
+9. When closing, summarize outstanding clearance signatures, unpaid fees, incomplete onboarding, and downstream impact. Permit **manual closure despite unresolved items** only after explicit warning and confirmation; preserve access to old clearance/fee resolution; normal new onboarding on Closed periods is not available (WF11-D11).
+
+10. An authorized School Admin may **manually archive** a Closed semester after a review; keep all participation, subject, signature, financial and audit records and permit authorized historical resolution without reopening (WF11-D12).
+
+11. For Closed/Archived periods, perform separately authorized, evidenced and audited historical academic corrections **without changing the period back to Active**; support School Admin creation of missing participation only after official CTU evidence is verified, without duplicate clearance or fee (WF11-D05 and WF11-D14).
+
+12. Permanently delete only a genuinely unused Draft period/year that has never been Active and has no dependent records. Deleting a draft School Year accounts for its paired Draft semesters and never orphans data; Closed/Archived history cannot be deleted (WF11-D07).
+
+13. Provide scoped historical read access only: Students own records, Instructors their real historical assigned classes/students, Treasurer authorized historical finance, School Admin authorized academic history, and Super Admin through genuine Admin effective permissions (WF11-D13).
 
 #### Alternative flows
 
-- A1. Future period scheduled: keep current period Active until explicit approved activation (automation is separate).
-- A2. Reopening/correcting Closed period: require exceptional, separately approved workflow.
-- A3. Missing academic source or active-period conflict: stop without changing Active state.
+- A1. Activation preflight finds an incomplete required offering or rate: remain Draft, explain missing items; affected students cannot confirm incomplete offerings.
+- A2. No currently Active semester: activate selected eligible Draft semester atomically without closing another.
+- A3. Closed period has unpaid fees/uncleared Student records: allow explicit warned closure; retain resolution and history, do not auto-clear.
+- A4. Authorized returning Student gap correction or late historical entry: School Admin verifies official CTU proof; history/obligations are created or reused idempotently; period stays Closed/Archived.
+- A5. Authorized operational exception to date warning or active setting edit: record reason and impact; never relax exactly-one-Active, scope or nonduplication constraints.
+- A6. Unused Draft deletion: delete atomically only when period/year and dependencies satisfy safe-deletion rules.
 
 #### Errors
 
 | Step | Problem | What happens |
 | --- | --- | --- |
-| 2 | More than one Active period/overlap | Reject and preserve current period. |
-| 4 | Concurrent activations or audit failure | Full rollback; no dual-Active semester. |
+| 1–3 | Duplicate School Year/semester, invalid dates or overlapping within same year | Reject mutation; retain original state and explain. Cross-year overlap prompts a reviewed warning/exception rather than silent approval. |
+| 5–7 | Missing fee/curriculum/offering, concurrent activation, audit failure or multiple-Active risk | Reject/rollback the complete transition; no half-closed semester or second Active semester. |
+| 8 | Unsafe Active edit or fee change would retroactively rewrite student obligations | Reject pending controlled impact/financial correction process. |
+| 9–11 | Unresolved historical obligations or late correction lacking CTU evidence | Retain historical records; do not falsely mark Cleared or bill skipped periods. |
+| 12–13 | Attempt to delete used or archival data or read outside effective HDAC scope | Deny without deleting or disclosing records; audit where applicable. |
+
+**WF-11 approved decision traceability (namespaced to avoid legacy Appendix A collisions):**
+
+| Planning decision | Approved rule | Reconciled scope |
+| --- | --- | --- |
+| WF11-D01–D04 | Create First/Second Draft semesters; manual status; preflight; atomic one-Active transition | WF-11.01 |
+| WF11-D05–D08 | Audited historical corrections, controlled Active edits, Draft-only safe deletion, future-year Draft creation | WF-11.01 |
+| WF11-D09–D13 | Derived School Year status, dates/warnings, warned closure, manual archiving, historical role-scoped access | WF-11.01 |
+| WF11-D14 | School Admin evidenced late historical semester participation; no duplicate clearance/fee; never reopen | WF-11.01, WF-05, WF-06, WF-07 |
+| WF11-D15–D16 | Consecutive uncleared previous-semester block; verified gap exception preserves **Uncleared** and past fees; School Admin evidence audit | WF-05, WF-06, WF-07 |
+| WF11-D17–D19 | Required Student onboarding; Regular/Irregular → subjects → course/year; controlled subject confirmation | WF-05 |
+| WF11-D20–D21 | **Skipped**; no online correction request or post-finalization subject-change feature | Scope exclusions |
+| WF11-D22–D23 | In-person missing subject correction; final explicit Student confirmation; no routine Admin approval for valid verifiable submission | WF-05 |
+| WF11-D24 | Atomic unique participation + subjects + clearance/signatories + full fee obligation | WF-05, WF-06, WF-07 |
+| WF11-D25 | Planning baseline approved; next reconcile documentation; **not** individual workflow or implementation approval | Document-control only |
 
 #### Links
 
-Depends on: Official campus period policy; WF-03.05; verified schema and audit contract.
+Depends on: WF-03.05 (effective HDAC), campus period policy, verified CTU evidence, permission-catalogue reconciliation, auditable DB period constraints.
 
-Feeds: WF-05.01/04, Proposed Student Semester Onboarding, WF-06/07/08.
+Feeds: WF-05.01/04, WF-05.05 Student Semester Onboarding, WF-06.01/02, WF-07.01/02/08, WF-08 and historical records.
 
-Requirement/use-case traceability (proposed): SRS v0.4 FR-ACA-05–06, FR-AUTH-09; UC-D11.
+Requirement/use-case traceability (reconciliation draft): WF11-D01–D14 (stakeholder-approved planning, 25 Nov 2026); SRS v0.4 FR-ACA-05/06, FR-AUTH-09; UC-D11; permission v2 proposals `academic.periods.manage`, `academic.courses.manage`, `academic.sections.manage`.
 
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
-AI Agent Guidelines Checklist: ☐ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
+AI Agent Guidelines Checklist: ☑ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
 
-Blocked by: Single-active DB constraint, period-state mapping/ERD review, reopening/automation decisions and Admin permissions. No ERD, migration, permission grant or code change is approved by this proposal.
+Blocked by: Exact access-control grants for School Admin fee configuration (current v2 defaults to Treasurer), approved fee-correction contract, required data entities/versioned curriculum/offerings, audit/evidence retention, source verification and workflow mapping for academic course/curriculum configuration. No ERD, migration, permission grant, runtime change, or new workflow approval is authorized by this documentation pass. Restricted local development (25 Nov 2026): applying `academic` migrations 0001–0002 to `ctug_workspace`, enabling `WORKSPACE_ACADEMIC_PERIODS_ENABLED`, `WORKSPACE_ACADEMIC_PERIOD_TRANSITIONS_ENABLED` or `WORKSPACE_ACADEMIC_PERIOD_CORRECTIONS_ENABLED`, and approving a launcher mode for `wf11.academic_periods` / `wf11.academic_period_lifecycle` each still need a separate owner decision. Runtime dependencies still missing (reported as **unavailable** by `apps/academic/dependencies.py`, never as zero or ready): approved semester fee source (step 2; `finance.fee_schedule.manage` governance pending), curriculum/subject offerings, clearance signatures, fee obligations and WF-05.05 onboarding records. Until they exist, activation (steps 5–7) is refused and Active edits/historical corrections (steps 8, 11) are refused as `impact_unavailable`; WF11-D14 historical participation creation is only an unavailable integration contract (`request_historical_participation_correction`). Academic configuration foundation (step 2 dependency, same day; **not** WF-11.02): applying migration `academic.0003_academic_configuration` and enabling `WORKSPACE_ACADEMIC_CONFIGURATION_ENABLED`, `…_CURRICULUM_WRITES_ENABLED`, `…_OFFERING_WRITES_ENABLED` or `…_TEACHING_ASSIGNMENTS_ENABLED` need separate owner decisions. HDAC governance still required: no approved exact permission for curriculum versions (proposed `academic.courses.manage`) or semester subject offerings (proposed `academic.periods.manage`, per main-flow step 2); their writes stay on independent default-off switches until a reviewed mapping or narrow post-v2.2 codes are approved. **Update 26 Nov 2026:** the clearance, fee-obligation and onboarding sources now exist (academic.0004, clearance.0001, finance.0002; not applied to `ctug_workspace`), so the impact and obligation checks are evaluated rather than unavailable; applying those migrations, enabling any switch and approving a launcher mode remain separate owner decisions, and School Admin fee setting stays refused under the pinned Treasurer default.
 
-Evidence level: Requirements-only proposal (SRS v0.4; Use Case Specification v0.4.1); **no code, database or test inspection claimed.**
+**Correction pass (30 Nov 2026, independent post-implementation review findings AC-R01–AC-R06; Implemented and Tested in isolation, real-stack verified on a disposable database; local commit `93e7e63`, not pushed; Human Approval not given; nothing applied to `ctug_workspace`):**
+
+Subjects specification (owner-revised; supersedes every earlier dropdown specification). **Superseded for units by
+AC-V06 (2 Dec 2026):** the two unit rows below were replaced by one optional **Units** field; see the AC-V06 entry
+under WF-11.01.
+
+| Field | Input | Required | Rule |
+| --- | --- | --- | --- |
+| Subject code | Text input | Yes | 1–20 letters, digits, spaces, dots, hyphens or slashes; saved in capitals |
+| Title / Description | Text input | Yes | Up to 200 characters |
+| Lecture units | Editable numeric input (`min 0`, `max 30`, `step 0.1`) | No | Empty = NULL (never zero); 0–30 with at most one decimal place; excess precision refused, never rounded |
+| Laboratory units | Editable numeric input (same bounds) | No | Same; lecture XOR laboratory: a value (zero included) in one disables the other, clearing re-enables both |
+
+One policy across the create form, edit dialog, API, services (`parse_units`: codes `invalid`, `out_of_range`, `precision`) and database (DECIMAL(3,1), CHECK `academic_subjects_units_range`, CHECK `academic_subjects_units_exclusive`); partial updates validate the effective final values. No schema change. **Curriculum (AC-R02):** creation and edits need at least one subject in each semester (frontend disabled + message, service `required` per missing semester); existing one-semester plans are kept and reported by `academic_legacy_preflight` (`curriculum_plans_missing_a_semester`; `ctug_workspace`: curriculum 1, year 1). **Offering generation (AC-R03):** the preview lists every prescribed subject (Already generated / To be generated, existing MIS codes and instructor gaps); the server recomputes the missing set under lock and refuses a subset (`incomplete_batch`), an already generated subject or a stale preview (`offering_exists`); existing offerings are never recreated or overwritten; "complete" is never presented as onboarding readiness; a separate "Add an individual offering" action keeps every relationship rule; legacy offerings without a MIS code show an authorized "Enter MIS code" action. **MIS codes (AC-R04, provisional policy):** stored as entered (leading zeros and letter case kept; only surrounding spaces removed); 1–20 letters, digits or inner hyphens; compared case-insensitively (`utf8mb4_unicode_ci`, also `ctug_workspace`'s collation); per-semester uniqueness (academic.0006) remains a **proposed, unconfirmed** institutional rule. **Instructor reassignment (AC-R05):** the clearance model has no audited responsibility transfer, so reassignment and revocation are refused (fail closed, `unresolved_requirements`, counts only) while an unresolved subject-instructor requirement would be left with a signatory who is not the offering's active instructor; signed decisions and history are never rewritten; new onboarding binds the current instructor. **Academic readiness (AC-R06):** a per-section summary (required subjects, valid MIS-coded offerings, offerings with an eligible instructor; Ready / Incomplete / Not configured with reasons) separate from the unchanged global activation eligibility and fee readiness; sections without offerings are "Not configured" because section participation per semester is not recorded. Evidence: full backend regression on disposable MySQL 8.4 `test_ctug_registration_98fa6b3e33c3e275` (146 explicit modules): 2488 run, 2484 passed, 4 failed, 0 errors, 0 skipped (exit 1). The 4 failures are the pre-existing stale `apps.accounts` tests (`test_wf0201_pending_list` ×2, `test_wf0202_applicant_detail` ×1, `test_registration_review_p3c_authenticated_boundary` ×1), identical at baseline `466da16`. Academic 220/220 (configuration 42, configuration HTTP 6, readiness 5, onboarding 42, onboarding concurrency 8, onboarding HTTP 6, instructor access 3, dashboard boundary 12, migration 0005 4, schema reconciliation 2, WF-11.01 90), finance 24/24; real-stack acceptance `backend/scripts/verify_academic_onboarding_live.py` (real Django live server, real Vite, headless Edge, disposable `test_ctug_registration_5f7be201659bf27b`): 1 test, 5 browser phases, OK, exit 0; 27 screenshots in `docs/testing/evidence/2026-11-30-academic-corrections/real-stack/`; Node unit 295 run, 294 passed, 1 pre-existing failure (`dashboard-navigation` permission registry, identical at `466da16`); mocked-API browser 197/197 with `--test-concurrency=3` (the default-concurrency run was 196/197: one first-page load timeout in the untouched `dashboard-shell` file, which passes 11/11 alone); `tsc -b` clean; `vite build` passes; eslint only the 3 pre-existing errors in 2 untouched files.
+
+Evidence level: **Source-inspected documentation baseline** (2026-11-25 uploaded project archive: Catalogue v0.3.50, SRS v0.4, permission catalogue v2 proposal, DBML, placeholder academic/finance/clearance models); stakeholder-approved WF-11 planning **is not workflow implementation approval**. **Restricted local development (owner-authorized 25 Nov 2026), implemented and tested in isolation only:** `backend/apps/academic` (`SchoolYear`, `Semester`, append-only `AcademicPeriodAuditLog`; migration `0001_initial`, never applied to `ctug_workspace`); Draft service with HDAC (`academic.periods.manage`, genuine Admin assignment, selected Admin/Technical Super Admin-inherited context, Deny precedence, locked re-check per mutation); default-off routes under `api/v1/academic/` (list/create School Years, Draft semester dates, unused-Draft deletion); lifecycle foundation `lifecycle.py` with no route and a fail-closed preflight (`approved_fee`, `academic_offerings` always missing); dashboard view `school-periods` behind `VITE_WORKSPACE_ACADEMIC_PERIODS_ENABLED` (default off). Tests on disposable MySQL `test_ctug_registration_*`: `apps.academic.test_wf1101_periods` 45/45, `apps.academic.test_wf1101_http` 12/12; frontend `tests/academic-periods.test.mjs` 10/10, `tests/browser/school-periods-errors.test.mjs` 5/5 (mocked API); `npm run build` and lint passed. Regression (academic + release safeguard, dev features, routing, dashboard, session, role-context, permissions, WF-03 cross-flow/effective access/role permissions, LAN gates): 281 run, 279 passed; the 2 failures (`test_wf0201_pending_list`, applicant `email` field) reproduce identically on clean `51d0904` and predate WF-11. Frontend `npm test` 253/254; the 1 failure (`dashboard-navigation`, `access_control.appointments.record`) also reproduces without the WF-11 changes. Main-flow steps 1, 3, 4 and 12 are covered for Draft periods only. Live authenticated use against `ctug_workspace` is **not** verified. **Lifecycle continuation (same day, restricted local development):** `dependencies.py` (prerequisite/obligation/impact source contract; substitutes honoured only on the verified isolated database), `lifecycle.py` (activation/closure/archive previews and confirmations: reviewed version, Active semester and warnings re-checked under lock; atomic close-previous + activate with audit), `corrections.py` (reasoned Active edits and historical date corrections; status never changes; refused while impact is unavailable), `history.py` (minimized per-year history); migration `0002_audit_reason_note`; routes `semesters/<id>/activation|closure|archive|corrections/` (GET preview, POST confirm) and `school-years/<id>/history/`; UI `LifecycleDialog`, `CorrectionDialog`, `PeriodHistory` behind `VITE_WORKSPACE_ACADEMIC_PERIOD_TRANSITIONS_ENABLED` / `…_CORRECTIONS_ENABLED` (default off); shared `Modal` ignores a stale StrictMode `close` event. Tests on disposable MySQL: `test_wf1101_lifecycle` 26/26, `test_wf1101_periods` 36/36, `test_wf1101_http` 12/12 (74 in total; the 27/35 split first recorded here was a miscount, corrected 25 Nov 2026); regression set 298 run, 296 passed (the same 2 `test_wf0201_pending_list` failures, reproduced on clean `49e600c`). Frontend: `academic-periods.test.mjs` 17/17; browser `school-periods-errors` 6/6 and `school-periods-lifecycle-errors` 5/5 (mocked API); Modal-consumer browser suites 72/72; `npm test` 260/261 (same pre-existing `dashboard-navigation` failure); build passed; lint has 3 pre-existing errors in `RoleContextSwitcher.tsx` and `RolePermissionsPanel.tsx` (unchanged files), none in WF-11 files. Successful activation, closure, archiving and corrections are exercised only through isolated test sources; they cannot be exercised with real prerequisites yet. **Academic configuration foundation (restricted local development, 25 Nov 2026):** `configuration.py`, `teaching.py`, `configuration_api.py` (routes under `api/v1/academic/config/`), migration `0003_academic_configuration` (see `docs/database/MIGRATION_LOG.md`). Courses (`academic.courses.manage`), subjects with admin-entered lecture/lab units (`clearance.subjects.manage`), sections (`academic.sections.manage`), versioned curricula (Draft → explicitly Published → Superseded; immutable once published), semester subject offerings validated against section course/year level and semester term, and period-scoped instructor assignments (`clearance.teaching_assignments.manage`; live Instructor-role eligibility via `available_roles`; history kept; never `academic.advisers.manage`). The activation prerequisite `academic_offerings` is now a real read-only check (`dependencies.OfferingPrerequisite`); `approved_fee` remains unavailable, so real activation still fails closed. UI: `AcademicSettingsPanel` (navigation `academic-references`, "Academic settings") behind `VITE_WORKSPACE_ACADEMIC_CONFIGURATION_ENABLED` and three write flags (all default off). Tests on disposable MySQL: `test_academic_configuration` 25/25 (incl. Deny precedence per exact code, role context, TSA without Admin, inactive clearance service, locked re-check, audit rollback, concurrent course codes/instructor assignments/curriculum edits), `test_academic_configuration_http` 6/6; frontend `academic-configuration.test.mjs` 7/7 and browser `academic-settings-errors` 6/6 (mocked API). No Student, enrollment-verification, clearance, signatory or fee record is created. **Semester organizational fee (restricted local development, 25–26 Nov 2026; step 2 fee amount and step 5 prerequisite):** `apps/finance` (`SemesterFeeSchedule` one per semester with an explicit current-approved reference; immutable numbered `SemesterFeeRevision` rows in PHP `Decimal`; append-only `FinanceAuditLog`; migration `finance.0001_semester_fee_configuration`), routes under `api/v1/finance/semester-fees/`, dashboard view `semester-fees`. Draft saving never approves; approval is a separate confirmation (₱0.00 only with its own explicit confirmation); a revision after approval needs a reason and supersedes, never overwrites, the previous rate; approval of a revision for a semester that was ever Active fails closed while assessed-obligation impact cannot be checked. `dependencies.ApprovedFeePrerequisite` reads the real fee (`fees.fee_readiness`: ready / `no_fee_configured` / `fee_awaiting_approval` / `fee_source_disabled` / `finance_service_inactive` / `approved_fee_inconsistent` / `fee_source_unavailable`); approval never activates a semester. Isolated test: dates + real offering + real approved fee produced a real activation with no substitute sources. Authorization: exact `finance.fee_schedule.manage` reaching the account through a genuine **Admin role grant** (plus Admin context, Deny precedence, active finance service); under the pinned v2.2 Treasurer default every account is refused at runtime, so real activation still fails closed until the overlay in `docs/security/WF11_FeeSchedulePermission_Overlay_Proposal_2026-11-25.md` is reviewed and provisioned. Switches `WORKSPACE_SEMESTER_FEE_CONFIGURATION_ENABLED` / `…_APPROVAL_ENABLED` and matching `VITE_*` flags default off. Tests: `apps.finance.test_semester_fees` 24/24; frontend `semester-fees.test.mjs` 6/6 and browser `semester-fees-errors` 6/6 (mocked API). **Current period and actionable readiness (26 Nov 2026):** `catalogue.current_period` serves FR-ACA-07's read-only current School Year and Semester to any account with the exact effective `academic.catalogue.read` (pinned v2.0 default for Student, Instructor, Treasurer and Admin; no Admin assignment required; Deny and role context apply), at `GET api/v1/academic/catalogue/current-period/` behind `WORKSPACE_ACADEMIC_CATALOGUE_ENABLED` / `VITE_WORKSPACE_ACADEMIC_CATALOGUE_ENABLED` (default off), and shown in the dashboard header; a failed read never claims "no active semester". Semester payloads carry `activation.checks` with fixed reason codes; the School years page shows each prerequisite with an actionable message and links only to pages the session can open (presentation only; activation re-checks under lock). Tests: `test_wf1101_catalogue` 7/7 (incl. the full School Admin lifecycle over HTTP: plan → dates → offering → fee Draft → explicit fee approval → explicit activation, with no participation/clearance/obligation/payment row created); frontend `academic-catalogue.test.mjs` 4/4, browser `academic-readiness-errors` 4/4. Full regression (26 Nov 2026): backend `apps/*` + `config` 2367 run, 2363 passed; the 4 failures (`test_wf0201_pending_list` ×2, `test_wf0202_applicant_detail` ×1, `test_registration_review_p3c_authenticated_boundary` ×1) reproduce identically on clean `51d0904` (before any WF-11 code) and are unrelated to WF-11. Frontend: all 19 browser suites 172/172; `npm test` 277/278 (pre-existing `dashboard-navigation`); build passed; lint 3 pre-existing errors in unchanged files. **Stage status (26 Nov 2026):** Implemented: main-flow steps 1–7, 9, 10, 12 and the WF11-D13 School Admin and catalogue reads; steps 8 and 11 implemented but refused at runtime (impact unavailable); D14 participation creation only as an unavailable contract. Tested: isolated MySQL and mocked-API browser suites only. Committed: local `ronald` only, not pushed. Human-approved: **no** (field below unchanged). Operationally accessible: **no** (every switch off; migrations not applied to `ctug_workspace`; fee setting refused under the pinned Treasurer default). Production-ready: **no**. Checklist boxes are left as recorded because Approve precedes Implement in the guideline sequence and Human Approval is pending. **Restricted local development (owner-authorized, 26 Nov 2026), implemented and tested in isolation only:** residual operations. `apps/academic/dependencies.py` default sources are now real counts (`RecordCount`: Pending clearance requirements, Unpaid obligations, unfinished onboarding Drafts, participations, obligations, clearances); a failing source is still `unavailable`, never zero. Closure/archive previews show real outstanding records that must be acknowledged; controlled Active edits and historical date corrections proceed when nothing is affected and need the affected categories acknowledged otherwise (records never rewritten). WF11-D14 (`historical_participation.py`, `api/v1/academic/verification/historical-participation/`, School Admin with `academic.periods.manage` and proposed `academic.profiles.manage`, `WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED` default off): Closed/Archived semester, Verified evidence, no participation or gap, real assigned instructors, the semester's original approved fee (`historical_fee_unavailable` otherwise; no amount invented); creates participation, subjects, clearance and obligation atomically; the semester stays Closed/Archived. Existing tests that asserted the old `unavailable` results were updated to the evaluated behaviour while still asserting fail-closed `unavailable` for a failing source. WF-11.02–11.04 not started. Tests on disposable MySQL `test_ctug_registration_*` only: `apps.academic.test_student_onboarding` 36/36, `test_student_onboarding_concurrency` 6/6 (real committed transactions), `test_student_onboarding_http` 6/6 (including the 18-step isolated end-to-end flow), `test_wf1101_residual` 7/7; full backend regression 2423 run, 2419 passed, the same 4 pre-existing `apps.accounts` failures as before WF-11. Frontend: `npm test` 284/285 (pre-existing `dashboard-navigation` failure), all 20 browser suites 181/181 (new `student-onboarding-errors` 9/9, AA contrast in three themes at 360–1440px), build passed, lint 3 pre-existing errors in unchanged files. Stage status: Implemented (minimum slice only, not the whole workflow); Tested (isolated only); Committed (local `ronald`, not pushed; SHA in docs/database/MIGRATION_LOG.md); Human-approved: **no** (field below unchanged); Operationally accessible: **no** (every switch off; academic.0004, clearance.0001, finance.0002 not applied to `ctug_workspace`; real Student access not enabled); Production-ready: **no**. **Correction pass (26 Nov 2026, local commits `ae583ad` code and `35fb7a1` governance):** residual operations unchanged and re-tested. The consolidated permission governance proposal (items A–E: fee authority to School Admin, narrow verification, onboarding and historical-correction codes, and curricula and offerings confirmed on the existing narrow codes) awaits independent review. No pinned catalogue, binding, Grant or Deny was changed. Migrations `academic.0001`–`0004`, `clearance.0001` and `finance.0001`–`0002` remain unapplied to `ctug_workspace`; the graph was verified offline with no model drift. WF11-D01–D25 and R-01–R-03 are preserved, WF11-D20/D21 remain skipped, and WF-11.02–11.04 were not started. Correction-pass tests (disposable MySQL `test_ctug_registration_*` only): new `apps.academic.test_student_dashboard_boundary` 12/12; onboarding, concurrency, HTTP and residual suites 55/55; full backend regression 2435 run, 2431 passed, the same 4 pre-existing `apps.accounts` failures (`test_wf0201_pending_list` ×2, `test_wf0202_applicant_detail` ×1, `test_registration_review_p3c_authenticated_boundary` ×1). Frontend: `npm test` 285/286 (pre-existing `dashboard-navigation` `appointment-evidence` failure), browser suites 188/188 (new `student-dashboard-boundary-errors` 7/7), build passed, lint 3 pre-existing errors in unchanged files. Stage status unchanged: Implemented and Tested (isolated only); Committed locally on `ronald` (not pushed); Human-approved **no**; Operationally accessible **no** (all switches off; migrations not applied to `ctug_workspace`); Production-ready **no**. **Phase 1 local activation (26 Nov 2026, `d451c67`):** all seven Academic Settings migrations are applied to `ctug_workspace`. The owner-authorized provisioning created services `academic` and `clearance`, the five pinned v2.2 definitions (`academic.periods.manage`, `academic.courses.manage`, `academic.sections.manage`, `academic.catalogue.read`, `clearance.subjects.manage`) and five Admin-only bindings, with 19 receipts. No account Grant or Deny changed, and only the two genuine Admin accounts hold the codes. The loopback LOCAL launcher mode is approved for Draft periods, courses/subjects/sections and the read-only current period. The read-only live check confirmed open phase-1 gates, Admin-context authorization and refusal of other contexts and accounts. Fees, lifecycle, governed writes, verification, onboarding and historical correction stay off. v2.3 is inactive, independent governance review is OPEN, interactive operational acceptance is pending and Human Approval is unchanged. **Phase 2 local activation (26 Nov 2026, `519badd`):** following the owner policy decisions, the pinned v2.2 bindings `clearance.teaching_assignments.manage` → Admin and `academic.catalogue.read` → Student, Instructor and Treasurer were provisioned after a restore-verified encrypted backup. Only 14 access rows were added, and account Grants and Denies are unchanged. Curriculum, offering and instructor-assignment writes are approved for the LOCAL launcher mode. The live read-only check confirmed Admin-context management, current-period visibility for every role, and refusal of management outside the Admin context. The v2.3 changes (School Admin fee binding, the verification, onboarding and historical-correction codes, and definition restatements) still need independent approval. Until then fees, semester activation, verification, onboarding and historical correction stay off. Human Approval is unchanged. **Catalogue v2.3 local activation (27 Nov 2026, `3d10933`):** under the owner's project-governance amendment (local-development authorization; not independent approval, and the v2.1–v2.3 independent reviews stay OPEN for production), the reviewed v2.3 patch was applied unchanged. After a restore-verified encrypted backup, the finance service, five definitions, two receipted restatements and five bindings were provisioned; only 30 access rows changed, and no Grant, Deny or Treasurer fee binding was created. Every Academic Settings feature is approved for the LOCAL launcher mode only. The read-only live check confirmed School Admin fees, lifecycle, corrections, verification and the two-Admin historical correction; Student onboarding with automatic clearance and fee obligation; and refusal of every other context. Interactive acceptance is pending and Human Approval is unchanged. **Revision pass (30 Nov 2026, owner-reviewed revision scope; implemented and tested in isolation only; local commit `53a9a65` on `ronald`, not pushed):** Academic Configuration is exactly six interfaces (Courses, Subjects, Sections, Curriculum, Subject offerings, Instructor assignments; the combined offerings/instructors tab was split over the same teaching-assignment rows). Subjects: lecture XOR laboratory units (service, partial-update final values and DB CHECK), classification retired from the API (column preserved). Sections: canonical letter A–D, derived names (BSIT - 1A), legacy names normalized only when unambiguous. Curriculum: created directly (Published) from a section for its course and year level with First/Second semester subjects in one transaction, reused by every equivalent section; referenced versions are protected (retire + replacement). Offerings: MIS code text column, atomic bulk generation from one applicable curriculum with no version mixing, per-semester MIS uniqueness as a **proposed, unconfirmed** policy (academic.0006). Instructor assignments: atomic multi-offering assignment of unassigned offerings, reassign/revoke/history, workloads. Activation now counts only valid MIS-coded offerings. Migrations academic.0005/0006 are staged with a read-only legacy preflight that refuses before any DDL (runbook: docs/operations/WF11_Academic_Configuration_Revision_Migration_Runbook_2026-11-30.md). Evidence: full backend regression on disposable MySQL 8.4 `test_ctug_registration_4c86cfb9907cfa67` (145 explicit modules): 2476 run, 2472 passed, 4 failed, 0 errors, 0 skipped (exit 1). The 4 failures are the pre-existing stale `apps.accounts` tests (`test_wf0201_pending_list` ×2, `test_wf0202_applicant_detail` ×1, `test_registration_review_p3c_authenticated_boundary` ×1), reproduced identically at baseline `466da16`. Academic 208/208 (configuration 37, configuration HTTP 6, onboarding 41, onboarding HTTP 6, onboarding concurrency 7, dashboard boundary 12, migration 4, instructor access 3, schema reconciliation 2), finance 24/24. Frontend: Node unit 291 run, 290 passed, 1 pre-existing failure (`dashboard-navigation` permission-registry inventory, identical at `466da16`); mocked-API browser 194/194 (headless Edge: AA contrast, 360–1440 px, three themes); `tsc -b` clean; `vite build` passes; eslint only the 3 pre-existing errors in 2 untouched files. Not applied to `ctug_workspace`; checklist boxes unchanged; Human Approval **not** given; production activation **not** authorized.
+
+**Academic maintenance (30 Nov 2026).** `GET /api/v1/academic/config/readiness/` accepts `semester_id` and optional `page`. It returns 50 section rows per page in course code, year level, section letter and section ID order, with `page`, `page_size`, `has_next` and population totals in `counts`. The readiness summary assesses every active section definition of an active course. An assessed section without offerings is Not configured. Confirmed semester participation remains unrecorded. Global activation and fee readiness are reported separately, and incomplete sections continue to block only their affected onboarding flows.
+
+**Workspace MIS identifiers.** Individual and bulk offering creation and MIS code correction remove surrounding Unicode White_Space and accept 1 to 20 ASCII letters, digits or internal hyphens, with a letter or digit at each end. Leading zeros and case are preserved. Migration `academic.0006` enforces uniqueness on `(semester_id, mis_code)` under the column's `utf8mb4_unicode_ci` collation. Codes can be reused in a different semester. Institutional confirmation is pending for format, maximum length, the significance of case and leading zeros, and reuse across terms and school years. See [isolated verification evidence](../testing/TEST_RESULTS.md#30-november-2026--maintenance-tasks-26).
+
+**Verified local migration and access, 30 Nov 2026.** The owner accepted the encrypted backup, restoration verification and applied `academic.0005` and `0006` migrations. The loopback launcher is running with the approved academic switches. Read-only service checks passed for the six configuration areas, readiness, fees and lifecycle previews in authorized contexts. The owner approved preserving the referenced one-term curriculum and archived offering until official information becomes available. Their reconciliation is deferred independently of local access. [Migration, activation and legacy evidence](../database/MIGRATION_LOG.md#owner-authorized-instructor-class-list-activation)
+
+AC-V01 (1 Dec 2026) adds an optional Subject MIS code to creation, editing, the Subject list and
+search. Workspace validation preserves leading zeros and letter case and trims surrounding Unicode
+whitespace. The Subject and offering have independent codes. `academic.0006` continues to enforce
+semester-scoped offering uniqueness.
+
+**MIS Code policy (owner-approved; enforced 2 Dec 2026, MT-01/MT-02 final corrections; no schema change).**
+*Superseded by MT-05 (4 Dec 2026), below: Subjects no longer have MIS codes.*
+- A Subject MIS Code is optional at creation. A missing code may be entered later, once.
+- A recorded code can never be changed or removed. The service refuses with `mis_code_immutable` (HTTP 409),
+  whether or not the Subject is referenced. Resending the same code is not a change, and other permitted
+  fields stay editable.
+- The check runs under the Subject row lock after the version check. The UPDATE is also conditional on the stored
+  code still being the one read, so concurrent writers cannot overwrite or clear a recorded code; the loser gets
+  `stale_version`.
+- The Subject form shows a recorded code read only and never sends it again.
+- Instructor Subject Assignments (`mis_code_missing`) and Enrollment Verification still require a valid MIS Code.
+- Historical class codes (`academic_subject_offerings.mis_code`) and their UNIQUE(semester, mis_code) constraint
+  are unchanged; nothing is frozen or rewritten.
+- Referenced Subjects still cannot be deleted (`in_use`, PROTECT foreign keys).
+
+**MT-05 MIS Code Architecture (4 Dec 2026; implemented and tested; `academic.0010` applied to `ctug_workspace` and
+activated in LOCAL mode on 4 Dec 2026).** This section supersedes the Subject MIS Code policy above and the AC-V05 "MIS identity"
+rule below.
+
+- **Subjects** are reusable definitions:
+  - Subject Code (required) and Title / Description (required).
+  - Units (optional): DECIMAL(3,1) from 0.0 to 30.0. NULL stays distinct from 0.0.
+  - No MIS code in create, edit, list, search or the API. A `mis_code` field is refused with HTTP 400.
+- **Curriculum** stays a reusable template. It never holds class MIS codes, and changing a class code never requires a
+  new curriculum.
+- **The class owns the code.** The MIS code belongs to the internal class record (`academic_subject_offerings`:
+  semester, class section and subject), and the instructor assignment references that class.
+  - Example: PC 315 is GT61 in BSIT-3A and GT81 in BSIT-3B in 2026–2027 First, and GT85 in BSIT-3A in 2027–2028
+    First.
+  - Codes are stored exactly as entered: surrounding Unicode whitespace is trimmed, and leading zeros and letter case
+    are kept.
+  - The format is 1–20 ASCII letters, digits or inner hyphens.
+  - UNIQUE(`semester_id`, `mis_code`) (`academic.0006`, case-insensitive) is kept unchanged. There is no global
+    uniqueness.
+- **Instructor Subject Assignments.**
+  - Inputs: Instructor (by name or CTU-G ID), School Year, Semester and Class Section.
+  - Subjects: multi-select, searchable by subject code, title / description or an existing class's MIS code.
+  - Selected subjects: each row shows Subject Code, Title / Description, Units, MIS Code and Remove.
+    - A new class needs its code ("MIS code of the {code} class").
+    - An existing class shows its recorded code read only and reuses it.
+  - The client refuses missing, invalid and duplicate codes before sending. Duplicates are compared without letter
+    case.
+  - `POST config/assignments/` takes `subjects: [{subject_id, mis_code}]` (1–30 items). Send `mis_code` null to reuse
+    an existing class.
+  - The whole batch is validated and saved atomically under the class section and semester locks.
+  - Refusals, after which nothing is created:
+    - `mis_code_missing`;
+    - `mis_code_exists` (another class of the semester uses it, compared with the column collation);
+    - `mis_code_recorded` (a different code for a class that already has one);
+    - `mis_code_locked`.
+  - The table columns, the period, section and status filters, the search (MIS code, subject code, title,
+    instructor), and Reassign / Revoke / History are unchanged. The counts now read "classes".
+- **Correction.** A row offers "Enter MIS code" or "Correct MIS code" for one class
+  (`POST config/offerings/<id>/mis-code/`, with `mis_code` and `expected_mis_code`).
+  - It is offered only while the semester is open and no Student record references the class (the class payload's
+    `mis_code_editable`). Student records here are an Enrollment Verification selection, a finalized enrollment
+    subject or a clearance requirement.
+  - Refusals: `period_closed`, `assignment_changed` (the code changed since it was read), `no_change`,
+    `mis_code_locked` and `mis_code_exists`.
+  - The change is audited as `academic.offering.mis_code`, with the old and new code.
+  - Replacing an instructor never changes the class code. A new semester creates new classes and never modifies
+    earlier ones.
+- **Enrollment Verification.**
+  - Regular Students receive their section's prescribed classes with those classes' own codes.
+  - Irregular Students search actual classes by MIS code, subject code, title or class section. Each class is shown
+    with its section and instructor. A second class of a subject already chosen is disabled ("Subject already
+    chosen").
+  - Students never create or edit codes.
+  - Unchanged: the layout, the confirmation, the atomic creation of the participation, clearance and fee obligation,
+    and the distinction from official CTU verification. No Admin approval was added.
+- **Integration.** Instructor class lists, enrollment history, readiness ("Class has no MIS code"), the activation
+  prerequisite (`no_valid_offerings`) and clearance requirements use the class reference. Enrollment history shows
+  each class's original code. No WF-06, WF-07 or WF-08 functionality was added.
+- **Authority.** The existing permissions are unchanged: `clearance.subjects.manage` for Subjects and
+  `clearance.teaching_assignments.manage` for assignments and class-code corrections. HDAC, role context, Explicit
+  Deny, eligibility and audit apply as before.
+- **Data.** `academic.0010` reconciles explicit, inherited, missing, conflicting and historical codes without
+  fabricating or overwriting any. `academic_subjects.mis_code` is retained read only until a separately approved
+  removal.
+
+[Migration Log](../database/MIGRATION_LOG.md#mt-05-mis-code-architecture--4-december-2026-academic0010-applied-to-ctug_workspace) ·
+[Test Results](../testing/TEST_RESULTS.md#4-december-2026--mt-05-mis-code-architecture-and-local-activation)
+
+AC-V02 names the mini-feature **Class sections** and adds an optional Adviser. The School Admin uses
+`academic.sections.manage` to find eligible Instructors and assign, replace or clear the Adviser.
+The account's name and CTU-G ID identify the selection. The assignment records a relationship with
+the Class Section while access, teaching assignments and student records continue to follow their
+existing rules. Generated names, A–D letters, version checks and historical protections still apply.
+
+Migration `academic.0007_subject_mis_code_section_adviser` was verified with fresh and populated
+disposable MySQL 8.4 databases. The owner-authorized local application to `ctug_workspace` completed
+on 1 December 2026 after a verified backup restoration and rehearsal. Manual acceptance is pending.
+[Migration Log](../database/MIGRATION_LOG.md#owner-authorized-local-application-of-academic0007) · [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v01-and-ac-v02)
+
+**AC-V03, AC-V04 and AC-V05 (1 Dec 2026, implemented locally; `academic.0008` applied to `ctug_workspace` with owner authorization on 2 Dec 2026).**
+Academic Configuration now contains School years & semesters, Courses, Subjects, Class sections,
+Curriculum and **Instructor subject assignments**. Semester fees remain their own page.
+
+- **AC-V03.** Subject Offerings are no longer a mini-feature. The tab, curriculum generation,
+  individual offering creation, offering MIS-code editing and cancellation were removed from the
+  interface, and their write routes were removed from the API. Read-only offering list and detail
+  routes remain. The internal `academic_subject_offerings` class records, their foreign keys and all
+  historical rows are kept. They are now created only by Instructor subject assignments. Academic
+  Readiness, with its pagination, moved into the Instructor subject assignments tab.
+- **AC-V05.** The School Admin chooses an Instructor (searchable), the School Year and Semester
+  (existing selectors), a Class Section (searchable) and several Subjects. The Subjects come from
+  the section's curriculum for that semester's term and are searchable by MIS Code, Subject Code or
+  Title / Description. The administrator reviews and removes subjects in a Selected subjects table,
+  then submits **Assign subjects**. `POST config/assignments/` accepts `instructor_account_id`,
+  `school_year_id`, `semester_id`, `section_id` and `subject_ids`; Offering IDs are refused.
+  - Under the Class Section lock, the service validates instructor eligibility, the semester and
+    school year relationship, the open period, an active section and course, and exactly one
+    applicable Published curriculum (versions never mix). It also validates curriculum membership,
+    Active subjects, a valid Subject MIS code and duplicate assignments.
+  - It then reuses or creates each class record and creates the teaching assignments. Any refusal
+    leaves no class record or assignment behind.
+  - The table columns are Instructor, MIS Code, Subject Code, Title / Description, Class Section
+    and Actions. Search covers MIS code, subject code, title and instructor, with Class Section and
+    assignment-status filters. Reassign, Revoke and History and the pending-clearance safeguard are
+    unchanged.
+- **MIS identity.** A class is identified by `(semester, section, subject)` and never by an MIS
+  code.
+  - *Superseded by MT-05 (4 Dec 2026):* each new class stores its own code, entered in the assignment batch.
+  - New class records store `mis_code = NULL`. The MIS code shown and used is the Subject's.
+    A historical offering's own code is preserved and still takes precedence for that offering.
+  - Because NULLs never collide, `UNIQUE(semester_id, mis_code)` (academic.0006) no longer
+    conflicts. The same Subject can be taught in several sections. The constraint now guards only
+    historical codes, and the natural key and `academic_teaching_one_active` prevent duplicate
+    classes and conflicting assignments. No artificial suffix or global Subject MIS uniqueness was
+    introduced.
+- **AC-V04 (owner-approved lifecycle, 1 Dec 2026).** Semesters gain a reversible **Deactivated**
+  status: Draft → Active, Active → Deactivated and Deactivated → Active. Closed and Archived stay
+  permanent.
+  - Every semester card keeps **Reactivate** and **Deactivate** visible. Active: Deactivate is
+    enabled and Reactivate disabled. Deactivated: Reactivate is enabled and Deactivate disabled.
+    Draft, Closed and Archived: both are disabled, with the reason shown.
+  - Deactivation frees the single Active slot and stops new onboarding. Participation, clearance,
+    fee and audit records are unchanged.
+  - Reactivation re-checks the activation prerequisites and is refused (`active_exists`) while
+    another semester is Active. It keeps the original `activated_at` and creates no Student record.
+  - Both transitions use the existing preview, confirmation, transitions switch, HDAC and audit
+    (`academic.semester.deactivate` / `.reactivate`).
+  - While a semester is Deactivated, instructor assignments can still be repaired, while fee
+    editing, evidence recording and date corrections stay refused.
+- Migration `academic.0008_semester_deactivated_status` adds the ENUM value and the lifecycle CHECK
+  branch. It was applied to `ctug_workspace` with owner authorization on 2 Dec 2026, together with `0009`
+  ([Migration Log](../database/MIGRATION_LOG.md#owner-authorized-local-application-of-academic0008-and-academic0009)).
+  [Migration Log](../database/MIGRATION_LOG.md#academic-configuration-ac-v03-ac-v04-and-ac-v05--1-december-2026) · [Test Results](../testing/TEST_RESULTS.md#1-december-2026--academic-configuration-ac-v03-ac-v04-and-ac-v05)
+
+**AC-V06 (2 Dec 2026, implemented locally; `academic.0008` and `0009` applied to `ctug_workspace` with owner authorization on 2 Dec 2026).** Subjects have one optional
+**Units** value without a unit classification. Lecture Units and Laboratory Units, their mutual-exclusion rule
+and the conditional disabling were removed.
+
+| Field | Type | Required | Rule |
+| --- | --- | --- | --- |
+| ~~MIS Code~~ | — | — | Removed by MT-05 (4 Dec 2026): Subjects have no MIS code; each class record holds its own |
+| Subject Code | Text | Yes | 1–20 letters, digits, spaces, dots, hyphens or slashes; saved in capitals |
+| Title / Description | Text | Yes | Up to 200 characters |
+| Units | Decimal (`DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)`, MySQL `DECIMAL(3,1) NULL`) | No | 0.0–30.0, one decimal place, input step 0.1. Empty is stored as NULL, never 0.0; 0.0 is a recorded value. |
+
+- **Enforcement.** The frontend refuses an out-of-range value or extra precision before sending it, and the
+  services (`parse_units`) refuse it with the codes `invalid`, `out_of_range` and `precision`. MySQL stores
+  one decimal place and enforces CHECK `academic_subjects_units_range` (0.0–30.0). MySQL would round extra
+  digits instead of rejecting them, so precision is refused in the application, never rounded.
+- **Display.** Units always show one decimal place, for example 3.0 or 1.5; a Subject without Units shows "—".
+  The Subjects table has one Units column. Curriculum subject pickers, onboarding options and records, and
+  review totals show Units; the onboarding total is the sum of recorded Units, plus a count of subjects
+  without any.
+- **API.** The `subjects/` contract uses `units`; the retired `lecture_units` and `lab_units` fields are refused.
+- **Unaffected modules.** Instructor Subject Assignments, Academic Readiness and the instructor class lists do
+  not use units and are unchanged. Clearance Management, Group Rating and Reports have no unit field or
+  calculation.
+- **Migration `academic.0009_subject_units`.** It refuses before any schema change when a Subject has both old
+  values, copies `COALESCE(lecture_units, lab_units)` exactly, verifies every row, and only then drops the
+  obsolete columns and CHECKs. It was applied to `ctug_workspace` with owner authorization on 2 Dec 2026, after a
+  verified backup, restoration and rehearsal; all 7 existing Subjects kept their (empty) unit values
+  ([application record](../database/MIGRATION_LOG.md#owner-authorized-local-application-of-academic0008-and-academic0009)).
+  [Migration Log](../database/MIGRATION_LOG.md#academic-configuration-ac-v06--2-december-2026) · [Test Results](../testing/TEST_RESULTS.md#2-december-2026--academic-configuration-ac-v06)
 
 Human Approval: ☐ Approved by: ______  Date: ______
 
-Next flow: WF-11.02.. Do not start until Approved is ticked.
+Next flow: WF-11.02. Do not start until Approved is ticked.
 
 #### WF-11.02 — Manage system operational settings
 
@@ -4744,10 +5350,13 @@ Next flow: Final pass / owner approval. Do not start until Approved is ticked.
 - Account creation is all-or-nothing, backed by database-level concurrency protection.
 - Roles and permissions attach to the account ID, never to the email.
 - No ERD, migration, or code change is authorized by this document.
-- **Unstarted-module design only:** WF-11.01 activates one campus semester safely; a new period does not automatically prove enrollment or assess a fee. Students use the proposed WF-05 Student Semester Onboarding page; current term and academic status must come from CTU/authorized verification.
-- **Unstarted-module design only:** Fee obligations are independently assessed once per verified eligible Student/period/fee type under approved rate rules, regardless of first login. WF-06 uses verified Instructor subjects/signatories and separately approved old-clearance prerequisites; historical debt/clearance is preserved.
+- **WF-11 approved planning baseline (25 Nov 2026; workflow approval still pending):** School Admin manually activates/closes/archives periods; future years have exactly two Draft semesters; school-year status is derived; exactly one Active campus semester, with atomic transitions. Activation does not prove enrollment or create obligations. Students must complete eligible-period Student Semester Onboarding before normal Student dashboard access, using official CTU/authorized verification as an eligibility safeguard.
+- **WF-11 approved onboarding/clearance/fee baseline:** Students choose Regular/Irregular → confirm offered subjects → confirm course/year → final explicit confirmation. Missing subjects are corrected **in person** by School Admin. Completion atomically creates unique period participation, subjects, pending clearance/signatories and full snapshotted fee obligation; not at semester activation, not solely on verified upstream status, and not merely on login. Old uncleared signatures and unpaid fees survive; Student returning after a School Admin-verified non-enrollment gap is exempt from **prior-clearance onboarding gating**, without rewriting old status. Decisions WF11-D20/D21 are **skipped**; no online correction-request flow or post-onboarding subject-change feature is designed here.
 - **Unstarted-module design only:** WF-08 Group Rating uses Instructor-defined positive **category point budgets**, with groupmates as rows (self excluded), categories as columns and Total last. Every rater, including Group Leaders, allocates the **exact budget in each category**. Zero is valid only when entered deliberately; blanks, duplicate submissions, self-rating and unverified rosters are refused. Aggregation and publication remain open.
 - For every unstarted workflow, the six-stage **AI Agent Guidelines Checklist** and separate Human Approval are unmarked until actual Inspect → Reconcile → Approve → Implement → Test → Commit evidence exists. No AI checklist state is inferred from discussion or from the source requirements alone.
+- **Decision namespace:** WF-11 planning decisions are referenced as `WF11-D01` through `WF11-D25` to avoid collision with legacy global Appendix A `D-01` registration/authentication decisions. `WF11-D20` and `WF11-D21` remain skipped. The adopted **WF-05.05** identifier is a documentation-level catalogue assignment; planning/R-01–R-03 approval does not replace any workflow’s unchecked Human Approval, implementation gate, or separately protected HDAC permission approval.
+- **Hybrid Dynamic Access Control:** Every workflow must check effective explicit permission, account-specific Deny/Grant, active role context, service state, record ownership/assignment and audited privileged action on the backend. School Admin controls authorized academic operations; Super Admin inherits those through genuine Admin-role membership, while Access Control Management remains Super Admin-governed. No extra administrator tier, blanket role-name exception, or frontend-only security check is introduced.
+- **Approved documentation targets R-01/R-02/R-03 (25 Nov 2026):** R-01 sets the **intended School Admin authority to configure semester organizational fee**; `finance.fee_schedule.manage` default remains unchanged in pinned permission v2.2 until independently reviewed governance and authorized enforcement. R-02 requires attributable, current Student+semester **CTU enrollment and subject evidence** before onboarding finalization; preverified matching evidence permits immediate completion without routine Admin approval; missing/contradictory proof remains Pending Verification with in-person Admin verification and later Student final confirmation. R-03 registers **WF-05.05** with its own **unchecked Human Approval**. Neither the specification change nor this approval modifies runtime authorizations, permission Grants/Denies, CTU ownership, data, or code.
 
 ## 6. Appendix A – Decision Register
 
@@ -4808,7 +5417,8 @@ D-01–D-09 remain OPEN. The owner-stated Instructor OTP target and follow-up St
 | D-50 | Base-role defaults after approval | Out of WF-02.03 scope: Student and Instructor roles hold no active grants, so SRS AT-02 "default access after login" depends on a separately approved WF-03 base-role grant change | Seed role defaults as part of WF-02.03 | APPROVED 17 Nov 2026 (owner): deferred to WF-03; SRS AT-02 recorded as UNMET, not passed | Project owner | WF-02.03; WF-03; SRS AT-02 |
 | D-51 | WF-02.03 executor parity | While the executor protocol cannot carry the attestation, refuse approval when the protected writer is enabled (503) instead of approving without it; a protocol/engine change is a separate protected-file decision | Change the executor protocol and engine now | APPROVED 17 Nov 2026 (owner); implemented and tested 18 Nov 2026 | Project owner | WF-02.03; protected executor |
 | D-52 | WF-02.03 approval audit contract (protected audit.py) | Narrow extension for the account.registration.approve event only: its new_value may and must carry email_evidence "verified", eligibility_confirmed true, eligibility_subject (enrollment or employment) and eligibility_source (ctu_main_system_records or institutional_employment_records) as a consistent pair, with an applicant target; the reviewer is the actor and created_at the time; the fields are rejected in every other event and in old_value; values are derived server-side | Unrestricted JSON, a nested attestation object, or relaxing other event validation | APPROVED 17 Nov 2026 (owner authorization of a narrow protected-file change); implemented and tested 18 Nov 2026 | Project owner | WF-02.03; D-45; WF-12 |
-| D-53 | Bulk registration approval | Bulk approval must follow D-44/D-45 and stay unmounted; the test-only bulk service is unchanged and fails closed (every approval item Skipped) because it cannot carry a per-applicant attestation; no fabricated or automatic attestations; bulk approval is a separate future workflow | Approve in bulk without an attestation, or generate attestations automatically | APPROVED 17 Nov 2026 (owner); bulk tests adjusted as approved (1 refusal test, 7 switched to rejection); a ninth, reapplication bulk test adjusted in the same pattern, accepted by the owner 18 Nov 2026 after inspection | Project owner | WF-02.03; future bulk-review workflow |
+| D-53 | Bulk registration approval | Bulk approval must follow D-44/D-45; at approval time the route stayed unmounted; no fabricated or automatic attestations | Approve in bulk without an attestation, or generate attestations automatically | APPROVED 17 Nov 2026 (owner); historical decision. Local-only route scope subsequently instructed by owner on 24 Nov 2026 (D-116); no normal/production mount or workflow approval | Project owner | WF-02.03; D-116 |
+| D-116 | Isolated WF-02 bulk route | Include `/bulk/` only in isolated local-review/decision-local and synthetic-sandbox URLconfs; retain D-44/D-45 per-applicant attestation, independent authorization/transactions/audit/outbox, default-off backend/frontend gates, loopback isolation and the normal/production route boundary | Mount in `config.urls`, bypass an existing gate or imply actual decisions/email delivery | OWNER-INSTRUCTED 24 Nov 2026; route 11/11, bulk/release safeguard 50/50 and frontend contract 36/36. Local WF-02 flags enabled only in current loopback processes; active outbox key absent, so decision controls remain fail-closed; SMTP delivery separately gated. No real records changed and no new Human Approval recorded | Project owner | WF-02.03; WF-02.04; D-53 |
 | D-54 | WF-02.04 rejection notification | Rejection requires the durable encrypted outbox with the v2 template, written in the same transaction as the audit and the deletion; refused 503 before any write when the outbox is disabled or unavailable; never the best-effort path; at-least-once delivery (a rare duplicate after a worker crash is accepted); the API reports notification queued or not_sent, never delivered | Allow rejection without a notification record (current local review mode), or send synchronously before commit | APPROVED 18 Nov 2026 (owner); implemented and tested 18 Nov 2026 | Project owner | WF-02.04; WF-09; FR-REG-07 |
 | D-55 | WF-02.04 recipient and eligibility policy | D-44/D-45 do not apply to rejection. The email is queued only for a verified current address; for no_proof, address_changed or no_email the reviewer must acknowledge that no email will be sent, and the outbox records a Dead row with a fixed code | Send to any address on file, or refuse rejection without a verified address (legacy applicants could then never leave Pending) | REVISED by the owner 18 Nov 2026: no-email rejection is NOT authorized; a valid verified recipient is required until an alternative policy is separately approved; implemented and tested 18 Nov 2026 | Project owner | WF-02.04; D-09; D-44 |
 | D-56 | WF-02.04 rejection reasons | Keep the four fixed codes; the applicant sees only the approved public v2 label; no free text, reviewer notes or private details in email or audit | Free-text reasons with length limits and moderation | APPROVED 18 Nov 2026 (owner); unchanged codes, enforced and tested | Project owner | WF-02.04; SRS v1 FR-REG-07 |
@@ -4846,7 +5456,7 @@ D-01–D-09 remain OPEN. The owner-stated Instructor OTP target and follow-up St
 | D-88 | WF-03.01 last effective operator | Until V2-06 is decided, WF-03.01 refuses removing Admin from any Technical Super Admin holder and any Technical Super Admin removal; count effective people with the composite authority, not rows | Allow removal with a simple count check now | IMPLEMENTED conservatively: the last effective Technical Super Admin and the last School Admin are never removed; V2-06 policy still OPEN | Project owner | WF-03.01; V2-06; AR-3A §6.5 |
 | D-89 | WF-03.01 requirement revision vehicle | Do not edit pinned sources (SRS v1, AR-2, AR-3A, AR-3B2A, C1); issue an SRS v0.5 amendment, a Use Case Specification v0.4.2 and a reviewed catalogue v2.1 (new pins, validator, tests) plus an AR-3B2A addendum, then reconcile WF-03.01 against them | Edit SRS v0.4 and the Use Case Specification in place and leave catalogue v2 unchanged | PARTLY IMPLEMENTED 19 Nov 2026 (local development): catalogue v2.1 overlay, AR-3B2A addendum, validator and tests; v2 untouched; validated specification only, not provisioned; independent addendum review/signing OPEN; SRS v0.5 and Use Case v0.4.2 amendments not issued | Project owner | WF-03.01; D-79 |
 | D-90 | WF-03.01 protected executor storage | Approve (or decline) installing the wex-1 security DDL (four wex tables, restricted MySQL users, fencing triggers on the ten governance tables) for ctug_workspace through the DBA/schema approval it requires; it is outside the official ERD | A local-development path that does not use the executor (D-80 alternative) | OPEN — owner decision (schema/DBA) | Project owner | WF-03.01; executor/schema.py |
-| D-91 | WF-03.01 exclusive role authority | Django Superuser may configure system data and add/revoke **any** role on any eligible account through a separately reviewed protected audited Django administrative procedure; **only Django Superuser** may grant/revoke Technical Super Admin. No automatic bypass of ordinary Workspace API evaluator, protected writer, audit or data-integrity constraints. | Give Technical Super Admin permission to grant a peer Technical Super Admin, or unrestricted raw Django Admin edits | OWNER REQUIREMENT; IMPLEMENTED for WF-03.01 roles only (School Admin and Technical Super Admin grant/revoke) through the protected command, disposable test DB only; general system-data administration NOT implemented | Project owner/security | WF-03.01; SRS FR-ADM-03/04 FR-DJA-04/06 |
+| D-91 | WF-03.01 exclusive role authority | Django Superuser may configure system data and add/revoke **any** role on any eligible account through a separately reviewed protected audited Django administrative procedure; **only Django Superuser** may grant/revoke Technical Super Admin. No automatic bypass of ordinary Workspace API evaluator, protected writer, audit or data-integrity constraints. | Give Technical Super Admin permission to grant a peer Technical Super Admin, or unrestricted raw Django Admin edits | Implemented by SA-01 through Django Admin. The original protected CLI remains available for Admin and Technical Super Admin elevation. | Project owner/security | WF-03.01; SRS FR-ADM-03/04 FR-DJA-04/06 |
 | D-92 | WF-03.01 protected Django Superuser configuration and migration | Resolve who authorizes Superuser procedures, authenticated security boundary, second-Admin historical dependency, signed attestations, audit receipts, session epoch, P3B/P4, `wex-1`, catalogue pins, last-operator/recovery and break-glass path. No implicit `is_superuser` Workspace API bypass; no direct SQL/unguarded Admin CRUD. | Execute prior protected executor or loosen checks before migration | OPEN — security/DBA/owner decision; no provisioning authorization | Project owner/security/DBA | WF-03.01; ADR-004; D-80/D-85/D-88/D-89/D-90 |
 | D-93 | WF-03.01 Django Superuser procedure surface | A protected management command first (password re-authentication, allowlisted framework account without Workspace roles, explicit confirmations, local MySQL only, writer_atomic, receipts, session epoch); a protected /admin/ custom view later behind a default-off switch and refused in production | Writable ModelAdmin CRUD, or a new executor operation requiring wex-1 | IMPLEMENTED (command first, disposable test DB only); development-database gate implemented and tested 19 Nov 2026 on disposable databases, not authorized or exercised on ctug_workspace; a protected /admin/ view not built; cold-connection defect (AttributeError before the first connection) corrected 20 Nov 2026 | Project owner/security | WF-03.01; ADR-004; D-91/D-92 |
 | D-94 | WF-03.01 existing Admin account 3 | Account 3 holds Admin without Instructor (first-Admin bootstrap) and is the attributed P1/P2/P4 and WF-02.05 operator: keep it as a grandfathered, protected School Admin (not removable through WF-03.01) until an approved operator-transfer plan exists | Require Instructor for it now (it never registered) or remove it (breaks P3B/P4 and the companion attribution) | IMPLEMENTED: Admin-only legacy operator protected from removal through both paths; operator-transfer plan OPEN | Project owner | WF-03.01; WF-02.05 stage 3B/3C |
@@ -4855,8 +5465,9 @@ D-01–D-09 remain OPEN. The owner-stated Instructor OTP target and follow-up St
 | D-97 | WF-03.01 School Admin removal safeguards | Refuse removing Admin from self, from any Technical Super Admin holder (superuser only), from the protected registration-review operator (D-94) and when no effective School Admin would remain | Allow any removal with only a last-role check | IMPLEMENTED: self, Technical Super Admin holders, the legacy operator and the last School Admin protected | Project owner | WF-03.01; D-88 |
 | D-98 | WF-03.01 lint baseline | `npm run lint` fails only on the two unchanged pre-existing findings (ThemeToggle.tsx:17 error, RegistrationReviewLivePanel.tsx:74 warning), identical to the WF-02.06 baseline; decide whether a WF-03.01-specific exception applies (the WF-02.06 exception does not carry forward) | Fix the two findings in their own approved change | RESOLVED 20 Nov 2026 (owner closeout instruction): both findings fixed without behaviour change; `npm run lint` 0 problems; no exception needed | Project owner | WF-03.01; D-78 |
 | D-99 | WF-03.01 sole or compromised Technical Super Admin | A superuser-only break-glass revoke-last-technical-super-admin with a second, distinct confirmation, audited, ending the target's sessions; superuser-loss recovery only through a signed host-level runbook | Keep refusing the last removal (a compromised sole operator cannot be removed quickly) | OPEN — owner/security decision | Project owner/security | WF-03.01; D-88; TC-025/037 |
-| D-100 | WF-03.01 ordinary-role eligibility and evidence | Treasurer only for an active Student with an approved appointment record and FR-ADM-08 conflict checks; SSG Advisor only after the role is approved and initialized (FR-ADM-09); both through role_assignments.ordinary.manage after catalogue v2.1 | Assign Treasurer/SSG Advisor now without eligibility evidence | OPEN — owner/institution decision. Scope reconciled at closeout (20 Nov 2026): ordinary-role assignment and revocation (Treasurer, SSG Advisor) is a later role change and stays within WF-03.01; the initial base role (Student or Instructor) is assigned at registration approval in WF-02.03 and is not part of WF-03.01; WF-03.02 to WF-03.06 cover role-permission bindings, account-specific permissions, permission evaluation and access-control audit, not account roles; no new workflow ID is created. Deferred, not implemented; the owner decides whether WF-03.01 Human Approval may cover the implemented slice with ordinary roles explicitly deferred | Project owner/institution | WF-03.01; OD-03; D-82/D-89 |
+| D-100 | WF-03.01 ordinary-role eligibility and evidence | Treasurer only for an active Student with an approved appointment record and FR-ADM-08 conflict checks; SSG Advisor only after the role is approved and initialized (FR-ADM-09); both through role_assignments.ordinary.manage after catalogue v2.1 | Assign Treasurer/SSG Advisor now without eligibility evidence | OWNER APPROVED implementation rules (20 Nov 2026); code staged locally, not activated or tested. Treasurer requires an approved active Student plus independently reviewed Treasurer appointment; SSG Advisor requires an approved active Instructor plus independently authorized appointment and approved role initialization. The existing database has no trusted appointment-verification source; all new ordinary-role grants therefore deny by default. Separate gates, exact S1 ordinary.manage effective permission, self/protected/invalid-role refusal, audit and session revocation are designed into the staged service. D-101 independent review, D-102 governance adoption, appointment adapter/role readiness and WF-03 regression remain BLOCKED/OPEN. Ordinary roles stay within WF-03.01, initial Student/Instructor base roles stay in WF-02.03; no new workflow ID. Human Approval remains unchecked. | Project owner/institution | WF-03.01; OD-03; D-82/D-89 |
 | D-101 | WF-03.01 independent review of the catalogue v2.1 and v2.2 addendum pins | A reviewer other than the author verifies the package (docs/security/WF-03.01_D-89_CATALOGUE_V2_1_INTEGRITY_REVIEW_PACKAGE.md) and approves the pinned addendum before any operational adoption of v2.1 | Adopt v2.1 on the author's pin alone | OPEN — package prepared 19 Nov 2026 and extended to v2.2 the same day (digests recomputed from the repository at 28d46e1; separate v2.1 and v2.2 sign-off fields; reviewer checklist; adoption restrictions); NOT reviewed; no sign-off; v2.2 approval requires v2.1 approval first | Project owner / independent reviewer | WF-03.01; D-89 |
+| D-110 | WF-03.01 independently reviewed ordinary appointments | Stage a two-person appointment record/review process with exact effective appointment permissions and a different role assigner; preserve default-deny evidence adapter and audit.py contract; migrations and activation deferred | Trust a user checkbox, raw digest or School Admin role title to grant financial access | OWNER APPROVED accelerated implementation scope (20 Nov 2026); authored only, **not tested or applied**. Reviewer identity/official source authority and continuous expiry enforcement remain OPEN. D-101/D-102 remain blocking; no new permissions or role grants provisioned. | Project owner; campus appointment authority undecided | WF-03.01; D-84; D-100 |
 | D-102 | WF-03.01 P3B compatibility with the Permission Catalogue v2.2 governance extension (first raised for the v2.1 ordinary-role code) | Accept only the governance states S0 (6 codes) and S1 (6 codes plus access_control.school_access.inspect, access_control.role_assignments.ordinary.manage and access_control.audit.school.read), field-exact with complete receipts; explicit Superuser-only extend-technical-governance for S0 to S1; partial profiles refused; compensation still refused whenever the complete governance profile exists; P4 scope unchanged (owner decisions OD-1 to OD-7 and C-1) | Leave P3B refusing any extra row (current behaviour) | DESIGN APPROVED 19 Nov 2026 (OD-1 to OD-7, C-1); implementation NOT STARTED, blocked until the D-101 independent sign-off and a separate authorization; contract in docs/security/WF-03.01_PROTECTED_PROVISIONING_READINESS.md section 3. History: cause verified after D-89, generalized to the v2.2 extension set by D-103; first-grant S1 amended for local development by D-107 (S0 first) | Project owner | WF-03.01; D-85; D-89; D-93; D-100; D-107 |
 | D-103 | WF-03.01 School Admin read-only access_control defaults | Reviewed v2.2 addendum moving access_control.school_access.inspect and access_control.audit.school.read from Admin to Technical Super Admin (dormant today; consistent with SRS Normal Admin "no Access Control Management") | Keep them for Admin with a view outside Access control and a navigation guard; or remove both | IMPLEMENTED 19 Nov 2026 (local development; validated specification only, not provisioned): Permission Catalogue v2.2 overlay moves both defaults to Technical Super Admin (Admin 32 defaults, zero access_control); addendum pinned 4285837e51f5331bb54fab50246c25d4efb0bbd65905a567368ba7e6681f8fdd; independent review OPEN (D-101). Owner approvals: Option A for policy and planning, then implementation, both 19 Nov 2026. Before: OPEN — both codes unprovisioned, unrouted and unreferenced (19 Nov 2026) | Project owner | WF-03.01; D-89 |
 
@@ -4921,16 +5532,19 @@ Evidence levels: SRS-only / Code-verified / DB-verified, supplemented by automat
 | Control | Value |
 | --- | --- |
 | Document | CTU-G Workspace System Workflow Catalogue |
-| Version | 0.3.41 |
-| Date | 19 November 2026 |
-| Status | Working Draft — owner approval pending |
-| Scope | Latest change 0.3.41 (see Change log); workflow IDs unchanged |
+| Version | 0.3.53 |
+| Date | 25 November 2026 |
+| Status | **R-01/R-02/R-03 approved as documentation targets**; consolidated specification pending individual workflow Human Approval, institutional evidence/privacy sign-off and separate HDAC governance |
+| Scope | Stakeholder-approved WF11-D01–D25 (WF11-D20/D21 skipped), affected WF-05/06/07 and WF-11 specifications; R-01/R-02/R-03 accepted as documentation targets; WF-05.05 adopted as the fifth WF-05 subflow; **individual workflow approvals still pending** |
 | Approval | Human Approval recorded for 12 workflows (see the workflow register); all others, including WF-03.01, pending. Owner-stated implementation requirements/answers are documented without agent policy approval |
 
 ### Change log
 
 | Version | Date | Changes | Approval |
 | --- | --- | --- | --- |
+| 0.3.53 WF-11 approved documentation consolidation | 25 November 2026 | Owner approved R-01 School Admin organizational-fee authority as a documentation target (**future independently reviewed HDAC catalogue overlay remains pending**), R-02 previously-verified evidence or auditable in-person School Admin verification with safe Pending status (**institutional proof/privacy approval pending**), and R-03 stable **WF-05.05** onboarding ID (WF-05 count 4→5). Aligned official references in Catalogue and proposed SRS. Preserved WF11-D20/D21 skipped, all existing Human Approval fields/checklist gates, protected v2.2 permission pins, unchanged software/DB. | **R-01/R-02/R-03 documentation targets approved by project owner, 25 Nov 2026**; individual workflows and governance approvals pending |
+| 0.3.51 WF-11 reconciliation | 25 November 2026 | Reconciled WF-11.01 and impacted WF-05.04, unnumbered WF-05 onboarding, WF-06.01/02, WF-07.01/02/08 to owner-approved planning Decisions WF11-D01–D25, with WF11-D20/D21 skipped. Preserved existing workflow IDs/titles, all historic approvals and unstarted approvals unchecked. Open SRS fee timing/authority and HDAC permission grants remain explicitly blocked; no implementation/code/schema change. | Stakeholder planning approved; **individual workflow approval pending** |
+| 0.3.52 WF-11 reconciliation Stage 2 (review draft) | 25 November 2026 | Tightened Student+semester official evidence/manual-verification two-lane gate and future fee-setting HDAC change proposal without editing v2.2 pins. Kept WF11-D20/D21 skipped, existing headings/IDs, checklist and Human Approval states. Source, permission-governance and SRS sign-off remain pending; no code/DB changes. | **Review proposal only**; individual workflow Human Approval unchecked |
 | 0.1 | 14 November 2026 | Original classification, 62-entry register, WF-02.04 sample, rules and reusable template. | Not recorded |
 | 0.2 | 15 November 2026 | Added Actor/Status to register; WF-01.01 detailed specification; 61 placeholders; preserved WF-02.04 as Pending detail; cross-cutting rules; Decisions/Evidence/Document Control appendices; updated template and checklist. | Pending owner approval |
 | 0.3 | 15 November 2026 | Added draft WF-13 Group Rating category to classification, register, and detailed-spec section. No new subflow IDs assigned. All 62 existing workflows, WF-01.01 wording, open decisions, and unchecked approvals preserved. | Pending owner approval |
@@ -5026,6 +5640,10 @@ Evidence levels: SRS-only / Code-verified / DB-verified, supplemented by automat
 | 0.3.39 WF-03.01 D-93/D-95 cold-connection correction | 20 November 2026 | The development gate read connection.isolation_level before the first connection and raised AttributeError in a fresh process (fail closed). It now establishes the connection after the configuration checks and refuses connection failures without details. test_wf0301_d93_development_gate 17/17 (6 new cold-connection regressions, which fail with the original AttributeError when the fix is removed); affected regression of every apps.access_control and apps.accounts module (87 modules) 1977/1977, 0 failed, 0 errors, 0 skipped. No other gate condition changed; nothing run against ctug_workspace. | Owner (correction); first grant pending |
 | 0.3.40 WF-03.01 first protected S0 grant | 20 November 2026 | Owner-authorized (D-95) first S0 grant on the local ctug_workspace: account 9 became the first Technical Super Admin via operator account 2. Verified 12 effective permissions, School Admin isolation, counter 0 to 1, and receipts 23 to 38 with the original 23 unchanged (D-108 discontinuity preserved). Post-grant regression 275/275 in 14 WF-03.01, catalogue and session modules, 0 failed, 0 errors, 0 skipped. Remaining: D-99 break-glass policy OPEN; D-101 OPEN; D-102 (S0 to S1 extension) not implemented; D-87 API mounting not authorized; Stage B-2 deferred; WF-03.01 Human Approval not recorded. | Owner (grant); Human Approval pending |
 | 0.3.41 WF-03.01 final closeout reconciliation | 20 November 2026 | D-87 API activation deferred (unmounted; live API/UI untested). D-98 resolved: both lint findings fixed; `npm run lint` 0 problems; `tsc -p tsconfig.app.json --noEmit` clean; `npm test` 217/217, 0 failed, 0 skipped; `npm run build` succeeded. D-100 scope reconciled: ordinary-role assignment stays in WF-03.01 (later role changes), separate from WF-02.03 initial base-role assignment; not implemented, deferred; no new workflow ID. Backend regression 1977/1977 in 87 apps.access_control and apps.accounts modules, 0 failed, 0 errors, 0 skipped. Status and blocker list corrected. | Owner (closeout); Human Approval pending |
+| 0.3.42 WF-03.01 D-100 staged ordinary-role code | 20 November 2026 | Owner-approved Treasurer/SSG Advisor assign/revoke rules staged for local review only, with a separate default-off gate, exact S1 permission, backend eligibility/atomic audit/session controls, isolated API/UI and deferred test module. No verified appointment source in the repository: grants fail closed; revocations require S1 and explicit activation. D-101/D-102 and SSG Advisor initialization remain blocked. Neither production routes nor pinned catalogue sources changed. Test stage and Human Approval unchanged. | Owner (implementation rules); final workflow approval pending |
+| 0.3.43 WF-03.01 D-110 appointment registry foundation | 20 November 2026 | Added candidate appointment registry data model and unapplied migration, staged local-review APIs, two-person external-document digest comparison, separate default-off evidence-use gate, exact-permission authorization and audit receipt linkage without changing protected audit.py. Deferred tests authored, not run; no live data, permissions, role assignments or release gates changed. Authority designation, continuous expiry enforcement, D-101/D-102 and final Human Approval OPEN. | Owner authorized proceeding; separate campus approval/release pending |
+| 0.3.44 WF-02 operational dashboard integration | 23 November 2026 | Reused existing WF-02 services/UI; mounted exact read-only directory/detail/history under an independent default-off gate; added server availability hints for decision/status controls; preserved role-context inheritance, mutation and governance boundaries. Existing catalogue sections, API, access-control, development status and test records updated together. Isolated verification and known full-check blockers recorded; no schema/live-data changes or push. | Historical approvals retained; no new Human Approval |
+| 0.3.45 WF-02 isolated bulk route integration | 24 November 2026 | Mounted the existing bulk view only in isolated local-review/decision-local/sandbox profiles; normal/production URLs unchanged. Started the decision-local profile and Vite on loopback with WF-02 UI/read flags; read-only database counts recorded, but no authenticated browser session. Route tests 11/11; bulk/release-safeguard tests 50/50; frontend API contract 36/36. Active outbox key absent; no real decisions, migrations, SMTP or new Human Approval. | Owner-instructed local route scope only; decisions remain gated |
 
 | 0.3.8 requirements-only draft for unstarted workflows | 17 November 2026 | Updated only unstarted drafts in WF-05, WF-06, WF-07, WF-08 and WF-11.01 to reflect SRS v0.4 and Use Case Specification v0.4.1. Proposed Student Semester Onboarding and WF-08 subflow descriptions have no approved IDs; current registered IDs/titles remain unchanged. Standardized unstarted checklist footers. Historical started WF-01.01–06 and WF-02.01–03 specification bodies and register statuses preserved byte-exact; no owner/AI approvals or implementation evidence added. No code, ERD, migration, permission or repository write. | Awaiting stakeholder review and individual Inspect/Reconcile |
 | 0.3.9 WF-08 implementation foundation | 23 November 2026 | Added an initial permission-gated Group Rating foundation: session/group/member/submission/result/activity models and migration, session/member/publish/submit/release API actions, a permission-visible dashboard session page and `group_rating` URL routes. Python compilation, Django system checks, migration drift check and frontend production build passed. Initial MySQL migration execution was blocked by an Access denied credential error; the local `ctug_integrated_system` database was later made accessible and migrations completed. Created local approved/active demo accounts: `ADMIN-DEMO-001` (`Admin`), `PROF-DEMO-001` (`Instructor`) and `STUDENT-DEMO-001` (`Student`). This pass is not complete end-to-end Student/Leader/Professor/Admin workflow implementation, does not add Excel/PDF or notifications, and does not imply approved scoring or release policy. | Workflow remains Draft; policy and Human Approval remain pending; demo credentials are development-only |
@@ -5062,20 +5680,20 @@ Version 0.3.3 renumbered categories WF-08 to WF-13: Group Rating (formerly WF-13
 | WF-05.01 | WF-05.01 | ID and title unchanged |
 | WF-05.02 | WF-05.02 | ID and title unchanged |
 | WF-05.03 | WF-05.03 | ID and title unchanged |
-| WF-05.04 | WF-05.04 | ID and title unchanged |
-| WF-06.01 | WF-06.01 | ID and title unchanged |
-| WF-06.02 | WF-06.02 | ID and title unchanged |
+| WF-05.04 | Obtain or verify academic status from CTU main system | Authorized CTU source / verified School Admin process | Source-inspected reconciliation draft; workflow approval pending |
+| WF-06.01 | Request clearance | System at onboarding finalization; Student owns view (legacy title retained) | Source-inspected reconciliation draft; workflow approval pending |
+| WF-06.02 | Verify clearance eligibility and requirements | Authorized service and assigned signatories | Source-inspected reconciliation draft; workflow approval pending |
 | WF-06.03 | WF-06.03 | ID and title unchanged |
 | WF-06.04 | WF-06.04 | ID and title unchanged |
 | WF-06.05 | WF-06.05 | ID and title unchanged |
-| WF-07.01 | WF-07.01 | ID and title unchanged |
-| WF-07.02 | WF-07.02 | ID and title unchanged |
+| WF-07.01 | Verify academic-period fee eligibility | Verified eligibility service; Treasurer read as permitted | Source-inspected reconciliation draft; workflow approval pending |
+| WF-07.02 | Assess organizational fee obligation | System at onboarding finalization; School Admin configures fee | Source-inspected reconciliation draft; workflow approval pending |
 | WF-07.03 | WF-07.03 | ID and title unchanged |
 | WF-07.04 | WF-07.04 | ID and title unchanged |
 | WF-07.05 | WF-07.05 | ID and title unchanged |
 | WF-07.06 | WF-07.06 | ID and title unchanged |
 | WF-07.07 | WF-07.07 | ID and title unchanged |
-| WF-07.08 | WF-07.08 | ID and title unchanged |
+| WF-07.08 | Process returning, transferee, and newcomer scenarios | School Admin verified gap; Student/Finance authorized scope | Source-inspected reconciliation draft; workflow approval pending |
 | WF-08.01 | WF-09.01 | Renumbered (Group Rating became WF-08); title unchanged |
 | WF-08.02 | WF-09.02 | Renumbered (Group Rating became WF-08); title unchanged |
 | WF-08.03 | WF-09.03 | Renumbered (Group Rating became WF-08); title unchanged |

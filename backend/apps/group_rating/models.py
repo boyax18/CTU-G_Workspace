@@ -124,3 +124,29 @@ class RatingActivity(models.Model):
     action = models.CharField(max_length=100)
     detail = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class RatingNotification(models.Model):
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="rating_notifications",
+        on_delete=models.CASCADE,
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="sent_rating_notifications",
+        on_delete=models.PROTECT,
+    )
+    session = models.ForeignKey(
+        RatingSession,
+        related_name="notifications",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+    )
+    type = models.CharField(max_length=50)
+    title = models.CharField(max_length=200)
+    message = models.CharField(max_length=1000)
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+

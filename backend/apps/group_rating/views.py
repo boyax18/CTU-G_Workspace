@@ -13,6 +13,7 @@ from .models import (
     RatingActivity,
     RatingGroup,
     RatingMember,
+    RatingNotification,
     RatingSession,
     RatingSubmission,
 )
@@ -44,6 +45,32 @@ def account_name(account):
         if name:
             return name
     return account.school_id
+
+
+def create_rating_notifications(*, recipients, actor, session=None, type, title, message):
+    unique_recipients = {}
+    for recipient in recipients:
+        unique_recipients[recipient.pk] = recipient
+    RatingNotification.objects.bulk_create([
+        RatingNotification(
+            recipient=recipient,
+            actor=actor,
+            session=session,
+            type=type,
+            title=title,
+            message=message,
+        )
+        for recipient in unique_recipients.values()
+    ])
+
+
+def student_accounts():
+    return Account.objects.filter(
+        is_active=True,
+        request_status="Approved",
+        role_assignments__role__role_name="Student",
+        role_assignments__role__is_active=True,
+    ).distinct()
 
 
 class RatingWorkspaceView(APIView):
@@ -171,6 +198,18 @@ class RatingWorkspaceView(APIView):
         return Response({
             "sessions": session_rows,
             "details": details,
+            "notifications": [
+                {
+                    "id": item.id,
+                    "type": item.type,
+                    "title": item.title,
+                    "message": item.message,
+                    "is_read": item.is_read,
+                    "created_at": item.created_at.isoformat(),
+                    "actor": account_name(item.actor),
+                }
+                for item in RatingNotification.objects.filter(recipient=account).select_related("actor").order_by("-created_at")[:30]
+            ],
             "capabilities": {
                 "create": has_permission(account, "group_rating.sheets.manage")
                     and has_permission(account, "group_rating.criteria.manage"),
@@ -216,6 +255,14 @@ class RatingSessionView(APIView):
                 session=session, actor=account, action="session_created",
                 detail={"title": title},
             )
+            create_rating_notifications(
+                recipients=student_accounts(),
+                actor=account,
+                session=session,
+                type="criteria_created",
+                title="New rating criteria",
+                message=f'{account_name(account)} created criteria for "{title}".',
+            )
         return Response({"session": {"id": session.id, "title": session.title}}, status=201)
 
 
@@ -250,6 +297,14 @@ class RatingMemberView(APIView):
             RatingActivity.objects.create(
                 session=session, actor=account, action="members_confirmed",
                 detail={"member_count": len(accounts)},
+            )
+            create_rating_notifications(
+                recipients=[account, *accounts],
+                actor=account,
+                session=session,
+                type="group_members_updated",
+                title="Group member list updated",
+                message=f'{account_name(account)}, the group leader, confirmed {len(accounts)} member(s) for "{session.title}".',
             )
         return Response({"confirmed": len(accounts)})
 
@@ -290,6 +345,21 @@ class RatingPublishView(APIView):
             RatingActivity.objects.create(
                 session=session, actor=account, action="session_published",
                 detail={"group_count": len(groups)},
+            )
+            recipients = set()
+            for group in session.groups.select_related("leader").all():
+                recipients.add(group.leader)
+                recipients.update(
+                    member.account
+                    for member in RatingMember.objects.filter(group=group).select_related("account")
+                )
+            create_rating_notifications(
+                recipients=recipients,
+                actor=account,
+                session=session,
+                type="session_published",
+                title="Rating session published",
+                message=f'"{session.title}" is now open. Rating criteria: {", ".join(session.criteria)}.',
             )
         return Response({"published": True, "group_count": len(groups)})
 
@@ -342,6 +412,14 @@ class RatingSubmissionView(APIView):
             RatingActivity.objects.create(
                 session=session, actor=account, action="ratings_submitted",
                 detail={"submission_id": submission.id},
+            )
+            create_rating_notifications(
+                recipients=[membership.group.leader, session.created_by],
+                actor=account,
+                session=session,
+                type="ratings_submitted",
+                title="Rating submission received",
+                message=f'{account_name(account)} submitted peer ratings for "{session.title}".',
             )
         return Response({"submitted": True})
 
@@ -396,4 +474,63 @@ class RatingReleaseView(APIView):
                 session=session, actor=account, action="results_released",
                 detail={},
             )
+            students = [
+                member.account
+                for group in session.groups.all()
+                for member in RatingMember.objects.filter(group=group).select_related("account")
+            ]
+            create_rating_notifications(
+                recipients=students,
+                actor=account,
+                session=session,
+                type="results_released",
+                title="Rating results released",
+                message=f'Individual results for "{session.title}" are now available.',
+            )
         return Response({"released": True})
+
+
+class RatingLeaderNotificationView(APIView):
+    http_method_names = ["post", "options"]
+
+    def post(self, request, session_id):
+        account = actor(request)
+        require(account, "group_rating.members.manage")
+        try:
+            session = RatingSession.objects.get(pk=session_id)
+        except RatingSession.DoesNotExist:
+            raise exceptions.NotFound("Rating session unavailable.")
+        group = RatingGroup.objects.filter(session=session, leader=account).first()
+        if group is None:
+            raise exceptions.PermissionDenied("You are not the leader of this rating group.")
+        message = str(request.data.get("message", "")).strip() if isinstance(request.data, dict) else ""
+        if not message:
+            raise exceptions.ValidationError("Notification message is required.")
+        recipients = [account]
+        recipients.extend(
+            member.account
+            for member in RatingMember.objects.filter(group=group).select_related("account")
+        )
+        create_rating_notifications(
+            recipients=recipients,
+            actor=account,
+            session=session,
+            type="leader_message",
+            title=f'Message from {account_name(account)}',
+            message=message,
+        )
+        return Response({"sent": True, "recipient_count": len(set(r.pk for r in recipients))})
+
+
+class RatingNotificationReadView(APIView):
+    http_method_names = ["post", "options"]
+
+    def post(self, request, notification_id):
+        account = actor(request)
+        updated = RatingNotification.objects.filter(
+            pk=notification_id,
+            recipient=account,
+        ).update(is_read=True)
+        if not updated:
+            raise exceptions.NotFound("Notification unavailable.")
+        return Response({"read": True})

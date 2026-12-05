@@ -37,6 +37,16 @@ interface GroupRatingDetails {
   own_result: { scores: Record<string, number>; final_score: string; released_at: string } | null;
 }
 
+interface RatingNotification {
+  id: number;
+  type: string;
+  title: string;
+  message: string;
+  is_read: boolean;
+  created_at: string;
+  actor: string;
+}
+
 export default function GroupRatingPage() {
   const [sessions, setSessions] = useState<RatingSession[]>([]);
   const [error, setError] = useState('');
@@ -50,6 +60,8 @@ export default function GroupRatingPage() {
   const [memberIds, setMemberIds] = useState('');
   const [ratings, setRatings] = useState<Record<string, Record<string, number>>>({});
   const [canCreate, setCanCreate] = useState(false);
+  const [notifications, setNotifications] = useState<RatingNotification[]>([]);
+  const [leaderMessage, setLeaderMessage] = useState('');
 
   const load = async () => {
     try {
@@ -57,10 +69,12 @@ export default function GroupRatingPage() {
         sessions: RatingSession[];
         details: Record<number, GroupRatingDetails>;
         capabilities: { create: boolean; publish: boolean };
+        notifications: RatingNotification[];
       };
       setSessions(body.sessions);
       setDetails(body.details);
       setCanCreate(body.capabilities.create);
+      setNotifications(body.notifications);
       setError('');
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.message : 'Unable to load rating sessions.');
@@ -146,6 +160,29 @@ export default function GroupRatingPage() {
     }
   };
 
+  const sendLeaderMessage = async (sessionId: number) => {
+    setBusy(true);
+    setError('');
+    try {
+      await postJSON(`/api/v1/group-rating/sessions/${sessionId}/notify/`, { message: leaderMessage });
+      setLeaderMessage('');
+      await load();
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'Unable to send the notification.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const markNotificationRead = async (notificationId: number) => {
+    try {
+      await postJSON(`/api/v1/group-rating/notifications/${notificationId}/read/`, {});
+      await load();
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'Unable to update the notification.');
+    }
+  };
+
   return (
     <div className="space-y-6">
       {error && (
@@ -179,6 +216,31 @@ export default function GroupRatingPage() {
           Create session
         </button>
       </section>}
+
+      {notifications.length > 0 && (
+        <section className="dashboard-panel rounded-2xl border p-5 sm:p-6">
+          <h2 className="dashboard-heading text-lg font-semibold">Notifications</h2>
+          <div className="mt-3 space-y-2">
+            {notifications.map((notification) => (
+              <article key={notification.id} className={`rounded-lg border p-3 ${notification.is_read ? 'opacity-70' : ''}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="dashboard-heading font-semibold">{notification.title}</h3>
+                    <p className="dashboard-muted mt-1 text-sm">{notification.message}</p>
+                    <p className="dashboard-muted mt-1 text-xs">
+                      {notification.actor} · {new Date(notification.created_at).toLocaleString()}
+                    </p>
+                  </div>
+                  {!notification.is_read && (
+                    <button type="button" className="shrink-0 text-sm font-semibold text-green-700"
+                      onClick={() => void markNotificationRead(notification.id)}>Mark read</button>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="dashboard-panel rounded-2xl border p-5 sm:p-6">
         <h2 className="dashboard-heading text-lg font-semibold">Rating sessions</h2>
@@ -236,6 +298,14 @@ export default function GroupRatingPage() {
                       </label>
                       <button type="button" className="mt-3 rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white"
                         disabled={busy || !memberIds.trim()} onClick={() => void confirmMembers(session.id)}>Confirm member list</button>
+                      <label className="dashboard-heading mt-4 block text-sm font-medium">
+                        Message for this group
+                        <textarea className="mt-2 min-h-20 w-full rounded-lg border px-3 py-2"
+                          value={leaderMessage} onChange={(event) => setLeaderMessage(event.target.value)}
+                          placeholder="Share an update with the leader and group members" />
+                      </label>
+                      <button type="button" className="mt-3 rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white"
+                        disabled={busy || !leaderMessage.trim()} onClick={() => void sendLeaderMessage(session.id)}>Send notification</button>
                       {group && (
                         <p className="dashboard-muted mt-3 text-sm">
                           {group.submission_count}/{group.member_count} confirmed members submitted.

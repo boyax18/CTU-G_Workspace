@@ -53,7 +53,6 @@ export const RECOVERY_VERIFY_FIRST_HINT = 'No email? If you never verified your 
  *  Django's own default-off WORKSPACE_ASSISTED_RECOVERY_ENABLED gate remains the authority. */
 export const ASSISTED_RECOVERY_ENABLED: boolean = import.meta.env?.VITE_WORKSPACE_ASSISTED_RECOVERY_ENABLED === '1';
 export const RECOVERY_ASSISTED_INTRO = 'Enter your registered email and the account recovery code the campus administrator arranged for you.';
-export const RECOVERY_PASSWORD_HINT = 'Use at least 8 characters. Avoid common passwords, only numbers, and details similar to your CTU-G ID or email.';
 
 // recovery_disabled and recovery_unavailable are definite refusals with nothing changed.
 const KNOWN_REFUSALS = new Set(['recovery_disabled', 'recovery_unavailable']);

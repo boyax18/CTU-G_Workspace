@@ -11,6 +11,17 @@ This catalogue organizes the proposed CTU-G Workspace processes into 13 function
 
 These entries are proposed workflow definitions, not a statement that each function is implemented or approved. Detailed steps, business rules, permission codes, exception handling, and integration contracts must be reconciled with the approved SRS and actual system design.
 
+### Django framework administration (SA-01)
+
+Active Django staff superusers administer accounts, access control configuration
+and operational data at `/admin/`. For WF-02 maintenance, they can change account
+status and passwords. For WF-03 maintenance, they can assign and revoke Workspace
+roles, including Technical Super Admin for an eligible Instructor who retains
+Instructor and Admin. These operations record the actor and revoke sessions where
+applicable. Workspace dashboard authorization still uses the selected role, HDAC
+and Explicit Deny. Historic workflow evidence below describes the behavior at the
+time of each recorded review. See the [Django Admin walkthrough](../setup/DEVELOPMENT_SETUP.md#administer-workspace-data-in-django-admin).
+
 ## 2. Workflow classification
 
 | ID | Category | Group | Subflows |
@@ -1727,8 +1738,15 @@ original WF-02.05 stage only; this revision has no Human Approval yet.
 - **Search, filter and pages.** Search covers the CTU-G ID prefix and name, and Class Section in the Student table
   only. Status filtering and pagination run on the server within the selected table. Roles and Class Sections are read
   for the whole page in constant queries.
-- **Eligibility is unchanged:** Approved, non-framework accounts holding no administrator or governance role, never the
-  reviewer. An Instructor who also holds Admin is therefore not listed (outside the School Admin boundary).
+- **Visibility (MT-02.01, 4 Dec 2026; supersedes the earlier administrator exclusion):** every Approved, non-framework
+  account is listed under each of the Student and Instructor roles it holds, including accounts that also hold Admin,
+  Technical Super Admin, Treasurer, SSG Advisor or custom roles, and the signed-in reviewer's own account. Pending,
+  Rejected and framework (Django staff/superuser) accounts are never listed. Each table has one row per account.
+- **Visibility is not authority (D-71 unchanged):** the detail and status history of an administrator, governance or own
+  account are readable, but the detail reports `protection` (`privileged_account` or `own_account`), Django advertises
+  no status action for it, and the page shows a read-only note instead of Deactivate/Reactivate or assisted recovery.
+  The suspend/activate and assisted-recovery services still refuse such accounts inside their locks
+  (`protected_account`, `privileged_account`, `own_account`).
 - **Accounts holding neither role** are counted and named in a notice, never silently dropped. A read-only aggregate
   check of `ctug_workspace` on 2 Dec 2026 found 3 eligible accounts (2 Student, 1 Instructor, 0 holding neither), so
   there is no classification blocker.
@@ -1883,6 +1901,81 @@ Human Approval: ☒ Approved by: Ronald C. Arias  Date: November 18, 2026
 Next flow: WF-03.01. Do not start until Approved is ticked.
 
 ### WF-03  Access Control Management
+
+**MT-03 Access Control Management revision (2 Dec 2026, implemented locally; no new Human Approval).** It reorganizes
+WF-03.01–03.04 and adds custom roles and a read-only catalogue. Every route stays in the isolated review URLconfs
+(`config.review_local_urls`, `config.review_sandbox_urls`), never `config.urls`, and every switch is default-off.
+- **Navigation (three levels).** One sidebar item, **Access control management** (view `access-control`), with five
+  mini-feature buttons (the Academic Configuration design): **Roles**, **Role assignments** (sub-tabs School Admin,
+  Ordinary roles, Custom roles), **Role permissions**, **Account overrides** (sub-tabs Allow (Grant), Deny and revoke) and
+  **Permission catalogue**. Each tab needs its exact permission code and its build flag. The former view ids
+  (`role-assignments`, `role-permissions`, `account-overrides`, `account-restrictions`, `permission-catalogue`)
+  still open their tab. WF-03.05 Access reviews and WF-03.06 Access audit logs stay under Security & audit.
+- **Roles.** System roles (Student, Instructor, Treasurer, Admin, Technical Super Admin, SSG Advisor) are protected and
+  read only. A Technical Super Admin holding `access_control.roles.custom.manage` (catalogue v2.4 candidate, see below)
+  creates a custom role (Role Name, Description), edits it, activates or deactivates it. A custom role starts with no
+  permissions. Names are unique ignoring case, spaces and punctuation; system and administrative names (for example
+  "School-Admin", "superuser") are reserved. A role is never deleted. Its name can change only while nothing references
+  it. Deactivation keeps assignments and bindings and ends the holders' sessions. The table shows type, status,
+  assigned accounts and active permissions, with search and status and type filters.
+- **Role assignments → Custom roles.** Table: CTU-G ID, Full Name, Assigned Roles, Status, Actions (**Manage**). Targets
+  are approved accounts holding an active Student or Instructor role. School Admin, Technical Super Admin (dormant
+  assignments included) and the actor's own account are refused. Each assign or revoke is one confirmed request with
+  the expected state and a fixed reason. It ends the target's sessions. The School Admin and ordinary-role (D-100)
+  assignments are unchanged: only the Django framework superuser grants or revokes Technical Super Admin, and Treasurer
+  and SSG Advisor still need appointment evidence.
+- **Role permissions.** A searchable role selector, a service selector and an assignment filter; permissions grouped by
+  service with Assigned / Not assigned indicators and protection markers (Governance · Protected, Not eligible for
+  custom roles, Restricted). One permission per confirmation with a fixed reason; there is no bulk path. A custom role
+  may receive only the ordinary (ORD) permissions that the reviewed catalogue default-binds to Student or Instructor
+  (owner decision 3). Governance and administration permissions can never be given to a custom role or by an override.
+- **Account overrides.** Allow (WF-03.03 role-scoped Grant) and Deny and revoke (WF-03.04), unchanged except for a fixed
+  reason. A custom role is accepted as a Grant scope only for eligible codes. An explicit Deny always takes precedence.
+- **Permission catalogue** (read only, `access_control.catalogue.read` plus the composite Technical Super Admin
+  profile, switch `WORKSPACE_PERMISSION_CATALOGUE_ENABLED`). Shows every permission with its service and status,
+  protection (governance, blocked, ordinary), custom-role eligibility, catalogue scope and readiness, and associated
+  roles. Search, service, status and protection filters.
+- **Audit.** Every change writes an access audit receipt with a fixed reason code (`assignment_change`,
+  `permission_change`, `access_review`, `policy_enforcement`, `account_status_change`, `correction`), never free
+  text. New actions: `role.custom.create`, `role.custom.update`, `role.custom.activate`, `role.custom.deactivate`.
+- **Authorization** is decided on every request by Django (direct API tests included): composite Technical Super Admin
+  (Admin + Technical Super Admin + the exact code), writer boundary, protected-executor refusal, lock order,
+  delegation policy (`ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED`) and expected-state checks.
+- **Permission governance.** `access_control.roles.custom.manage` is added by the pinned catalogue v2.4 delta
+  (`review_only/access_control_v2_4/`) under the owner's local-development authorization
+  (`docs/security/MT03_MT04_Owner_Local_Development_Authorization_2026-12-02.md`). Independent review stays **OPEN**.
+  The local-only command `provision_access_control_mt03_mt04_local_dev` binds it to Technical Super Admin and binds
+  `clearance.signatures.self.manage` to Instructor, Treasurer and Admin (their pinned catalogue defaults).
+- **Local activation (3 Dec 2026, owner-authorized maintenance window).** On `ctug_workspace` (local development
+  only): migrations `signatures.0001` and `clearance.0002` applied (ledger 43 → 45); the command above run by an Admin
+  actor without Technical Super Admin (+2 permissions, +4 bindings, +6 receipts); catalogue v2.5 provisioned (below).
+  The launcher (`Start-CTUG-LAN.ps1 -Local`) enables MT-03, MT-04 and the delegation only when its read-only database
+  prerequisite checks pass (fail-closed R1). **Status:** implemented, tested, migrated, provisioned and locally active
+  in LOCAL mode only; not in LAN mode or production; Human Approval and independent catalogue review remain open.
+- **Delegation (catalogue v2.5 candidate 2, custom roles only).** `access_control.delegate.clearance` is bound to
+  Technical Super Admin only. The local policy lets the Technical Super Admin grant or revoke exactly
+  `clearance.signatures.self.manage` on active custom roles. Predefined role bindings (Student, Instructor, Treasurer,
+  SSG Advisor, Admin, Technical Super Admin) and Allow/Deny account overrides of that code are refused through
+  delegation; every other code and service is refused. Owner record
+  `docs/security/MT03_V2_5_Owner_Local_Development_Authorization_2026-12-03.md`; independent review **OPEN**.
+- **Delegation extended (catalogue v2.6 candidate 1, provisioned 4 Dec 2026, LOCAL mode only).**
+  `access_control.delegate.academic` is now bound to Technical Super Admin as well (+1 permission, +1 binding,
+  +2 receipts; no migration). The local policy (launcher feature `mt03.ordinary_delegation_v26`) lets the Technical
+  Super Admin grant or revoke six self-service codes on the eligible predefined roles (Student, Instructor, per code)
+  and on active custom roles, and manage role-scoped Allow and Deny overrides of those codes for Student/Instructor
+  accounts. Explicit Deny wins. Reserved roles (Admin, Technical Super Admin), Treasurer and SSG Advisor, the actor's
+  own roles, governance and School Admin-structural codes stay refused; every management tab shows the server's
+  reason. Scope: `docs/security/MT03_V2_6_Consolidated_Approval_Package_2026-12-03.md`; owner record
+  `docs/security/MT03_V2_6_Owner_Local_Development_Authorization_2026-12-03.md`; independent review **OPEN**.
+- **Ordinary-permission management (catalogue v2.7 candidate 2, provisioned 4 Dec 2026, LOCAL mode only).** The
+  catalogue classification replaces the per-code delegation allowlist (+1 permission
+  `access_control.role_assignments.ordinary.manage` bound to Technical Super Admin, +1 role SSG Advisor, +3 receipts; no
+  migration). The local policy (launcher feature `mt03.ordinary_management_v27`) lets the Technical Super Admin change
+  every ordinary permission on every role except Technical Super Admin (its own roles included), manage Allow and Deny
+  overrides for eligible accounts (itself and School Admin holders included), assign custom roles, delete unreferenced
+  custom roles and record Treasurer and SSG Advisor appointment decisions (WF-03.01; D-100 simplified for local
+  development). Governance, blocked and unclassified codes stay protected; every tab shows the server's reason. Owner
+  record `docs/security/MT03_V2_7_Owner_Local_Development_Authorization_2026-12-04.md`; independent review **OPEN**.
 
 #### WF-03.01 — Assign or revoke account roles
 
@@ -2988,7 +3081,7 @@ Evidence level: **Source-inspected documentation baseline** (2026-11-25 uploaded
 **AC-V03/AC-V04/AC-V05 integration (1 Dec 2026, local implementation; `academic.0008` and `0009` applied to `ctug_workspace` on 2 Dec 2026).** The four-step wizard is unchanged.
 - Regular Students receive their section's complete prescribed subjects with the instructors assigned through Instructor Subject Assignments.
 - Irregular Students search eligible classes by MIS code, subject code, title or class section. Each option shows its class section and instructor, because one Subject MIS code can belong to several class sections.
-- Subject displays show the MIS Code, Subject Code and Title / Description, with the MIS code taken from the Subject (or a preserved historical class code).
+- Subject displays show the MIS Code, Subject Code and Title / Description, with the MIS code taken from the Subject (or a preserved historical class code). *MT-05 (4 Dec 2026): the MIS code is each class's own code; Subjects have none.*
 - A prescribed subject that is not yet assigned to an instructor is shown as an academic configuration error, and Regular submission stays unavailable.
 - A Deactivated semester accepts no onboarding or finalization. Drafts are kept, and reactivation creates no participation, clearance or fee record and never duplicates one.
 
@@ -3018,14 +3111,20 @@ Units are counted separately, never as zero. The four steps and every eligibilit
   shows the existing completion; nothing is duplicated.
 - **Historical integrity.** Values come from each participation (classification, course, year level, Class Section) and
   its subject rows (Subject, class record and the instructor recorded at finalization). Course codes, Subject codes,
-  titles and Units, and Class Section identities cannot be edited once referenced. Known limitations:
-  - An AC-V05 class record has no MIS code of its own (`mis_code` NULL), and a Subject's MIS code can still be edited
-    while in use, so a later Subject MIS-code edit changes the MIS code shown in history.
-  - Instructor and course names come from the current profile and course definition.
+  titles and Units, and Class Section identities cannot be edited once referenced. An AC-V05 class record has no
+  MIS code of its own (`mis_code` NULL) and shows its Subject's code. Since the final corrections (2 Dec 2026) a
+  recorded Subject MIS code is immutable (see the MIS Code policy under WF-11.01), so the codes shown in history
+  cannot change. *MT-05 (4 Dec 2026):* `academic.0010` copies each displayed code onto its class, and a class referenced
+  by a Student record keeps its code permanently (`mis_code_locked`), so history keeps showing the original code.
+  Remaining limitation: instructor and course names come from the current profile and course
+  definition.
 - **Fix:** the onboarding client now accepts the AC-V04 `Deactivated` period status, so own records of a deactivated
   semester stay readable.
-- **For the owner:** the School Admin item for WF-05.04 in-person verification (view `student-verification`) is also
-  labelled "Enrollment verification". With role context, only one of the two items appears in a session.
+- **Owner decisions (final corrections, 2 Dec 2026):**
+  - The **Verified** status for finalized records is accepted. The student-confirmed versus independently verified
+    distinction stays, with no post-submission Admin verification.
+  - The "Enrollment verification" label is accepted for both the Student item and the School Admin WF-05.04 item
+    (view `student-verification`); each shows its own role-specific functionality.
 
 Human Approval: ☐ Approved by: ______  Date: ______
 
@@ -3150,6 +3249,27 @@ Human Approval: ☐ Approved by: ______  Date: ______
 Next flow: WF-06.03. Do not start until Approved is ticked.
 
 #### WF-06.03 — Review and decide assigned clearance items
+
+**MT-04 signing integration prepared (2 Dec 2026; no route, no UI; WF-06.03 itself is not implemented).** The reusable
+service `apps.signatures.signing.sign_requirement(actor, requirement_id, confirmed)` (default-off
+`WORKSPACE_CLEARANCE_SIGNING_ENABLED`) records an approval only when all of these hold: the account is eligible, it is
+the requirement's assigned signatory, it has the effective signing permission in its selected role context
+(`clearance.subject_requests.sign` for subject requirements, `clearance.organization_requests.sign` for the
+Treasurer fee and School Admin final requirements; an explicit Deny wins), it has an active signature, and the call
+confirms an explicit action. Eligibility never depends on a role name, so a permitted custom role can sign once it is
+assigned as signatory. The new `clearance_requirement_signoffs` row keeps the requirement, signer, acting role, decision
+(`approved`), timestamp, and the exact signature version with its SHA-256. A later replacement never changes it, and a
+used version can never be deleted. Refusals use fixed codes: `not_enabled`, `not_eligible`, `not_found`,
+`already_decided`, `signatory_unresolved`, `not_signatory`, `not_authorized`, `signature_required`,
+`confirmation_required`. Lock order: requirement, account, signature.
+
+**Remaining WF-06 dependency:**
+- The WF-06.03 endpoint and screen for the explicit decision.
+- Rejection decisions.
+- Signatory resolution for the Treasurer fee and School Admin final requirements (their `signatory` is NULL by the
+  `clearance_requirement_shape` CHECK, so they refuse with `signatory_unresolved`).
+- Dynamic requirement configuration and clearance completion.
+- WF-06.05 rendering of the signed image through `signoff_signature_image`.
 
 | Field | Definition |
 | --- | --- |
@@ -4518,6 +4638,89 @@ search. Workspace validation preserves leading zeros and letter case and trims s
 whitespace. The Subject and offering have independent codes. `academic.0006` continues to enforce
 semester-scoped offering uniqueness.
 
+**MIS Code policy (owner-approved; enforced 2 Dec 2026, MT-01/MT-02 final corrections; no schema change).**
+*Superseded by MT-05 (4 Dec 2026), below: Subjects no longer have MIS codes.*
+- A Subject MIS Code is optional at creation. A missing code may be entered later, once.
+- A recorded code can never be changed or removed. The service refuses with `mis_code_immutable` (HTTP 409),
+  whether or not the Subject is referenced. Resending the same code is not a change, and other permitted
+  fields stay editable.
+- The check runs under the Subject row lock after the version check. The UPDATE is also conditional on the stored
+  code still being the one read, so concurrent writers cannot overwrite or clear a recorded code; the loser gets
+  `stale_version`.
+- The Subject form shows a recorded code read only and never sends it again.
+- Instructor Subject Assignments (`mis_code_missing`) and Enrollment Verification still require a valid MIS Code.
+- Historical class codes (`academic_subject_offerings.mis_code`) and their UNIQUE(semester, mis_code) constraint
+  are unchanged; nothing is frozen or rewritten.
+- Referenced Subjects still cannot be deleted (`in_use`, PROTECT foreign keys).
+
+**MT-05 MIS Code Architecture (4 Dec 2026; implemented and tested; `academic.0010` applied to `ctug_workspace` and
+activated in LOCAL mode on 4 Dec 2026).** This section supersedes the Subject MIS Code policy above and the AC-V05 "MIS identity"
+rule below.
+
+- **Subjects** are reusable definitions:
+  - Subject Code (required) and Title / Description (required).
+  - Units (optional): DECIMAL(3,1) from 0.0 to 30.0. NULL stays distinct from 0.0.
+  - No MIS code in create, edit, list, search or the API. A `mis_code` field is refused with HTTP 400.
+- **Curriculum** stays a reusable template. It never holds class MIS codes, and changing a class code never requires a
+  new curriculum.
+- **The class owns the code.** The MIS code belongs to the internal class record (`academic_subject_offerings`:
+  semester, class section and subject), and the instructor assignment references that class.
+  - Example: PC 315 is GT61 in BSIT-3A and GT81 in BSIT-3B in 2026–2027 First, and GT85 in BSIT-3A in 2027–2028
+    First.
+  - Codes are stored exactly as entered: surrounding Unicode whitespace is trimmed, and leading zeros and letter case
+    are kept.
+  - The format is 1–20 ASCII letters, digits or inner hyphens.
+  - UNIQUE(`semester_id`, `mis_code`) (`academic.0006`, case-insensitive) is kept unchanged. There is no global
+    uniqueness.
+- **Instructor Subject Assignments.**
+  - Inputs: Instructor (by name or CTU-G ID), School Year, Semester and Class Section.
+  - Subjects: multi-select, searchable by subject code, title / description or an existing class's MIS code.
+  - Selected subjects: each row shows Subject Code, Title / Description, Units, MIS Code and Remove.
+    - A new class needs its code ("MIS code of the {code} class").
+    - An existing class shows its recorded code read only and reuses it.
+  - The client refuses missing, invalid and duplicate codes before sending. Duplicates are compared without letter
+    case.
+  - `POST config/assignments/` takes `subjects: [{subject_id, mis_code}]` (1–30 items). Send `mis_code` null to reuse
+    an existing class.
+  - The whole batch is validated and saved atomically under the class section and semester locks.
+  - Refusals, after which nothing is created:
+    - `mis_code_missing`;
+    - `mis_code_exists` (another class of the semester uses it, compared with the column collation);
+    - `mis_code_recorded` (a different code for a class that already has one);
+    - `mis_code_locked`.
+  - The table columns, the period, section and status filters, the search (MIS code, subject code, title,
+    instructor), and Reassign / Revoke / History are unchanged. The counts now read "classes".
+- **Correction.** A row offers "Enter MIS code" or "Correct MIS code" for one class
+  (`POST config/offerings/<id>/mis-code/`, with `mis_code` and `expected_mis_code`).
+  - It is offered only while the semester is open and no Student record references the class (the class payload's
+    `mis_code_editable`). Student records here are an Enrollment Verification selection, a finalized enrollment
+    subject or a clearance requirement.
+  - Refusals: `period_closed`, `assignment_changed` (the code changed since it was read), `no_change`,
+    `mis_code_locked` and `mis_code_exists`.
+  - The change is audited as `academic.offering.mis_code`, with the old and new code.
+  - Replacing an instructor never changes the class code. A new semester creates new classes and never modifies
+    earlier ones.
+- **Enrollment Verification.**
+  - Regular Students receive their section's prescribed classes with those classes' own codes.
+  - Irregular Students search actual classes by MIS code, subject code, title or class section. Each class is shown
+    with its section and instructor. A second class of a subject already chosen is disabled ("Subject already
+    chosen").
+  - Students never create or edit codes.
+  - Unchanged: the layout, the confirmation, the atomic creation of the participation, clearance and fee obligation,
+    and the distinction from official CTU verification. No Admin approval was added.
+- **Integration.** Instructor class lists, enrollment history, readiness ("Class has no MIS code"), the activation
+  prerequisite (`no_valid_offerings`) and clearance requirements use the class reference. Enrollment history shows
+  each class's original code. No WF-06, WF-07 or WF-08 functionality was added.
+- **Authority.** The existing permissions are unchanged: `clearance.subjects.manage` for Subjects and
+  `clearance.teaching_assignments.manage` for assignments and class-code corrections. HDAC, role context, Explicit
+  Deny, eligibility and audit apply as before.
+- **Data.** `academic.0010` reconciles explicit, inherited, missing, conflicting and historical codes without
+  fabricating or overwriting any. `academic_subjects.mis_code` is retained read only until a separately approved
+  removal.
+
+[Migration Log](../database/MIGRATION_LOG.md#mt-05-mis-code-architecture--4-december-2026-academic0010-applied-to-ctug_workspace) ·
+[Test Results](../testing/TEST_RESULTS.md#4-december-2026--mt-05-mis-code-architecture-and-local-activation)
+
 AC-V02 names the mini-feature **Class sections** and adds an optional Adviser. The School Admin uses
 `academic.sections.manage` to find eligible Instructors and assign, replace or clear the Adviser.
 The account's name and CTU-G ID identify the selection. The assignment records a relationship with
@@ -4557,6 +4760,7 @@ Curriculum and **Instructor subject assignments**. Semester fees remain their ow
     unchanged.
 - **MIS identity.** A class is identified by `(semester, section, subject)` and never by an MIS
   code.
+  - *Superseded by MT-05 (4 Dec 2026):* each new class stores its own code, entered in the assignment batch.
   - New class records store `mis_code = NULL`. The MIS code shown and used is the Subject's.
     A historical offering's own code is preserved and still takes precedence for that offering.
   - Because NULLs never collide, `UNIQUE(semester_id, mis_code)` (academic.0006) no longer
@@ -4589,7 +4793,7 @@ and the conditional disabling were removed.
 
 | Field | Type | Required | Rule |
 | --- | --- | --- | --- |
-| MIS Code | Text | No | Existing approved MIS rules (AC-V01, AC-V05) |
+| ~~MIS Code~~ | — | — | Removed by MT-05 (4 Dec 2026): Subjects have no MIS code; each class record holds its own |
 | Subject Code | Text | Yes | 1–20 letters, digits, spaces, dots, hyphens or slashes; saved in capitals |
 | Title / Description | Text | Yes | Up to 200 characters |
 | Units | Decimal (`DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)`, MySQL `DECIMAL(3,1) NULL`) | No | 0.0–30.0, one decimal place, input step 0.1. Empty is stored as NULL, never 0.0; 0.0 is a recorded value. |
@@ -5250,7 +5454,7 @@ D-01–D-09 remain OPEN. The owner-stated Instructor OTP target and follow-up St
 | D-88 | WF-03.01 last effective operator | Until V2-06 is decided, WF-03.01 refuses removing Admin from any Technical Super Admin holder and any Technical Super Admin removal; count effective people with the composite authority, not rows | Allow removal with a simple count check now | IMPLEMENTED conservatively: the last effective Technical Super Admin and the last School Admin are never removed; V2-06 policy still OPEN | Project owner | WF-03.01; V2-06; AR-3A §6.5 |
 | D-89 | WF-03.01 requirement revision vehicle | Do not edit pinned sources (SRS v1, AR-2, AR-3A, AR-3B2A, C1); issue an SRS v0.5 amendment, a Use Case Specification v0.4.2 and a reviewed catalogue v2.1 (new pins, validator, tests) plus an AR-3B2A addendum, then reconcile WF-03.01 against them | Edit SRS v0.4 and the Use Case Specification in place and leave catalogue v2 unchanged | PARTLY IMPLEMENTED 19 Nov 2026 (local development): catalogue v2.1 overlay, AR-3B2A addendum, validator and tests; v2 untouched; validated specification only, not provisioned; independent addendum review/signing OPEN; SRS v0.5 and Use Case v0.4.2 amendments not issued | Project owner | WF-03.01; D-79 |
 | D-90 | WF-03.01 protected executor storage | Approve (or decline) installing the wex-1 security DDL (four wex tables, restricted MySQL users, fencing triggers on the ten governance tables) for ctug_workspace through the DBA/schema approval it requires; it is outside the official ERD | A local-development path that does not use the executor (D-80 alternative) | OPEN — owner decision (schema/DBA) | Project owner | WF-03.01; executor/schema.py |
-| D-91 | WF-03.01 exclusive role authority | Django Superuser may configure system data and add/revoke **any** role on any eligible account through a separately reviewed protected audited Django administrative procedure; **only Django Superuser** may grant/revoke Technical Super Admin. No automatic bypass of ordinary Workspace API evaluator, protected writer, audit or data-integrity constraints. | Give Technical Super Admin permission to grant a peer Technical Super Admin, or unrestricted raw Django Admin edits | OWNER REQUIREMENT; IMPLEMENTED for WF-03.01 roles only (School Admin and Technical Super Admin grant/revoke) through the protected command, disposable test DB only; general system-data administration NOT implemented | Project owner/security | WF-03.01; SRS FR-ADM-03/04 FR-DJA-04/06 |
+| D-91 | WF-03.01 exclusive role authority | Django Superuser may configure system data and add/revoke **any** role on any eligible account through a separately reviewed protected audited Django administrative procedure; **only Django Superuser** may grant/revoke Technical Super Admin. No automatic bypass of ordinary Workspace API evaluator, protected writer, audit or data-integrity constraints. | Give Technical Super Admin permission to grant a peer Technical Super Admin, or unrestricted raw Django Admin edits | Implemented by SA-01 through Django Admin. The original protected CLI remains available for Admin and Technical Super Admin elevation. | Project owner/security | WF-03.01; SRS FR-ADM-03/04 FR-DJA-04/06 |
 | D-92 | WF-03.01 protected Django Superuser configuration and migration | Resolve who authorizes Superuser procedures, authenticated security boundary, second-Admin historical dependency, signed attestations, audit receipts, session epoch, P3B/P4, `wex-1`, catalogue pins, last-operator/recovery and break-glass path. No implicit `is_superuser` Workspace API bypass; no direct SQL/unguarded Admin CRUD. | Execute prior protected executor or loosen checks before migration | OPEN — security/DBA/owner decision; no provisioning authorization | Project owner/security/DBA | WF-03.01; ADR-004; D-80/D-85/D-88/D-89/D-90 |
 | D-93 | WF-03.01 Django Superuser procedure surface | A protected management command first (password re-authentication, allowlisted framework account without Workspace roles, explicit confirmations, local MySQL only, writer_atomic, receipts, session epoch); a protected /admin/ custom view later behind a default-off switch and refused in production | Writable ModelAdmin CRUD, or a new executor operation requiring wex-1 | IMPLEMENTED (command first, disposable test DB only); development-database gate implemented and tested 19 Nov 2026 on disposable databases, not authorized or exercised on ctug_workspace; a protected /admin/ view not built; cold-connection defect (AttributeError before the first connection) corrected 20 Nov 2026 | Project owner/security | WF-03.01; ADR-004; D-91/D-92 |
 | D-94 | WF-03.01 existing Admin account 3 | Account 3 holds Admin without Instructor (first-Admin bootstrap) and is the attributed P1/P2/P4 and WF-02.05 operator: keep it as a grandfathered, protected School Admin (not removable through WF-03.01) until an approved operator-transfer plan exists | Require Instructor for it now (it never registered) or remove it (breaks P3B/P4 and the companion attribution) | IMPLEMENTED: Admin-only legacy operator protected from removal through both paths; operator-transfer plan OPEN | Project owner | WF-03.01; WF-02.05 stage 3B/3C |

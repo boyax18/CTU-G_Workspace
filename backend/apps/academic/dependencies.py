@@ -78,7 +78,7 @@ class DatesPrerequisite:
 class OfferingPrerequisite:
     """Real read-only check (academic configuration, migrations 0003/0005): at least one class record
     (created by Instructor Subject Assignments since AC-V05) that is valid for THIS semester AND has a
-    valid effective MIS code (the Subject's, or a preserved historical offering code). Every relationship is
+    valid MIS code of its own (MT-05: the code belongs to the class record). Every relationship is
     re-validated (term, curriculum course/year level, Published/Superseded curriculum, Active subject
     and section). Instructor gaps do not block activation: they block the affected Students'
     onboarding instead, with an academic configuration error."""

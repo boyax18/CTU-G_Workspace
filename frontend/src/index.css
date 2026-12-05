@@ -1,1 +1,136 @@
 @import "tailwindcss";
+@import "./css/theme.css";
+@import "./css/appearance.css";
+@import "./css/dashboard.css";
+@import "../../backend/apps/accounts/static/accounts/password-strength.css";
+
+@font-face {
+  font-family: "Clash Grotesk";
+  src: url("./assets/fonts/ClashGrotesk-Variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 200 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Clash Grotesk Hero";
+  src: url("./assets/fonts/ClashGrotesk-Variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 200 700;
+  font-display: optional;
+}
+
+/* A late font must not rewrap and recenter an already visible hero. */
+.public-hero-layout { font-family: "Clash Grotesk Hero", system-ui, sans-serif; }
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("./assets/fonts/GeistMono-Variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: "Clash Grotesk", system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, Consolas, monospace;
+  --spacing: 0.25rem;
+  --breakpoint-sm: 40rem;
+  --breakpoint-md: 48rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-xl: 80rem;
+  --breakpoint-2xl: 96rem;
+}
+
+:root {
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --leading-title: 1.15;
+  --leading-control: 1.25;
+  --leading-copy: 1.5;
+  --type-caption: 0.75rem;
+  --type-technical: 0.8125rem;
+  --type-interface: 0.875rem;
+  --type-action: 0.9375rem;
+  --type-body: 1rem;
+  --type-card: 1.125rem;
+  --type-brand: 1.375rem;
+  --type-public-heading: 2rem;
+  --type-auth-heading: 1.875rem;
+  --type-hero: 2.5rem;
+  --type-module: 1.75rem;
+  --type-section: 1.25rem;
+  --type-dashboard-nav: var(--type-action);
+  --type-dashboard-input: var(--type-body);
+  --type-statistic: 1.625rem;
+}
+
+@media (width >= 48rem) {
+  :root {
+    --type-hero: 3.25rem;
+    --type-module: 1.875rem;
+    --type-section: 1.375rem;
+    --type-dashboard-nav: var(--type-interface);
+    --type-statistic: 1.75rem;
+  }
+}
+
+@media (width >= 64rem) {
+  :root {
+    --type-hero: 4rem;
+    --type-module: 2rem;
+    --type-dashboard-input: var(--type-interface);
+    --type-statistic: 2rem;
+  }
+}
+
+.type-brand, .type-hero, .type-auth-heading, .type-module,
+.type-public-heading, .type-section, .type-card {
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-title);
+  overflow-wrap: anywhere;
+}
+
+.type-brand { font-size: var(--type-brand); }
+.type-hero { font-size: var(--type-hero); }
+.type-auth-heading { font-size: var(--type-auth-heading); }
+.type-public-heading { font-size: var(--type-public-heading); }
+.type-module { font-size: var(--type-module); }
+.type-section { font-size: var(--type-section); }
+.type-card { font-size: var(--type-card); }
+.type-copy { font-size: var(--type-body); line-height: var(--leading-copy); }
+.type-intro { font-size: var(--type-card); line-height: var(--leading-copy); }
+
+.dashboard-app :where(h2.dashboard-heading) {
+  font-size: var(--type-section);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-title);
+  overflow-wrap: anywhere;
+}
+
+.type-nav, .dashboard-app [role="tab"] {
+  font-size: var(--type-dashboard-nav);
+  font-weight: var(--weight-medium);
+}
+.type-nav[aria-current="page"], .dashboard-app [role="tab"][aria-selected="true"] {
+  font-weight: var(--weight-semibold);
+}
+
+.type-caption, .type-id, .type-code, .type-money, .type-period, .type-statistic, .dashboard-app time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.type-caption, .type-period { font-size: var(--type-caption); }
+.type-id, .type-code, .dashboard-app time { font-size: var(--type-technical); }
+.type-money { font-size: var(--type-interface); }
+.type-statistic { font-size: var(--type-statistic); line-height: var(--leading-title); }
+.type-id, .type-period { font-weight: var(--weight-regular); }
+.type-caption, .type-code, .type-money, .type-statistic { font-weight: var(--weight-medium); }
+
+.app-bg label { font-size: var(--type-interface); font-weight: var(--weight-medium); }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.app-bg, .dashboard-app) .animate-spin { animation: none; }
+}

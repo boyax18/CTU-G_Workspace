@@ -13,8 +13,8 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const sizes: Record<Size, string> = {
-  sm: 'px-3.5 py-2 text-sm',
-  md: 'px-5 py-2.5 text-sm',
+  sm: 'btn-sm px-3.5 py-1.5',
+  md: 'px-5 py-2',
 };
 
 export default function Button({
@@ -32,7 +32,7 @@ export default function Button({
     <button
       type={type}
       disabled={disabled || loading}
-      className={`btn btn-${variant} inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg border font-medium disabled:cursor-not-allowed disabled:opacity-70 ${sizes[size]} ${fullWidth ? 'w-full' : ''} ${className}`}
+      className={`btn btn-${variant} inline-flex items-center justify-center gap-2 border disabled:cursor-not-allowed ${sizes[size]} ${fullWidth ? 'w-full' : ''} ${className}`}
       {...rest}
     >
       {loading && <LoadingSpinner />}

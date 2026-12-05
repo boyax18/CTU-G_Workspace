@@ -4,9 +4,8 @@ import { ApiError } from '../../api/client.ts';
 import { getAuditDetail, getAuditPage } from './accessAuditApi.ts';
 import type { AuditDetail, AuditFilters, AuditPage } from './accessAuditApi.ts';
 
-const input = 'dashboard-panel mt-1 block min-h-11 w-full rounded-lg border px-3 py-2 text-sm';
-const button = 'dashboard-panel min-h-11 rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-50';
-const primary = 'dashboard-primary-link min-h-11 rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50';
+const input = 'dashboard-panel dashboard-field w-full';
+const button = 'dashboard-action dashboard-outline-button';
 const empty:AuditFilters = {actor:'',target:'',action:'',from:'',to:''};
 function explain(error:unknown):string {
   if(error instanceof ApiError){
@@ -57,7 +56,7 @@ export default function AccessAuditPanel({permissions}:{permissions:readonly str
         <label className="dashboard-muted text-sm">Exact action code<input className={input} maxLength={50} value={filters.action} onChange={e=>setFilters(s=>({...s,action:e.target.value}))} placeholder="account.role.assign"/></label>
         <label className="dashboard-muted text-sm">From date (UTC)<input type="date" className={input} value={filters.from} onChange={e=>setFilters(s=>({...s,from:e.target.value}))}/></label>
         <label className="dashboard-muted text-sm">To date (UTC)<input type="date" className={input} value={filters.to} onChange={e=>setFilters(s=>({...s,to:e.target.value}))}/></label>
-        <div className="flex items-end gap-2"><button type="submit" disabled={loading} className={primary}>Search audit</button>
+        <div className="flex items-end gap-2"><button type="submit" disabled={loading} className={button}>Search audit</button>
           <button type="button" disabled={loading} className={button} onClick={()=>{setFilters(empty);setPage(null);setDetail(null);setError('');version.current++;}}>Clear</button></div>
       </form>
     </section>
@@ -65,18 +64,18 @@ export default function AccessAuditPanel({permissions}:{permissions:readonly str
     {error && <p className="dashboard-error-block rounded-xl border p-4 text-sm" role="alert">{error}</p>}
     {page && <section className="dashboard-panel rounded-2xl border p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3"><h3 className="dashboard-heading text-lg font-bold">Audit entries</h3><span className="dashboard-muted text-xs">Page {page.page}</span></div>
-      <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr className="dashboard-muted border-b">
+      <div className="mt-4 overflow-x-auto"><table className="dashboard-record-table w-full text-left text-sm"><thead><tr className="dashboard-muted border-b">
         <th className="p-2">Recorded (local time)</th><th className="p-2">Action</th><th className="p-2">Actor</th><th className="p-2">Target</th><th className="p-2">Details</th>
       </tr></thead><tbody>{page.events.map(entry=><tr className="border-b" key={entry.audit_id}>
-        <td className="p-2 whitespace-nowrap">{formatTime(entry.occurred_at)}</td><td className="p-2 break-all">{entry.action}</td>
-        <td className="p-2">{entry.actor_ctug_id}</td><td className="p-2">{entry.target_ctug_id??'—'}</td>
-        <td className="p-2"><button type="button" className={button} disabled={loading} onClick={()=>void inspect(entry.audit_id)}>View</button></td>
+        <td className="p-2 whitespace-nowrap type-id">{formatTime(entry.occurred_at)}</td><td className="type-code p-2 break-all">{entry.action}</td>
+        <td className="type-id p-2">{entry.actor_ctug_id}</td><td className="type-id p-2">{entry.target_ctug_id??'—'}</td>
+        <td className="p-2"><button type="button" className="dashboard-action dashboard-tertiary-button" disabled={loading} onClick={()=>void inspect(entry.audit_id)}>View</button></td>
       </tr>)}</tbody></table></div>
       {page.events.length===0 && <p className="dashboard-muted mt-4 text-sm">No matching audit entries.</p>}
-      <div className="mt-4 flex items-center justify-end gap-2">
+      <nav aria-label="Access audit pages" className="dashboard-pagination">
         <button type="button" className={button} disabled={loading||page.page<=1} onClick={()=>void load(page.page-1)}>Previous</button>
         <button type="button" className={button} disabled={loading||!page.has_next||page.page>=1000} onClick={()=>void load(page.page+1)}>Next</button>
-      </div>
+      </nav>
     </section>}
     {detail && <section className="dashboard-panel rounded-2xl border p-5 sm:p-6" aria-labelledby="audit-detail-heading">
       <div className="flex items-center justify-between"><h3 className="dashboard-heading text-lg font-bold" id="audit-detail-heading">Event #{detail.audit_id}</h3>

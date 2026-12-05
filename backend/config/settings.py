@@ -42,6 +42,12 @@ from .security_settings import build_security_settings
 
 globals().update(build_security_settings(os.environ))
 
+WORKSPACE_FIRST_ADMIN_BOOTSTRAP_ENABLED = (
+    DEBUG is True
+    and WORKSPACE_DEPLOYMENT_PROFILE == "local"
+    and os.environ.get("WORKSPACE_FIRST_ADMIN_BOOTSTRAP_ENABLED", "0") == "1"
+)
+
 # Comma-separated hosts Django will serve. Add LAN IPs/hostnames here so other
 # devices on the network can reach the app through the Vite dev server proxy.
 ALLOWED_HOSTS = [
@@ -56,7 +62,7 @@ ALLOWED_HOSTS = [
 
 
 INSTALLED_APPS = [
-    'django.contrib.admin',
+    'config.admin_apps.WorkspaceAdminConfig',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
@@ -73,6 +79,7 @@ INSTALLED_APPS = [
     'apps.academic.apps.AcademicConfig',
     'apps.finance.apps.FinanceConfig',
     'apps.clearance.apps.ClearanceConfig',
+    'apps.signatures.apps.SignaturesConfig',
     'apps.group_rating.apps.GroupRatingConfig',
     'apps.announcements.apps.AnnouncementsConfig',
     'apps.notifications.apps.NotificationsConfig',
@@ -135,18 +142,7 @@ DATABASES = {
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators
 
 AUTH_PASSWORD_VALIDATORS = [
-    {
-        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
-    },
+    {'NAME': 'apps.accounts.password_policy.WorkspacePasswordValidator'},
 ]
 
 
@@ -166,6 +162,9 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+WORKSPACE_UI_ASSETS = BASE_DIR.parent / 'frontend' / 'dist' / 'assets'
+if WORKSPACE_UI_ASSETS.is_dir():
+    STATICFILES_DIRS = [('workspace-ui', WORKSPACE_UI_ASSETS)]
 
 
 # Email
@@ -255,6 +254,10 @@ WORKSPACE_ENROLLMENT_VERIFICATION_ENABLED = _flag("WORKSPACE_ENROLLMENT_VERIFICA
 WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED = _flag("WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED")
 # Instructor read-only class lists (own current offerings and enrolled students); default off.
 WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED = _flag("WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED")
+# MT-04 the account's own signature (clearance.signatures.self.manage); default off, local profile only. Needs
+# migrations signatures.0001 and clearance.0002. Clearance signing (WORKSPACE_CLEARANCE_SIGNING_ENABLED) has no
+# route before WF-06.03 and is deliberately not read from the environment here.
+WORKSPACE_SIGNATURES_ENABLED = _flag("WORKSPACE_SIGNATURES_ENABLED")
 if ((WORKSPACE_ACADEMIC_PERIODS_ENABLED or WORKSPACE_ACADEMIC_PERIOD_TRANSITIONS_ENABLED
         or WORKSPACE_ACADEMIC_PERIOD_CORRECTIONS_ENABLED or WORKSPACE_ACADEMIC_CONFIGURATION_ENABLED
         or WORKSPACE_ACADEMIC_CURRICULUM_WRITES_ENABLED or WORKSPACE_ACADEMIC_OFFERING_WRITES_ENABLED
@@ -262,7 +265,7 @@ if ((WORKSPACE_ACADEMIC_PERIODS_ENABLED or WORKSPACE_ACADEMIC_PERIOD_TRANSITIONS
         or WORKSPACE_SEMESTER_FEE_APPROVAL_ENABLED or WORKSPACE_ACADEMIC_CATALOGUE_ENABLED
         or WORKSPACE_STUDENT_ONBOARDING_ENABLED or WORKSPACE_STUDENT_ONBOARDING_FINALIZATION_ENABLED
         or WORKSPACE_ENROLLMENT_VERIFICATION_ENABLED or WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED
-        or WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED)
+        or WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED or WORKSPACE_SIGNATURES_ENABLED)
         and WORKSPACE_DEPLOYMENT_PROFILE != "local"):  # noqa: F821
     raise ImproperlyConfigured("WF-11.01 academic-period management is not authorized for production.")
 EMAIL_BACKEND = (

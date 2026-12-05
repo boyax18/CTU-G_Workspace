@@ -4,6 +4,14 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    rollupOptions: {
+      input: { main: 'index.html', 'admin-password': 'src/adminPassword.tsx' },
+      output: {
+        entryFileNames: ({ name }) => name === 'admin-password' ? 'assets/admin-password.js' : 'assets/[name]-[hash].js',
+      },
+    },
+  },
   server: {
     // Listen on all interfaces so devices on the LAN can open the dev server.
     host: true,

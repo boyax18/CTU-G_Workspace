@@ -13,7 +13,7 @@ export default function ContactSection() {
     <section id="contact" className="screen-section scroll-mt-16 py-14 md:py-16">
       <div className="mx-auto w-full max-w-[1920px] px-4 sm:px-6 lg:px-8">
         <Reveal>
-          <h2 className="fg-strong text-2xl font-bold">Contact</h2>
+          <h2 className="fg-strong type-public-heading">Contact</h2>
         </Reveal>
         <dl className="mt-6 grid gap-4 sm:grid-cols-2">
           {DETAILS.map((d, i) => (

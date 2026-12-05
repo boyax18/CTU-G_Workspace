@@ -29,7 +29,7 @@ from .historical_participation import CORRECTION_CODE as HISTORY
 from .models import (
     AcademicPeriodAuditLog, EnrollmentEvidence, EnrollmentEvidenceSubject, EnrollmentGapException, OnboardingStatus,
     ParticipationSubject, Semester, SemesterOnboarding, SemesterOnboardingSubject, SemesterParticipation, SemesterStatus,
-    Subject, SubjectOffering,
+    SubjectOffering,
 )
 from .test_wf1101_periods import activate, close
 
@@ -64,16 +64,25 @@ class OnboardingWorld(FeeWorld):
         return AccountPermission.objects.create(account=account, permission=self.perms[code], effect="Deny")
 
 
+SUBJECT_CODES = ("MATH 101", "IT 101", "IT 102", "IT 201", "IT 202", "CS 101", "CS 102")
+SECTION_NAMES = ("1-A", "1-B", "2-A", "CS1-A")
+
+
+def class_code(start, term, section, subject):
+    """MT-05: the MIS code of ONE class (School Year, semester, section, subject), as text with a leading zero
+    (e.g. 2026 First, 1-A, IT 101 -> "026112"). Unique per semester, different in every section and year."""
+    return f"0{start % 100:02d}{term}{SECTION_NAMES.index(section) + 1}{SUBJECT_CODES.index(subject) + 1}"
+
+
 def build_catalogue(w):
     """BSIT year 1: two First-semester subjects and one Second-semester subject; BSIT year 2 and BSCS
     year 1: one subject per semester (AC-R02: every plan has both semesters). Curricula are created
     directly from a section and reused by every section of the same course and year level (real services)."""
     course = cfg.create_course(actor=w.admin, code="BSIT", name="Bachelor of Science in Information Technology")
     other = cfg.create_course(actor=w.admin, code="BSCS", name="Bachelor of Science in Computer Science")
-    # AC-V05: the MIS code belongs to the Subject (text: the leading zero must survive).
-    subjects = {code: cfg.create_subject(actor=w.admin, code=code, title=f"{code} title", units=3,
-                                         mis_code=f"0{10001 + index}")["subject_id"]
-                for index, code in enumerate(("MATH 101", "IT 101", "IT 102", "IT 201", "IT 202", "CS 101", "CS 102"))}
+    # MT-05: a Subject has no MIS code; each class gets its own code when it is assigned (prepare_semester).
+    subjects = {code: cfg.create_subject(actor=w.admin, code=code, title=f"{code} title", units=3)["subject_id"]
+                for code in SUBJECT_CODES}
     courses = {"BSIT": course["course_id"], "BSCS": other["course_id"]}
     section_course = {"1-A": ("BSIT", 1), "1-B": ("BSIT", 1), "2-A": ("BSIT", 2), "CS1-A": ("BSCS", 1)}
     sections = {name: cfg.create_section(actor=w.admin, course_id=courses[code], year_level=year,
@@ -90,7 +99,7 @@ def build_catalogue(w):
         for e in curriculum["entries"]:
             entries[e["subject"]["code"]] = (e["curriculum_subject_id"], e["year_level"], e["term"])
     return {"courses": courses, "subjects": subjects, "entries": entries, "sections": sections,
-            "section_course": section_course, "curricula": curricula, "years": {}, "mis": [10000]}
+            "section_course": section_course, "curricula": curricula, "years": {}}
 
 
 def _year(w, cat, start):
@@ -102,8 +111,9 @@ def _year(w, cat, start):
 
 def prepare_semester(w, cat, start=2026, term=1, fee="1500.00", assign=True, approve=True, skip=()):
     """School Admin configuration through the real services: dates, Instructor Subject Assignments (which
-    create the internal class records, AC-V05) and the fee. ``assign=False`` leaves every class without a
-    current instructor by revoking the assignment through the real service (history is kept)."""
+    create the internal class records with their own MIS codes, MT-05: ``class_code``) and the fee.
+    ``assign=False`` leaves every class without a current instructor by revoking the assignment through the
+    real service (history is kept)."""
     semester_id = _year(w, cat, start)[term]
     semester = Semester.objects.select_related("school_year").get(pk=semester_id)
     dates = ((f"{start}-08-10", f"{start}-12-18") if term == 1 else (f"{start + 1}-01-12", f"{start + 1}-05-29"))
@@ -124,7 +134,8 @@ def prepare_semester(w, cat, start=2026, term=1, fee="1500.00", assign=True, app
         result = teaching.assign_subjects(actor=w.admin, instructor_account_id=instructor.pk,
                                           school_year_id=semester.school_year_id, semester_id=semester_id,
                                           section_id=cat["sections"][section],
-                                          subject_ids=[cat["subjects"][c] for c in chosen])
+                                          subjects=[{"subject_id": cat["subjects"][c],
+                                                     "mis_code": class_code(start, term, section, c)} for c in chosen])
         for row in result["results"]:
             offerings[(section, row["subject"]["code"])] = row["offering_id"]
             if not assign:
@@ -500,9 +511,10 @@ class OnboardingStepTests(OnboardingBase):
         self.assertEqual((state["onboarding"]["next_step"], state["onboarding"]["section"]["name"]), (3, "BSIT - 1A"))
         options = onboarding.subject_options(actor=self.w.student)
         self.assertEqual((options["complete"], options["problems"]), (True, []))
-        self.assertEqual([(o["subject"]["code"], o["section"]["name"], o["instructor_assigned"], o["mis_code"][:1])
+        # MT-05 scenario 9: the prescribed subjects resolve to the section's classes and their own MIS codes.
+        self.assertEqual([(o["subject"]["code"], o["section"]["name"], o["instructor_assigned"], o["mis_code"])
                           for o in options["options"]],
-                         [("IT 101", "BSIT - 1A", True, "0"), ("MATH 101", "BSIT - 1A", True, "0")])
+                         [("IT 101", "BSIT - 1A", True, "026112"), ("MATH 101", "BSIT - 1A", True, "026111")])
         version = state["onboarding"]["version"]
         full = [o["offering_id"] for o in options["options"]]
         self.conflict("subjects_changed", onboarding.confirm_subjects, actor=self.w.student, offering_ids=full[:1],
@@ -551,6 +563,9 @@ class OnboardingStepTests(OnboardingBase):
         codes = lambda q: sorted((o["subject"]["code"], o["section"]["name"]) for o in  # noqa: E731
                                  onboarding.subject_options(actor=self.w.student, q=q)["options"])
         self.assertEqual(codes("math"), [("MATH 101", "BSIT - 1A"), ("MATH 101", "BSIT - 1B")])
+        # MT-05 scenario 10: an Irregular Student searches the actual classes by their own MIS codes.
+        self.assertEqual(codes("026121"), [("MATH 101", "BSIT - 1B")])
+        self.assertEqual(codes("02611"), [("IT 101", "BSIT - 1A"), ("MATH 101", "BSIT - 1A")])
         self.assertEqual(codes("BSIT - 1B"), [("IT 101", "BSIT - 1B"), ("MATH 101", "BSIT - 1B")])
         SubjectOffering.objects.filter(pk=self.off[("2-A", "IT 201")]).update(mis_code="0Ab-201")
         self.assertEqual(codes("\x850aB-201\u3000"), [("IT 201", "BSIT - 2A")])
@@ -595,14 +610,16 @@ class OnboardingStepTests(OnboardingBase):
         semester = Semester.objects.get(pk=self.sem)
         offering = teaching.assign_subjects(  # AC-V05: one of the two prescribed subjects assigned
             actor=self.w.admin, instructor_account_id=self.w.instructor.pk, school_year_id=semester.school_year_id,
-            semester_id=self.sem, section_id=empty, subject_ids=[self.cat["subjects"]["MATH 101"]])["results"][0]
+            semester_id=self.sem, section_id=empty,
+            subjects=[{"subject_id": self.cat["subjects"]["MATH 101"], "mis_code": "0C-MATH"}])["results"][0]
         version, options = regular_options(empty)
         self.assertEqual(options["problems"], [{"reason": "missing_offerings", "subject_code": "IT 101"}])
         error = self.conflict("missing_offerings", onboarding.confirm_subjects, actor=self.w.student,
                               offering_ids=[offering["offering_id"]], expected_version=version)
         self.assertEqual(error.details, ("IT 101",))  # four of five (here one of two) offered is never enough
-        # CHANGED EXPECTATION (AC-V05): the class MIS code is the Subject's; a Subject without one blocks it.
-        Subject.objects.filter(pk=self.cat["subjects"]["IT 101"]).update(mis_code=None)
+        # MT-05: the MIS code is the class's own; a legacy class without one (never fabricated) blocks it.
+        it101 = self.off[("1-A", "IT 101")]
+        SubjectOffering.objects.filter(pk=it101).update(mis_code=None)
         version, options = regular_options(self.cat["sections"]["1-A"])
         self.assertEqual(options["problems"], [{"reason": "mis_code_missing", "subject_code": "IT 101"}])
         self.conflict("mis_code_missing", onboarding.confirm_subjects, actor=self.w.student,
@@ -612,7 +629,8 @@ class OnboardingStepTests(OnboardingBase):
         self.assertEqual(options["problems"], [{"reason": "mis_code_invalid", "subject_code": "IT 101"}])
         self.conflict("mis_code_invalid", onboarding.confirm_subjects, actor=self.w.student,
                       offering_ids=[o["offering_id"] for o in options["options"]], expected_version=version)
-        Subject.objects.filter(pk=self.cat["subjects"]["IT 101"]).update(mis_code="010002")  # restored for 1-B
+        self.assertEqual(SubjectOffering.objects.get(pk=self.off[("1-B", "IT 101")]).mis_code,
+                         class_code(2026, 1, "1-B", "IT 101"))  # another section's class keeps its own code
         assignment = teaching.current_assignment(cfg._offerings_qs().get(pk=self.off[("1-B", "IT 101")]))
         teaching.end_assignment(actor=self.w.admin, offering_id=self.off[("1-B", "IT 101")],
                                 expected_assignment_id=assignment.pk, reason_code="instructor_unavailable")
@@ -625,6 +643,22 @@ class OnboardingStepTests(OnboardingBase):
         self.assertEqual({p["reason"] for p in onboarding.subject_options(actor=self.w.student)["problems"]},
                          {"instructor_unassigned"})
         self.assertEqual(SemesterOnboarding.objects.get(student=self.w.student).student_type, "Regular")  # never switched
+
+    def test_a_class_selected_by_a_student_keeps_its_mis_code(self):
+        """MT-05: once an Enrollment Verification selection references a class, its MIS code is fixed; the
+        School Admin may still correct an unreferenced class, and a Student never writes a code."""
+        regular_steps(self.w.student, self.cat)  # Draft selection of BSIT - 1A's two classes (not finalized)
+        selected, free = self.off[("1-A", "IT 101")], self.off[("1-B", "IT 101")]
+        self.assertFalse(cfg.get_offering(actor=self.w.admin, offering_id=selected)["mis_code_editable"])
+        with self.assertRaises(cfg.ConfigurationConflict) as caught:
+            teaching.correct_mis_code(actor=self.w.admin, offering_id=selected, mis_code="GT99", expected_mis_code="026112")
+        self.assertEqual(caught.exception.reason, "mis_code_locked")
+        with self.assertRaises(services.AcademicPeriodDenied):  # Students have no configuration authority
+            teaching.correct_mis_code(actor=self.w.student, offering_id=free, mis_code="GT99", expected_mis_code="026122")
+        corrected = teaching.correct_mis_code(actor=self.w.admin, offering_id=free, mis_code="GT99",
+                                              expected_mis_code="026122")
+        self.assertEqual((corrected["mis_code"], corrected["mis_code_editable"]), ("GT99", True))
+        self.assertEqual(SubjectOffering.objects.get(pk=selected).mis_code, "026112")
 
     def test_ambiguous_curriculum_applicability_is_refused(self):
         bsit = self.cat["courses"]["BSIT"]
@@ -717,8 +751,8 @@ class FinalizationTests(OnboardingBase):
                          ("student_confirmed", onboarding.CONFIRMATION_KEY, None))
         self.assertEqual(SemesterOnboarding.objects.get().status, OnboardingStatus.COMPLETED)
         mine = onboarding.my_semester(actor=self.w.student)["result"]
-        self.assertEqual((mine["subject_count"], mine["section"]["name"], mine["subjects"][0]["mis_code"][:1]),
-                         (2, "BSIT - 1A", "0"))
+        self.assertEqual((mine["subject_count"], mine["section"]["name"], [s["mis_code"] for s in mine["subjects"]]),
+                         (2, "BSIT - 1A", ["026112", "026111"]))
 
     def test_contradicting_verified_evidence_is_an_actionable_refusal(self):
         """CHANGED EXPECTATION: a mismatch formerly recorded PendingVerification; trusted evidence is never

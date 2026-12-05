@@ -26,7 +26,7 @@ const ROOT = '/api/v1/admin/school-accounts/';
 const item = (id = 7, overrides = {}) => ({ account_id: id, school_id: '7240001', id_label: 'CTU-G ID', full_name: 'Ana Cruz',
   roles: ['Student'], is_active: true, ...overrides });
 const detail = (id = 7, overrides = {}) => ({ ...item(id), name: { first: 'Ana', middle: null, last: 'Cruz', suffix: null },
-  request_status: 'Approved', created_at: '2026-11-10T09:15:00+08:00', can_reactivate: true,
+  request_status: 'Approved', created_at: '2026-11-10T09:15:00+08:00', can_reactivate: true, protection: null,
   approved_at: null, last_status_change: null, ...overrides });
 // WF-02.06 history entries, exactly as Django returns them.
 const deactivated = (overrides = {}) => ({ event: 'account_deactivated', description: 'Account deactivated',
@@ -108,6 +108,16 @@ test('parsers accept exact minimized shapes and refuse extra or inconsistent fie
   assert.throws(() => contract.parseAccountDetail(detail(8), 7));
   assert.throws(() => contract.parseAccountDetail({ ...detail(), request_status: 'Pending' }, 7));
   assert.throws(() => contract.parseAccountDetail({ ...detail(), password_hash: 'x' }, 7));
+  // MT-02.01: a visible administrator, governance or own account is marked protected by Django.
+  assert.equal(contract.parseAccountDetail(detail(), 7).protection, null);
+  for (const reason of ['own_account', 'privileged_account']) {
+    assert.equal(contract.parseAccountDetail(detail(7, { protection: reason }), 7).protection, reason);
+  }
+  for (const bad of ['protected_account', 'admin', true, '']) {
+    assert.throws(() => contract.parseAccountDetail(detail(7, { protection: bad }), 7), JSON.stringify(bad));
+  }
+  const { protection: _absent, ...unmarked } = detail();
+  assert.throws(() => contract.parseAccountDetail(unmarked, 7));
   assert.deepEqual(contract.parseStatusChange({ account_id: 7, is_active: false }, 7, false), { account_id: 7, is_active: false });
   assert.throws(() => contract.parseStatusChange({ account_id: 7, is_active: true }, 7, false));
   const conflict = (reason) => ({ error: { code: 'account_status_conflict', reason, message: 'x' } });

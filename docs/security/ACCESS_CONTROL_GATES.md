@@ -14,7 +14,12 @@
 | School Admin (`Admin`) | Applicant list/detail, eligible school-account directory/detail/history | Approved/active Workspace identity, active stored Admin assignment, both required services active, exact `accounts.registration_requests.read` or `accounts.school_accounts.read`, read gate enabled |
 | Technical Super Admin active context | Same shared operational module without switching to School Admin | Inherits only stored grants from an actually assigned active Admin role, validated afresh by `allowed_role_ids`; no governance-role shortcut and no unrestricted protected-identity inventory |
 | Student or Instructor active context | Account Management denied, including on a multi-role administrative account selecting Instructor | Current server-selected role restricts permissions; account-wide Deny wins. Ordinary direct Grants do not replace the mandatory Admin assignment |
-| Django framework operator | No Workspace Account Management authority through framework flags | Framework administration/provisioning follows its separate protected process |
+| Django framework operator | No Workspace Account Management authority through framework flags | Active staff superusers administer records at `/admin/` using Django model permissions |
+
+SA-01 authorizes Django Admin CRUD independently of Workspace role context and
+HDAC. Workspace grants and denials still apply to the dashboard and API.
+Database privileges, foreign keys and immutable evidence still govern writes.
+See the [Django Admin walkthrough](../setup/DEVELOPMENT_SETUP.md#administer-workspace-data-in-django-admin).
 
 Approval, rejection, suspension and activation require their exact `accounts.registration_requests.approve`, `.reject`, `accounts.school_accounts.suspend`, `.activate` permissions. Normal routes mount none of these writes. Isolated review gates, locked target/state checks, CSRF and transaction/audit controls remain authoritative. Approval does not provision Technical Super Admin; status management excludes administrator/governance/framework targets and the actor. Rejection preserves durable delivery intent across deletion and never reactivates rejected registrations.
 
@@ -89,7 +94,7 @@ A smaller activation scope would require an explicit, versioned, approved catalo
 
 The target model: an approved Instructor may acquire School Admin (`Admin`) through an authorized Technical Super Admin or Django Superuser; only Django Superuser can grant/revoke the Technical Super Admin role. Django Superuser may configure system data and any role, **but only through reviewed, authenticated, audited and protected configuration operations**. School Admin cannot manage role assignments. Technical Super Admin has `Instructor + Admin + Technical Super Admin`, with exact access-control permissions, and cannot elevate another Technical Super Admin. No public privileged registration.
 
-**Conflict and gate:** The existing two-Admin, three-signer protected executor/bootstrap and the integrity-pinned catalogue still encode older policy. This document does not approve bypassing them or turning on Django Admin's currently read-only mutation interface. Approval is needed for revised `v2_0.json`/validator pins, protected writer path, bootstrap/evidence, `wex-1` storage, P3B/P4 compensation, last-operator and recovery, session epochs, and actual safe Superuser provisioning. See WF-03.01 D-79/D-91/D-92, editable SRS §3.5 and ADR-004. All governance release gates remain **BLOCKED**.
+**Historical WF-03.01 release assessment:** The two-Admin, three-signer protected executor/bootstrap and the integrity-pinned catalogue encoded older policy. The open release items covered catalogue pins, the protected writer, `wex-1`, P3B/P4 compensation, last-operator and recovery policy, session epochs, and Superuser provisioning. See WF-03.01 D-79/D-91/D-92, editable SRS §3.5 and ADR-004. SA-01 later restored the separate Django Admin surface.
 
 ## 18 November 2026 — WF-03.01 staged implementation (local development only)
 
@@ -108,3 +113,99 @@ Implemented behind default-off gates and NOT activated: the protected Django-Sup
 **R-2 Option D phase 1 (19 November 2026; verified on disposable databases, NOT applied):** SR-1 (confirmed, activation blocker): the session epoch is the account's latest suspension or role-change receipt ID, so deleting that receipt moves the epoch backwards, and a session signed in before the change and not used since (not yet flushed) becomes valid again within its idle/absolute lifetime. Its permissions still follow the current roles. Exploiting it needs database write access. This is an activation blocker for real grants. A least-privilege runtime account (no UPDATE, DELETE or DDL on `access_audit_logs`, no trigger or user rights), a separate migration account and a read-only external-checkpoint prototype (`report_access_audit_checkpoint`) are designed and tested. None is applied to `ctug_workspace`, whose application still connects as `root`. Decisions: D-105.
 
 **SR-1 Stage A (19 November 2026; implemented and tested in isolation, NOT activated):** SR-1 Stage A (19 Nov 2026): the session hash now binds the persistent accounts.session_revocation_version counter (v2 domain, no fallback) instead of the receipt-derived status_epoch; every approved session-ending event advances it once in the same transaction, so deleting, changing or forging receipts no longer revives a session. Migration 0006 is authored but NOT applied to ctug_workspace (still at 0005; the branch's application therefore fails closed there with MySQL 1054 until a controlled deployment is authorized); the trigger was tested only on disposable databases and is NOT installed; the authoritative ERD is NOT updated; restricted MySQL accounts, external checkpoints and the restore procedure are NOT activated. SR-1a (CSRF polling keeps a revoked session row alive) is confirmed and left unchanged pending approval. Decision: D-106. Update 19 November 2026 (Stage B Gate 2): migration 0006 is applied to the local `ctug_workspace` and all 5 existing sessions were cleared; the owner's real-account login test (Test A) passed (TC-042); the trigger, restricted accounts and ERD remain NOT applied.
+
+**MT-03 / MT-04 (2 December 2026, local development only; NOT activated).**
+- **Catalogue v2.4.** A third validated overlay (`review_only/access_control_v2_4/`, validator
+  `catalogue/validation_v2_4.py`).
+  - It validates v2.0–v2.3 unchanged first and pins the v2.3 effective digest, the delta (`e11523dc…7d24856`) and the
+    addendum (`2d1b4fa2…f1b75b`).
+  - It accepts exactly one new GOV code, `access_control.roles.custom.manage`, default-bound to Technical Super
+    Admin: 99 permissions and 110 bindings, v2.4 digest `a0e54f06…db177`.
+  - Owner local-development authorization: `MT03_MT04_Owner_Local_Development_Authorization_2026-12-02.md`.
+    `INDEPENDENT_APPROVAL = None` and `require_independent_approval()` refuses, so independent review stays **OPEN**.
+- **Owner decisions.**
+  - Technical Super Admin assigns custom roles with a fixed reason code and no appointment evidence. D-100 is
+    unchanged for Treasurer and SSG Advisor.
+  - A custom role may hold only ORD codes that the catalogue default-binds to Student or Instructor, behind
+    `ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED`.
+  - Audit reasons are fixed codes.
+- **No privilege reproduction.** Custom roles are never assigned to Admin or Technical Super Admin holders (dormant
+  assignments included) or to the actor. Only the Django Superuser manages Technical Super Admin. No custom role or
+  override can therefore reproduce a protected privilege.
+- **Default-off switches:** `WORKSPACE_CUSTOM_ROLES_ENABLED`, `WORKSPACE_CUSTOM_ROLE_MUTATIONS_ENABLED`,
+  `WORKSPACE_PERMISSION_CATALOGUE_ENABLED`, `WORKSPACE_SIGNATURES_ENABLED` and `WORKSPACE_CLEARANCE_SIGNING_ENABLED`
+  (a service only, with no route). Every MT-03 route is isolated (review URLconfs only) and refused while the protected
+  executor is enabled.
+- **MT-04** reuses the existing catalogue code `clearance.signatures.self.manage`; the catalogue does not change.
+- **Provisioning.** The local-only command `provision_access_control_mt03_mt04_local_dev` (confirmation
+  `ctug_workspace:MT-03-MT-04:CUSTOM-ROLES-AND-SIGNATURES`) binds the new code to Technical Super Admin and
+  `clearance.signatures.self.manage` to Instructor, Treasurer and Admin. It refuses for a Technical Super Admin actor,
+  with any switch on, or outside local settings.
+- **Local activation (3 Dec 2026, owner-authorized window).** On `ctug_workspace` only: migrations `signatures.0001`
+  and `clearance.0002` applied; the command above run with Admin actor 3 (no Technical Super Admin); catalogue v2.5
+  provisioned. Rehearsed first on an independently restored copy of a fresh encrypted backup.
+- **Launcher gate (R1, fail-closed).** `Start-CTUG-LAN.ps1 -Local` sets the MT-03, MT-04 and delegation markers only
+  when read-only checks pass: migrations applied, catalogue revision valid and authorized, exact definitions,
+  bindings and receipts, the composite Technical Super Admin profile and (delegation) the exact configured policy.
+  Unverifiable or failing checks keep them off. LAN mode never sets them.
+
+**Catalogue v2.5 candidate 2 (3 December 2026, local development; provisioned on `ctug_workspace`).**
+- One validated overlay on v2.4 (`review_only/access_control_v2_5/`, validator `catalogue/validation_v2_5.py`, delta
+  `a0a6d807…a8299`, addendum `0c0e015c…bb982`, effective digest `8b34f74e…d4f82`): exactly one new default binding,
+  Technical Super Admin → `access_control.delegate.clearance` (99 permissions, 111 bindings).
+- Policy (LOCAL profile only, marker `CTUG_MT03_DELEGATION_LOCAL_ACK=LOCAL_V25_CLEARANCE_CUSTOM_ROLES`):
+  `{"clearance": {"authority_permission": "access_control.delegate.clearance", "permission_codes":
+  ["clearance.signatures.self.manage"], "role_names": []}}` with `ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED`.
+  Empty `role_names` names no predefined role and no account: only custom-role bindings of that one code can change.
+- The framework superuser profile accepts the code only as verified against v2.5 and its authorization record.
+- Explicit Deny, protected boundaries, D-100, active role context and fixed audit reason codes are unchanged.
+  Owner record `MT03_V2_5_Owner_Local_Development_Authorization_2026-12-03.md`; `require_independent_approval()`
+  still refuses, so independent review of v2.1–v2.5 stays **OPEN**. Test policies in the isolated suites
+  (`ISOLATED`, candidate-1 probes) are test-only and differ from this local policy.
+
+**Catalogue v2.6 candidate 1 (owner-authorized 3 December 2026 for local development; provisioned on
+`ctug_workspace` 4 December 2026).**
+- One validated overlay on v2.5 (`review_only/access_control_v2_6/`, validator `catalogue/validation_v2_6.py`, delta
+  `77a36dd6…cd835a`, addendum `921b044d…ba5e0`, effective digest `49f167b7…9a91c`): exactly one new default binding,
+  Technical Super Admin → `access_control.delegate.academic` (99 permissions, 112 bindings).
+- Policy (LOCAL profile only, marker `CTUG_MT03_DELEGATION_V26_LOCAL_ACK=LOCAL_V26_ORDINARY_DELEGATION`, honoured only
+  with the v2.5 marker): six ordinary self-service codes in academic and clearance, explicit predefined roles per code
+  (`code_role_names` only narrows), custom roles, Allow and Deny overrides for Student/Instructor accounts. Launcher
+  feature `mt03.ordinary_delegation_v26` (R1 check `v26_ordinary_delegation`); while it fails, v2.5 stays in force.
+- Owner record `MT03_V2_6_Owner_Local_Development_Authorization_2026-12-03.md` (pins above). The provisioning command
+  ran in the 4 December window (+1 permission, +1 binding, +2 receipts; no migration); the launcher enables the
+  feature in LOCAL mode only when its R1 check passes. `require_independent_approval()` still refuses: independent
+  review of v2.1–v2.6 stays **OPEN**. Scope, matrix and implications:
+  `MT03_V2_6_Consolidated_Approval_Package_2026-12-03.md`.
+- Every management tab now shows the server's reason for an unavailable action (`restriction`); display only.
+
+**Catalogue v2.7 candidate 2 (owner-authorized 4 December 2026 for local development; provisioned on
+`ctug_workspace` 4 December 2026).**
+- One validated overlay on v2.6 (`review_only/access_control_v2_7/`, validator `catalogue/validation_v2_7.py`, delta
+  `a60d64e5…5d0f283`, addendum `d2090f9b…55e44`, effective digest `142fcb13…64b243`): the catalogue classification
+  replaces the per-service, per-code delegation allowlist. Classification: 66 ordinary, 30 governance, 3 blocked
+  (nine school account-management codes reclassified to ordinary). New definitions: the GOV code
+  `access_control.role_assignments.ordinary.manage` (default-bound to Technical Super Admin) and the SSG Advisor role.
+- Policy (LOCAL profile only, marker `CTUG_MT03_ORDINARY_MANAGEMENT_V27_LOCAL_ACK=LOCAL_V27_ORDINARY_MANAGEMENT`,
+  honoured only with the v2.6 marker; launcher feature `mt03.ordinary_management_v27`, R1 check
+  `v27_ordinary_management`; while it fails, v2.6 stays in force). The Technical Super Admin manages every stored
+  ordinary permission, in every registered service and every future one that the catalogue classifies as ordinary:
+  on Student, Instructor, Admin, Treasurer, SSG Advisor and active custom roles (its own roles included), through
+  role-scoped Allow and account-wide Deny overrides on eligible accounts (its own account and School Admin holders
+  included), and through custom-role assignments (self and School Admin holders included). This supersedes the v2.4
+  to v2.6 limits above (Student/Instructor-only eligibility, own-role and self restrictions, per-code allowlists).
+- Never managed: governance (`GOV` and the root governance namespaces, including every `access_control` code),
+  blocked, unclassified or mismatched permissions (fail closed), and the Technical Super Admin role's bindings. Only
+  the Django framework superuser grants or revokes Technical Super Admin. Explicit Deny precedence, active role
+  context, account eligibility, object-level service rules (the Accounts registration and directory services still
+  require the active School Admin role), the last-Technical-Super-Admin protection and fixed audit reason codes are
+  unchanged. Role-assignment changes end the affected sessions; role-permission and override changes take effect on
+  the next request.
+- D-100 (local development only): Treasurer and SSG Advisor appointments are explicit Technical Super Admin decisions
+  (eligibility checks, confirmation, fixed reason code, `account.appointment.decide` receipt). A decision is never
+  recorded or counted as independent verification; self-appointment is refused.
+- Owner record `MT03_V2_7_Owner_Local_Development_Authorization_2026-12-04.md`. The provisioning command
+  (`provision_access_control_v2_7_local_dev`) ran in the 4 December window after the owner approved the six records
+  (+1 permission, +1 binding, +1 role, +3 receipts; no migration); the launcher enables the feature in LOCAL mode only
+  when its R1 check passes.
+  `require_independent_approval()` still refuses: independent review of v2.1–v2.7 stays **OPEN**.

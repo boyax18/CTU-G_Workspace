@@ -221,12 +221,15 @@ class PasswordRecoveryOTPTests(TestCase):
     def test_field_errors_keep_the_ticket_for_correction(self):
         self.request()
         self.verify(codes()[0])
-        weak = self.reset(password="password")
-        self.assertEqual(weak.status_code, 400)
-        self.assertEqual(weak.json()["error"]["fields"], {"password": ["Choose a stronger password using the requirements shown."]})
+        for password in ("password", "0012345!"):
+            weak = self.reset(password=password)
+            self.assertEqual(weak.status_code, 400)
+            self.assertEqual(weak.json()["error"]["fields"], {"password": ["Use a less predictable password."]})
         mismatch = self.reset(password=NEW, confirmation="New!Password644")
         self.assertEqual(mismatch.json()["error"]["fields"], {"password_confirmation": ["Passwords do not match."]})
-        self.assertEqual(self.reset().status_code, 200)
+        self.assertEqual(self.reset(password="58372046").status_code, 200)
+        self.account.refresh_from_db()
+        self.assertTrue(self.account.check_password("58372046"))
 
     # ---- sessions and notice (D-22) ----
     def test_other_sessions_including_executor_proof_end_and_reset_creates_none(self):

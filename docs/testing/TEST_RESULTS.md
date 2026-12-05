@@ -1,6 +1,419 @@
 ﻿# Test Results and Evidence — CTU-G Workspace
 
-**As of 2 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
+**As of 4 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
+
+## 4 December 2026 — MT-02.01 Account Directory visibility correction
+
+The administrative-role exclusion is removed from the Account Directory. The Student and Instructor tables now list every
+Approved, non-framework account holding that role, including accounts that also hold Admin, Technical Super Admin,
+Treasurer, SSG Advisor or custom roles, and the signed-in account. Accounts are categorized by assigned roles only and
+appear once per table. Visibility is separate from authority: the detail of an administrator, governance or own account
+is readable, reports `protection` (`privileged_account` / `own_account`) and offers no status action. The page shows a
+read-only note instead of Deactivate/Reactivate or assisted recovery. The suspend/activate and assisted-recovery services
+are unchanged and still refuse these accounts inside their locks (D-71). No migration, catalogue revision or provisioning.
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Backend focused: `test_mt02_account_directory`, `test_wf0205_account_status`, `test_wf0206_account_history`, `test_wf02_dashboard_integration` (disposable MySQL) | 51/51 | 0 |
+| Backend regression: all 44 `apps.accounts` test modules + access-control `test_wf0201_release_safeguard`, `test_wf0205_p3b_compatibility`, `test_wf0205_school_accounts_provisioning`, `test_v27_ordinary_management`, `test_wf0301_d85_p3b_compatibility` + `config.test_dev_features` | 792/792 | 0 |
+| Frontend `npm run lint`, `npm run build` (type-check + build) | Clean / built | 0 |
+| Frontend unit tests (`npm test`) | 330/330 | 0 |
+| Browser: `account-directory-errors`, `account-management-readonly-errors` (incl. 360–1440 px, three themes, AA contrast) | 20/20 | 0 |
+| Real stack: `scripts/verify_mt01_mt02_live.py` (live Django, Vite, headless Edge, disposable MySQL) | All phases passed | 0 |
+| LOCAL read-only verification on `ctug_workspace` (LOCAL-mode settings, `READ ONLY` MySQL session, in-memory sessions) | 63/63 checks; 0 write statements | 0 |
+
+**LOCAL result.** As each of the three School Admins (#3, #9, #13), the Instructor table now lists #9 (Admin,
+Instructor, Technical Super Admin) and #13 (Admin, Instructor). Before the correction both were hidden. #9 and #13 each
+see their own row once. The Student table is unchanged (#6, #15, #16). #3 (Admin only) is counted as holding neither
+role. The framework superuser #2 stays hidden (404). Every protected detail returned `protection` and no actions, and
+every status history read returned 200. The tests ran in an isolated worktree containing only this change, because
+the shared checkout held unrelated uncommitted work (password policy). That work also stopped the LOCAL launcher's
+runserver (`zxcvbn` not installed), so the check above used the real views in-process instead of the running launcher.
+
+## 4 December 2026 — MT-05 MIS Code Architecture and local activation
+
+The MIS code now belongs to the class record (semester + class section + subject) instead of the reusable Subject.
+Commits are on `mt05-mis-code-architecture`, branched from `ronald` at `00139d9`: `253843d` (code and tests), `7f07d63` (MT-01/MT-02 driver, test only), `b51721c` (count wording) and
+this record. `ronald` was fast-forwarded to `f3355f3` inside the authorized window.
+- **`academic.0010` was applied to `ctug_workspace`** at 13:36:00 +08:00 in the owner-authorized window (table below;
+  [Migration Log](../database/MIGRATION_LOG.md#owner-authorized-execution-on-ctug_workspace--4-december-2026)).
+  Before the window it received only read-only inspections (READ ONLY transactions, write counters unchanged).
+- **Mutating checks** ran on disposable MySQL 8.4.13 (`test_ctug_registration_<16 hex>`).
+
+| Check | Result | Exit / retries |
+| --- | --- | --- |
+| Backend full suite (162 modules: the 161 before, plus `test_academic_migration_0010`), disposable MySQL | 2,646/2,646 in 1,234.1 s (code at `7f07d63`; `b51721c` changes frontend text only) | 0 |
+| Backend focused (academic configuration, onboarding, history, readiness, migrations `0005`–`0010`) | All pass after the test rewrites (two fixture errors fixed: a Closed-semester fixture and one expected code) | 0 |
+| Model/migration drift | None | 0 |
+| Fresh database → `academic.0010`, generated Full Schema section 8 (`CTUG_SCHEMA_DBML_OUT`) | Byte-identical to the documented section: no DDL | 0 |
+| Frontend `tsc -b`, ESLint, `npm test`, `npm run build` | tsc 0; lint 0; unit 330/330; build 0 | All 0 |
+| Mocked browser `npm run test:registration-ui` files, `--test-concurrency=2` | 237/237 | 0. A first run in the new worktree gave 233/237: the gitignored licensed `ClashGrotesk-Variable.woff2` was missing from the worktree (font probes failed), and two readiness tests timed out under load (4/4 alone). After copying the font (not committed), the full rerun passed. Font probe on the baseline `00139d9` sources without the font: the same failure |
+| After `b51721c`: `tsc -b`, ESLint, build, unit; mocked Academic Settings and readiness files | 0; 0; 0; 330/330; 18/18 (screenshots in `…/2026-12-04-mt05/mocked/`) | All 0 |
+| Real stack `verify_academic_onboarding_live.py` (rewritten for MT-05; real Vite, Django, Edge, 6 phases) | Pass; 16 screenshots in `docs/testing/evidence/2026-12-04-mt05/real-stack/` (final run, with the licensed font present) | 0 on the first run, and 0 on the final run after `b51721c`. One rerun under full backend-suite load timed out at a sign-in navigation (phase 5); the next run on a quiet machine passed |
+| Real stack `verify_mt01_mt02_live.py` | Pass after the test-only `7f07d63` | First run 1: it still expected the former Subject code `010004`. Then 0 |
+| Real stack `verify_instructor_registration_live.py` | Pass | 0 |
+| Real stack `verify_mt03_mt04_live.py`, `verify_mt03_v26_live.py`, `verify_mt03_v27_live.py` (Access Control, catalogue v2.6/v2.7) | Pass | 0 each (first run) |
+| Live `ctug_workspace` inspection (read only) | 8 classes inherit 8 distinct Subject codes; 0 explicit, 0 missing, 0 conflicting; write counters unchanged | 0 |
+
+**Changes during this verification:** `b51721c` shows "1 class" instead of "1 classes" in the assignment count (re-verified as above). Test-only: the real-stack MT-01/MT-02 driver
+now takes its expected history codes from the actual class records. The shared onboarding fixture now gives every
+class its own code, so the old Subject codes `010001`–`010004` no longer apply.
+
+**Owner scenarios (§11).**
+
+| # | Scenario | Evidence |
+| --- | --- | --- |
+| 1 | A Subject without a MIS code | `test_a_subject_has_no_mis_code_and_its_classes_keep_their_own`; HTTP `test_subjects_have_no_mis_field_and_class_codes_are_validated_over_http` (a `mis_code` field gives 400); mocked "MT-05: Subjects have no MIS code field…"; real stack admin phase (7 Subjects created without MIS, legacy column NULL) |
+| 2 | That Subject in a Curriculum | `test_a_subject_without_mis_code_is_reused_by_curricula_and_stays_editable`; real stack curriculum phase |
+| 3 | Different sections, different codes | `test_each_class_has_its_own_mis_code_across_sections_and_school_years` (GT61 / GT81); real stack CC 101 = `010021` (1A), `010031` (1B), `0aB-41` (1C) |
+| 4 | Same Subject and Instructor later with a new code | Same test: 2027–2028 BSIT-1A GT85 |
+| 5 | Previous year's code unchanged | Same test; real stack: the closed first semester's 14 class codes are identical after the second semester's class (`010026`) was created |
+| 6 | Instructor replacement keeps the code | `test_replacing_the_instructor_keeps_the_class_mis_code`; real stack reassign phase (`010021` kept, two assignment rows, signed decisions untouched) |
+| 7 | Leading zeros and letter case | Real stack ` 0aB-41 ` stored as `0aB-41`, correction to `0Lb-43`; mocked `0GT60`, `gT-062`, `0gT-62` |
+| 8 | Invalid duplicates prevented | Client: batch duplicate (any case); server: `010021` reused in 1B refused (nothing assigned), API `0AB-41` refused as `mis_code_exists`; concurrency tests `test_two_sections_racing_for_one_mis_code_record_it_once`, `test_concurrent_mis_code_corrections_record_exactly_one_code` |
+| 9 | Regular Student retrieves class codes | Real stack Regular step 3 shows `010021`–`010025` (1A) and not 1B's codes; participation subjects reference those classes |
+| 10 | Irregular Student selects actual classes | Real stack: `010021`, `010032`, `010024`, `010035`, `010033` across 1A/1B; other classes of a chosen Subject disabled ("Subject already chosen") |
+| 11 | Finalized enrollment and clearance references preserved | `test_a_class_selected_by_a_student_keeps_its_mis_code`; real stack `mis_code_locked` and no Correct action after selection; migration test snapshot of participation, clearance and fee rows |
+| 12 | Atomic enrollment, clearance and fee | Real stack injected failure rolled back, then 2 participations, 2 clearances (5 + 2 requirements each) and 2 PHP 1,500.00 obligations; duplicate submission created nothing |
+| 13 | History shows original codes | `test_recorded_mis_codes_shown_in_history_can_never_be_rewritten`; migration test history API shows `0Ab-101`, `010001` |
+| 14 | v2.7 and Access Control operational | Backend full suite; real stack `verify_mt03_v27_live.py`, `verify_mt03_v26_live.py`, `verify_mt03_mt04_live.py` |
+| 15 | DB integrity after migration | `test_academic_migration_0010` (SHOW CREATE TABLE and every other row unchanged, refusal before change, reverse); fresh database → `0010` DBML byte-identical to Full Schema section 8; drift none |
+
+**Live activation (owner-authorized, 4 December 2026; `ctug_workspace`).**
+
+| Step | Result | Exit |
+| --- | --- | --- |
+| Read-only inspection (launcher running), then formal `inspect` at `f3355f3` | 8 inherited, 0 explicit, 0 missing, 0 conflicting; plan exactly `academic.0010`, no SQL | 0, 0 |
+| Stop the verified launcher; fast-forward `ronald` `00139d9` → `f3355f3` | Stopped cleanly, record removed, ports free; checkout clean | 0 |
+| Fresh backup `wf11-mt05-20261204-133529-77d8a455` | 207,686 bytes; 0 integrity violations; no source writes | 0 |
+| Independent restore and rehearsal (disposable `mysqld`) | Restore equal to the baseline; migration, preservation checks and read smoke passed on the first attempt | 0 |
+| Apply `academic.0010` | Applied 13:36:00, verified 13:36:01; identical to the rehearsal; ledger 46; 0 violations | 0 |
+| Restart `Start-CTUG-LAN.ps1 -Local`; read-only `check` | Loopback only; 13 GETs 200; eight codes exact, offerings 2–8 locked, history original | 0 |
+| Read-only operational views | Student Enrollment Verification, history and enrollments show `GT60`–`GT66`; both instructors' class lists; both curricula; current period. All 200 | 0 |
+| Access-control provisioning (verify only) | v2.5, v2.6, v2.7 `VERIFIED`. The MT-03/MT-04 one-time verifier refuses because of an in-app grant made before the window (binding 39, receipt 123); see the Migration Log | 0 (v2.5–v2.7) |
+
+**Not claimed:** Human Approval and LAN acceptance. LAN mode and production remain off. Nothing was pushed.
+
+## 4 December 2026 — Access Control Management simplification and catalogue v2.7 local activation
+
+Commits: `b2cf812`, `afcace3` on `mt03-tsa-ordinary-authority`, merged into `ronald` as `a58a640`, then this record.
+Mutating checks used disposable MySQL (`test_ctug_registration_<16 hex>`) or an independently restored copy;
+`ctug_workspace` received only the six approved v2.7 records (Migration Log, 4 Dec) and read-only checks. The isolated
+v2.7 suites and the real-stack driver use the exact v2.7 policy (`validation_v2_7.policy_as_settings()` with the v2.6
+policy and both appointment gates); the rehearsal smoke and `ctug_workspace` use the launcher's actual LOCAL settings.
+
+| Check | Result | Exit / retries |
+| --- | --- | --- |
+| Backend full suite (161 modules), disposable MySQL | 2,639/2,639 in 1,563.9 s | 0 |
+| Backend focused: v2.7 suite; related Access Control regression; launcher and settings tests | 28/28; 616/616; 17/17 | 0 each |
+| Model/migration drift | None | 0 |
+| Frontend `tsc -b`, ESLint, `npm test`, `vite build` | tsc 0; lint 0; unit 330/330; build 0 | All 0 |
+| Mocked browser `npm run test:registration-ui` files, `--test-concurrency=2`, no backend tests running | 236/237: `design-foundation` ("peso and digits use the same face", a font probe on the public Create Account page) | 1. That file alone: failed again; that test alone, 3 more runs: 2 passed, 1 failed (intermittent). No file it covers changed. Not counted as a complete pass |
+| Mocked browser, Access Control management file | 9/9 | 0 |
+| Real stack `verify_mt03_v27_live.py` (13 phases covering the 12 owner scenarios; real Vite, Django, Edge) | Pass; 19 screenshots in `docs/testing/evidence/2026-12-04-mt03-v27/real-stack/` | 0 |
+| Real stack `verify_academic_onboarding_live.py`, `verify_mt01_mt02_live.py`, `verify_instructor_registration_live.py` | Pass | 0 each |
+| Real stack `verify_mt03_mt04_live.py`, `verify_mt03_v26_live.py` | Pass after aligning their assertions with the v2.7 UI (`afcace3`: protected section, notice and catalogue wording) | First run 1 each (selector timeouts); 0 each after |
+| Window rehearsal on the restored fresh backup (v2.7 provisioning, integrity, readiness, the real Technical Super Admin's authorization matrix, 24-step functional HTTP smoke under the actual LOCAL settings) | Pass | 0 (first attempt) |
+| Live apply on `ctug_workspace` | Identical to the rehearsal (+1 permission, +1 binding, +1 role, +3 receipts); integrity 0 violations; drift clean | 0 |
+| Launcher `-Local -CheckOnly`, then `-Local` | 22 of 22 LOCAL features, including `mt03.ordinary_management_v27`; servers on 127.0.0.1 only | 0 |
+| Read-only live smoke (no sign-in, no writes) | 16 anonymous probes: Access Control reads 401, writes 403, signing routes 404; provisioning VERIFIED ×4; readiness clean; insert/update/delete counters unchanged | 0 |
+
+**Product code** did not change after `b2cf812`. The browser failure touches no Access Control code path.
+
+**Pending, not claimed:** Human Approval; independent review of catalogue v2.1–v2.7, including the local D-100
+simplification; physical campus LAN acceptance. LAN mode and production remain off.
+
+## 4 December 2026 — MT-03 final functional completion and catalogue v2.6 local activation
+
+Commits: `ef90045`, `4562f20`, `7c43cba`, `4be4908`, `7304978` on `mt03-final-completion`, merged into `ronald` as
+`74c1f49`, then this record. Mutating checks used disposable MySQL (`test_ctug_registration_<16 hex>`) or an
+independently restored copy; `ctug_workspace` received only the authorized v2.6 provisioning (Migration Log, 4 Dec) and
+read-only checks. The isolated suites use the exact v2.6 policy (`validation_v2_6.policy_as_settings()`); the
+rehearsal smoke and `ctug_workspace` use the launcher's actual LOCAL settings with that policy.
+
+| Check | Result | Exit / retries |
+| --- | --- | --- |
+| Backend full suite (before the owner record), disposable MySQL | 2,656/2,656 in 1,173.1 s | 0. An earlier run had 1 failure (a `test_mutations` assertion expecting the service-wide scope; the per-code scope is intended); fixed in the test |
+| Backend focused after recording the owner authorization (v2.6, launcher features, activation, v2.5, readiness, mutations, management; framework governance and WF-03.01 suites) | 127/127 and 153/153 | 0. The first focused run had 3 failures: tests asserting the pre-approval state; they now patch the record away |
+| Model/migration drift | None | 0 |
+| Frontend `tsc -b`, ESLint, `npm test`, `vite build` | tsc 0; lint 0; unit 324/324; build 0 | All 0 |
+| Mocked browser `npm run test:registration-ui` (default concurrency 7) | 220/237; 17 failures, all the first `page.goto` timing out at 30 s (each file starts its own Vite server) | 1. Earlier full run during heavy load: 216/237; its 21 failing tests passed alone (4/4, 16/16, 3/3) |
+| Mocked browser, same files, `--test-concurrency=2`, no backend tests running | 235/237: `design-foundation` (a font-face probe ran before the web font loaded) and `role-assignments` (a navigation reset the page during an evaluation) | 1; both files re-run alone: 2/2 and 6/6 (0) |
+| Real stack `verify_mt03_v26_live.py` (10 steps, real Vite, Django, Edge; v2.6 policy) | Pass (45.1 s on `ronald`); 12 screenshots in `docs/testing/evidence/2026-12-03-mt03-final/real-stack/` | 0 |
+| Real stack `verify_mt03_mt04_live.py`, `verify_mt01_mt02_live.py`, `verify_academic_onboarding_live.py`, `verify_instructor_registration_live.py` (run on `4be4908`, before the owner record) | Pass | 0 each |
+| Window rehearsal on the restored fresh backup (v2.6 provisioning, integrity, readiness, the real Technical Super Admin's authorization matrix, 23-step functional HTTP smoke under the actual LOCAL settings) | Pass | Attempts 1–2 stopped in the new smoke at its own status lists (the server refused with 409 `not_custom` and 404 for an ineligible account); both are refusals; attempt 3 passed. Each attempt used a new disposable restore |
+| Live apply on `ctug_workspace` | Identical to the rehearsal (+1 permission, +1 binding, +2 receipts); integrity 0 violations; drift clean | 0 |
+| Launcher `-Local -CheckOnly`, then `-Local` | 21 of 21 LOCAL features, including `mt03.ordinary_delegation_v26` | 0 |
+| Read-only live smoke (no sign-in, no writes) | Anonymous Access Control APIs 401, anonymous write 403, signing routes 404; provisioning VERIFIED ×3; readiness clean; real Technical Super Admin authorized as in the matrix; insert/update/delete counters unchanged | 0 |
+
+**Product code** did not change after `7304978`. The browser timeouts touch no Access Control code path and pass in
+isolation.
+
+**Pending, not claimed:** Human Approval; independent review of catalogue v2.1–v2.6; physical campus LAN acceptance.
+LAN mode and production remain off.
+
+## 3 December 2026 — Final UI/UX (UI-11, UI-12) and MT-03/MT-04 local activation
+
+Commits on `ronald`: `02754a6` (UI-11/UI-12), `086ed0d` (merge of `mt03-mt04-activation`: R1 fail-closed launcher
+prerequisites and catalogue v2.5 custom-role delegation), then this record. Mutating checks used disposable MySQL
+(`test_ctug_registration_<16 hex>`) or an independently restored copy; `ctug_workspace` received only the authorized
+migrations and provisioning (Migration Log, 3 Dec) and read-only smoke checks. Delegation policies differ by
+context: the isolated suites and `verify_mt03_mt04_live.py` use **test-only** policies (`ISOLATED` and focused
+fixtures); the rehearsal smoke and `ctug_workspace` use the **actual local v2.5 policy** (custom roles only, one code).
+
+| Check | Result | Exit / retries |
+| --- | --- | --- |
+| Frontend before the merge (UI-12): `tsc -b`, ESLint, `npm test`, mocked browser, `vite build` | tsc 0; lint 0; unit 323/323; browser 237/237; build 0 (entry 339.94 kB, gzip 102.69) | All 0; no retries |
+| Backend focused after the merge (R1, activation, readiness, v2.5) | 37/37 | 0 |
+| Backend full suite, 161 modules, disposable MySQL | 2,639 run in 1,392.6 s: 2,638 passed, 1 error | 1. The error was the harness: `scripts.test_registration_review_profile` imports its sibling script by plain name and cannot load as a package module; run from `backend/scripts` as written it passes 10/10 |
+| Model/migration drift | None | 0 |
+| Frontend after the merge: tsc, ESLint, unit, build, `npm ls --all` | tsc 0; lint 0; unit 323/323; build 0 with byte-identical bundle hashes (the merge changed no frontend file); dependency tree valid | All 0 |
+| Mocked browser after the merge | 235/237; the two failures were the first `page.goto` of `applicant-detail-errors` and `applicant-rejection-errors` timing out at 30 s while the full backend suite ran concurrently | 1; re-run of both files alone 19/19 (0) |
+| Real stack `verify_mt03_mt04_live.py` (six phases) | Pass, 13 screenshots in `docs/testing/evidence/2026-12-03-final-mt03-mt04/real-stack/` | Attempts 1–2 failed in the driver (stale non-exact tablist name now also matching the UI-09 module navigation; no wait for the lazily loaded panel); fixed in the driver; attempt 3 passed (73.4 s); attempt 4 passed (48.7 s) after capturing evidence with reduced motion |
+| Real stack `verify_mt01_mt02_live.py` (six phases) | Pass (61.3 s) | 0, first attempt |
+| Real stack `verify_academic_onboarding_live.py` (six phases) | Pass (92.4 s) | Attempts 1–2 failed on a stale assertion counting every tab on the page (UI-09 adds the module navigation and sibling features); fixed in the driver; attempt 3 passed |
+| Real stack `verify_instructor_registration_live.py` | Pass (13.1 s) | Attempt 1 failed on a stale pending-row field set (D-32 as amended 24 Nov adds `full_name`, `email`, `email_verified`, already asserted by the unit suites); aligned; attempt 2 passed |
+| Window rehearsal on the restored fresh backup (migrations, both provisionings, integrity, readiness, real-stack smoke under the actual LOCAL settings and v2.5 policy) | Pass | Attempts 1–2 stopped in the new smoke script (nonexistent `Permission.is_active` filter; non-exact tablist match); product code unchanged; attempt 3 passed. Each attempt used a new disposable restore |
+| Live apply on `ctug_workspace` | Identical to the rehearsal; integrity 0 violations; drift clean | 0 |
+| Read-only live smoke (no sign-in, no writes) | Anonymous module and signature APIs 401; signing routes 404; provisioning VERIFIED ×2; readiness clean; effective access correct; new tables empty; global insert/update/delete counters unchanged | 0 (one probe retry: the root page needs `Accept: text/html`) |
+
+**Product code** did not change after `02754a6` except by the reviewed merge. The driver fixes above touch test
+drivers only (`mt03-mt04-live.mjs`, `academic-onboarding-live.mjs`, `verify_instructor_registration_live.py`).
+
+**Screenshots.** The full-page captures re-run the sidebar width transition (UI-08); a viewport capture and the
+mocked shell probe measured the sidebar at 252 px at 900–1450 px heights, so this affects captures only. Evidence is
+taken with reduced motion. The fixed header appears where the viewport ended, as in full-page captures generally.
+
+**Pending, not claimed:** Human Approval; independent review of catalogue v2.1–v2.5; physical campus LAN acceptance
+(AUDIT A-27). LAN mode and production remain off.
+
+## 2 December 2026 — MT-03 Access Control Management and MT-04 signatures
+
+The starting point was `ronald` at `fa46cb1b0f4b4429f2389d10df833aaec3c60bc0`. The code is in two local commits:
+`6ad8d03` (MT-03) and `72a9eb8` (MT-04). Every database-backed check used a disposable
+`test_ctug_registration_<16 hex>` database, and no SMTP was used. `ctug_workspace` was only read, in one read-only
+inspection. No migration was applied there, no permission was provisioned there, and no account role changed.
+
+**Implemented** (local; every switch default-off; routes only in the isolated review URLconfs, except the account's own
+signature routes, which are in `config.urls` behind `WORKSPACE_SIGNATURES_ENABLED`):
+- **MT-03.** One Access control management item with five mini-features and sub-tabs, custom roles, custom-role
+  assignment, the revised Role permissions view, fixed audit reasons on every write, and the read-only Permission
+  catalogue. It includes the pinned catalogue v2.4 delta for `access_control.roles.custom.manage` and a local-only
+  provisioning command.
+- **MT-04.** "My signature" (draw, upload, preview, save, replace, deactivate, history) on two new tables, plus a
+  reusable signing service and the `clearance_requirement_signoffs` table.
+
+**Awaiting provisioning or WF-06:**
+- On `ctug_workspace`: migrations `signatures.0001` and `clearance.0002` are not applied. The provisioning command
+  has not run, so neither `access_control.roles.custom.manage` nor `clearance.signatures.self.manage` is bound there.
+  Both need separate owner approval.
+- Catalogue v2.4 independent review is OPEN.
+- The WF-06.03 signing endpoint and screen do not exist yet.
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Read-only inspection of `ctug_workspace` (before implementation) | 25 permissions; `clearance.signatures.self.manage` absent; no signature tables. Roles: Student 2, Instructor 2, Treasurer 0, Admin 2, Technical Super Admin 1. The six `access_control` codes are bound to Technical Super Admin only; no account overrides | 0 |
+| Full Django regression (155 modules: every `apps/*/test_*.py`, `apps/*/tests.py` and `config/test_*.py`) | **2,559 of 2,559** on `test_ctug_registration_7fe91dd825cce8de` in 1,214.807 s, first run | 0 |
+| MT-03 backend (`apps.access_control.test_mt03_access_control_management`, new) | 15 of 15 | 0 |
+| MT-04 backend (`apps.signatures.test_mt04_signatures`, new) | 9 of 9 | 0 |
+| MT-04 migrations, fresh and populated MySQL (`apps.signatures.test_mt04_migrations`, new) | 2 of 2 (focused run of the three suites: 26 of 26 on `test_ctug_registration_dd47cd69fff6d985`) | 0 |
+| Schema reconciliation (now also the `signatures` app) | 2 of 2; Full Schema section 8 regenerated from it | 0 |
+| Model/migration drift (`isolated_check.py --drift`) | None | 0 |
+| Frontend unit tests (`npm test`) | **320 of 320** | 0 |
+| Mocked browser regression (`--test-concurrency=2`, headless Edge) | **220 of 220**, first run, 417 s | 0 |
+| TypeScript (`tsc -b --pretty false`) | No errors | 0 |
+| ESLint (`npm run lint`) | 0 errors, 0 warnings | 0 |
+| Production build (`npm run build`) | Built. Main chunk 642.21 kB (165.06 kB gzip); Vite's existing 500 kB chunk-size warning applies | 0 |
+| Existing real-stack acceptance (`verify_academic_onboarding_live.py`) | 1 of 1 on `test_ctug_registration_d9c38e263e1a948d` in 154.332 s; six phases exited 0 | 0 |
+| Existing real-stack acceptance (`verify_mt01_mt02_live.py`) | 1 of 1 on `test_ctug_registration_d5818eeddf19b6c8` in 92.877 s; six phases exited 0 | 0 |
+| MT-03/MT-04 real-stack acceptance (`verify_mt03_mt04_live.py`, new), final run | 1 of 1 on `test_ctug_registration_4f2c2927f07b5ded` in 94.250 s; six phases exited 0 | 0 |
+| MT-03/MT-04 real-stack, development attempts | The first two attempts failed in the new driver before or after the browser phases (a duplicated `ROOT_URLCONF` keyword; seeding with role context on). The third failed one driver assertion that checked the custom-role holder's refusal after the requirement was already signed (`already_decided`); the check moved before signing. Product code did not change between attempts. The fourth attempt (`test_ctug_registration_828887c9f07313d1`) and the final run passed | 1, 1, 1, 0 |
+| MT-03 commit on its own (worktree at `6ad8d03`) | TypeScript and ESLint clean; unit 316 of 316; `config.test_dev_features` 8 of 8 | 0 |
+
+**Environment note.** During the standalone check of the MT-03 commit, removing a temporary worktree followed its
+`node_modules` junction and deleted packages from `frontend/node_modules`. `npm install` restored them: all 173
+packages match `package-lock.json`, which, like `package.json`, is unchanged. The production bundle hash is identical
+before and after. The frontend unit, TypeScript, ESLint, build and browser results above were all taken after the
+restoration.
+
+**MT-03 coverage.**
+- **Roles.** A custom role is created with no permissions, listed with assigned and permission counts, and audited
+  with its reason. Duplicates (ignoring case, spaces and punctuation) and reserved or system-like names are refused.
+  System roles are never edited. Rename is refused while the role is referenced. Activation and deactivation advance
+  the holders' session revocation. Nothing is ever deleted.
+- **Assignment.** Only Student or Instructor holders are eligible. Admin, Technical Super Admin (dormant included),
+  the actor and accounts without a base role are refused. Expected-state conflicts are detected. Only a composite
+  Technical Super Admin with the exact code may assign or revoke; School Admin, Student and anonymous requests are
+  refused through the direct API.
+- **Permission boundary.** A custom role may hold only ORD codes that the v2.4 catalogue default-binds to Student or
+  Instructor. Governance and other codes are refused in role permissions, Grants and restrictions, including by
+  direct API. An Explicit Deny beats a custom-role Grant.
+- **Catalogue v2.4.** Pins, chain validation and the refused independent approval.
+- **Provisioning.** Refusals, idempotence and the outside-scope invariant.
+- **Route surface.** Isolated URLconfs only; refusal while the protected executor is enabled.
+- **Frontend.** One sidebar item, five tabs, sub-tabs and legacy links. Required fixed reasons, fixed refusal copy and
+  the uncertain-outcome pause. Grouped role permissions with protection markers. The read-only catalogue. AA contrast
+  and no overflow at 360–1440 px in three themes.
+
+**MT-04 coverage.**
+- **PNG validator.** All five filters. Refuses a JPEG body, oversize, a bad CRC, metadata chunks, 16-bit, interlace,
+  out-of-range dimensions, an empty image, a filled image and a decompression bomb.
+- **Versions.** Create, replace and deactivate keep exact versions and audit rows. Stale expected versions are
+  refused (409 `state_changed`).
+- **Ownership.** Another account's image is 404. Authorization uses the permission, never a role name: a custom role
+  works, and an Explicit Deny wins. The image response is `no-store`, `nosniff`, sandboxed and same-origin.
+- **Signing.** Refused without confirmation, signature, assignment as signatory or authority, or with the switch off.
+  A resolved signatory signs once (`already_decided` afterwards). The sign-off binds the exact version and SHA-256,
+  and a later replacement leaves it unchanged. A used version cannot be deleted (PROTECT). The role context is
+  recorded and enforced.
+- **Concurrency.** Three simultaneous saves leave exactly one active version. Signing racing a replacement binds a
+  consistent, preserved version.
+- **Migrations.** See the Migration Log.
+- **Frontend.** The menu item depends on the exact code. Drawing (pointer) and JPEG upload are re-encoded to a PNG
+  whose chunks the server accepts. Exact request bodies, fixed refusal copy, history, deactivation, and AA contrast at
+  360–1440 px in three themes with white signature paper.
+
+**Real-stack phases** (`verify_mt03_mt04_live.py`; real Django with the isolated review URLconf, real Vite, headless
+Edge, disposable MySQL; specification steps in brackets):
+1. **tsa [1–5].**
+   - A composite Technical Super Admin signs in and switches to that role. The sidebar has one Access control
+     management item and the five tabs, each loading real data.
+   - Creates "Library Clerk" through the UI with a reason. Direct API: a near-duplicate name gives 409
+     `role_exists`, and "School-Admin" gives 409 `reserved_name`.
+   - Grants `clearance.signatures.self.manage` to the role. Governance codes are read only, and a direct governance
+     grant is refused.
+   - Assigns the role to a Student account through Custom roles (table CTU-G ID, Full Name, Assigned Roles, Status,
+     Actions). A repeat assignment is refused (409).
+   - The WF-03.05 inspector reports exactly `clearance.signatures.self.manage` as effective for that role.
+   - Database: only that binding; the assignment exists; the member's sessions ended; audit rows use fixed reasons.
+2. **member [6–8].**
+   - As Student, `signatures/me/` is 403. In the Library Clerk context, "My signature" appears in the account menu.
+   - Draws and saves (v1), then uploads a JPEG and replaces it (v2). History shows both versions.
+   - The v1 image is 200 `image/png`, `no-store`, sandbox CSP. MT-03 APIs are 403.
+   - Database: versions (1, drawn, inactive) and (2, uploaded, active); the stored bytes hash to their SHA-256;
+     audit is created then replaced.
+3. **instructor-save / instructor-replace [8, 10].**
+   - The assigned Instructor saves a signature. Another account's image is 404, and no HTTP signing route exists
+     (404/405).
+   - The driver signs the subject requirement through the service with the Instructor role scope.
+   - The Instructor then replaces the signature. The sign-off still references v1 with its SHA-256, the v1 bytes are
+     unchanged, and the acting role is Instructor.
+4. **tsa-deny [9].** Through Account overrides → Deny and revoke, with reason `policy_enforcement`, the Technical
+   Super Admin denies `clearance.signatures.self.manage` to the member.
+5. **denied [9].**
+   - In the Library Clerk context the menu item is gone, the page shows "This section is unavailable", and the API
+     is 403 for read and deactivate. No signature was changed or deleted.
+   - A School Admin cannot open Access control management (UI), and its API is 403.
+   - Anonymous requests get 401.
+6. **Signing boundaries [10]** (service): `already_decided`, `signatory_unresolved` (Treasurer fee),
+   `not_found`, `not_enabled` (switch off) and `not_signatory` (custom-role holder with an active signature).
+
+| Screenshot | Shows |
+| --- | --- |
+| [Roles](evidence/2026-12-02-mt03-mt04/real-stack/mt03-01-roles.jpg) | Five mini-features; system roles protected |
+| [Role assignments](evidence/2026-12-02-mt03-mt04/real-stack/mt03-02-role-assignments.jpg) | Sub-tabs School Admin and Custom roles |
+| [Role permissions](evidence/2026-12-02-mt03-mt04/real-stack/mt03-03-role-permissions.jpg) | Searchable role selector, service grouping |
+| [Account overrides](evidence/2026-12-02-mt03-mt04/real-stack/mt03-04-account-overrides.jpg) | Allow (Grant) and Deny and revoke |
+| [Permission catalogue](evidence/2026-12-02-mt03-mt04/real-stack/mt03-05-permission-catalogue.jpg) | Read-only catalogue v2.4 with protection and associated roles |
+| [Custom role created](evidence/2026-12-02-mt03-mt04/real-stack/mt03-06-custom-role-created.jpg) | Library Clerk created with no permissions |
+| [Permission granted](evidence/2026-12-02-mt03-mt04/real-stack/mt03-07-permission-granted.jpg) | One eligible permission granted; governance codes protected |
+| [Custom role assigned](evidence/2026-12-02-mt03-mt04/real-stack/mt03-08-custom-role-assigned.jpg) | Assignment table and confirmation |
+| [Explicit Deny](evidence/2026-12-02-mt03-mt04/real-stack/mt03-09-explicit-deny.jpg) | Deny recorded for the member |
+| [Signature saved](evidence/2026-12-02-mt03-mt04/real-stack/mt04-01-signature-saved.jpg) | First version saved under the custom role |
+| [Replaced with history](evidence/2026-12-02-mt03-mt04/real-stack/mt04-02-signature-replaced-history.jpg) | v2 active, v1 kept |
+| [Signer replaced after approval](evidence/2026-12-02-mt03-mt04/real-stack/mt04-03-signer-replaced-after-approval.jpg) | The approval keeps v1 |
+| [Denied](evidence/2026-12-02-mt03-mt04/real-stack/mt04-04-denied.jpg) | Explicit Deny wins over the custom role |
+
+**Changed expectations** (existing tests updated for the single Access control management item):
+- `wf03-six-subflow-wiring`: WF-03.01–03.04 are tabs with legacy links.
+- `role-assignment` and `role-permissions`: the navigation item became `access-control`.
+- `account-grants`: the Allow sub-tab is gated.
+- `dashboard-navigation`: the v2.4 code is a catalogue code.
+- `dashboard-shell-errors`: the Soon link is "Access control management".
+- `role-assignments-errors`: the embedded heading is "School Admin assignments".
+- `role-context-permissions-errors`: the role selector is a searchable select.
+
+### Commands
+
+From the repository root:
+
+```powershell
+& $python .local/final-maintenance/isolated_check.py --drift
+& $python .local/final-maintenance/isolated_check.py manage.py test @modules --noinput
+& $python .local/final-maintenance/isolated_check.py scripts/verify_academic_onboarding_live.py
+& $python .local/final-maintenance/isolated_check.py scripts/verify_mt01_mt02_live.py
+& $python .local/final-maintenance/isolated_check.py scripts/verify_mt03_mt04_live.py (Join-Path (Get-Location) 'docs/testing/evidence/2026-12-02-mt03-mt04/real-stack')
+```
+
+From `frontend`: `npm.cmd test`, `node --test --test-concurrency=2 tests/browser/*-errors.test.mjs`,
+`.\node_modules\.bin\tsc.cmd -b --pretty false`, `npm.cmd run lint`, `npm.cmd run build`.
+
+## 2 December 2026 — MT-01 and MT-02 final corrections (MIS Code policy, Finance compatibility)
+
+The starting point was `ronald` at `9e49ffba668a05c63657e9b97536084cff0f9562`. There was no schema change and no
+migration, and `ctug_workspace` was not accessed. Every database-backed check used a disposable
+`test_ctug_registration_<16 hex>` database.
+
+**Changes.**
+- **MIS Code policy.** A Subject MIS code is optional at creation and may be entered once when missing. A recorded
+  code is never changed or removed (`mis_code_immutable`, HTTP 409). The check runs under the row lock after the
+  version check, with an UPDATE conditional on the stored code. The Subject form shows a recorded code read only
+  and never resends it.
+- **Finance.** `semesterFeesApi.ts` recognizes the AC-V04 `Deactivated` status (display only).
+- **Owner decisions** on the Verified status, the shared Enrollment verification label and administrator account
+  visibility are recorded in the Workflow Catalogue and SRS. They needed no code change.
+
+| Check | Result | Exit |
+| --- | --- | --- |
+| Focused backend: academic configuration (services, HTTP, concurrency), enrollment history, onboarding (services, HTTP, concurrency), readiness, instructor access, dashboard boundary, WF-11 HTTP, MT-02 directory, account status, history and dashboard integration, semester fees | 230 of 231 on `test_ctug_registration_53b294797bed3172`. `test_mis_identity_is_the_subject_code_without_semester_conflicts` expected a Subject MIS-code edit to change its classes. It now expects `mis_code_immutable`, with both class codes unchanged (`CHANGED EXPECTATION`). That module then passed 48 of 48. | 1, then 0 |
+| Full Django regression | **2,533 of 2,533** on `test_ctug_registration_f1e92aa12e56575e` in 2,422.397 s (first run of the final tree) | 0 |
+| Model/migration drift | None | 0 |
+| Frontend unit tests (`npm test`) | 307 of 307 | 0 |
+| Mocked browser regression, first run | 205 of 206. The "Irregular" onboarding test read the Step 4 page text before the review data loaded (passes 3 of 3 alone). The Regular and Irregular Step 4 reads now wait for the review table; assertions are unchanged. | 1 |
+| Mocked browser regression, rerun | **206 of 206** | 0 |
+| TypeScript, ESLint | No errors; 0 errors and 0 warnings | 0 |
+| Production build | Built. The main chunk is 550.94 kB (145.17 kB gzip). | 0 |
+| Real-stack acceptance (`verify_academic_onboarding_live.py`) | 1 of 1 on `test_ctug_registration_16c8d1728780f23a`; all six phases exited 0 | 0 |
+| MT-01/MT-02 real-stack acceptance (`verify_mt01_mt02_live.py`) | 1 of 1 on `test_ctug_registration_95e9b89d5bdf5396`; all six phases exited 0 | 0 |
+
+**Coverage.**
+- **Initial assignment.**
+  - A Subject created without a code receives one later; the input is trimmed and case preserved.
+  - The audit records `None` to the new code.
+  - Blank input on a Subject without a code is `no_change`.
+- **Immutability.** Changing case, changing the value, `None`, `""` and Unicode-space input are all refused for both
+  referenced and unreferenced Subjects, including a code recorded at creation. Other policy cases:
+  - A refusal also rejects other fields sent with it; nothing is saved.
+  - Resending the same code is accepted, and other permitted fields stay editable.
+  - A referenced Subject still refuses definition edits and deletion (`in_use`); an unreferenced one can still be
+    deleted.
+- **Concurrency (MySQL threads).**
+  - Three administrators entering a missing code at once: exactly one is recorded and the others get
+    `stale_version`, with one audit row.
+  - Concurrent change and removal attempts on a recorded code are refused, and the code never moves.
+- **HTTP.** 409 `mis_code_immutable` for change, removal and resend with other fields; initial entry and later title
+  edits succeed.
+- **Historical integrity.** After finalization, change and removal of a referenced Subject's code are refused. The
+  Student's School Year history is byte-identical (MIS codes `010002`, `010001`), and no current class record
+  received a frozen code.
+- **Historical class codes.** The historical code `H-0001` and UNIQUE(semester, mis_code) are preserved.
+- **Required valid codes.** Assignments and Enrollment Verification still require valid codes (`mis_code_missing`
+  tests unchanged and passing).
+- **Frontend.** The fixed refusal copy, the form's no-resend rule, and the browser flow: a recorded code is disabled
+  with its hint and title edits send no `mis_code`; a missing code is entered once, then disabled.
+- **Real stack.** CC 103's recorded `010026` is read only in the UI. GE 00's missing code was entered once (`00aB-12`)
+  and an API rewrite was refused with 409. The database check confirms both codes.
+- **Finance.** A `Deactivated` semester parses and displays; unknown statuses are still refused. The 24 semester fee
+  backend tests are unchanged.
+- **Authorization.** MT-01 and MT-02 authorization tests are unchanged and passing (Student context only, own
+  records, School Admin directory boundaries, administrator accounts hidden).
+
+**Changed expectations** (marked in the tests):
+- The two tests that expected Subject MIS-code edits to succeed now expect refusals.
+- The mocked browser scenario and the real-stack script now verify the read-only field and initial entry.
+
+**Superseded limitation:** the MT-01 entry below listed later Subject MIS-code edits as able to change historical MIS
+codes. That is no longer possible.
 
 ## 2 December 2026 — MT-01 Enrollment Verification and MT-02 Account Directory
 

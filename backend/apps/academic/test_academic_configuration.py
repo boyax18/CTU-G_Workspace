@@ -76,23 +76,22 @@ def add_class(w, p, semester_id, subject="MATH 101", mis_code="10024"):
     """Fixture for suites that only need ONE valid class record (activation prerequisites, fees, catalogue).
 
     AC-V03: there is no standalone offering service any more; Instructor Subject Assignments create class
-    records (covered by SubjectAssignmentTests). This stores the same row those services would create,
-    with the class MIS code on the Subject (AC-V05), without needing an instructor."""
+    records (covered by SubjectAssignmentTests). This stores the same row those services would create, with
+    the class's own MIS code (MT-05), without needing an instructor."""
     entry = CurriculumSubject.objects.select_related("subject").get(pk=p["entries"][subject])
-    Subject.objects.filter(pk=entry.subject_id).update(mis_code=mis_code)
     return SubjectOffering.objects.create(semester_id=semester_id, section_id=p["section"]["section_id"],
-                                          curriculum_subject=entry, subject_id=entry.subject_id, mis_code=None,
+                                          curriculum_subject=entry, subject_id=entry.subject_id, mis_code=mis_code,
                                           created_by=w.admin)
 
 
 def assign_class(w, semester_id, section_id, subject_id, mis_code="10024", instructor=None):
-    """The revised workflow (AC-V05): give the Subject a MIS code if it has none, then assign it to the class
-    section through Instructor Subject Assignments, which creates the internal class record."""
-    Subject.objects.filter(pk=subject_id, mis_code__isnull=True).update(mis_code=mis_code)
+    """The revised workflow (MT-05): assign the Subject to the class section through Instructor Subject
+    Assignments with the MIS code of that class, which creates the internal class record."""
     semester = Semester.objects.get(pk=semester_id)
     return teaching.assign_subjects(actor=w.admin, instructor_account_id=(instructor or w.instructor).pk,
                                     school_year_id=semester.school_year_id, semester_id=semester_id,
-                                    section_id=section_id, subject_ids=[subject_id])["results"][0]
+                                    section_id=section_id,
+                                    subjects=[{"subject_id": subject_id, "mis_code": mis_code}])["results"][0]
 
 
 class Base(TestCase):
@@ -190,11 +189,11 @@ class SubjectTests(Base):
         for payload in (lecture, lab, none):
             for retired in ("classification", "lecture_units", "lab_units"):
                 self.assertNotIn(retired, payload)
-            self.assertIsNone(payload["mis_code"])  # optional subject identifier
+            self.assertNotIn("mis_code", payload)  # MT-05: the MIS code belongs to the class, never the Subject
         # NULL (not recorded) and 0.0 (recorded zero) stay distinct in MySQL.
         self.assertEqual(list(Subject.objects.filter(code__in=["NSTP 1", "GE 10"]).order_by("code").values_list("units", flat=True)),
                          [Decimal("0.0"), None])
-        for retired in ({"lecture_units": 3}, {"lab_units": 1}):
+        for retired in ({"lecture_units": 3}, {"lab_units": 1}, {"mis_code": "010001"}):
             with self.subTest(retired=retired), self.assertRaises(TypeError):
                 cfg.create_subject(actor=self.w.admin, code="GE 98", title="T", **retired)
         with self.assertRaises(IntegrityError), transaction.atomic():  # database CHECK backstop: 0.0-30.0
@@ -276,22 +275,48 @@ class SubjectTests(Base):
         self.assertEqual([s["code"] for s in cfg.list_subjects(actor=self.w.admin, q="laboratory")["results"]], ["IT 102L"])
         self.assertEqual([s["code"] for s in cfg.list_subjects(actor=self.w.admin, q="102")["results"]], ["IT 102", "IT 102L"])
 
-    def test_referenced_subject_mis_edit_is_audited_and_followed_by_its_classes(self):
+    def test_a_subject_has_no_mis_code_and_its_classes_keep_their_own(self):
+        """MT-05: a Subject is reusable (code, title / description, optional units only); the MIS code belongs to
+        each class, so nothing done to the Subject can change a class's code."""
         plan = build_plan(self.w)
         subject_id = plan["math"]["subject_id"]
-        offering = assign_class(self.w, plan["first"], plan["section"]["section_id"], subject_id, mis_code="010021")
-        edited = cfg.update_subject(actor=self.w.admin, subject_id=subject_id, mis_code="00aB-01", expected_version=1)
-        self.assertEqual((edited["mis_code"], edited["version"], edited["units"]), ("00aB-01", 2, "3.0"))
-        self.conflict("in_use", cfg.update_subject, actor=self.w.admin, subject_id=subject_id, expected_version=2,
-                      title="Would alter the definition", mis_code="Could-Not-Save")
-        self.conflict("stale_version", cfg.update_subject, actor=self.w.admin, subject_id=subject_id, expected_version=1,
-                      mis_code="Stale")
-        self.assertEqual(Subject.objects.get(pk=subject_id).mis_code, "00aB-01")
-        # CHANGED EXPECTATION (AC-V05): a class has no MIS code of its own; it shows the Subject's current code.
-        self.assertEqual(cfg.get_offering(actor=self.w.admin, offering_id=offering["offering_id"]),
-                         {**offering, "mis_code": "00aB-01"})
-        audit = AcademicConfigurationAuditLog.objects.get(action="academic.subject.update", entity_id=subject_id)
-        self.assertEqual((audit.old_value["mis_code"], audit.new_value["mis_code"]), ("010021", "00aB-01"))
+        offering = assign_class(self.w, plan["first"], plan["section"]["section_id"], subject_id, mis_code="0aB-021")
+        self.assertEqual(offering["mis_code"], "0aB-021")  # stored exactly: leading zero and letter case kept
+        with self.assertRaises(TypeError):  # the Subject service has no MIS code parameter
+            cfg.update_subject(actor=self.w.admin, subject_id=subject_id, mis_code="099999", expected_version=1)
+        self.conflict("in_use", cfg.update_subject, actor=self.w.admin, subject_id=subject_id, expected_version=1,
+                      title="Would alter the definition")
+        self.conflict("in_use", cfg.delete_subject, actor=self.w.admin, subject_id=subject_id, expected_version=1)
+        row = Subject.objects.get(pk=subject_id)
+        self.assertEqual((row.mis_code, row.version), (None, 1))  # the retired legacy column is never written
+        self.assertEqual(cfg.get_offering(actor=self.w.admin, offering_id=offering["offering_id"]), offering)
+        self.assertEqual(cfg.list_subjects(actor=self.w.admin, q="0aB-021")["results"], [])  # MIS is not a Subject field
+        self.assertNotIn("mis_code", cfg.list_subjects(actor=self.w.admin, q="MATH")["results"][0])
+        self.assertFalse(AcademicConfigurationAuditLog.objects.filter(action="academic.subject.update",
+                                                                      entity_id=subject_id).exists())
+
+    def test_a_subject_without_mis_code_is_reused_by_curricula_and_stays_editable(self):
+        """MT-05 scenarios 1-2: a Subject is created without any MIS code and added to a reusable Curriculum."""
+        made = cfg.create_subject(actor=self.w.admin, code="GE 20", title="Ethics", units=3)
+        self.assertEqual(set(made) & {"mis_code", "classification"}, set())
+        audit = AcademicConfigurationAuditLog.objects.get(action="academic.subject.create", entity_id=made["subject_id"])
+        self.assertNotIn("mis_code", audit.new_value)
+        renamed = cfg.update_subject(actor=self.w.admin, subject_id=made["subject_id"], title="Ethics and Values",
+                                     code="GE 21", units="2.5", expected_version=1)
+        self.assertEqual((renamed["code"], renamed["title"], renamed["units"], renamed["version"]),
+                         ("GE 21", "Ethics and Values", "2.5", 2))
+        self.conflict("no_change", cfg.update_subject, actor=self.w.admin, subject_id=made["subject_id"], title="Ethics and Values",
+                      expected_version=2)
+        course = cfg.create_course(actor=self.w.admin, code="BSIT", name="Information Technology")
+        section = cfg.create_section(actor=self.w.admin, course_id=course["course_id"], year_level=3, section_letter="A")
+        other = cfg.create_subject(actor=self.w.admin, code="GE 22", title="Logic")
+        curriculum = cfg.create_curriculum(actor=self.w.admin, section_id=section["section_id"], label="2026",
+                                           first_term_subject_ids=[made["subject_id"]],
+                                           second_term_subject_ids=[other["subject_id"]])
+        self.assertEqual(sorted((e["subject"]["code"], e["term"]) for e in curriculum["entries"]),
+                         [("GE 21", "first"), ("GE 22", "second")])
+        self.assertTrue(all("mis_code" not in e and "mis_code" not in e["subject"] for e in curriculum["entries"]))
+        self.assertIsNone(Subject.objects.get(pk=made["subject_id"]).mis_code)
 
 
 # ---- Sections -------------------------------------------------------------------------------------
@@ -558,22 +583,33 @@ class CurriculumTests(Base):
 class SubjectAssignmentTests(Base):
     """Subjects are assigned to instructors directly; the internal class records are created by it."""
 
+    MIS = {"math": "010024", "prog": "010021", "prog_lab": "010022"}
+
     def setUp(self):
         self.p = build_plan(self.w)
         self.sid = self.p["section"]["section_id"]
         self.year_id = self.p["year"]["school_year_id"]
-        for key, mis in (("math", "010024"), ("prog", "010021"), ("prog_lab", "010022")):
-            Subject.objects.filter(pk=self.p[key]["subject_id"]).update(mis_code=mis)
+        self.labels = {self.sid: None}
 
     def section(self, letter, year_level=1):
-        return cfg.create_section(actor=self.w.admin, course_id=self.p["course"]["course_id"], year_level=year_level,
+        made = cfg.create_section(actor=self.w.admin, course_id=self.p["course"]["course_id"], year_level=year_level,
                                   section_letter=letter)["section_id"]
+        self.labels[made] = f"{year_level}{letter}"
+        return made
 
-    def assign(self, instructor, *keys, section=None, semester=None, school_year=None):
+    def code(self, key, section=None):
+        """MT-05: every class has its own MIS code; BSIT - 1A uses the base code, another section a suffixed one."""
+        label = self.labels.get(section or self.sid)
+        return self.MIS[key] if label is None else f"{self.MIS[key]}-{label}"
+
+    def assign(self, instructor, *keys, section=None, semester=None, school_year=None, codes=None):
+        codes = codes or {}
         return teaching.assign_subjects(actor=self.w.admin, instructor_account_id=instructor.pk,
                                         school_year_id=school_year or self.year_id,
                                         semester_id=semester or self.p["second"], section_id=section or self.sid,
-                                        subject_ids=[self.p[k]["subject_id"] for k in keys])
+                                        subjects=[{"subject_id": self.p[k]["subject_id"],
+                                                   "mis_code": codes[k] if k in codes else self.code(k, section)}
+                                                  for k in keys])
 
     def table(self, **query):
         return [(r["assignment"]["instructor"]["ctug_id"] if r["assignment"] else None, r["mis_code"], r["subject"]["code"],
@@ -591,11 +627,13 @@ class SubjectAssignmentTests(Base):
                           ("010022", "IT 102L", "Computer Programming 1 Laboratory", "BSIT - 1A", "WF1101-INST1", True)])
         classes = SubjectOffering.objects.filter(semester_id=self.p["second"]).order_by("subject__code")
         self.assertEqual([(c.mis_code, c.curriculum_subject_id) for c in classes],
-                         [(None, self.p["entries"]["IT 102"]), (None, self.p["entries"]["IT 102L"])])  # MIS stays on Subject
+                         [("010021", self.p["entries"]["IT 102"]), ("010022", self.p["entries"]["IT 102L"])])
+        self.assertFalse(Subject.objects.filter(mis_code__isnull=False).exists())  # MT-05: stored on the class only
         actions = list(AcademicConfigurationAuditLog.objects.order_by("pk").values_list("action", flat=True))
         self.assertEqual(actions[-4:], ["academic.offering.create", "academic.teaching.assign"] * 2)
         created = AcademicConfigurationAuditLog.objects.filter(action="academic.offering.create").first()
-        self.assertEqual(created.new_value["source"], "instructor_subject_assignment")
+        self.assertEqual((created.new_value["source"], created.new_value["mis_code"]),
+                         ("instructor_subject_assignment", "010021"))
         self.assertEqual(other_table_counts(), others)  # no clearance, signatory or student record touched
         options = teaching.subject_options(actor=self.w.admin, semester_id=self.p["second"], section_id=self.sid)
         self.assertEqual((options["curriculum"]["label"], options["blocker"]), ("2024 Revised", None))
@@ -607,28 +645,39 @@ class SubjectAssignmentTests(Base):
     def test_any_invalid_subject_refuses_the_whole_batch(self):
         error = self.conflict("not_in_curriculum", self.assign, self.w.instructor, "prog", "math")
         self.assertEqual(error.details, ("MATH 101",))  # a First semester subject in the Second semester
-        outsider = cfg.create_subject(actor=self.w.admin, code="GE 1", title="Outside the plan", mis_code="010099")
+        outsider = cfg.create_subject(actor=self.w.admin, code="GE 1", title="Outside the plan")
         call = dict(actor=self.w.admin, instructor_account_id=self.w.instructor.pk, school_year_id=self.year_id,
                     semester_id=self.p["second"], section_id=self.sid)
         self.conflict("not_in_curriculum", teaching.assign_subjects, **call,
-                      subject_ids=[self.p["prog"]["subject_id"], outsider["subject_id"]])
+                      subjects=[{"subject_id": self.p["prog"]["subject_id"], "mis_code": "010021"},
+                                {"subject_id": outsider["subject_id"], "mis_code": "010099"}])
+        for missing in (None, "", " \u2003 "):  # MT-05: every new class needs its own MIS code
+            with self.subTest(missing=missing):
+                error = self.conflict("mis_code_missing", self.assign, self.w.instructor, "prog", "prog_lab",
+                                      codes={"prog_lab": missing})
+                self.assertEqual(error.details, ("IT 102L",))
+        for bad in ("\uff29\uff34-1", "-GT61", "GT 61", "A" * 21, 61):
+            with self.subTest(bad=bad):
+                self.invalid("mis_code", self.assign, self.w.instructor, "prog", codes={"prog": bad})
+        error = self.conflict("mis_code_exists", self.assign, self.w.instructor, "prog", "prog_lab",
+                              codes={"prog": "GT61", "prog_lab": "gt61"})  # one code for two classes (any case)
+        self.assertEqual(error.details, ("GT61",))
         lab = Subject.objects.filter(pk=self.p["prog_lab"]["subject_id"])
-        lab.update(mis_code=None)
-        error = self.conflict("mis_code_missing", self.assign, self.w.instructor, "prog", "prog_lab")
-        self.assertEqual(error.details, ("IT 102L",))
-        lab.update(mis_code="\uff29\uff34-1")  # a stored value outside the MIS format
-        self.conflict("mis_code_missing", self.assign, self.w.instructor, "prog_lab")
-        lab.update(mis_code="010022", status="Inactive")
+        lab.update(status="Inactive")
         self.conflict("not_available", self.assign, self.w.instructor, "prog", "prog_lab")
         lab.update(status="Active")
         self.conflict("instructor_ineligible", self.assign, self.w.account("WF1101-STUA", "Student"), "prog")
         later = services.create_school_year(actor=self.w.admin, start_year=2027)
         self.conflict("period_mismatch", self.assign, self.w.instructor, "prog", school_year=later["school_year_id"])
-        for bad in ([], [1, 1], ["1"], list(range(1, 32)), None):
-            with self.subTest(subject_ids=bad):
-                self.invalid("subject_ids", teaching.assign_subjects, **call, subject_ids=bad)
+        item = {"subject_id": 1, "mis_code": "A1"}
+        for bad in ([], [1], ["1"], None, {"subject_id": 1, "mis_code": "A1"}, [{"subject_id": 1}],
+                    [{**item, "units": 3}], [{**item, "subject_id": "1"}], [{**item, "subject_id": True}],
+                    [{**item, "subject_id": 0}], [item, {**item, "mis_code": "B1"}],
+                    [{"subject_id": n, "mis_code": f"A{n}"} for n in range(1, 32)]):
+            with self.subTest(subjects=bad):
+                self.invalid("subjects", teaching.assign_subjects, **call, subjects=bad)
         with self.assertRaises(services.AcademicPeriodNotFound):
-            teaching.assign_subjects(**call, subject_ids=[999_999])
+            teaching.assign_subjects(**call, subjects=[{"subject_id": 999_999, "mis_code": "A1"}])
         self.assertEqual((SubjectOffering.objects.count(), TeachingAssignment.objects.count()), (0, 0))  # nothing partial
         self.assertEqual(self.assign(self.w.instructor, "prog", "prog_lab")["assigned"], 2)
 
@@ -638,15 +687,20 @@ class SubjectAssignmentTests(Base):
         self.assign(self.w.instructor2, "prog", "prog_lab", section=b)   # Instructor B, BSIT - 1B
         self.assign(self.w.instructor, "prog", section=c)                # Instructor A also teaches 1C
         error = self.conflict("already_assigned", self.assign, self.w.instructor2, "prog_lab", "prog", section=c)
-        self.assertEqual(error.details, ("010021",))
+        self.assertEqual(error.details, ("010021-1C",))
         self.assertFalse(SubjectOffering.objects.filter(section_id=c, subject_id=self.p["prog_lab"]["subject_id"]).exists())
         self.conflict("already_assigned", self.assign, self.w.instructor, "prog")  # the same class again
         self.assertEqual(self.table(), [
             ("WF1101-INST1", "010021", "IT 102", "Computer Programming 1", "BSIT - 1A"),
             ("WF1101-INST1", "010022", "IT 102L", "Computer Programming 1 Laboratory", "BSIT - 1A"),
-            ("WF1101-INST2", "010021", "IT 102", "Computer Programming 1", "BSIT - 1B"),
-            ("WF1101-INST2", "010022", "IT 102L", "Computer Programming 1 Laboratory", "BSIT - 1B"),
-            ("WF1101-INST1", "010021", "IT 102", "Computer Programming 1", "BSIT - 1C")])
+            ("WF1101-INST2", "010021-1B", "IT 102", "Computer Programming 1", "BSIT - 1B"),
+            ("WF1101-INST2", "010022-1B", "IT 102L", "Computer Programming 1 Laboratory", "BSIT - 1B"),
+            ("WF1101-INST1", "010021-1C", "IT 102", "Computer Programming 1", "BSIT - 1C")])
+        # MT-05: another class of the semester can never reuse a code (compared like the UNIQUE index: any case).
+        d = self.section("D")
+        error = self.conflict("mis_code_exists", self.assign, self.w.instructor2, "prog", section=d,
+                              codes={"prog": "010021-1b"})
+        self.assertEqual(error.details, ("010021-1B",))
         workloads = {r["ctug_id"]: (r["offering_count"], r["subject_count"]) for r in
                      teaching.instructor_workloads(actor=self.w.admin, semester_id=self.p["second"])["results"]}
         self.assertEqual(workloads, {"WF1101-INST1": (3, 2), "WF1101-INST2": (2, 2)})
@@ -666,8 +720,11 @@ class SubjectAssignmentTests(Base):
                                                                 "BSIT - 1A")])
         options = teaching.subject_options(actor=self.w.admin, semester_id=self.p["second"], section_id=self.sid)
         self.assertEqual(options["results"][0]["state"], "available")
-        again = self.assign(self.w.instructor2, "prog")["results"][0]
+        error = self.conflict("mis_code_recorded", self.assign, self.w.instructor2, "prog", codes={"prog": "GT99"})
+        self.assertEqual(error.details, ("IT 102",))  # MT-05: an existing class keeps its recorded code
+        again = self.assign(self.w.instructor2, "prog", codes={"prog": None})["results"][0]  # omitted: reused
         self.assertEqual(again["offering_id"], made["offering_id"])  # the class record is reused, never duplicated
+        self.assertEqual(again["mis_code"], "010021")
         self.assertEqual(SubjectOffering.objects.count(), 1)
         history = teaching.assignment_history(actor=self.w.admin, offering_id=made["offering_id"])["results"]
         self.assertEqual([(h["instructor"]["ctug_id"], h["status"]) for h in history],
@@ -696,26 +753,38 @@ class SubjectAssignmentTests(Base):
         original = CurriculumVersion.objects.get(pk=self.p["curriculum"]["curriculum_id"])
         self.assertEqual(cfg.get_curriculum(actor=self.w.admin, curriculum_id=original.pk)["can_edit"], False)  # in use
 
-    def test_mis_identity_is_the_subject_code_without_semester_conflicts(self):
+    def test_each_class_has_its_own_mis_code_across_sections_and_school_years(self):
+        """MT-05 scenarios 3-5 and 7: one Subject with a different MIS code in every class section and School Year
+        (BSIT - 1A GT61, BSIT - 1B GT81, next year BSIT - 1A GT85); a later year never changes an earlier class,
+        and the code is stored exactly as entered (leading zeros and letter case)."""
         prog = self.p["prog"]["subject_id"]
-        Subject.objects.filter(pk=prog).update(mis_code="0010-ab")
         b = self.section("B")
-        first = self.assign(self.w.instructor, "prog")["results"][0]
-        second = self.assign(self.w.instructor2, "prog", section=b)["results"][0]
-        self.assertEqual((first["mis_code"], second["mis_code"]), ("0010-ab", "0010-ab"))  # zeros and case kept
+        first = self.assign(self.w.instructor, "prog", codes={"prog": "GT61"})["results"][0]
+        second = self.assign(self.w.instructor2, "prog", section=b, codes={"prog": "GT81"})["results"][0]
+        later = services.create_school_year(actor=self.w.admin, start_year=2027)
+        later_second = next(s["semester_id"] for s in later["semesters"] if s["term"] == "second")
+        next_year = self.assign(self.w.instructor, "prog", semester=later_second, school_year=later["school_year_id"],
+                                codes={"prog": "GT85"})["results"][0]
+        self.assertEqual([(r["mis_code"], r["subject"]["code"], r["section"]["name"]) for r in (first, second, next_year)],
+                         [("GT61", "IT 102", "BSIT - 1A"), ("GT81", "IT 102", "BSIT - 1B"), ("GT85", "IT 102", "BSIT - 1A")])
+        self.assertEqual(len({first["offering_id"], second["offering_id"], next_year["offering_id"]}), 3)
+        self.assertEqual(cfg.get_offering(actor=self.w.admin, offering_id=first["offering_id"])["mis_code"], "GT61")
+        self.assertEqual(SubjectOffering.objects.filter(subject_id=prog).count(), 3)  # one Subject, three classes
+        reused = self.assign(self.w.instructor2, "prog_lab", semester=later_second, school_year=later["school_year_id"],
+                             codes={"prog_lab": "GT61"})["results"][0]  # a code of ANOTHER semester may recur
+        self.assertEqual(reused["mis_code"], "GT61")
+        c = self.section("C")
+        exact = self.assign(self.w.instructor, "prog", section=c, codes={"prog": " 0010-aB\u3000"})["results"][0]
+        self.assertEqual((exact["mis_code"], SubjectOffering.objects.get(pk=exact["offering_id"]).mis_code),
+                         ("0010-aB", "0010-aB"))  # trimmed only; zeros and case kept
+        self.assertIsNone(Subject.objects.get(pk=prog).mis_code)
+        self.assertEqual(CurriculumVersion.objects.count(), 1)  # new codes never need a new Curriculum
         with self.assertRaises(IntegrityError), transaction.atomic():  # identity: (semester, section, subject)
             SubjectOffering.objects.create(semester_id=self.p["second"], section_id=self.sid, subject_id=prog,
                                            curriculum_subject_id=self.p["entries"]["IT 102"], created_by=self.w.admin)
-        # A historical class code is preserved and takes precedence; UNIQUE(semester, mis_code) still guards it.
-        SubjectOffering.objects.filter(pk=first["offering_id"]).update(mis_code="H-0001")
-        self.assertEqual(cfg.get_offering(actor=self.w.admin, offering_id=first["offering_id"])["mis_code"], "H-0001")
-        with self.assertRaises(IntegrityError), transaction.atomic():
-            SubjectOffering.objects.filter(pk=second["offering_id"]).update(mis_code="h-0001")
-        # Editing the Subject's MIS code changes the code of classes without one of their own (audited).
-        cfg.update_subject(actor=self.w.admin, subject_id=prog, expected_version=Subject.objects.get(pk=prog).version,
-                           mis_code="0010-AC")
-        self.assertEqual(cfg.get_offering(actor=self.w.admin, offering_id=second["offering_id"])["mis_code"], "0010-AC")
-        self.assertEqual(cfg.get_offering(actor=self.w.admin, offering_id=first["offering_id"])["mis_code"], "H-0001")
+        with self.assertRaises(IntegrityError), transaction.atomic():  # UNIQUE(semester, mis_code), any letter case
+            SubjectOffering.objects.filter(pk=second["offering_id"]).update(mis_code="gt61")
+        self.assertEqual(cfg.get_offering(actor=self.w.admin, offering_id=second["offering_id"])["mis_code"], "GT81")
         with connections["default"].cursor() as cursor:
             cursor.execute("SELECT DATABASE()")
             self.assertEqual(cursor.fetchone()[0], settings.REGISTRATION_TEST_DATABASE)
@@ -738,32 +807,32 @@ class SubjectAssignmentTests(Base):
         teaching.end_assignment(actor=self.w.admin, offering_id=made["offering_id"],
                                 expected_assignment_id=made["assignment"]["assignment_id"], reason_code="schedule_change")
         codes = lambda **q: [(row[1], row[4]) for row in self.table(**q)]  # noqa: E731
-        self.assertEqual(codes(q="010021"), [("010021", "BSIT - 1A"), ("010021", "BSIT - 1B")])
+        self.assertEqual(codes(q="010021"), [("010021", "BSIT - 1A"), ("010021-1B", "BSIT - 1B")])
         self.assertEqual(len(codes(q="\x8501002\u3000")), 3)  # MIS fragment with the identifier's own trim rule
         self.assertEqual(codes(q="IT 102L"), [("010022", "BSIT - 1A")])
         self.assertEqual(codes(q="laboratory"), [("010022", "BSIT - 1A")])
         self.assertEqual(codes(q="WF1101-INST1"), [("010021", "BSIT - 1A"), ("010022", "BSIT - 1A")])
-        self.assertEqual(codes(assignment="unassigned"), [("010021", "BSIT - 1B")])
-        self.assertEqual(codes(section_id=b), [("010021", "BSIT - 1B")])
+        self.assertEqual(codes(assignment="unassigned"), [("010021-1B", "BSIT - 1B")])
+        self.assertEqual(codes(section_id=b), [("010021-1B", "BSIT - 1B")])
         listing = teaching.list_subject_assignments(actor=self.w.admin, semester_id=self.p["second"])
         self.assertEqual(listing["counts"], {"total": 3, "assigned": 2, "unassigned": 1})
         self.invalid("assignment", teaching.list_subject_assignments, actor=self.w.admin, semester_id=self.p["second"],
                      assignment="all")
         option = lambda q: [o["code"] for o in teaching.subject_options(  # noqa: E731
             actor=self.w.admin, semester_id=self.p["second"], section_id=b, q=q)["results"]]
-        self.assertEqual((option("010022"), option("programming 1 lab"), option("it 102")),
-                         (["IT 102L"], ["IT 102L"], ["IT 102", "IT 102L"]))
-        Subject.objects.filter(pk=self.p["prog_lab"]["subject_id"]).update(mis_code=None)
-        lab = teaching.subject_options(actor=self.w.admin, semester_id=self.p["second"], section_id=b)["results"][1]
-        self.assertEqual((lab["state"], lab["problem"]), ("unavailable", "mis_code_missing"))
+        # MT-05: the MIS search matches THIS section's classes only (1A's 010022 is another class).
+        self.assertEqual((option("010021-1b"), option("010022"), option("programming 1 lab"), option("it 102")),
+                         (["IT 102"], [], ["IT 102L"], ["IT 102", "IT 102L"]))
+        rows = teaching.subject_options(actor=self.w.admin, semester_id=self.p["second"], section_id=b)["results"]
+        self.assertEqual([(o["code"], o["state"], o["problem"], o["mis_code"]) for o in rows],
+                         [("IT 102", "available", None, "010021-1B"),  # existing class: its code is reused
+                          ("IT 102L", "available", None, None)])  # no class yet: the code is entered in the batch
         found = teaching.assignment_sections(actor=self.w.admin, q="BSIT - 1B")["results"]
         self.assertEqual([s["section_id"] for s in found], [b])
 
     def test_activation_needs_a_class_with_a_valid_mis_code(self):
         services.update_semester_dates(actor=self.w.admin, semester_id=self.p["first"], start_date="2026-08-10",
                                        end_date="2026-12-18", expected_version=1)
-        math = Subject.objects.filter(pk=self.p["math"]["subject_id"])
-        math.update(mis_code=None)
         legacy = SubjectOffering.objects.create(semester_id=self.p["first"], section_id=self.sid,
                                                 curriculum_subject_id=self.p["entries"]["MATH 101"],
                                                 subject_id=self.p["math"]["subject_id"], created_by=self.w.admin)
@@ -771,11 +840,13 @@ class SubjectAssignmentTests(Base):
         def offerings_check():
             return lifecycle.activation_preview(actor=self.w.admin, semester_id=self.p["first"])["prerequisites"][2]
         self.assertEqual(offerings_check(), {"key": "academic_offerings", "status": "missing", "reason": "no_valid_offerings"})
-        math.update(mis_code="10024")
-        self.assertEqual(offerings_check()["status"], "ready")  # the Subject's code is the class code
+        Subject.objects.filter(pk=self.p["math"]["subject_id"]).update(mis_code="10024")
+        self.assertEqual(offerings_check()["status"], "missing")  # MT-05: a legacy Subject code is never the class's
+        SubjectOffering.objects.filter(pk=legacy.pk).update(mis_code="10024")
+        self.assertEqual(offerings_check()["status"], "ready")  # the class's own code
         SubjectOffering.objects.filter(pk=legacy.pk).update(mis_code="\uff29\uff34-1")
-        self.assertEqual(offerings_check()["status"], "missing")  # a preserved historical code takes precedence
-        SubjectOffering.objects.filter(pk=legacy.pk).update(mis_code=None)
+        self.assertEqual(offerings_check()["status"], "missing")  # outside the MIS format
+        SubjectOffering.objects.filter(pk=legacy.pk).update(mis_code="10024")
         cfg.set_section_status(actor=self.w.admin, section_id=self.sid, status="Inactive", expected_version=1)
         self.assertEqual(offerings_check()["status"], "missing")  # re-validated, never assumed
 
@@ -860,6 +931,48 @@ class TeachingAssignmentTests(Base):
             teaching.end_assignment(actor=self.w.admin, offering_id=self.oid, expected_assignment_id=current["assignment_id"],
                                     reason_code="because")
 
+    def test_replacing_the_instructor_keeps_the_class_mis_code(self):
+        """MT-05 scenario 6: the MIS code belongs to the class, so an instructor replacement never changes it."""
+        first = self.assign(self.w.instructor)
+        second = self.assign(self.w.instructor2, first["assignment"]["assignment_id"])
+        self.assertEqual((first["mis_code"], second["mis_code"]), ("10024", "10024"))
+        self.assertEqual(second["assignment"]["instructor"]["ctug_id"], "WF1101-INST2")
+        self.assertEqual(SubjectOffering.objects.get(pk=self.oid).mis_code, "10024")
+        self.assertFalse(AcademicConfigurationAuditLog.objects.filter(action="academic.offering.mis_code").exists())
+
+    def test_a_class_mis_code_is_entered_or_corrected_only_while_unreferenced(self):
+        """MT-05: ``correct_mis_code`` changes ONE class's code under the semester's uniqueness rule; a stale view,
+        an unchanged or invalid code, a code another class uses and a Closed semester are refused."""
+        payload = cfg.get_offering(actor=self.w.admin, offering_id=self.oid)
+        self.assertEqual((payload["mis_code"], payload["mis_code_editable"]), ("10024", True))
+        call = dict(actor=self.w.admin, offering_id=self.oid)
+        self.conflict("no_change", teaching.correct_mis_code, **call, mis_code=" 10024 ", expected_mis_code="10024")
+        self.conflict("assignment_changed", teaching.correct_mis_code, **call, mis_code="GT61", expected_mis_code="99999")
+        self.conflict("assignment_changed", teaching.correct_mis_code, **call, mis_code="GT61", expected_mis_code=None)
+        for bad in ("GT 61", "-GT61", "", None, 61):
+            with self.subTest(bad=bad):
+                self.invalid("mis_code", teaching.correct_mis_code, **call, mis_code=bad, expected_mis_code="10024")
+        self.invalid("expected_mis_code", teaching.correct_mis_code, **call, mis_code="GT61", expected_mis_code=10024)
+        add_class(self.w, self.p, self.p["first"], subject="IT 102", mis_code="GT70")
+        error = self.conflict("mis_code_exists", teaching.correct_mis_code, **call, mis_code="gt70",
+                              expected_mis_code="10024")
+        self.assertEqual(error.details, ("gt70",))
+        corrected = teaching.correct_mis_code(**call, mis_code=" 0gT-61 ", expected_mis_code="10024")
+        self.assertEqual((corrected["mis_code"], corrected["mis_code_editable"]), ("0gT-61", True))
+        audit = AcademicConfigurationAuditLog.objects.filter(action="academic.offering.mis_code").get()
+        self.assertEqual((audit.entity_id, audit.old_value, audit.new_value),
+                         (self.oid, {"mis_code": "10024"}, {"mis_code": "0gT-61"}))
+        legacy = add_class(self.w, self.p, self.p["first"], subject="IT 102L", mis_code=None)  # a legacy class
+        entered = teaching.correct_mis_code(actor=self.w.admin, offering_id=legacy.pk, mis_code="GT71",
+                                            expected_mis_code=None)
+        self.assertEqual(entered["mis_code"], "GT71")
+        Semester.objects.filter(pk=self.p["first"]).update(status="Closed", activated_at=timezone.now(),
+                                                           closed_at=timezone.now(), start_date="2026-08-10",
+                                                           end_date="2026-12-18")
+        self.assertFalse(cfg.get_offering(actor=self.w.admin, offering_id=self.oid)["mis_code_editable"])
+        self.conflict("period_closed", teaching.correct_mis_code, **call, mis_code="GT72", expected_mis_code="0gT-61")
+        self.assertEqual(SubjectOffering.objects.get(pk=self.oid).mis_code, "0gT-61")
+
     def test_closed_periods_keep_their_teaching_history(self):
         current = self.assign(self.w.instructor)["assignment"]
         Semester.objects.filter(pk=self.p["first"]).update(status="Closed", activated_at=timezone.now(),
@@ -871,7 +984,7 @@ class TeachingAssignmentTests(Base):
         self.conflict("period_closed", teaching.assign_subjects, actor=self.w.admin,
                       instructor_account_id=self.w.instructor2.pk, school_year_id=self.p["year"]["school_year_id"],
                       semester_id=self.p["first"], section_id=self.p["section"]["section_id"],
-                      subject_ids=[self.p["math"]["subject_id"]])
+                      subjects=[{"subject_id": self.p["math"]["subject_id"], "mis_code": "010024"}])
 
 
 # ---- Authorization --------------------------------------------------------------------------------
@@ -897,7 +1010,8 @@ class ConfigurationAuthorizationTests(TestCase):
                                (cfg.list_curricula, {}), (cfg.list_semesters, {}),
                                (teaching.eligible_instructors, {}),
                                (teaching.assign_subjects, dict(instructor_account_id=1, school_year_id=1, semester_id=1,
-                                                               section_id=1, subject_ids=[1])),
+                                                               section_id=1,
+                                                               subjects=[{"subject_id": 1, "mis_code": "A1"}])),
                                (teaching.list_subject_assignments, dict(semester_id=1)),
                                (teaching.subject_options, dict(semester_id=1, section_id=1)),
                                (teaching.assignment_sections, {})):
@@ -963,7 +1077,8 @@ class ConfigurationAuthorizationTests(TestCase):
                 ("WORKSPACE_ACADEMIC_TEACHING_ASSIGNMENTS_ENABLED", teaching.assign_instructor,
                  dict(offering_id=1, instructor_account_id=1, expected_assignment_id=None)),
                 ("WORKSPACE_ACADEMIC_TEACHING_ASSIGNMENTS_ENABLED", teaching.assign_subjects,
-                 dict(instructor_account_id=1, school_year_id=1, semester_id=1, section_id=1, subject_ids=[1]))):
+                 dict(instructor_account_id=1, school_year_id=1, semester_id=1, section_id=1,
+                      subjects=[{"subject_id": 1, "mis_code": "A1"}]))):
             with self.subTest(setting=setting, fn=fn.__name__), override_settings(**{setting: False}), \
                     self.assertRaises(services.AcademicPeriodFeatureDisabled):
                 fn(actor=self.w.admin, **kwargs)
@@ -1045,17 +1160,16 @@ class ConfigurationConcurrencyTests(TransactionTestCase):
 
     def subject_world(self):
         w = ConfigWorld()
-        p = build_plan(w)
-        for key, mis in (("prog", "010021"), ("prog_lab", "010022")):
-            Subject.objects.filter(pk=p[key]["subject_id"]).update(mis_code=mis)
-        return w, p
+        return w, build_plan(w)
 
     @staticmethod
-    def assign(w, p, instructor, keys, section_id=None):
+    def assign(w, p, instructor, keys, section_id=None, codes=None):
+        codes = codes or {"prog": "010021", "prog_lab": "010022"}
         return lambda: teaching.assign_subjects(actor=w.admin, instructor_account_id=instructor.pk,
                                                 school_year_id=p["year"]["school_year_id"], semester_id=p["second"],
                                                 section_id=section_id or p["section"]["section_id"],
-                                                subject_ids=[p[k]["subject_id"] for k in keys])
+                                                subjects=[{"subject_id": p[k]["subject_id"], "mis_code": codes[k]}
+                                                          for k in keys])
 
     @override_settings(**CONFIG)
     def test_overlapping_subject_assignments_never_double_assign(self):
@@ -1080,14 +1194,46 @@ class ConfigurationConcurrencyTests(TransactionTestCase):
         self.assertEqual(TeachingAssignment.objects.filter(status="Active").count(), 2)
 
     @override_settings(**CONFIG)
-    def test_the_same_subject_in_two_sections_concurrently_shares_its_mis_code(self):
+    def test_the_same_subject_in_two_sections_concurrently_gets_two_class_codes(self):
         w, p = self.subject_world()
         other = cfg.create_section(actor=w.admin, course_id=p["course"]["course_id"], year_level=1, section_letter="B")
-        results = self.race(self.assign(w, p, w.instructor, ("prog",)),
-                            self.assign(w, p, w.instructor2, ("prog",), other["section_id"]))
+        results = self.race(self.assign(w, p, w.instructor, ("prog",), codes={"prog": "GT61"}),
+                            self.assign(w, p, w.instructor2, ("prog",), other["section_id"], codes={"prog": "GT81"}))
         self.assertEqual([r[0] for r in results], ["ok", "ok"], results)
-        self.assertEqual(sorted(r[1]["results"][0]["mis_code"] for r in results), ["010021", "010021"])
+        self.assertEqual(sorted(r[1]["results"][0]["mis_code"] for r in results), ["GT61", "GT81"])
         self.assertEqual(SubjectOffering.objects.values("section_id").distinct().count(), 2)
+
+    @override_settings(**CONFIG)
+    def test_two_sections_racing_for_one_mis_code_record_it_once(self):
+        """MT-05: two batches giving different classes of one semester the same code (any case): exactly one wins;
+        the other is refused whole (``mis_code_exists`` or the UNIQUE index) and leaves nothing partial."""
+        w, p = self.subject_world()
+        other = cfg.create_section(actor=w.admin, course_id=p["course"]["course_id"], year_level=1, section_letter="B")
+        results = self.race(self.assign(w, p, w.instructor, ("prog", "prog_lab"),
+                                        codes={"prog": "GT61", "prog_lab": "GT62"}),
+                            self.assign(w, p, w.instructor2, ("prog",), other["section_id"], codes={"prog": "gt61"}))
+        self.assertEqual(sorted(r[0] for r in results), ["error", "ok"], results)
+        loser = next(r[1] for r in results if r[0] == "error")
+        self.assertTrue(isinstance(loser, cfg.ConfigurationConflict) and loser.reason in ("mis_code_exists",
+                                                                                          "constraint_conflict"), results)
+        self.assertEqual(SubjectOffering.objects.filter(mis_code="GT61").count(), 1)
+        self.assertEqual(SubjectOffering.objects.count(), TeachingAssignment.objects.filter(status="Active").count())
+
+    @override_settings(**CONFIG)
+    def test_concurrent_mis_code_corrections_record_exactly_one_code(self):
+        """MT-05: administrators correcting one class's code at once never overwrite each other."""
+        w = ConfigWorld()
+        p = build_plan(w)
+        offering = add_class(w, p, p["first"], mis_code="030-0")
+        results = self.race(*[(lambda code=code: teaching.correct_mis_code(
+            actor=w.admin, offering_id=offering.pk, mis_code=code, expected_mis_code="030-0"))
+            for code in ("030-A", "030-B", "030-C")])
+        self.assertEqual(sum(r[0] == "ok" for r in results), 1, results)
+        self.assertTrue(all(isinstance(r[1], cfg.ConfigurationConflict) and r[1].reason == "assignment_changed"
+                            for r in results if r[0] == "error"), results)
+        winner = next(r[1]["mis_code"] for r in results if r[0] == "ok")
+        self.assertEqual(SubjectOffering.objects.get(pk=offering.pk).mis_code, winner)
+        self.assertEqual(AcademicConfigurationAuditLog.objects.filter(action="academic.offering.mis_code").count(), 1)
 
     @override_settings(**CONFIG)
     def test_mis_index_arbitrates_concurrent_individual_inserts(self):

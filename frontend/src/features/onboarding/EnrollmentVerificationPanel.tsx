@@ -291,7 +291,7 @@ function StudentRecord({ student }: { student: StudentRef }) {
       {rows !== null && rows.length === 0 && <p className="dashboard-muted text-sm">No semester has been active in the Workspace yet.</p>}
       {rows !== null && rows.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[580px] text-left text-sm">
+          <table className="dashboard-record-table w-full min-w-[580px] text-left text-sm">
             <caption className="sr-only">Verification by semester</caption>
             <thead><tr className="dashboard-muted border-b text-xs uppercase tracking-wide">
               <th scope="col" className="px-2 py-3">Semester</th><th scope="col" className="px-2 py-3">CTU verification</th>

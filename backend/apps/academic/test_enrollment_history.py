@@ -20,9 +20,10 @@ from apps.accounts.active_role_context import SESSION_ROLE_KEY
 from apps.clearance.models import ClearanceRequirement, SemesterClearance
 from apps.finance.models import FeeObligation
 
+from . import configuration as cfg
 from . import dependencies, onboarding, student_gate, teaching
 from . import student_api as st
-from .models import ParticipationSubject, Semester, SemesterParticipation, SubjectOffering
+from .models import ParticipationSubject, Semester, SemesterParticipation, Subject, SubjectOffering
 from .test_student_onboarding import (
     ONBOARD, OnboardingBase, finalize, irregular_steps, open_semester, record_counts, regular_steps, submission,
 )
@@ -87,7 +88,7 @@ class EnrollmentHistoryTests(OnboardingBase):
         self.assertEqual(enrollment["units"], {"total": "6.0", "unknown_count": 0})  # AC-V06 decimal total
         self.assertEqual([set(s) for s in enrollment["subjects"]], [SUBJECT_KEYS, SUBJECT_KEYS])
         self.assertEqual([(s["code"], s["mis_code"], s["units"], s["section"]) for s in enrollment["subjects"]],
-                         [("IT 101", "010002", "3.0", "BSIT - 1A"), ("MATH 101", "010001", "3.0", "BSIT - 1A")])
+                         [("IT 101", "026112", "3.0", "BSIT - 1A"), ("MATH 101", "026111", "3.0", "BSIT - 1A")])
         self.assertEqual({s["instructor"] for s in enrollment["subjects"]}, {None})  # no profile name: never invented
 
     def test_history_by_school_year_keeps_each_semesters_own_values_and_recorded_instructor(self):
@@ -125,6 +126,13 @@ class EnrollmentHistoryTests(OnboardingBase):
             ("2026–2027", 1, ("Regular", 2, "BSIT - 2A", ["BSIT - 2A"])),
             ("2026–2027", 2, None),
         ])
+        # MT-05: every enrollment shows the MIS codes of its own classes; a later year's new codes and the
+        # instructor replacement leave them unchanged.
+        codes = [(y["label"], t["term"], [s["mis_code"] for s in t["enrollment"]["subjects"]])
+                 for y in body["school_years"] for t in y["semesters"] if t["enrollment"]]
+        self.assertEqual(codes, [("2025–2026", 1, ["025112", "025111"]), ("2025–2026", 2, ["025223"]),
+                                 ("2026–2027", 1, ["026134"])])
+        self.assertEqual(SubjectOffering.objects.get(pk=before.offering_id).mis_code, "026134")
         self.assertEqual(before.instructor_id, self.w.instructor.pk)  # the instructor recorded at finalization
         self.assertEqual(ParticipationSubject.objects.get(pk=before.pk).instructor_id, self.w.instructor.pk)
         self.assertEqual(SemesterParticipation.objects.filter(student=self.w.student).count(), 3)
@@ -153,6 +161,32 @@ class EnrollmentHistoryTests(OnboardingBase):
         self.assertEqual(again["result"]["participation_id"], completed["school_years"][0]["semesters"][0]["enrollment"]["participation_id"])
         self.assertEqual(record_counts(), counts)  # no duplicate participation, clearance or fee obligation
         self.assertEqual(FeeObligation.objects.filter(participation__student=self.w.student).count(), 1)
+
+    def test_recorded_mis_codes_shown_in_history_can_never_be_rewritten(self):
+        """MT-05: a finalized record shows its classes' own MIS codes; once a Student record references a class its
+        code is fixed (``mis_code_locked``), and a Subject has no MIS code that could rewrite it."""
+        semester_id = open_semester(self.w, self.cat)["semester_id"]
+        regular_steps(self.w.student, self.cat)
+        finalize(self.w.student)
+        client = signed_in(self.w.student)
+        before = self.history(client)
+        offering = SubjectOffering.objects.get(semester_id=semester_id, section_id=self.cat["sections"]["1-A"],
+                                               subject_id=self.cat["subjects"]["IT 101"])
+        for value in ("099999", "026112-X"):
+            with self.subTest(value=value), self.assertRaises(cfg.ConfigurationConflict) as caught:
+                teaching.correct_mis_code(actor=self.w.admin, offering_id=offering.pk, mis_code=value,
+                                          expected_mis_code=offering.mis_code)
+            self.assertEqual(caught.exception.reason, "mis_code_locked")
+        subject = Subject.objects.get(pk=self.cat["subjects"]["IT 101"])
+        with self.assertRaises(TypeError):  # the Subject service has no MIS code parameter any more
+            cfg.update_subject(actor=self.w.admin, subject_id=subject.pk, mis_code="099999",
+                               expected_version=subject.version)
+        after = self.history(client)
+        self.assertEqual(after, before)
+        codes = [s["mis_code"] for s in after["school_years"][0]["semesters"][0]["enrollment"]["subjects"]]
+        self.assertEqual(codes, ["026112", "026111"])
+        self.assertEqual(SubjectOffering.objects.get(pk=offering.pk).mis_code, "026112")
+        self.assertIsNone(Subject.objects.get(pk=subject.pk).mis_code)  # the legacy Subject column is never written
 
     def test_no_active_semester_without_any_enrollment_is_an_empty_history(self):
         client = signed_in(self.w.student)

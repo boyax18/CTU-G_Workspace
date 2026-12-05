@@ -18,7 +18,7 @@ function Roster({ offering, onBack }: { offering: TeachingOffering; onBack: () =
   return (
     <section aria-labelledby="roster-title" className="dashboard-panel space-y-3 rounded-2xl border p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="roster-title" className="dashboard-heading text-lg font-semibold">{offering.subject.code} · {offering.section}</h2>
+        <h2 id="roster-title" className="dashboard-heading"><span className="type-code">{offering.subject.code}</span> · {offering.section}</h2>
         <button type="button" className={secondaryButton} onClick={onBack}>Back to my classes</button>
       </div>
       <p className="dashboard-muted text-sm">MIS {offering.mis_code ?? '—'} · {offering.subject.title}</p>
@@ -33,7 +33,7 @@ function Roster({ offering, onBack }: { offering: TeachingOffering; onBack: () =
               {['CTU-G ID', 'Name', 'Classification', 'Subject clearance'].map((h) => <th key={h} scope="col" className="px-2 py-3">{h}</th>)}</tr></thead>
             <tbody>{students.map((s) => (
               <tr key={s.ctug_id} className="border-b last:border-0">
-                <td className="dashboard-heading px-2 py-3 font-semibold">{s.ctug_id}</td>
+                <td className="dashboard-heading px-2 py-3 type-id">{s.ctug_id}</td>
                 <td className="dashboard-muted px-2 py-3">{s.full_name ?? 'Name not recorded'}</td>
                 <td className="dashboard-muted px-2 py-3">{s.student_type} · Year {s.year_level}</td>
                 <td className="dashboard-muted px-2 py-3">{s.requirement ? `${s.requirement.status}${s.requirement.signatory_is_you ? '' : ' (signatory: previous instructor)'}` : '—'}</td>
@@ -74,8 +74,8 @@ export default function MyClassesPanel() {
               <th scope="col" className="px-2 py-3 text-right">Actions</th></tr></thead>
             <tbody>{offerings.map((o) => (
               <tr key={o.offering_id} className="border-b last:border-0">
-                <td className="dashboard-heading px-2 py-3 font-semibold tabular-nums">{o.mis_code ?? '—'}</td>
-                <td className="dashboard-muted px-2 py-3"><span className="dashboard-heading">{o.subject.code}</span> · {o.subject.title}</td>
+                <td className="dashboard-heading px-2 py-3 type-code">{o.mis_code ?? '—'}</td>
+                <td className="dashboard-muted px-2 py-3"><span className="dashboard-heading type-code">{o.subject.code}</span> · {o.subject.title}</td>
                 <td className="dashboard-muted px-2 py-3">{o.section}</td>
                 <td className="dashboard-muted px-2 py-3 tabular-nums">{o.student_count}</td>
                 <td className="px-2 py-3 text-right"><button type="button" className={compactButton} onClick={() => setOpen(o)}>

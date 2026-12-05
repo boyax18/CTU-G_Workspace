@@ -34,8 +34,13 @@ Revision AC-V03 / AC-V05 (1 Dec 2026): Subject Offerings are no longer a mini-fe
 standalone offering write (generation, individual creation, MIS-code editing and cancellation were
 removed so nothing bypasses the assignment workflow). The internal SubjectOffering class records are
 created automatically by Instructor Subject Assignments (apps.academic.teaching.assign_subjects) and
-keep their natural key (semester, section, subject). The MIS code of a class is the Subject's MIS code
-(``offering_mis_code``); a historical offering's own recorded code is preserved and takes precedence.
+keep their natural key (semester, section, subject).
+
+Revision MT-05 (4 Dec 2026): the MIS code belongs to the CLASS, never to the reusable Subject. Subjects hold
+only code, title / description and optional units; the class record's own ``mis_code`` (``offering_mis_code``)
+is entered in the assignment batch, reused for another instructor of the same class, and fixed once any
+Student record references the class (apps.academic.teaching.correct_mis_code). academic.0010 copied the
+former Subject codes onto the classes that displayed them.
 """
 
 import re
@@ -46,7 +51,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.db import DEFAULT_DB_ALIAS, IntegrityError, transaction
 from django.db.models import Count, F, Q
-from django.db.models.functions import Coalesce, Collate
+from django.db.models.functions import Collate
 
 from apps.accounts.fields import CurrentTimestamp
 
@@ -95,7 +100,7 @@ class ConfigurationConflict(Exception):
         "no_change", "instructor_ineligible", "constraint_conflict", "mis_code_exists", "version_mixing",
         "not_applicable", "already_assigned", "cross_semester", "legacy_curriculum", "incomplete_batch",
         "unresolved_requirements", "no_curriculum", "ambiguous_curriculum", "not_in_curriculum",
-        "mis_code_missing", "period_mismatch",
+        "mis_code_missing", "period_mismatch", "mis_code_recorded", "mis_code_locked",
     })
 
     def __init__(self, reason, details=()):
@@ -297,11 +302,11 @@ def parse_search(raw):
     return text
 
 
-def mis_search_terms(raw, fields=("mis_code", "subject__mis_code")):
+def mis_search_terms(raw, fields=("mis_code",)):
     """Keep the general search and match MIS fragments with the identifier's own trim rule.
 
-    Offering querysets match the historical offering code OR the Subject's code (the effective MIS
-    code of a class); pass ``fields=("mis_code",)`` for a Subject queryset."""
+    The default matches a class (offering) queryset by its own MIS code (MT-05); the returned Q is empty
+    (falsy) when the text cannot be part of a MIS code."""
     text = parse_search(raw)
     fragment = raw.strip(_MIS_WHITESPACE) if text else ""
     if not _MIS_FRAGMENT.fullmatch(fragment):
@@ -505,7 +510,7 @@ def subject_ref(subject):
 
 def subject_payload(subject):
     references = subject_references(subject)
-    return {**subject_ref(subject), "mis_code": subject.mis_code, "version": subject.version,
+    return {**subject_ref(subject), "version": subject.version,
             "in_use": references["curriculum_entries"] > 0 or references["offerings"] > 0,
             "references": {k: references[k] for k in ("curriculum_entries", "offerings")},
             "can_delete": not any(references.values()),
@@ -519,52 +524,57 @@ def list_subjects(*, actor, q=None, status=None, page=1):
     if status is not None:
         qs = qs.filter(status=parse_status(status))
     if q:
-        qs = qs.filter(Q(code__icontains=q) | Q(title__icontains=q) | Q(mis_code__icontains=q))
+        qs = qs.filter(Q(code__icontains=q) | Q(title__icontains=q))
     return _listing(qs, page, subject_payload)
 
 
-def create_subject(*, actor, code, title, units=None, mis_code=None):
+def create_subject(*, actor, code, title, units=None):
+    """A reusable Subject: code, title / description and optional units only (no MIS code since MT-05)."""
     code, title = normalize_code(code, "code"), clean_text(title, "title", 200)
-    mis_code = parse_mis_code(mis_code, required=False)
     units = parse_units(units)
 
     def apply(auth):
         if Subject.objects.using(DB).filter(code=code).exists():
             raise ConfigurationConflict("code_exists")
-        subject = Subject.objects.using(DB).create(code=code, title=title, mis_code=mis_code, units=units,
-                                                   created_by=auth.account)
+        subject = Subject.objects.using(DB).create(code=code, title=title, units=units, created_by=auth.account)
         audit(auth, "academic.subject.create", "subject", subject.pk, None,
-              {"code": code, "title": title, "mis_code": mis_code, "units": _units(units)})
+              {"code": code, "title": title, "units": _units(units)})
         return subject.pk
     return subject_payload(Subject.objects.using(DB).get(pk=write(actor, "subjects", apply)))
 
 
-def update_subject(*, actor, subject_id, expected_version, code=UNSET, title=UNSET, units=UNSET, mis_code=UNSET):
-    """Partial update: an omitted field keeps its stored value; ``units=None`` clears the units."""
+def update_subject(*, actor, subject_id, expected_version, code=UNSET, title=UNSET, units=UNSET):
+    """Partial update: an omitted field keeps its stored value; ``units=None`` clears the units.
+
+    A Subject has no MIS code (MT-05): the code of each class is kept on the class record, so editing a
+    Subject never changes a class or its history. A referenced Subject's definition stays protected
+    (``in_use``); the conditional UPDATE on the version refuses a concurrent change (``stale_version``).
+    """
     subject_id, expected_version = parse_id(subject_id, "subject_id"), parse_version(expected_version)
     given = {"code": UNSET if code is UNSET else normalize_code(code, "code"),
              "title": UNSET if title is UNSET else clean_text(title, "title", 200),
              "units": UNSET if units is UNSET else parse_units(units)}
-    mis_code = UNSET if mis_code is UNSET else parse_mis_code(mis_code, required=False)
 
     def apply(auth):
         subject = _locked(Subject, subject_id)
         _check_version(subject, expected_version)
         current = {"code": subject.code, "title": subject.title, "units": subject.units}
         final = {field: current[field] if value is UNSET else value for field, value in given.items()}
-        next_mis_code = subject.mis_code if mis_code is UNSET else mis_code
-        if final == current and next_mis_code == subject.mis_code:
+        if final == current:
             raise ConfigurationConflict("no_change")
-        # Versions protect the referenced subject definition. A subject MIS code does not identify an offering.
-        if final != current and subject_in_use(subject):
+        if subject_in_use(subject):
             raise ConfigurationConflict("in_use")
         if final["code"] != subject.code and Subject.objects.using(DB).filter(code=final["code"]).exclude(
                 pk=subject.pk).exists():
             raise ConfigurationConflict("code_exists")
-        before = {**current, "mis_code": subject.mis_code, "units": _units(current["units"]), "version": subject.version}
-        _bump(Subject, subject, **final, mis_code=next_mis_code)
+        before = {**current, "units": _units(current["units"]), "version": subject.version}
+        changed = Subject.objects.using(DB).filter(pk=subject.pk, version=subject.version).update(
+            version=subject.version + 1, updated_at=CurrentTimestamp(), **final)
+        if changed != 1:
+            raise ConfigurationConflict("stale_version")
+        subject.refresh_from_db()
         audit(auth, "academic.subject.update", "subject", subject.pk, before,
-              {**final, "mis_code": next_mis_code, "units": _units(final["units"]), "version": subject.version})
+              {**final, "units": _units(final["units"]), "version": subject.version})
         return subject.pk
     return subject_payload(Subject.objects.using(DB).get(pk=write(actor, "subjects", apply)))
 
@@ -583,8 +593,7 @@ def delete_subject(*, actor, subject_id, expected_version):
     def apply(auth):
         subject = _locked(Subject, subject_id)
         return _delete(auth, Subject, subject, expected_version, "subject",
-                       {"code": subject.code, "title": subject.title, "mis_code": subject.mis_code,
-                        "units": _units(subject.units)},
+                       {"code": subject.code, "title": subject.title, "units": _units(subject.units)},
                        subject_references(subject))
     return {"deleted": True, "subject_id": write(actor, "subjects", apply)}
 
@@ -1034,17 +1043,27 @@ def valid_offerings(semester_id):
 
 
 def offering_mis_code(offering):
-    """The MIS code of a class: its preserved historical code, otherwise the Subject's (AC-V03/V05)."""
-    return offering.mis_code if offering.mis_code is not None else offering.subject.mis_code
+    """The MIS code of a class: the class record's own code (MT-05), never the reusable Subject's."""
+    return offering.mis_code
 
 
 def onboarding_ready_offerings(semester_id):
-    """Valid offerings whose effective MIS code is in the supported format."""
+    """Valid offerings whose own MIS code is in the supported format."""
     # Use a case-sensitive text collation for format validation. Identity comparisons still use
     # the field collation. ICU's \A and \z anchor to the entire value, including trailing newlines.
     return (valid_offerings(semester_id)
-            .alias(mis_code_format=Collate(Coalesce("mis_code", "subject__mis_code"), "utf8mb4_bin"))
+            .alias(mis_code_format=Collate("mis_code", "utf8mb4_bin"))
             .filter(mis_code_format__regex=rf"\A{_MIS.pattern}\z"))
+
+
+def offering_student_referenced(offering_id):
+    """True once any Student record references the class: an Enrollment Verification selection, a finalized
+    enrollment subject or a clearance requirement. Its MIS code is then fixed for good (MT-05)."""
+    from apps.clearance.models import ClearanceRequirement
+    from .models import ParticipationSubject, SemesterOnboardingSubject
+    return (SemesterOnboardingSubject.objects.using(DB).filter(offering_id=offering_id).exists()
+            or ParticipationSubject.objects.using(DB).filter(offering_id=offering_id).exists()
+            or ClearanceRequirement.objects.using(DB).filter(offering_id=offering_id).exists())
 
 
 def offering_references(offering):
@@ -1075,6 +1094,9 @@ def offering_payload(offering, assignment=UNSET, eligible=None):
             # WF-05.05 contract: a Student may confirm this offering only when this is true.
             "ready_for_confirmation": bool(valid_mis_code(mis_code) and current and current["eligible"]),
             "can_change_assignment": offering.semester.status in OPEN_FOR_ASSIGNMENTS,
+            # MT-05: the class MIS code can be entered or corrected only while no Student record references it.
+            "mis_code_editable": (offering.semester.status in OPEN_FOR_ASSIGNMENTS
+                                  and not offering_student_referenced(offering.pk)),
             "created_at": _iso(offering.created_at)}
 
 

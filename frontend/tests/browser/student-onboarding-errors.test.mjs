@@ -188,6 +188,7 @@ test('Regular: four steps, automatic prescribed subjects, bound submission and t
     await evidence(page, '03-step-3-enrolled-subjects-regular');
     await page.getByRole('button', { name: 'Save and continue' }).click();
     await page.getByRole('heading', { name: 'Step 4: Review and submit' }).waitFor();
+    await page.getByRole('table', { name: /Enrolled subject offerings/ }).waitFor(); // test stabilization: the review loads after the heading
     const text = await page.locator('main').innerText();
     for (const expected of ['CTU-G ID STU-0001', 'Regular student', 'BSIT · Year 1', 'BSIT - 1A', '₱1,500.00', 'Enrolled subject offerings (4)',
       '1 subject has no recorded units', '7.0 units', 'Maria Santos']) assert.ok(text.includes(expected), expected);
@@ -247,6 +248,7 @@ test('Irregular: offerings from several sections, search, duplicate subject guar
     await evidence(page, '03-step-3-enrolled-subjects-irregular');
     await page.getByRole('button', { name: 'Save and continue' }).click();
     await page.getByRole('heading', { name: 'Step 4: Review and submit' }).waitFor();
+    await page.getByRole('table', { name: /Enrolled subject offerings/ }).waitFor(); // test stabilization: the review loads after the heading
     assert.deepEqual(fake.s.posts.at(-1).body, { offering_ids: [5, 16, 17], expected_version: 2 });
     const text = await page.locator('main').innerText();
     for (const expected of ['Irregular student', 'None (irregular)', 'BSIT - 1A', 'BSIT - 1B', 'Jose Reyes']) assert.ok(text.includes(expected), expected);
@@ -320,7 +322,7 @@ test('a School Admin records an in-person verification with validated, minimized
     if (path === `${VER}students/31/`) return respond({ student: { account_id: 31, ctug_id: 'STU-0001', full_name: 'Juan Dela Cruz' }, periods: [row] });
     if (path.endsWith('/config/courses/')) return respond({ results: [{ ...course, status: 'Active', version: 1, in_use: true, can_delete: false,
       references: { curricula: 1, sections: 1, offerings: 1 } }], page: 1, has_next: false, total: 1 });
-    if (path.endsWith('/config/subjects/')) return respond({ results: [{ subject_id: 105, code: 'IT 101', title: 'Introduction to Computing', mis_code: null,
+    if (path.endsWith('/config/subjects/')) return respond({ results: [{ subject_id: 105, code: 'IT 101', title: 'Introduction to Computing',
       units: '3.0', status: 'Active', version: 1, in_use: true, can_delete: false,
       references: { curriculum_entries: 1, offerings: 1 } }], page: 1, has_next: false, total: 1 });
     return respond({ error: { code: 'not_found' } }, 404);

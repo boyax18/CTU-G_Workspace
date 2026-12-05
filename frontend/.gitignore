@@ -12,6 +12,10 @@ dist
 dist-ssr
 *.local
 
+# Fontshare permits self-hosting in the app. Provision the font from the official archive.
+/src/assets/fonts/ClashGrotesk-Variable.woff2
+/public/fonts/ClashGrotesk-FFL.txt
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

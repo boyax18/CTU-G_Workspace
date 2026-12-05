@@ -115,3 +115,13 @@ test('approval sends exactly what was reviewed, once, with CSRF; ambiguous failu
     await assert.rejects(api.feePost('9/approval/', {}, true), (e) => e.code === 'feature_disabled' && !e.outcomeUnknown);
   });
 });
+
+test('compatibility: a Deactivated semester (AC-V04) is recognized and still refuses unknown statuses', () => {
+  // CHANGED EXPECTATION (2 Dec 2026): the reversible Deactivated status is displayed, never treated as an error.
+  const deactivated = api.parseSemesterFee(fee({ semester: { ...fee().semester, status: 'Deactivated' } }));
+  assert.equal(deactivated.semester.status, 'Deactivated');
+  for (const status of ['Draft', 'Active', 'Closed', 'Archived']) {
+    assert.equal(api.parseSemesterFee(fee({ semester: { ...fee().semester, status } })).semester.status, status);
+  }
+  assert.throws(() => api.parseSemesterFee(fee({ semester: { ...fee().semester, status: 'Paused' } })));
+});

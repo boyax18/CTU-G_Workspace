@@ -7,16 +7,38 @@ import { contrastReport, DASHBOARD_TEXT } from './contrastProbe.mjs';
 
 process.env.VITE_WORKSPACE_ACCOUNT_STATUS_ENABLED = '1';
 
+test('tertiary account categories keep a shareable URL and restore the selected category', async () => {
+  await scene(server({ permissions: [READ, REVIEW] }).handle, async (page) => {
+    const module = page.getByRole('navigation', { name: 'Dashboard navigation' }).getByRole('link', { name: 'Account management' });
+    const secondary = page.getByRole('tablist', { name: 'Account management' });
+    const directory = secondary.getByRole('tab', { name: 'Account directory' });
+    const categories = page.getByRole('tablist', { name: 'Account categories' });
+    const instructor = categories.getByRole('tab', { name: 'Instructor' });
+    assert.equal(await module.getAttribute('aria-current'), 'page');
+    assert.equal(await directory.getAttribute('aria-selected'), 'true');
+    assert.equal(await instructor.getAttribute('aria-selected'), 'true');
+    await page.getByRole('table').getByText('0012345', { exact: true }).waitFor();
+    await categories.getByRole('tab', { name: 'Student' }).click();
+    await page.getByRole('table').getByText('BSIT - 3A', { exact: true }).waitFor();
+    await page.goBack();
+    assert.equal(await instructor.getAttribute('aria-selected'), 'true');
+    await page.reload();
+    assert.equal(await instructor.getAttribute('aria-selected'), 'true');
+    await page.getByRole('table').getByText('0012345', { exact: true }).waitFor();
+  }, VIEW + '&category=instructor');
+});
+
 const READ = 'accounts.school_accounts.read';
 const SUSPEND = 'accounts.school_accounts.suspend';
 const ACTIVATE = 'accounts.school_accounts.activate';
+const REVIEW = 'accounts.registration_requests.read';
 const API = '/api/v1/admin/school-accounts/';
 const VIEW = '/dashboard?view=account-directory';
 const session = (permissions) => ({ authenticated: true, account: { school_id: 'ADMIN-001', roles: ['Admin'] }, permissions });
 const item = (id, overrides = {}) => ({ account_id: id, school_id: `72430${String(id % 100).padStart(2, '0')}`, id_label: 'CTU-G ID',
   full_name: `Person ${id} Reyes`, roles: ['Student'], is_active: true, ...overrides });
 const detail = (id, overrides = {}) => ({ ...item(id), name: { first: 'Person', middle: null, last: 'Reyes', suffix: null },
-  request_status: 'Approved', created_at: '2026-11-10T09:15:00+08:00', can_reactivate: true,
+  request_status: 'Approved', created_at: '2026-11-10T09:15:00+08:00', can_reactivate: true, protection: null,
   approved_at: null, last_status_change: null, ...overrides });
 // WF-02.06 history entries, exactly as Django returns them (D-73/D-74).
 const deactivated = (at, actor = 'You') => ({ event: 'account_deactivated', description: 'Account deactivated', occurred_at: at,
@@ -32,8 +54,10 @@ const CURRENT = { label: 'First semester', school_year_label: '2026–2027' };
 const studentRows = () => [item(8101, { class_section: { state: 'enrolled', name: 'BSIT - 3A' } }),
   item(8102, { is_active: false, roles: ['Student', 'Treasurer'], class_section: { state: 'no_section', name: null } }),
   item(8105, { full_name: null, class_section: { state: 'not_enrolled', name: null } })];
+// MT-02.01: accounts that also hold administrator roles (here the signed-in ADMIN-001) are listed too.
 const instructorRows = () => [item(8103, { school_id: '0012345', roles: ['Instructor'] }),
-  item(8104, { roles: ['Instructor', 'Org Moderator'] })];
+  item(8104, { roles: ['Instructor', 'Org Moderator'] }),
+  item(8106, { school_id: 'ADMIN-001', full_name: 'Signed-in Admin', roles: ['Admin', 'Instructor', 'Technical Super Admin'] })];
 function listPage(category, { unclassified = 1, current = CURRENT } = {}) {
   if (category === 'instructor') return { results: instructorRows(), page: 1, page_size: 20, has_next: false, category, unclassified_count: unclassified };
   const results = current ? studentRows() : studentRows().map((row) => ({ ...row, class_section: { state: 'unavailable', name: null } }));
@@ -130,6 +154,10 @@ test('directory: Student and Instructor buttons, exact columns, roles, Class Sec
     await instructors.waitFor();
     assert.deepEqual(await headers(instructors), ['ctu-g id', 'full name', 'roles', 'status', 'actions']);
     assert.ok((await instructors.innerText()).includes('Instructor, Org Moderator')); // custom roles are listed as assigned
+    const adminRow = (await instructors.getByRole('row').allInnerTexts()).find((row) => row.includes('ADMIN-001'));
+    assert.ok(adminRow?.includes('Admin, Instructor, Technical Super Admin'), adminRow); // every assigned role, once
+    const listed = await page.locator('main').innerText();
+    assert.ok(!listed.includes('not listed.') && listed.includes('including administrator roles'), 'MT-02.01 copy');
     const last = fake.state.lists.at(-1);
     assert.ok(last.includes('category=instructor') && last.includes('status=inactive') && !last.includes('q='), last); // own search
     assert.equal(await page.getByLabel('Search CTU-G ID or name').inputValue(), '');
@@ -216,6 +244,25 @@ test('controls appear only with the exact permission; an account without an acti
     await page.getByText('This account has no active role, so it cannot be reactivated here.').waitFor();
     assert.equal(await page.getByRole('button', { name: 'Reactivate account' }).count(), 0);
   }, at(8104));
+});
+
+test('MT-02.01: a visible protected account is read only: no status control or recovery, even with hints', async () => {
+  for (const [id, protection, note] of [
+    [8106, 'own_account', 'This is your own account. Its status cannot be changed here.'],
+    [8107, 'privileged_account', 'Administrator and governance accounts are protected. Their status cannot be changed here.']]) {
+    // A defective server hint must still never surface a control for a protected account.
+    const fake = server({ permissions: [READ, SUSPEND, ACTIVATE, 'accounts.school_accounts.assist_recovery'],
+      detailFor: (target) => detail(target, { roles: ['Admin', 'Instructor'], protection }) });
+    await scene(fake.handle, async (page) => {
+      await page.getByText(note).waitFor();
+      const main = await page.locator('main').innerText();
+      assert.ok(main.includes('Admin, Instructor') && main.includes('Active: can sign in'), protection);
+      assert.equal(await page.getByRole('button', { name: /deactivate|reactivate/i }).count(), 0);
+      assert.equal(await page.getByRole('heading', { name: 'Assisted email recovery' }).count(), 0);
+      await page.getByRole('heading', { name: 'Status history', level: 3 }).waitFor(); // history stays readable
+      assert.equal(fake.state.posts.length, 0);
+    }, at(id));
+  }
 });
 
 test('conflicts and errors show fixed messages, change nothing and are sent once', async () => {

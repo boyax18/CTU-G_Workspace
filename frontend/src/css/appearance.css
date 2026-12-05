@@ -1,0 +1,190 @@
+/* Solid values also serve as the fallback on engines without backdrop-filter. */
+:root {
+  --appearance-atmosphere: none;
+  --appearance-photo-veil: none;
+  --appearance-header: var(--surface-header);
+  --appearance-sidebar: var(--sidebar-bg);
+  --appearance-public-card: var(--surface-panel);
+  --appearance-card: var(--surface-raised);
+  --appearance-panel: var(--surface-panel);
+  --appearance-menu: var(--surface-panel);
+  --appearance-dialog: var(--surface-panel);
+  --appearance-input: var(--surface-panel);
+  --appearance-table: var(--surface-panel);
+  --appearance-success: var(--success-bg);
+  --appearance-warning: var(--warning-bg);
+  --appearance-error: var(--error-bg);
+  --appearance-info: var(--info-bg);
+  --appearance-border: var(--surface-edge);
+  --appearance-sidebar-border: var(--sidebar-edge);
+  --appearance-highlight: var(--glass-ring);
+  --appearance-sheen: inset 0 1px 0 var(--appearance-highlight);
+  --appearance-header-filter: none;
+  --appearance-sidebar-filter: none;
+  --appearance-card-filter: none;
+  --appearance-panel-filter: none;
+  --appearance-overlay-filter: none;
+  --appearance-scrim-filter: none;
+  --appearance-card-shadow: var(--shadow-raised);
+  --appearance-menu-shadow: var(--shadow-overlay);
+  --appearance-sidebar-shadow: var(--appearance-sheen);
+  --appearance-banner-opacity: 95%;
+  --appearance-banner-shadow: none;
+
+  --motion-hero: 450ms;
+  --motion-login: 350ms;
+  --motion-sidebar: 220ms;
+  --motion-nav: 180ms;
+  --motion-action: 150ms;
+  --motion-card: 200ms;
+  --motion-dialog: 220ms;
+  --motion-dropdown: 150ms;
+  --motion-content: 200ms;
+  --motion-notification: 250ms;
+}
+
+@supports (color: color-mix(in srgb, white, transparent)) {
+  :root[data-style="glass"] {
+    --glass-air-start: color-mix(in srgb, var(--fg-accent) 22%, var(--bg-from));
+    --glass-air-middle: color-mix(in srgb, var(--accent-bright) 34%, var(--bg-from));
+    --glass-air-end: color-mix(in srgb, var(--surface-panel) 72%, var(--bg-from));
+    --appearance-atmosphere: linear-gradient(126deg, var(--glass-air-start), var(--glass-air-middle) 49%, var(--glass-air-end));
+    --appearance-photo-veil: linear-gradient(126deg,
+      color-mix(in srgb, var(--glass-air-start) 42%, transparent),
+      transparent 45%,
+      color-mix(in srgb, var(--glass-air-middle) 36%, transparent));
+  }
+  :root.dark[data-style="glass"] {
+    --glass-air-start: color-mix(in srgb, var(--sidebar-active) 54%, var(--bg-from));
+    --glass-air-middle: color-mix(in srgb, var(--fg-accent) 23%, var(--bg-from));
+    --glass-air-end: var(--bg-from);
+  }
+}
+
+@supports (color: color-mix(in srgb, white, transparent)) and ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-style="glass"] {
+    --glass-card-ink: var(--surface-panel);
+    --glass-card-opacity: 54%;
+    --glass-header-opacity: 68%;
+    --glass-panel-opacity: 67%;
+    --glass-menu-opacity: 78%;
+    --glass-dialog-opacity: 84%;
+    --appearance-header: color-mix(in srgb, var(--surface-header) var(--glass-header-opacity), transparent);
+    --appearance-sidebar: color-mix(in srgb, var(--sidebar-bg) 82%, transparent);
+    --appearance-public-card: color-mix(in srgb, var(--glass-card-ink) var(--glass-card-opacity), transparent);
+    --appearance-card: var(--appearance-public-card);
+    --appearance-panel: color-mix(in srgb, var(--surface-panel) var(--glass-panel-opacity), transparent);
+    --appearance-menu: color-mix(in srgb, var(--surface-panel) var(--glass-menu-opacity), transparent);
+    --appearance-dialog: color-mix(in srgb, var(--surface-panel) var(--glass-dialog-opacity), transparent);
+    --appearance-input: color-mix(in srgb, var(--bg-from) 15%, var(--surface-panel));
+    --appearance-success: color-mix(in srgb, var(--success-bg) 96%, transparent);
+    --appearance-warning: color-mix(in srgb, var(--warning-bg) 96%, transparent);
+    --appearance-error: color-mix(in srgb, var(--error-bg) 96%, transparent);
+    --appearance-info: color-mix(in srgb, var(--info-bg) 96%, transparent);
+    --appearance-border: color-mix(in srgb, var(--surface-edge) 74%, transparent);
+    --appearance-sidebar-border: color-mix(in srgb, var(--sidebar-fg) 35%, transparent);
+    --appearance-highlight: color-mix(in srgb, var(--light-white) 72%, transparent);
+    --appearance-sheen: inset 0 1px 0 var(--appearance-highlight);
+    --appearance-card-shadow: 0 3px 9px var(--shadow-contact), 0 22px 40px -22px var(--shadow-ink);
+    --appearance-menu-shadow: 0 4px 12px var(--shadow-contact), 0 24px 48px -18px var(--shadow-ink);
+    --appearance-header-shadow: var(--appearance-sheen), 0 8px 20px -16px var(--shadow-ink);
+    --appearance-sidebar-shadow: var(--appearance-sheen), 12px 0 32px -24px var(--shadow-ink);
+    --appearance-banner-opacity: 86%;
+    --appearance-banner-shadow: var(--appearance-sheen), var(--appearance-card-shadow);
+    --appearance-header-filter: blur(16px);
+    --appearance-sidebar-filter: blur(16px);
+    --appearance-card-filter: blur(14px);
+    --appearance-panel-filter: var(--appearance-card-filter);
+    --appearance-overlay-filter: blur(18px);
+    --appearance-scrim-filter: blur(8px);
+  }
+  :root.dark[data-style="glass"] {
+    --glass-card-ink: color-mix(in srgb, var(--surface-raised) 92%, var(--fg-strong));
+    --glass-card-opacity: 71%;
+    --glass-header-opacity: 84%;
+    --glass-panel-opacity: 75%;
+    --glass-menu-opacity: 88%;
+    --glass-dialog-opacity: 88%;
+    --appearance-highlight: color-mix(in srgb, var(--fg-strong) 30%, transparent);
+  }
+}
+
+.appearance-control { position: relative; flex: none; }
+.appearance-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  border-radius: var(--radius-button);
+  color: var(--fg-strong);
+  padding-inline: .375rem;
+  transition: background-color var(--motion-nav) ease;
+}
+.appearance-trigger:is(:hover, [aria-expanded="true"]) { background: var(--accent-soft); }
+
+.appearance-menu {
+  position: absolute;
+  z-index: 60;
+  inset-inline-end: 0;
+  top: calc(100% + .5rem);
+  width: min(16rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - var(--db-header-height) - 1rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: .5rem;
+  border: 1px solid var(--appearance-border);
+  border-radius: var(--radius-card-lg);
+  background: var(--appearance-menu);
+  color: var(--fg-strong);
+  box-shadow: var(--appearance-sheen), var(--appearance-menu-shadow);
+  -webkit-backdrop-filter: var(--appearance-overlay-filter);
+  backdrop-filter: var(--appearance-overlay-filter);
+  animation: dropdown-in var(--motion-dropdown) var(--ease-out);
+}
+.appearance-title { padding: .375rem .5rem; font-size: var(--type-body); font-weight: var(--weight-semibold); }
+.appearance-label, .appearance-description { color: var(--fg-muted); font-size: var(--type-caption); }
+.appearance-label { margin: .125rem .5rem .25rem; }
+.appearance-description { display: block; font-weight: var(--weight-regular); }
+.appearance-divider { border-top: 1px solid var(--appearance-border); margin: .5rem .25rem; }
+.appearance-option {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) 1rem;
+  align-items: center;
+  gap: .5rem;
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: .375rem .5rem;
+  border-radius: var(--radius-button);
+  text-align: start;
+  font-size: var(--type-interface);
+  cursor: pointer;
+  transition: background-color var(--motion-nav) ease;
+}
+.appearance-option[aria-checked="true"] { color: var(--fg-accent); font-weight: var(--weight-semibold); }
+.appearance-option:is(:hover, :focus-visible) { background: var(--accent-soft); }
+
+@media (width < 40rem) {
+  .appearance-control { position: static; }
+  .appearance-menu { inset-inline-end: .75rem; top: calc(100% + .25rem); }
+}
+
+/* Keep the header tint while the menu samples the surface behind it. */
+.surface-header:has(.appearance-menu, .mobile-menu[data-open="true"]) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@keyframes dropdown-in {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+@keyframes notification-in {
+  from { opacity: 0; transform: translateY(4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.appearance-menu, .appearance-option, .appearance-trigger) {
+    animation: none;
+    transition: none;
+  }
+}

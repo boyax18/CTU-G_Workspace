@@ -4,11 +4,14 @@
 import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import Modal from '../../../components/common/Modal.tsx';
-import { assignInstructor, assignmentHistory, configErrorText, endAssignment, searchInstructors } from '../academicConfigurationApi.ts';
+import {
+  assignInstructor, assignmentHistory, configErrorText, correctMisCode, endAssignment, searchInstructors,
+} from '../academicConfigurationApi.ts';
 import type { Assignment, Instructor, Offering } from '../academicConfigurationApi.ts';
 import { fieldClass, formatDateTime, primaryButton, secondaryButton } from '../academicStyles.ts';
+import { normalizeMis } from '../misCode.ts';
 import { ConfirmDialog, FailureText, LoadFailure } from './configUi.tsx';
-import { instructorName, offeringLabel } from './configHelpers.ts';
+import { classMisCodeError, instructorName, offeringLabel } from './configHelpers.ts';
 import type { PeriodSelection } from './configHooks.ts';
 
 export function PeriodPicker({ period }: { period: PeriodSelection }) {
@@ -133,6 +136,33 @@ export function RevokeDialog({ offering, onClose, onDone }: { offering: Offering
           <option value="">Choose a reason</option>
           {END_REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
         </select>
+      </>} />
+  );
+}
+
+/** MT-05: enter or correct the MIS code of ONE class. Only offered while no Student record references the class
+ * (``mis_code_editable``); the Subject, other sections and other semesters are never changed. */
+export function MisCodeDialog({ offering, onClose, onDone }: { offering: Offering; onClose: () => void; onDone: (o: Offering) => void }) {
+  const ids = useId();
+  const [value, setValue] = useState(offering.mis_code ?? '');
+  const [touched, setTouched] = useState(false);
+  const error = classMisCodeError(value);
+  const unchanged = normalizeMis(value) === offering.mis_code;
+  const shown = touched && error;
+  return (
+    <ConfirmDialog title={offering.mis_code === null ? 'Enter the MIS code of this class?' : 'Correct the MIS code of this class?'}
+      confirmLabel="Save MIS code" busyLabel="Saving…" confirmDisabled={Boolean(error) || unchanged} onClose={onClose}
+      confirm={async () => { onDone(await correctMisCode(offering.offering_id, normalizeMis(value), offering.mis_code)); }}
+      onDone={() => undefined}
+      body={<>
+        <p>{offering.subject.code} · {offering.subject.title} · {offering.section.name} · {offering.semester.label}, S.Y.
+          {' '}{offering.semester.school_year_label}. The code belongs to this class only: the Subject, other class sections and other
+          semesters keep theirs. Once a Student selects or enrolls in this class, its code can no longer change. This action is audited.</p>
+        <label htmlFor={`${ids}-mis`} className="dashboard-muted mb-1 block text-xs font-medium">MIS code</label>
+        <input id={`${ids}-mis`} type="text" value={value} maxLength={40} autoComplete="off" autoCapitalize="none" spellCheck={false}
+          aria-invalid={shown ? true : undefined} aria-describedby={shown ? `${ids}-mis-error` : undefined}
+          onChange={(e) => { setValue(e.target.value); setTouched(true); }} className={`${fieldClass} type-code`} />
+        {shown && <p id={`${ids}-mis-error`} className="dashboard-error mt-1 text-xs">{error}</p>}
       </>} />
   );
 }

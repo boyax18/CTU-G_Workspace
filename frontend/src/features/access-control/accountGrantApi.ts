@@ -1,6 +1,10 @@
 /** WF-03.03 strictly parsed lookup and role-scoped individual grant API. */
 import { ApiError, getJSON, postJSON } from '../../api/client.ts';
 import { ACCOUNT_GRANTS_ENABLED, ACCOUNT_GRANTS_ROOT } from './accountGrantConfig.ts';
+import { isAuditReason } from './accessControlManagementConfig.ts';
+import type { AuditReason } from './accessControlManagementConfig.ts';
+import { isRestrictionField } from './restrictionReasons.ts';
+import type { RestrictionReason } from './restrictionReasons.ts';
 
 export type AccountMatch = { account_id: number; ctug_id: string; full_name: string };
 export type AccountRoleOption = { role_id: number; role_name: string };
@@ -8,6 +12,11 @@ export type AccountPermissionRow = {
   permission_id: number; permission_code: string; permission_name: string;
   service_code: string; effect: 'Grant' | 'Deny' | null;
   scope_role_id: number | null; grant_role_ids: number[];
+  /** Held active roles whose role permissions carry this permission (display only; the server decides access). */
+  inherited_role_ids?: number[];
+  /** A service's own rule also requires this role (display only): the Accounts services require School Admin. */
+  requires_role?: 'Admin' | null;
+  restriction?: RestrictionReason | null;
 };
 export type AccountGrantDirectory = {
   account: AccountMatch & { roles: AccountRoleOption[] }; permissions: AccountPermissionRow[];
@@ -52,17 +61,21 @@ export async function getAccountGrantDirectory(accountId: number): Promise<Accou
       || (p.scope_role_id !== null && !id(p.scope_role_id))
       || !Array.isArray(p.grant_role_ids) || p.grant_role_ids.length > 100
       || p.grant_role_ids.some((r: unknown) => !id(r) || !roleIds.has(r))
+      || (p.inherited_role_ids !== undefined && (!Array.isArray(p.inherited_role_ids) || p.inherited_role_ids.length > 100
+        || p.inherited_role_ids.some((r: unknown) => !id(r) || !roleIds.has(r))))
+      || (p.requires_role !== undefined && p.requires_role !== null && p.requires_role !== 'Admin')
+      || !isRestrictionField(p.restriction)
       || permissionIds.has(p.permission_id)) throw fail();
     permissionIds.add(p.permission_id); return p as unknown as AccountPermissionRow;
   });
   return {account: {...(data.account as unknown as AccountMatch), roles}, permissions};
 }
 
-export async function grantIndividualPermission(accountId: number, permissionId: number, roleId: number): Promise<void> {
-  check(); if (![accountId, permissionId, roleId].every(id)) throw fail();
-  const data = await postJSON(`${ACCOUNT_GRANTS_ROOT}accounts/${accountId}/grants/${permissionId}/`, {
-    role_id: roleId, expected_active: false,
-  });
+export async function grantIndividualPermission(accountId: number, permissionId: number, roleId: number, reason?: AuditReason): Promise<void> {
+  check(); if (![accountId, permissionId, roleId].every(id) || (reason !== undefined && !isAuditReason(reason))) throw fail();
+  // MT-03: an optional fixed audit reason code (never free text).
+  const data = await postJSON(`${ACCOUNT_GRANTS_ROOT}accounts/${accountId}/grants/${permissionId}/`,
+    reason === undefined ? { role_id: roleId, expected_active: false } : { role_id: roleId, expected_active: false, reason });
   if (!rec(data) || data.account_id !== accountId || data.permission_id !== permissionId
     || data.role_id !== roleId || data.effect !== 'Grant' || data.changed !== true) {
     throw new ApiError('Grant outcome uncertain. Reload before continuing.', 0, 'outcome_unknown');

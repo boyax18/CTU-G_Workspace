@@ -7,6 +7,8 @@
 export type AccountStatusFilter = 'active' | 'inactive';
 export type AccountStatusAction = 'suspend' | 'activate';
 export type AccountStatusConflictReason = 'state_changed' | 'protected_account' | 'no_operational_role';
+/** MT-02.01: why a visible account is read only here (D-71); a hint only, Django re-checks every change. */
+export type AccountProtection = 'own_account' | 'privileged_account';
 
 /** MT-02: the two Account Directory tables, decided by the account's actual assigned roles on the server. */
 export type AccountCategory = 'student' | 'instructor';
@@ -68,6 +70,8 @@ export interface SchoolAccountDetail extends SchoolAccountItem {
   created_at: string;
   /** A hint only; Django re-checks it inside the lock. */
   can_reactivate: boolean;
+  /** MT-02.01: visible is not changeable. null when the account may be offered status changes. */
+  protection: AccountProtection | null;
   /** WF-02.06 D-75: null means "Not recorded"; never inferred. */
   approved_at: string | null;
   last_status_change: StatusHistoryEntry | null;
@@ -212,7 +216,7 @@ function parseClassSection(value: unknown): ClassSection {
 function parseItem(item: unknown, detail = false, section = false): SchoolAccountItem {
   const keys = ['account_id', 'school_id', 'id_label', 'full_name', 'roles', 'is_active', ...(section ? ['class_section'] : [])];
   const all = detail
-    ? [...keys, 'name', 'request_status', 'created_at', 'can_reactivate', 'approved_at', 'last_status_change'] : keys;
+    ? [...keys, 'name', 'request_status', 'created_at', 'can_reactivate', 'protection', 'approved_at', 'last_status_change'] : keys;
   if (!isRecord(item) || !exactKeys(item, all)) fail();
   const v = item as Record<string, unknown>;
   if (!isAccountId(v.account_id) || typeof v.school_id !== 'string' || v.school_id.length < 1 || v.school_id.length > 50
@@ -265,6 +269,7 @@ export function parseAccountDetail(value: unknown, expectedId: number): SchoolAc
   const name = v.name;
   if (base.account_id !== expectedId || v.request_status !== 'Approved' || !isTimestamp(v.created_at)
     || typeof v.can_reactivate !== 'boolean' || !isRecord(name) || !exactKeys(name, ['first', 'middle', 'last', 'suffix'])
+    || (v.protection !== null && v.protection !== 'own_account' && v.protection !== 'privileged_account')
     || !optionalText(name.first, 100) || !optionalText(name.middle, 100) || !optionalText(name.last, 100)
     || !optionalText(name.suffix, 20) || (v.approved_at !== null && !isTimestamp(v.approved_at))) fail();
   const last = v.last_status_change === null ? null : parseHistoryEntry(v.last_status_change);
@@ -273,7 +278,7 @@ export function parseAccountDetail(value: unknown, expectedId: number): SchoolAc
   return {
     ...base, name: { first: n.first, middle: n.middle, last: n.last, suffix: n.suffix }, request_status: 'Approved',
     created_at: v.created_at as string, can_reactivate: v.can_reactivate as boolean,
-    approved_at: v.approved_at as string | null, last_status_change: last,
+    protection: v.protection as AccountProtection | null, approved_at: v.approved_at as string | null, last_status_change: last,
   };
 }
 

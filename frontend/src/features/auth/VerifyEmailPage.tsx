@@ -141,10 +141,10 @@ export default function VerifyEmailPage() {
   const codeError = failure?.fields.code?.join(' ') || (failure?.code === 'otp_invalid' ? failure.message : undefined);
 
   return (
-    <section className="mx-auto w-full max-w-xl px-4 py-10 sm:px-6 sm:py-14" aria-labelledby="verification-title">
-      <div className="surface-glass rounded-2xl p-6 sm:p-8">
+    <section className="public-auth-frame max-w-xl" aria-labelledby="verification-title">
+      <div className="surface-glass public-auth-panel">
         <p className="fg-accent text-xs font-semibold uppercase tracking-widest">CTU-G Workspace</p>
-        <h1 id="verification-title" className="fg-strong mt-2 text-2xl font-bold">Verify your email</h1>
+        <h1 id="verification-title" className="fg-strong mt-2 type-auth-heading">Verify your email</h1>
         {complete ? (
           <div ref={result} role="status" tabIndex={-1} className="fg-body mt-6 space-y-3">
             <h2 className="fg-strong text-lg font-semibold">Registration submitted</h2>
@@ -159,7 +159,7 @@ export default function VerifyEmailPage() {
               {(recovery === 'retry' || needsStatus || recovery === 'check_status') && <Button type="button" disabled={busy} onClick={() => void checkStatus()}>Check registration status</Button>}
             </ApiErrorNotice>}
             {notice && <p role="status" aria-live="polite" className="fg-body mt-4 text-sm">{notice}</p>}
-            {checking && <p role="status" className="fg-body mt-4">Checking your registration...</p>}
+            {checking && <p role="status" className="fg-body mt-4">Checking your registration…</p>}
             {uncertainWrite && <p role="status" className="fg-body mt-4 text-sm">We could not confirm whether the earlier registration completed. Check its status before submitting again; a missing verification session alone does not confirm the outcome.</p>}
             {verification && !expired && !checking && !needsStatus && (
               <>

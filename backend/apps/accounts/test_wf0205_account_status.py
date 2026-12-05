@@ -273,7 +273,9 @@ class AccountStatusHTTPTests(TestCase):
         self.assertIn("no-store", response["Cache-Control"])
         rows = response.json()["results"]
         ids = {r["account_id"] for r in rows}
-        self.assertEqual(ids, {self.student.pk, self.instructor.pk, self.inactive.pk})  # not pending, admins or self
+        # MT-02.01: administrators and the reviewer are visible; Pending accounts never are.
+        self.assertEqual(ids, {self.student.pk, self.instructor.pk, self.inactive.pk, self.admin_target.pk, self.w.reviewer.pk})
+        self.assertNotIn(self.pending.pk, ids)
         row = next(r for r in rows if r["account_id"] == self.instructor.pk)
         self.assertEqual(set(row), {"account_id", "school_id", "id_label", "full_name", "roles", "is_active"})
         self.assertEqual((row["id_label"], row["roles"], row["is_active"]), ("CTU-G ID", ["Instructor"], True))
@@ -292,15 +294,41 @@ class AccountStatusHTTPTests(TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(set(body), {"account_id", "school_id", "id_label", "name", "full_name", "roles",
-                                     "is_active", "request_status", "created_at", "can_reactivate",
+                                     "is_active", "request_status", "created_at", "can_reactivate", "protection",
                                      # WF-02.06 D-75/D-76 status dates (exact contract in test_wf0206_account_history)
                                      "approved_at", "last_status_change"})
-        self.assertEqual((body["is_active"], body["can_reactivate"], body["roles"]), (False, True, ["Student"]))
-        missing = [self.client.get(f"{API}{pk}/") for pk in (self.pending.pk, self.admin_target.pk, self.w.reviewer.pk, 2_000_000_000)]
+        self.assertEqual((body["is_active"], body["can_reactivate"], body["roles"], body["protection"]),
+                         (False, True, ["Student"], None))
+        self.assertEqual(response["X-Workspace-Available-Actions"], "suspend,activate")
+        framework = self.w.account("WF0205-FW", "Student", is_staff=True)
+        missing = [self.client.get(f"{API}{pk}/") for pk in (self.pending.pk, framework.pk, 2_000_000_000)]
         self.assertEqual({r.status_code for r in missing}, {404})
         self.assertEqual(len({r.content for r in missing}), 1)
         self.assertEqual(self.client.post(f"{API}{self.student.pk}/", data="{}", content_type="application/json",
                                           HTTP_X_CSRFTOKEN="e" * 32).status_code, 405)
+
+    def test_visible_administrators_and_self_stay_protected_from_status_changes(self):
+        """MT-02.01: directory visibility never grants mutation authority (D-71 unchanged)."""
+        multi = self.w.account("WF0205-MULTI", "Student", "Instructor", "Admin", "Technical Super Admin")
+        inactive_admin = self.w.account("WF0205-OFF-ADM", "Instructor", "Admin", active=False)
+        listed = {r["account_id"]: r for r in self.client.get(API).json()["results"]}
+        self.assertEqual(listed[multi.pk]["roles"], ["Admin", "Instructor", "Student", "Technical Super Admin"])
+        for target, reason in ((multi, "privileged_account"), (inactive_admin, "privileged_account"),
+                               (self.admin_target, "privileged_account"), (self.w.reviewer, "own_account")):
+            with self.subTest(target=target.school_id):
+                cache.clear()
+                self.assertIn(target.pk, listed)
+                detail = self.client.get(f"{API}{target.pk}/")
+                self.assertEqual(detail.status_code, 200, detail.content)
+                self.assertEqual(detail.json()["protection"], reason)
+                self.assertEqual(detail["X-Workspace-Available-Actions"], "")  # never offered
+                self.assertEqual(self.client.get(f"{API}{target.pk}/history/").status_code, 200)
+                before = snapshot(target), Account.objects.get(pk=target.pk).is_active
+                action, expected = ("suspend", True) if target.is_active else ("activate", False)
+                refused = self.post(target.pk, action, {"expected_active": expected})
+                self.assertEqual((refused.status_code, refused.json()["error"]["reason"]), (409, "protected_account"))
+                self.assertEqual((snapshot(target), Account.objects.get(pk=target.pk).is_active), before)
+        self.assertFalse(AccessAuditLog.objects.exists())
 
     def test_suspend_and_activate_contract(self):
         response = self.post(self.student.pk, "suspend", {"expected_active": True})

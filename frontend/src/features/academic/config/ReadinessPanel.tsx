@@ -16,7 +16,7 @@ const READINESS_TEXT: Record<string, string> = {
   curriculum_term_empty: 'The curriculum has no subjects for this semester.',
   missing_offerings: 'Subjects not yet assigned to an instructor',
   subject_unavailable: 'Inactive or retired subjects',
-  mis_code_missing: 'Subject has no MIS code',
+  mis_code_missing: 'Class has no MIS code',
   mis_code_invalid: 'Invalid MIS code',
   instructor_unassigned: 'No instructor assigned',
   instructor_ineligible: 'Instructor no longer eligible',
@@ -50,7 +50,7 @@ export function ReadinessPanel({ semesterId, reloadKey }: { semesterId: number; 
     <section className="dashboard-panel rounded-2xl border p-4 sm:p-5" aria-labelledby={`${ids}-title`} aria-busy={!current}>
       <h3 id={`${ids}-title`} className="dashboard-heading text-base font-semibold">Academic readiness</h3>
       <p className="dashboard-muted mt-1 text-xs">Each class section's prescribed subjects compared with its subject assignments: valid
-        subjects have every relationship and an official MIS code; assigned subjects also have an eligible instructor.</p>
+        classes have every relationship and their own official MIS code; assigned classes also have an eligible instructor.</p>
       {!current && <p role="status" className="dashboard-muted mt-3 text-sm">Loading academic readiness…</p>}
       {current && 'error' in current && <LoadFailure error={current.error} onRetry={() => setRetry((v) => v + 1)} />}
       {data && (<>

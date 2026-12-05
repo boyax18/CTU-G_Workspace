@@ -210,7 +210,10 @@ class Account(AbstractBaseUser):
         return super().save(*args, **kwargs)
 
     def has_perm(self, perm, obj=None):
-        """Delegate global permissions; object-specific access has no policy yet."""
+        """Resolve Django model permissions and retain exact Workspace permission checks."""
+        if isinstance(perm, str) and perm.count(".") == 1:
+            if self.is_active and self.is_superuser:
+                return True
         if obj is not None:
             return False
         from apps.access_control.services import has_permission
@@ -218,8 +221,7 @@ class Account(AbstractBaseUser):
         return has_permission(self, perm)
 
     def has_module_perms(self, app_label):
-        # Django app labels are not an application permission catalogue.
-        return False
+        return self.is_active and self.is_superuser
 
     def _get_session_auth_hash(self, secret=None):
         """WF-02.05 D-66 / WF-03.01 D-83, SR-1 Stage A: bind every session to the password AND the

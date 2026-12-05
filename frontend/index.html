@@ -3,8 +3,31 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#1e8c72" />
+    <link rel="preload" href="/src/assets/fonts/ClashGrotesk-Variable.woff2" as="font" type="font/woff2" crossorigin />
+    <meta name="theme-color" content="#F5F3ED" />
+    <script>
+      (() => {
+        let theme = 'system';
+        let style = 'glass';
+        try {
+          const storedTheme = localStorage.getItem('ctug-theme');
+          const storedStyle = localStorage.getItem('ctug-style');
+          if (storedTheme === 'light' || storedTheme === 'system' || storedTheme === 'dark') theme = storedTheme;
+          if (storedStyle === 'solid' || storedStyle === 'glass') style = storedStyle;
+        } catch {
+          // The defaults also work when browser storage is unavailable.
+        }
+        const root = document.documentElement;
+        const dark = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        root.dataset.theme = theme;
+        root.dataset.style = style;
+        root.classList.toggle('dark', dark);
+        root.classList.toggle('theme-black', theme === 'dark');
+        root.style.colorScheme = dark ? 'dark' : 'light';
+      })();
+    </script>
     <meta name="description" content="CTU-G Workspace - Campus Services Portal" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/src/assets/favicon-round.png" />
     <title>CTU-G Workspace</title>
   </head>
   <body>

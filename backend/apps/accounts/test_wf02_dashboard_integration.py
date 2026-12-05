@@ -75,7 +75,8 @@ class DashboardIntegrationTests(TestCase):
                 directory = client.get(ROOT)
                 self.assertEqual(directory.status_code, 200)
                 ids = {r["account_id"] for r in directory.json()["results"]}
-                self.assertEqual(ids, {self.student.pk, self.instructor.pk})
+                # MT-02.01: administrator accounts, including the signed-in one, are visible (never changeable).
+                self.assertEqual(ids, {self.student.pk, self.instructor.pk, self.reviewer.pk, self.technical.pk})
                 for suffix in ("", "history/"):
                     result = client.get(f"{ROOT}{self.student.pk}/{suffix}")
                     self.assertEqual(result.status_code, 200)
@@ -141,7 +142,10 @@ class DashboardIntegrationTests(TestCase):
 
     def test_protected_targets_and_search_are_scoped(self):
         client = self.client_for(self.reviewer, "Admin")
-        self.assertEqual(client.get(f"{ROOT}{self.technical.pk}/").status_code, 404)
+        protected = client.get(f"{ROOT}{self.technical.pk}/")  # MT-02.01: readable, never changeable
+        self.assertEqual((protected.status_code, protected.json()["protection"]), (200, "privileged_account"))
+        self.assertEqual(protected["X-Workspace-Available-Actions"], "")
+        self.assertEqual(client.get(f"{ROOT}{self.pending.pk}/").status_code, 404)
         self.assertEqual(client.get(f"{ROOT}{self.pending.pk}/history/").status_code, 404)
         response = client.get(ROOT, {"q": "WF02-STUDENT", "status": "active"})
         self.assertEqual([r["account_id"] for r in response.json()["results"]], [self.student.pk])

@@ -29,13 +29,14 @@ test('role permission selection clears the old directory and waits for the reque
       await page.getByText('academic.periods.manage', { exact: true }).waitFor();
       const filter = page.getByRole('searchbox', { name: 'Filter permissions' });
       await filter.fill('periods');
-      await page.getByRole('button', { name: 'Instructor', exact: true }).click();
+      // MT-03: a searchable role selector (filter box + native select) replaces the role buttons.
+      await page.getByRole('combobox', { name: 'Role', exact: true }).selectOption('3');
       await page.getByText('Loading permissions…', { exact: true }).waitFor();
       assert.equal(await filter.inputValue(), '');
       assert.equal(await page.getByText('academic.periods.manage', { exact: true }).count(), 0);
       loadInstructor.resolve();
-      await page.getByText('clearance.assignments.self.read', { exact: true }).waitFor();
-      assert.equal(await page.getByRole('button', { name: 'Revoke', exact: true }).isEnabled(), true);
+      await page.getByText('clearance.assignments.self.read', { exact: true }).first().waitFor(); // also in the button's accessible name
+      assert.equal(await page.getByRole('button', { name: 'Revoke clearance.assignments.self.read', exact: true }).isEnabled(), true);
     } finally { loadInstructor.resolve(); }
   }, view);
 });

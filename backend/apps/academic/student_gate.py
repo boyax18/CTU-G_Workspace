@@ -44,6 +44,8 @@ ROUTE_POLICY = {
     "workspace-reset-password": ACCOUNT, "workspace-email-verification": ACCOUNT,
     "workspace-email-verification-request": ACCOUNT, "workspace-email-verification-confirm": ACCOUNT,
     "workspace-assisted-recovery-verify": ACCOUNT, "workspace-role-context-switch-normal": ACCOUNT,
+    # MT-04 the account's own signature (account function; permission-gated, never semester-gated).
+    "signatures-me": ACCOUNT, "signatures-me-image": ACCOUNT, "signatures-me-deactivate": ACCOUNT,
     # Read-only period context (needed to show "no active semester" and the onboarding header).
     "academic-catalogue-current-period": PERIOD,
     # The onboarding flow.
@@ -61,7 +63,9 @@ ROUTE_POLICY = {
     "academic-teaching-my-offerings": INSTRUCTOR, "academic-teaching-offering-students": INSTRUCTOR,
 }
 STAFF_PREFIXES = ("registration-review-", "bulk-registration-review", "school-accounts-", "academic-config-", "academic-school-year",
-                  "academic-semester-", "academic-verification-", "academic-historical-", "finance-semester-fee")
+                  "academic-semester-", "academic-verification-", "academic-historical-", "finance-semester-fee",
+                  # MT-03 Access Control Management routes (mounted in -Local only with the launcher marker).
+                  "role-assignments-", "ordinary-appointment-", "wf0302-", "wf0303-", "wf0304-", "access-control-")
 
 
 def route_class(url_name):

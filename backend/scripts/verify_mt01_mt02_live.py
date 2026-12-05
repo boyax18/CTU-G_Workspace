@@ -150,7 +150,13 @@ class EnrollmentVerificationDirectoryLiveAcceptance(LiveServerTestCase):
         irregular_steps(w.student2, cat, [second_year.pk], year=2)  # finalized without a Class Section
         finalize(w.student2)
         record(w, first_timer, y26s1, cat, ["MATH 101", "IT 101"], classification="newcomer")  # first-time evidence
-        data = {"accounts": {"admin": w.admin.school_id, "returning": w.student.school_id, "irregular": w.student2.school_id,
+        # MT-05: history shows each class's own MIS code, so the expected codes come from the actual class records.
+        older = sorted(ParticipationSubject.objects.filter(participation__student=w.student,
+                                                           participation__semester__school_year__start_year=2025)
+                       .values_list("offering__mis_code", flat=True))
+        self.assertEqual(len(older), 3)
+        self.assertTrue(all(older) and second_year.mis_code)
+        data = {"codes": {"current": second_year.mis_code, "older": older}, "accounts": {"admin": w.admin.school_id, "returning": w.student.school_id, "irregular": w.student2.school_id,
                              "first_time": first_timer.school_id, "instructor": w.instructor.school_id,
                              "instructor2": w.instructor2.school_id, "treasurer": w.treasurer.school_id},
                 "returning_id": w.student.pk}

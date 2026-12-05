@@ -4,7 +4,8 @@
 //
 // Status legend (reconciled 30 Nov 2026, academic.0006):
 //   IMPLEMENTED  - section 8: generated from the migrated isolated MySQL schema and checked against the
-//                  Django models by apps.academic.test_schema_reconciliation (academic, clearance, finance).
+//                  Django models by apps.academic.test_schema_reconciliation (academic, clearance, finance,
+//                  signatures).
 //   SUPERSEDED   - an original design table whose role is now covered by an implemented table; kept
 //                  for history and traceability, never deployed.
 //   PLANNED      - every other design table (future modules); not deployed yet.
@@ -291,13 +292,10 @@ Table receipts {
   issued_by int [not null]
 }
 
-Table signatures {
-  signature_id int [pk, increment]
-  account_id int [not null]
-  signature_data mediumtext [not null, note: 'Base64 image']
-  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
-  is_active boolean [not null, default: true]
-}
+// signatures: the design table was replaced by the IMPLEMENTED signatures (section 8, MT-04 signatures.0001):
+// versioned private PNG bytes (LONGBLOB, never a public media file or Base64 text), at most one active version
+// per ACCOUNT (never per role), with the append-only signature_audit_logs. The planned clearance request tables
+// below keep their signature_id references to it.
 
 Table reports {
   report_id int [pk, increment]
@@ -339,7 +337,7 @@ Table student_fee_exemptions {
 
 // SUPERSEDED by academic_subjects and academic_subject_offerings (section 8).
 Table subjects {
-  Note: 'SUPERSEDED design table. Subject and offering MIS codes are stored independently in academic_subjects.mis_code and academic_subject_offerings.mis_code.'
+  Note: 'SUPERSEDED design table. Since MT-05 the MIS code belongs to the class record (academic_subject_offerings.mis_code); academic_subjects.mis_code is a retired legacy column.'
   subject_id int [pk, increment]
   mis_code varchar(50) [not null, default: '']
   subject_code varchar(50) [not null]
@@ -584,7 +582,6 @@ Ref: expenses.period_id > school_periods.period_id
 Ref: expense_images.expense_id > expenses.expense_id
 Ref: receipts.payment_id > org_fee_payments.payment_id
 Ref: receipts.issued_by > accounts.account_id
-Ref: signatures.account_id > accounts.account_id
 Ref: reports.period_id > school_periods.period_id
 Ref: reports.created_by > accounts.account_id
 Ref: report_items.report_id > reports.report_id
@@ -702,9 +699,9 @@ Ref: registration_bulk_job_items.bulk_job_id > registration_bulk_jobs.bulk_job_i
 Ref: registration_bulk_job_items.target_account_id > accounts.account_id
 Ref: registration_bulk_job_items.decision_audit_log_id > access_audit_logs.access_audit_log_id
 
-// ===== 8. IMPLEMENTED ACADEMIC, CLEARANCE AND FINANCE SCHEMA =====
-// IMPLEMENTED. Generated from the migrated disposable MySQL 8.4 schema (academic 0001-0009,
-// clearance 0001, finance 0001-0002) by apps.academic.test_schema_reconciliation
+// ===== 8. IMPLEMENTED ACADEMIC, CLEARANCE, FINANCE AND SIGNATURE SCHEMA =====
+// IMPLEMENTED. Generated from the migrated disposable MySQL 8.4 schema (academic 0001-0010,
+// clearance 0001-0002, finance 0001-0002, signatures 0001) by apps.academic.test_schema_reconciliation
 // (CTUG_SCHEMA_DBML_OUT), which also asserts parity with the Django models. Do not edit by hand:
 // regenerate. CHECK names ending in _chk_N are MySQL's automatic non-negative checks of unsigned columns.
 // academic_offerings_semester_mis_unique (academic.0006) is a PROPOSED MIS-code policy, not yet
@@ -717,8 +714,15 @@ Ref: registration_bulk_job_items.decision_audit_log_id > access_audit_logs.acces
 // create academic_subject_offerings class records with mis_code NULL; the effective MIS code is
 // academic_subjects.mis_code unless a historical offering code exists, and a class is identified by
 // academic_offerings_natural_key (semester_id, section_id, subject_id).
+// MT-05 / academic.0010 (data only; no DDL): the MIS code belongs to the class. Every class code that was displayed
+// from its Subject was copied onto academic_subject_offerings.mis_code (conflicts refuse, nothing is fabricated), new
+// classes store the code entered in Instructor Subject Assignments, and academic_subjects.mis_code is a retired,
+// read-only legacy column (its values are kept until an approved removal). UNIQUE(semester_id, mis_code) is unchanged.
 // academic.0009 (AC-V06) replaces lecture_units/lab_units with one academic_subjects.units DECIMAL(3,1) NULL
 // (CHECK academic_subjects_units_range 0.0-30.0); the exclusivity CHECK was removed after an exact conversion.
+// MT-04 (signatures.0001, clearance.0002): signatures keeps every version of an account's signature (at most one
+// active: UNIQUE account_id/active_slot); clearance_requirement_signoffs binds one approved decision to the exact
+// signature version and its SHA-256. Both migrations were applied to ctug_workspace on 3 Dec 2026 (local development).
 
 Table school_years {
   school_year_id int [pk, increment, not null]
@@ -1060,6 +1064,22 @@ Table clearance_requirements {
   Note: 'CHECK constraints: clearance_requirement_shape, clearance_requirement_status_consistent'
 }
 
+Table clearance_requirement_signoffs {
+  signoff_id int [pk, increment, not null]
+  decision enum('approved') [not null]
+  signature_sha256 varchar(64) [not null]
+  signed_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  acting_role_id int
+  requirement_id int [not null]
+  signature_id int [not null]
+  signer_account_id int [not null]
+
+  indexes {
+    requirement_id [unique, name: 'requirement_id']
+  }
+  Note: 'CHECK constraints: clearance_signoff_decision_valid'
+}
+
 Table finance_semester_fee_schedules {
   schedule_id int [pk, increment, not null]
   version "int unsigned" [not null, default: '1']
@@ -1136,6 +1156,43 @@ Table finance_fee_obligations {
   Note: 'CHECK constraints: finance_obligation_amount_range, finance_obligation_currency_php'
 }
 
+Table signatures {
+  signature_id int [pk, increment, not null]
+  version "int unsigned" [not null]
+  image longblob [not null]
+  content_type varchar(20) [not null]
+  sha256 varchar(64) [not null]
+  byte_size "int unsigned" [not null]
+  width "smallint unsigned" [not null]
+  height "smallint unsigned" [not null]
+  source enum('drawn','uploaded') [not null]
+  is_active tinyint(1) [not null]
+  active_slot "smallint unsigned"
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  deactivated_at timestamp
+  account_id int [not null]
+
+  indexes {
+    (account_id, version) [unique, name: 'signatures_account_version_unique']
+    (account_id, active_slot) [unique, name: 'signatures_one_active_per_account']
+  }
+  Note: 'CHECK constraints: signatures_active_state_consistent, signatures_chk_1, signatures_chk_2, signatures_chk_3, signatures_chk_4, signatures_chk_5, signatures_dimension_range, signatures_png_only, signatures_size_range, signatures_version_positive'
+}
+
+Table signature_audit_logs {
+  signature_audit_log_id int [pk, increment, not null]
+  action enum('created','replaced','deactivated') [not null]
+  version "int unsigned" [not null]
+  sha256 varchar(64) [not null]
+  acting_role_id "int unsigned"
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  account_id int [not null]
+  actor_account_id int [not null]
+  previous_signature_id int
+  signature_id int [not null]
+  Note: 'CHECK constraints: signature_audit_logs_chk_1, signature_audit_logs_chk_2'
+}
+
 Ref: school_years.created_by > accounts.account_id
 Ref: semesters.school_year_id > school_years.school_year_id
 Ref: academic_period_audit_logs.actor_account_id > accounts.account_id
@@ -1194,6 +1251,10 @@ Ref: clearance_requirements.clearance_id > clearance_semester_clearances.clearan
 Ref: clearance_requirements.offering_id > academic_subject_offerings.offering_id
 Ref: clearance_requirements.signatory_account_id > accounts.account_id
 Ref: clearance_requirements.subject_id > academic_subjects.subject_id
+Ref: clearance_requirement_signoffs.acting_role_id > roles.role_id
+Ref: clearance_requirement_signoffs.requirement_id > clearance_requirements.requirement_id
+Ref: clearance_requirement_signoffs.signature_id > signatures.signature_id
+Ref: clearance_requirement_signoffs.signer_account_id > accounts.account_id
 Ref: finance_semester_fee_schedules.created_by > accounts.account_id
 Ref: finance_semester_fee_schedules.current_approved_revision_id > finance_semester_fee_revisions.revision_id
 Ref: finance_semester_fee_schedules.semester_id > semesters.semester_id
@@ -1205,3 +1266,8 @@ Ref: finance_fee_obligations.fee_revision_id > finance_semester_fee_revisions.re
 Ref: finance_fee_obligations.participation_id > academic_semester_participations.participation_id
 Ref: finance_fee_obligations.semester_id > semesters.semester_id
 Ref: finance_fee_obligations.student_account_id > accounts.account_id
+Ref: signatures.account_id > accounts.account_id
+Ref: signature_audit_logs.account_id > accounts.account_id
+Ref: signature_audit_logs.actor_account_id > accounts.account_id
+Ref: signature_audit_logs.previous_signature_id > signatures.signature_id
+Ref: signature_audit_logs.signature_id > signatures.signature_id

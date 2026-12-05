@@ -7,6 +7,12 @@ Builds the launch environment from config/dev_features.py, loads Django with it
 (so the existing settings gates validate it) and checks the configured database.
 It never writes: no migrations are applied, no rows are created, and no secret,
 password or personal field is printed (aggregate counts only).
+
+R1 (3 Dec 2026): Django is loaded with every candidate switch so the system checks
+cover them; the features' database prerequisites are then verified read-only
+(apps.access_control.activation_readiness) and the environment returned to the
+launcher is recomputed from those results. A feature whose prerequisites are
+missing, incomplete, invalid or unverifiable stays off, with the reasons listed.
 """
 
 import argparse
@@ -27,10 +33,11 @@ def main():
     report = {"ok": False, "errors": [], "warnings": []}
     try:
         from config import dev_features
-        launch = dev_features.mode_environment(args.mode, lan_ip=args.lan_ip,
-                                               env=dev_features.dotenv_environment(BACKEND))
-        report.update(launch)
-        os.environ.update(launch["backend_env"])
+        environment = dev_features.dotenv_environment(BACKEND)
+        # Settings validation only; never reported. The launcher receives the verified environment below.
+        candidate = dev_features.mode_environment(args.mode, lan_ip=args.lan_ip, env=environment,
+                                                  database=dev_features.SETTINGS_CHECK_CANDIDATE)
+        os.environ.update(candidate["backend_env"])
         import django
         django.setup()
         from django.conf import settings
@@ -54,8 +61,17 @@ def main():
         if pending:
             report["warnings"].append(
                 f"{len(pending)} migration(s) are not applied to {db['NAME']}; the launcher never applies them. "
-                "Features that need those tables stay unavailable until an approved migration step.")
-        if launch.get("workers"):
+                "Features whose database prerequisites need them stay blocked until an approved migration step.")
+        names = dev_features.database_prerequisite_names(args.mode)
+        try:
+            from apps.access_control import activation_readiness
+            results = activation_readiness.evaluate(names)
+        except Exception as exc:  # fail closed: every feature with database prerequisites stays off
+            results = None
+            report["warnings"].append(f"Database prerequisites could not be checked ({exc.__class__.__name__}); "
+                                      "the features that need them stay off.")
+        report.update(dev_features.mode_environment(args.mode, lan_ip=args.lan_ip, env=environment, database=results))
+        if report.get("workers"):
             from apps.accounts.outbox_worker import due_job_count
             earlier = due_job_count()
             report["warnings"].append(

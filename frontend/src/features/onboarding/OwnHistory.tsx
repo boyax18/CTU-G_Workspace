@@ -26,7 +26,7 @@ export default function OwnHistory() {
         <ol className="space-y-4">{history.map((row) => (
           <li key={row.semester.semester_id} className="space-y-2 rounded-xl border p-3">
             <p className="dashboard-heading font-semibold">{row.semester.label}, S.Y. {row.semester.school_year_label} · {row.course_code} Year {row.year_level}</p>
-            <p className="dashboard-muted text-sm">Organizational fee: {row.fee ? <span className="tabular-nums">{peso(row.fee.amount)} · {row.fee.status}</span> : 'Not assessed'}</p>
+            <p className="dashboard-muted text-sm">Organizational fee: {row.fee ? <><span className="type-money">{peso(row.fee.amount)}</span> · {row.fee.status}</> : 'Not assessed'}</p>
             <ClearanceList clearance={row.clearance} title="Clearance" level={3} />
           </li>))}</ol>)}
     </section>

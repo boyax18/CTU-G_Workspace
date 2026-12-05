@@ -15,6 +15,7 @@ from .test_student_onboarding import (
 )
 
 BASELINE = [("academic", "0008_semester_deactivated_status")]
+TARGET = [("academic", "0009_subject_units")]  # LATEST (cleanup) is now academic.0010
 MIGRATION = importlib.import_module("apps.academic.migrations.0009_subject_units")
 # The conversion table of the AC-V06 specification, plus boundary values.
 CASES = {"CC 0901": ("3.0", None), "CC 0902L": (None, "1.0"), "CC 0903": ("2.5", None), "CC 0904": (None, None),
@@ -65,9 +66,9 @@ class AcademicMigration0009Tests(TransactionTestCase):
 
         before = [(model, snapshot(model)) for model in models]
         subjects_before = rows("SELECT subject_id, code, lecture_units, lab_units FROM academic_subjects ORDER BY subject_id")
-        migrate(LATEST)
+        migrate(TARGET)
 
-        self.assertEqual(applied(), before_migrations | set(LATEST))
+        self.assertEqual(applied(), before_migrations | set(TARGET))
         self.assertLessEqual(before_keys, foreign_keys())
         for model, data in before:  # Subject IDs, versions and timestamps included; only the unit columns changed
             with self.subTest(table=model._meta.db_table):
@@ -107,9 +108,9 @@ class AcademicMigration0009Tests(TransactionTestCase):
         conflict = rows("SELECT subject_id FROM academic_subjects WHERE code = 'CC 0901'")[0][0]
         before = rows("SELECT subject_id, lecture_units, lab_units FROM academic_subjects ORDER BY subject_id")
         with self.assertRaises(MIGRATION.UnitsConversionRefused) as caught:
-            migrate(LATEST)
+            migrate(TARGET)
         self.assertIn(str(conflict), str(caught.exception))
-        self.assertNotIn(LATEST[0], applied())
+        self.assertNotIn(TARGET[0], applied())
         self.assertNotIn("units", columns("academic_subjects"))  # nothing was converted or dropped
         self.assertEqual(rows("SELECT subject_id, lecture_units, lab_units FROM academic_subjects ORDER BY subject_id"),
                          before)  # neither value discarded or guessed
@@ -117,11 +118,11 @@ class AcademicMigration0009Tests(TransactionTestCase):
         sql("UPDATE academic_subjects SET lab_units = NULL WHERE subject_id = %s", [conflict])
         with connection.schema_editor() as editor:
             editor.add_constraint(old_apps.get_model("academic", "Subject"), exclusive)
-        migrate(LATEST)
+        migrate(TARGET)
         self.assertEqual(Subject.objects.get(pk=conflict).units, Decimal("3.0"))
 
     def test_reverse_keeps_every_value_in_lecture_units(self):
-        migrate(LATEST)
+        migrate(TARGET)
         migrate(BASELINE)  # rollback rehearsal: the classification cannot be recovered, the values are
         restored = {code: (lecture, lab) for code, lecture, lab in
                     rows("SELECT code, lecture_units, lab_units FROM academic_subjects WHERE code LIKE 'CC 09%%'")}

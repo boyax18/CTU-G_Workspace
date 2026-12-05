@@ -146,3 +146,14 @@ def admin_revocation_refusal(target, target_roles):
 
 def snapshot(account_id, role, assignment_id):
     return {"account_id": account_id, "role_id": role.pk, "account_role_id": assignment_id}
+
+
+def framework_assignment_receipt(actor, assignment, *, grant, record=None):
+    if record is None:
+        from .audit import record_access_audit_receipt as record
+    state = snapshot(assignment.account_id, assignment.role, assignment.pk)
+    record(
+        actor=actor, target=assignment.account, role=assignment.role,
+        action=FRAMEWORK_ASSIGN_ACTION if grant else FRAMEWORK_REVOKE_ACTION,
+        old_value=None if grant else state, new_value=state if grant else None, reason=ROLE_REASON,
+    )

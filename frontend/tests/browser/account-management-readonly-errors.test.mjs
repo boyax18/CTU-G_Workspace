@@ -11,7 +11,7 @@ const ROOT = '/api/v1/admin/school-accounts/';
 const item = { account_id: 42, school_id: 'SYNTH-42', id_label: 'CTU-G ID',
   full_name: 'Synthetic Student', roles: ['Student'], is_active: true };
 const detail = { ...item, name: { first: 'Synthetic', middle: null, last: 'Student', suffix: null },
-  request_status: 'Approved', created_at: '2026-11-23T01:00:00+00:00', can_reactivate: true,
+  request_status: 'Approved', created_at: '2026-11-23T01:00:00+00:00', can_reactivate: true, protection: null,
   approved_at: null, last_status_change: null };
 
 function server(technical = false, permissions = ['accounts.school_accounts.read', 'accounts.registration_requests.read',

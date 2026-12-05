@@ -9,10 +9,9 @@ import {
 } from '../auth/emailVerification.ts';
 import type { EmailVerificationStatus } from '../auth/emailVerification.ts';
 
-const focus = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)]';
-const fieldClass = `dashboard-panel min-h-11 rounded-lg border px-3 py-2 text-sm ${focus}`;
-const primaryButton = `dashboard-primary-link inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${focus}`;
-const secondaryButton = `dashboard-outline-button inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${focus}`;
+const fieldClass = 'dashboard-panel dashboard-field';
+const primaryButton = 'dashboard-action dashboard-primary-link';
+const secondaryButton = 'dashboard-action dashboard-outline-button';
 
 type State =
   | { status: 'loading' }

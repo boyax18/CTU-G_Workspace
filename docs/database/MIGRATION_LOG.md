@@ -659,3 +659,271 @@ The correction was the pending schema, not a code change. No safeguard was relax
   endpoints returned 401, not 503.
 
 `ctug_workspace` is at `academic.0009`, with no pending migrations. WF-11.01 Human Approval remains pending.
+
+## MT-04 Signature Management — 2 December 2026
+
+Two new forward migrations, created after inspecting the existing schema (the planned ERD table `signatures` did not
+exist; `clearance_requirements` had no sign-off record). Neither changes an existing table.
+
+| App / migration | Slice | Tables and columns | Depends on | Isolated test result | Applied to `ctug_workspace` |
+| --- | --- | --- | --- | --- | --- |
+| `signatures.0001_signatures` | MT-04 account signatures with versions | New `signatures` (`account_id` FK PROTECT; `version`; private `image` LONGBLOB; `content_type` CHECK `image/png`; `sha256`; `byte_size` CHECK 1–300000; `width` 60–1000 and `height` 20–400 CHECK; `source` ENUM drawn/uploaded; `is_active`, `active_slot`, `deactivated_at` with a state-consistency CHECK; UNIQUE (`account_id`, `version`) and UNIQUE (`account_id`, `active_slot`) = at most one active version). New append-only `signature_audit_logs` (actor, account, signature, previous signature, action ENUM created/replaced/deactivated, version, sha256, acting role). All foreign keys PROTECT | `accounts` (AUTH_USER_MODEL) | Applied on every isolated run; `apps.signatures.test_mt04_migrations` 2/2, `test_mt04_signatures` 9/9 | **Yes**, 3 Dec 2026 21:09:51 +08:00 (see below) |
+| `clearance.0002_requirement_signoffs` | MT-04 signing integration (WF-06 dependency) | New `clearance_requirement_signoffs` (`requirement_id` OneToOne PROTECT; `signer_account_id`; nullable `acting_role_id` FK `roles`; `decision` ENUM `approved` with CHECK; `signature_id` FK PROTECT to the exact version used; `signature_sha256`; `signed_at`) | `clearance.0001`, `signatures.0001`, `access_control.0005` | Applied on every isolated run (same suites) | **Yes**, 3 Dec 2026 21:09:51 +08:00 (see below) |
+
+**Rollback guard.** MySQL DDL is not transactional, so each migration ends with a `RunPython` whose reverse runs
+first and refuses before any DDL: `clearance.0002` while any sign-off exists (`SignoffRollbackRefused`), and
+`signatures.0001` while any signature version or audit row exists (`SignatureRollbackRefused`). A rollback can
+never discard signature history or a recorded approval. Forward, both are pure table creation.
+
+**Verification** (MySQL 8.4.13, `apps.signatures.test_mt04_migrations`):
+- **Fresh install** (every isolated run migrates an empty database): the three tables, their columns, the five
+  foreign-key targets, both UNIQUE indexes, the five named CHECKs, and `image` as LONGBLOB. Raw-SQL inserts prove
+  the database itself refuses a second active version, a duplicate version, version 0, a non-PNG type, an oversized
+  or out-of-range image, an inconsistent active state and an unknown source.
+- **Populated upgrade**: a real Enrollment Verification finalization (participation, clearance requirements, fee
+  obligation) is rolled back to `clearance.0001` with `signatures` unapplied, then migrated forward. The accounts,
+  roles, assignments, permissions, bindings, overrides, participations, clearances, requirements and fee
+  obligations are identical (every column) before, between and after. A real requirement is then signed.
+- **Rollback refusal**: with a sign-off present the reverse refuses and nothing changes; with only signature
+  history present the empty sign-off table reverses and `signatures.0001` refuses, keeping every version.
+
+The schema reconciliation now also covers the `signatures` app, Full Schema was regenerated from it, and the
+Django autodetector reports zero drift.
+
+**Not applied (as of 2 Dec 2026).** Superseded by the 3 December maintenance window below.
+
+## MT-03 / MT-04 activation on `ctug_workspace` — 3 December 2026
+
+Owner-authorized local maintenance window (runbook `docs/operations/MT03_MT04_Activation_Runbook_2026-12-03.md`).
+Only `signatures.0001_signatures` and `clearance.0002_requirement_signoffs` were authorized and applied; no reset, no
+other migration, no change to existing rows. Code: `ronald` at `086ed0d` (merge of `mt03-mt04-activation`).
+
+| Step | Result |
+| --- | --- |
+| Inspect (read-only) | MySQL 8.4.13, server `572f22ac…`, TLS; ledger 43, 46 tables; plan exactly the two migrations (file SHA-256 and operations pinned; DDL SHA-256 `4988f40f…64980`); nothing provisioned; actor account 3 = active approved Admin without Technical Super Admin; no other client, no open transaction |
+| Stop writers | Verified launcher server trees stopped (Django, Vite, delivery worker); the launcher removed its record |
+| Fresh backup | `wf11-mt0304-20261203-210620-1daa1e3b` (DPAPI, 169,638 bytes, SHA-256 `8691334a…231c5`); integrity 104 FKs, 95 unique indexes, 77 CHECKs, 0 violations; source write counters unchanged during the dump |
+| Independent restore | Disposable named-pipe `mysqld` (UUID `ab9ebd92…`): snapshot equal to the baseline (46 tables, 43 ledger rows), 0 violations; directory removed afterwards |
+| Rehearsal on the copy | Both migrations; both provisionings; preservation, integrity and relationship checks; launcher readiness; real-stack smoke under the actual LOCAL settings and v2.5 policy (synthetic accounts in the copy only) |
+| Apply (live) | Applied 21:09:51 +08:00; verified 21:09:53. Results identical to the rehearsal |
+
+**Verified on `ctug_workspace` after applying:**
+- Ledger 43 → 45; tables 46 → 49 (`signatures`, `signature_audit_logs`, `clearance_requirement_signoffs`, all empty);
+  9 new foreign keys and 13 new CHECK constraints, all on the new tables; every existing table's definition and rows
+  unchanged; Django `post_migrate` appended 3 content types and 12 framework permissions without changing existing rows.
+- Integrity after provisioning: 113 foreign keys, 101 unique indexes, 90 enforced CHECKs, 0 violations. `check` and
+  `makemigrations --check` clean; no pending migrations.
+- Provisioning (both commands NOT_STARTED → ACTIVATED → VERIFIED): MT-03/MT-04 +2 permissions, +4 bindings
+  (Technical Super Admin → `access_control.roles.custom.manage`; Instructor, Treasurer, Admin →
+  `clearance.signatures.self.manage`), +6 receipts; v2.5 +1 permission, +1 binding (Technical Super Admin →
+  `access_control.delegate.clearance`), +2 receipts. Receipts use the fixed reason `permission_change`. No other row
+  in `permissions`, `role_permissions` or `access_audit_logs` changed.
+
+**Rollback.** Restore the fresh backup above (verified restorable), or use the guarded reverse migrations while the new
+tables are empty. Both refuse once a signature or sign-off exists.
+
+## MT-03 catalogue v2.6 provisioning on `ctug_workspace` — 4 December 2026
+
+Owner-authorized local maintenance window for the consolidated v2.6 delegation scope
+(`docs/security/MT03_V2_6_Consolidated_Approval_Package_2026-12-03.md`, owner record
+`MT03_V2_6_Owner_Local_Development_Authorization_2026-12-03.md`). **No migration** (none pending or authorized; ledger
+stays 45). Only `provision_access_control_v2_6_delegation_local_dev` ran. Code: `ronald` at `74c1f49` (merge of
+`mt03-final-completion`).
+
+| Step | Result |
+| --- | --- |
+| Inspect (read-only) | MySQL 8.4.13, server `572f22ac…`; ledger 45, 49 tables, empty plan; MT-03/MT-04 and v2.5 VERIFIED, v2.6 NOT_STARTED; actor account 3 = active approved Admin without Technical Super Admin; no other client, no open transaction |
+| Stop writers | Verified launcher tree (`Start-CTUG-LAN.ps1 -L`, Django, Vite, delivery worker) stopped |
+| Fresh backup | `wf11-mt03v26-20261204-001506-8eb0a584` (DPAPI, 203,734 bytes, SHA-256 `fc7ab35a…2384f`); integrity 113 FKs, 101 unique indexes, 90 CHECKs, 0 violations; source write counters unchanged during the dump |
+| Independent restore | Disposable named-pipe `mysqld` (UUID `ef207e11…`): snapshot equal to the baseline (49 tables, 45 ledger rows), 0 violations; directory removed afterwards |
+| Rehearsal on the copy | v2.6 provisioning; preservation and integrity checks; launcher readiness under the v2.6 policy; the real Technical Super Admin's server-side authorization matrix; a 23-step functional HTTP smoke under the actual LOCAL settings (synthetic accounts in the copy only) |
+| Apply (live) | Applied 00:17:32 +08:00; verified 00:17:33. Results identical to the rehearsal |
+
+**Verified on `ctug_workspace` after applying:**
+- Provisioning NOT_STARTED → ACTIVATED → VERIFIED: +1 permission (`access_control.delegate.academic`, definition
+  unchanged since catalogue v2.0), +1 binding (Technical Super Admin → `access_control.delegate.academic`), +2 receipts
+  (`workspace.v26.permission.create`, `workspace.v26.role_binding.activate`, reason `permission_change`). Every
+  pre-existing row of `permissions`, `role_permissions` and `access_audit_logs` hashes unchanged; every other table
+  unchanged; MT-03/MT-04 and v2.5 still VERIFIED.
+- Integrity: 113 foreign keys, 101 unique indexes, 90 enforced CHECKs, 0 violations. `check` and
+  `makemigrations --check` clean; no pending migrations.
+
+**Rollback.** Restore the fresh backup above (verified restorable).
+
+## MT-03 catalogue v2.7 provisioning on `ctug_workspace` — 4 December 2026
+
+Owner-authorized local maintenance window for the catalogue v2.7 ordinary-permission architecture (owner record
+`MT03_V2_7_Owner_Local_Development_Authorization_2026-12-04.md`). The earlier status report expected no database change;
+the implementation needs six records, which were reported first and approved by the owner on 4 December 2026. **No
+migration** (none pending or authorized; ledger stays 45). Only `provision_access_control_v2_7_local_dev` ran. Code:
+`ronald` at `a58a640` (merge of `mt03-tsa-ordinary-authority`).
+
+| Step | Result |
+| --- | --- |
+| Inspect (read-only) | MySQL 8.4.13, server `572f22ac…`; ledger 45, 49 tables, empty plan; MT-03/MT-04, v2.5 and v2.6 VERIFIED, v2.7 NOT_STARTED; actor account 3 = active approved Admin without Technical Super Admin; no Treasurer or SSG Advisor holders; no open transaction |
+| Stop writers | Not needed: the computer restarted at 10:37 (after the first inspection at 08:02) and no launcher process was running; the second inspection at 10:46 found no other client |
+| Fresh backup | `wf11-mt03v27-20261204-104703-39512824` (DPAPI, 204,870 bytes, SHA-256 `e8bfc983…2eedbf8`); integrity 113 FKs, 101 unique indexes, 90 CHECKs, 0 violations; source write counters unchanged during the dump |
+| Independent restore | Disposable named-pipe `mysqld` (UUID `004c2b12…`): snapshot equal to the baseline (49 tables, 45 ledger rows), 0 violations; directory removed afterwards |
+| Rehearsal on the copy | v2.7 provisioning; preservation and integrity checks; no drift; launcher readiness under the v2.7 policy; the real Technical Super Admin's server-side authorization matrix; a 24-step functional HTTP smoke under the actual LOCAL settings (5 synthetic accounts and 17 receipts, on the copy only). Passed on the first attempt |
+| Apply (live) | Applied 10:47:51 +08:00; verified 10:47:53. Results identical to the rehearsal |
+
+**Verified on `ctug_workspace` after applying:**
+- Provisioning NOT_STARTED → ACTIVATED → VERIFIED. The six approved records: +1 permission
+  (`access_control.role_assignments.ordinary.manage`, governance), +1 binding (Technical Super Admin → that code), +1
+  role (SSG Advisor, as the catalogue defines it, active; no binding added), +3 receipts
+  (`workspace.v27.permission.create`, `workspace.v27.role.create`, `workspace.v27.role_binding.activate`, reason
+  `permission_change`). Every pre-existing row of `permissions`, `role_permissions`, `roles` and `access_audit_logs`
+  hashes unchanged; every other table unchanged; MT-03/MT-04, v2.5 and v2.6 still VERIFIED.
+- Stored permissions classify as 20 ordinary and 10 governance (the catalogue defines 66 ordinary, 30 governance and 3
+  blocked; definitions that no service has registered are not stored).
+- Integrity: 113 foreign keys, 101 unique indexes, 90 enforced CHECKs, 0 violations. Drift clean; no pending
+  migrations. The read-only `check` after the LOCAL restart: provisioning VERIFIED ×4; insert/update/delete counters
+  unchanged.
+
+**Rollback.** Restore the fresh backup above (verified restorable).
+
+## MT-05 MIS Code Architecture — 4 December 2026 (`academic.0010`, applied to `ctug_workspace`)
+
+`academic.0010_class_owned_mis_code` follows `academic.0009_subject_units`. It moves the MIS code from the reusable
+Subject to the class record. The class record is the existing internal `academic_subject_offerings` row (semester +
+class section + subject). Its `mis_code` column, UNIQUE(`semester_id`, `mis_code`) (`academic.0006`) and CHECK
+`academic_offerings_mis_code_not_blank` already existed. **No table, column, index or constraint is created, altered
+or dropped.** The `AlterField` only marks `academic_subjects.mis_code` `editable=False` and generates no SQL.
+
+**Reconciliation.** Every class is counted in one category before anything changes.
+
+| Category | Condition | Action |
+| --- | --- | --- |
+| Explicit | The class already has its own code | Preserved byte for byte and never touched |
+| Inherited | The class has no code and its Subject has one | Copied onto the class in one `UPDATE … JOIN`. Both columns are VARCHAR(20) `utf8mb4_unicode_ci`, so leading zeros and letter case are kept |
+| Missing | Neither has a code | Stays NULL and is never fabricated. Readiness reports "Class has no MIS code". A School Admin can enter it on that class while no Student record references it |
+| Conflicting | A copy would give two classes of one semester the same code: two classes inherit one code (*shared*), or an inherited code equals another class's own code (*taken*), compared with the column collation like the UNIQUE key | **Refused before any change.** `MisCodeReconciliationRefused` names the semester, code and class IDs and states "Nothing was changed". An owner decision is needed; nothing is overwritten |
+| Historical | The class is referenced by an onboarding selection, finalized participation or clearance requirement | Receives exactly the code it already displayed (the copy), then stays fixed (`mis_code_locked`). Enrollment history therefore shows the original code |
+
+**Forward.** The migration runs the counts, then the conflict refusal, then the copy. After the copy it re-checks
+three things: no inherited class is left without a code, every copy equals its Subject's code under `BINARY`
+comparison, and the list of explicit codes is unchanged. Any failure raises and the RunPython transaction rolls back.
+**Reverse** is a no-op. The codes stay on their classes; the earlier code reads a class's own code first, so it
+displays the same values. `academic_subjects.mis_code` is a **retired, read-only legacy column**. Its data stays in
+place, and no API reads or writes it. Dropping it needs a later, separately approved migration.
+
+**Uniqueness (inspected, not changed).** UNIQUE(`semester_id`, `mis_code`) is kept as it was: one class per code per
+semester, case-insensitive through the column collation. It was not made global and not weakened. The owner's
+example fits this rule: PC 315 is GT61 in BSIT-3A and GT81 in BSIT-3B in 2026–2027 First, and GT85 in BSIT-3A in
+2027–2028 First. Codes of other semesters are never compared or modified.
+
+**Isolated verification (MySQL 8.4.13, `apps.academic.test_academic_migration_0010`).**
+- **Upgrade from `0009`.** It used a real catalogue, an open semester and a finalized Regular Student. Before
+  migrating, the setup gave the Subjects the codes `0Ab-101` and `010001` and cleared three classes. After the
+  upgrade, every class's own code equals the previously displayed code byte for byte, and the missing code stays
+  NULL. `SHOW CREATE TABLE` is unchanged, every other column and table is unchanged, the ledger gained exactly
+  one row, and the history API shows `0Ab-101` and `010001`.
+- **Conflicts.** A *shared* GT61 across two sections and a *taken* `gt70` versus `GT70` refuse with nothing
+  changed. After the owner-style correction (GT81, GT71), the migration succeeds.
+- **Reverse.** It keeps every code, and re-applying changes nothing.
+- **Other upgrade tests.** The `0005`/`0007`/`0008`/`0009` upgrade tests now target `0010` or their own baseline
+  and pass. Drift is clean.
+
+### Live plan for `ctug_workspace` (prepared before authorization)
+
+**Read-only inspection, 4 Dec 2026.** The session was a `START TRANSACTION READ ONLY` session, and the global
+insert, update, delete and replace counters did not change. The server is MySQL 8.4.13 `572f22ac…`. The academic
+ledger is at `0009` (45 rows in total). Semester 5 (2026–2027 First) is Active and semester 6 is Draft.
+
+- **Subjects.** All 8 Subjects have codes, with no duplicates.
+- **Classes.** There are 8 classes (offerings 2–9), all in semester 5 and all without their own code. The
+  categories are 8 inherited, 0 explicit, 0 missing and **0 conflicting**.
+- **References.** Offerings 2–8 are referenced by the one Completed onboarding and its participation: 7 onboarding
+  subjects, 7 participation subjects and 9 clearance requirements in total. Offering 9 is unreferenced.
+
+| Offering | Section | Subject | Code copied onto the class |
+| --- | --- | --- | --- |
+| 2 | 2 | CC 31 CC 316 | `GT66` |
+| 3 | 2 | GEE-FE | `GT60` |
+| 4 | 2 | PC 315 | `GT61` |
+| 5 | 2 | PC 318 | `GT65` |
+| 6 | 2 | PC 317 | `GT64` |
+| 7 | 2 | PC 316 | `GT63` |
+| 8 | 2 | PC 315L | `GT62` |
+| 9 | 3 | SAMPLE | `Sample` |
+
+**Expected effect.** Eight `academic_subject_offerings.mis_code` values change from NULL to the codes above, and one
+`django_migrations` row (`academic.0010_class_owned_mis_code`) is added, giving 46 rows. Nothing else changes: no
+DDL, and no change to Subjects (their legacy codes stay), participations, onboarding selections, clearances, fee
+obligations, signatures, audit logs or access control. Afterwards offerings 2–8 are locked (Student-referenced) and
+offering 9 stays correctable.
+
+**Procedure, only after explicit authorization.**
+1. Re-run the read-only inspection. Stop and report if any count, code or reference differs from the values above.
+2. Stop only the verified CTU-G launcher process trees (Django, Vite, outbox worker) and confirm the database is quiet.
+3. Fast-forward `ronald` to the MT-05 commits. This happens only now, with the launcher stopped, because its
+   autoreloading `runserver` would otherwise run the new code against the unmigrated database. The window tooling
+   runs from this exact clean checkout.
+4. Take a fresh encrypted (DPAPI) full backup and record its integrity counts (FKs, unique keys, CHECKs, violations).
+5. Restore it independently on a disposable `mysqld` and compare the snapshot (tables, row hashes, keys, ledger).
+6. Rehearse on the restored copy:
+   1. `manage.py migrate academic 0010_class_owned_mis_code`, after checking that the plan is exactly that one step
+      and that the migration file's SHA-256 matches the reviewed file.
+   2. Verify the 8 codes byte for byte, every other row hash, ledger 46, integrity, `makemigrations --check` and
+      the system check.
+   3. Run an API smoke: subjects without MIS, assignments, readiness, subject options and enrollment history
+      showing the original codes.
+7. Live: the same single-target `migrate`, then the same verification as the rehearsal. The results must be equal.
+8. Restart the launcher with `-Local`. Then run a read-only verification of the Academic configuration and
+   Enrollment Verification reads, and confirm the write counters.
+
+**Rollback.** Restore the fresh backup. Rolling back the code alone is also safe: the earlier code reads a class's own
+code first, so it displays the same values.
+
+### Owner-authorized execution on `ctug_workspace` — 4 December 2026
+
+The owner authorized the window on 4 December 2026: "I authorize the MT-05 live migration of `ctug_workspace` and
+controlled LOCAL activation. Proceed with the reviewed migration `academic.0010`, including the exact eight
+class-specific MIS code assignments." Only `academic.0010` ran. Code: `ronald` at `f3355f3`, fast-forwarded from
+`00139d9` inside the window. The window tooling (`.local/mt05-window/`, not committed) reuses the WF-11/AC-V06
+maintenance framework.
+
+| Step | Result |
+| --- | --- |
+| Inspect (read-only) | 13:34:51, launcher still running: reconciliation equal to the plan above; write counters unchanged. 13:35:23, formal `inspect` on the clean `ronald` checkout at `f3355f3`: MySQL 8.4.13 `572f22ac…`, ledger 45, plan exactly `academic.0010` (one step, no SQL, migration file SHA-256 `bdfb791f…7c1f9be`), 8 inherited, 0 explicit, 0 missing, 0 conflicting, referenced offerings 2–8, no open transaction |
+| Stop writers | Verified launcher tree (`Start-CTUG-LAN.ps1 -Local`; PIDs and start times equal to its server record) stopped. The Django tree was ended; the launcher then stopped Vite and the delivery worker and removed its record. Ports 8000 and 5173 free |
+| Code | `ronald` fast-forwarded `00139d9` → `f3355f3`; checkout clean |
+| Fresh backup | `wf11-mt05-20261204-133529-77d8a455` (DPAPI, 207,686 bytes, SHA-256 `b9205e9c…4debc01`); integrity 113 FKs, 101 unique indexes, 90 CHECKs, 0 violations; 49 tables, 45 ledger rows, 8 classes; source write counters unchanged during the dump |
+| Independent restore | Disposable named-pipe `mysqld` (UUID `898dfb93…`): snapshot equal to the baseline (49 tables, 45 ledger rows), 0 violations; directory removed afterwards |
+| Rehearsal on the copy | `academic.0010` applied; the 8 codes byte-exact; every other class value, the class table definition and every other table unchanged; ledger 46; 0 violations; system check and `makemigrations --check` clean; read smoke (13 GETs, all 200, READ ONLY session) passed. Passed on the first attempt |
+| Apply (live) | Applied 13:36:00 +08:00; verified 13:36:01. Results identical to the rehearsal |
+| LOCAL restart | 13:36:12: `Start-CTUG-LAN.ps1 -Local` started Django (`127.0.0.1:8000`), Vite (`127.0.0.1:5173`) and the delivery worker; the launcher's proxy and anonymous-access probes passed |
+| Read-only checks | 13:36:33 `check`; 13:39:46 access-control provisioning (verify only); 13:39:55 operational views. Details below |
+
+**Verified on `ctug_workspace` after applying:**
+- `academic_subject_offerings.mis_code`: the eight values in the plan table changed from NULL to their codes, byte
+  for byte (`BINARY` comparison). The retired `academic_subjects.mis_code` values are unchanged. Every other class
+  column (row-hash projection), the table definition and AUTO_INCREMENT are unchanged.
+- +1 `django_migrations` row (`academic.0010_class_owned_mis_code`; 45 → 46); existing ledger rows unchanged. Every
+  other table equals the backup snapshot (row hashes), including Subjects, curricula, teaching assignments, the 7
+  onboarding and 7 participation selections, the 9 clearance requirements, the fee obligation, the audit logs and
+  access control.
+- Integrity: 113 foreign keys, 101 unique indexes, 90 enforced CHECKs, 0 violations. Drift clean; no pending
+  migrations.
+
+**Read-only operational verification.** READ ONLY MySQL sessions (except where noted), unsaved in-memory sessions, no
+sign-in; the global write counters were unchanged over each check.
+- **Academic configuration** (`check`, as an existing School Admin): the Subjects list has no MIS field; Instructor
+  Subject Assignments and every class detail show the eight codes; offerings 2–8 are locked and 9 stays editable;
+  subject options and readiness load; enrollment-history values are the original codes. 13 GETs, all 200.
+- **Student** (the existing Regular student): Enrollment Verification status, current semester, enrollment history
+  and enrollments load (200) and show exactly the student's seven class codes, `GT60`–`GT66`.
+- **Instructors** (both assignment holders): their class lists load (200) with their classes' own codes.
+- **Curriculum:** both curricula list and open (200) and carry no MIS code. The current academic period loads (200).
+- **Access control:** catalogue v2.5, v2.6 and v2.7 provisioning verify (`VERIFIED`; verify-only in an ordinary
+  session, because MySQL refuses their locking reads in a READ ONLY one). v2.7's prerequisite activation-readiness
+  checks for MT-03 and MT-04 pass.
+- **Observation (not caused by MT-05):** the strict one-time MT-03/MT-04 provisioning verifier now refuses ("The
+  bindings are incomplete, foreign or unattributed."). Role binding 39 (Student → `clearance.signatures.self.manage`)
+  was granted in the application by account 9 at 12:39:18 +08:00 (receipt 123, `role_permission.grant`) under v2.7
+  ordinary-permission management. That was before this window, and the backup contains it. Nothing was changed or
+  reset.
+- Normal use resumed after the restart: at 13:37:51 a Subject was created through the Subjects form (HTTP 201).
+
+**Rollback.** Restore `wf11-mt05-20261204-133529-77d8a455` (verified restorable) and return `ronald` to `00139d9`;
+changes made after 13:36 would be lost. Rolling back the code alone is also safe, as stated above.

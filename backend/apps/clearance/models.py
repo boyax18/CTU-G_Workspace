@@ -5,7 +5,7 @@ One ``SemesterClearance`` per Student semester participation (UNIQUE), starting 
 one per confirmed enrolled subject (its real assigned Instructor), one Treasurer organizational-fee
 sign-off and one School Admin final approval. A requirement is not a signature: nothing here signs,
 approves or clears; "Cleared" means every requirement signed plus final approval, which only a future
-WF-06 signing workflow may record. Not registered in Django Admin.
+WF-06 signing workflow may record. Django Admin exposes pending configuration and evidence.
 """
 
 from django.conf import settings
@@ -55,6 +55,10 @@ class SemesterClearance(models.Model):
         ]
 
 
+    def __str__(self):
+        return f"{self.student} — {self.semester}"
+
+
 class ClearanceRequirement(models.Model):
     requirement_id = models.AutoField(primary_key=True)
     clearance = models.ForeignKey(SemesterClearance, db_column="clearance_id", on_delete=models.PROTECT,
@@ -87,4 +91,38 @@ class ClearanceRequirement(models.Model):
                 condition=(Q(status=RequirementStatus.PENDING, signed_at__isnull=True)
                            | Q(status=RequirementStatus.SIGNED, signed_at__isnull=False)),
                 name="clearance_requirement_status_consistent"),
+        ]
+
+
+class SignoffDecision(models.TextChoices):
+    APPROVED = "approved", "Approved"
+
+
+class RequirementSignoff(models.Model):
+    """MT-04 signing evidence for ONE clearance requirement (one decision per requirement).
+
+    Preserves the requirement, the account that actually approved, the role context it acted in, the decision,
+    the time and the EXACT signature version used (plus its SHA-256 snapshot). A later signature replacement,
+    reassignment or role change never alters it: the signature row is immutable and PROTECTed. Created only by
+    apps.signatures.signing.sign_requirement; the WF-06.03 decision workflow (UI, endpoint, rejection, signatory
+    resolution for organization requirements, clearance completion) is a separate dependency.
+    """
+
+    signoff_id = models.AutoField(primary_key=True)
+    requirement = models.OneToOneField(ClearanceRequirement, db_column="requirement_id", on_delete=models.PROTECT,
+                                       related_name="signoff", editable=False)
+    signer = models.ForeignKey(settings.AUTH_USER_MODEL, db_column="signer_account_id", on_delete=models.PROTECT,
+                               related_name="clearance_signoffs", editable=False)
+    acting_role = models.ForeignKey("access_control.Role", db_column="acting_role_id", on_delete=models.PROTECT,
+                                    null=True, blank=True, related_name="+", editable=False)
+    decision = MySQLEnumField(max_length=8, choices=SignoffDecision.choices, editable=False)
+    signature = models.ForeignKey("signatures.Signature", db_column="signature_id", on_delete=models.PROTECT,
+                                  related_name="clearance_signoffs", editable=False)
+    signature_sha256 = models.CharField(max_length=64, editable=False)
+    signed_at = MySQLTimestampField(db_default=CurrentTimestamp(), editable=False)
+
+    class Meta:
+        db_table = "clearance_requirement_signoffs"
+        constraints = [
+            models.CheckConstraint(condition=Q(decision=SignoffDecision.APPROVED), name="clearance_signoff_decision_valid"),
         ]

@@ -532,25 +532,30 @@ def approve(*, actor, semester_id, revision_id, expected_version, expected_curre
             raise FeeConflict("warnings_changed")
         if draft.amount == Decimal("0.00") and confirm_zero_amount is not True:
             raise FeeConflict("zero_confirmation_required")
-        db = SemesterFeeRevision.objects.using(DB)
-        if current is not None:
-            # Free the single approved slot BEFORE taking it; the old rate stays as history.
-            db.filter(pk=current.pk, status=RevisionStatus.APPROVED).update(
-                status=RevisionStatus.SUPERSEDED, approved_slot=None, superseded_at=CurrentTimestamp(),
-                version=current.version + 1, updated_at=CurrentTimestamp())
-        changed = db.filter(pk=draft.pk, status=RevisionStatus.DRAFT, version=expected_version).update(
-            status=RevisionStatus.APPROVED, draft_slot=None, approved_slot=1, approved_by=auth.account,
-            approved_at=CurrentTimestamp(), version=expected_version + 1, updated_at=CurrentTimestamp())
-        if changed != 1:
-            raise FeeConflict("transition_conflict")
-        SemesterFeeSchedule.objects.using(DB).filter(pk=schedule.pk).update(
-            current_approved_revision=draft.pk, version=schedule.version + 1, updated_at=CurrentTimestamp())
-        _audit(auth, "finance.semester_fee.approve", "fee_revision", draft.pk, semester.pk,
-               {"current_approved_revision_id": current.pk if current else None,
-                "amount": _amount_text(current.amount) if current else None},
-               {"revision_id": draft.pk, "revision_number": draft.revision_number, "amount": _amount_text(draft.amount),
-                "currency": CURRENCY, "zero_amount_confirmed": draft.amount == Decimal("0.00"),
-                "acknowledged_warnings": sorted(warnings)}, reason="fee_approval")
+        apply_locked_approval(auth, semester, schedule, draft, current, warnings)
         return semester.pk
     pk = _write(actor, approval_enabled, apply)
     return get_semester_fee(actor=actor, semester_id=pk)
+
+
+def apply_locked_approval(auth, semester, schedule, draft, current, warnings):
+    """Apply a validated fee decision while the semester, schedule and revisions are locked."""
+    db = SemesterFeeRevision.objects.using(DB)
+    if current is not None:
+        # Free the single approved slot BEFORE taking it; the old rate stays as history.
+        db.filter(pk=current.pk, status=RevisionStatus.APPROVED).update(
+            status=RevisionStatus.SUPERSEDED, approved_slot=None, superseded_at=CurrentTimestamp(),
+            version=current.version + 1, updated_at=CurrentTimestamp())
+    changed = db.filter(pk=draft.pk, status=RevisionStatus.DRAFT, version=draft.version).update(
+        status=RevisionStatus.APPROVED, draft_slot=None, approved_slot=1, approved_by=auth.account,
+        approved_at=CurrentTimestamp(), version=draft.version + 1, updated_at=CurrentTimestamp())
+    if changed != 1:
+        raise FeeConflict("transition_conflict")
+    SemesterFeeSchedule.objects.using(DB).filter(pk=schedule.pk).update(
+        current_approved_revision=draft.pk, version=schedule.version + 1, updated_at=CurrentTimestamp())
+    _audit(auth, "finance.semester_fee.approve", "fee_revision", draft.pk, semester.pk,
+           {"current_approved_revision_id": current.pk if current else None,
+            "amount": _amount_text(current.amount) if current else None},
+           {"revision_id": draft.pk, "revision_number": draft.revision_number, "amount": _amount_text(draft.amount),
+            "currency": CURRENCY, "zero_amount_confirmed": draft.amount == Decimal("0.00"),
+            "acknowledged_warnings": sorted(warnings)}, reason="fee_approval")

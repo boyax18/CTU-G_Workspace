@@ -2,35 +2,35 @@
 
 ## 1. Page layouts
 
-### 1.1 Public form page (Current: `/register`, `/register/verify`, `/forgot-password`)
+### 1.1 Public form page (Current)
 
 ```tsx
-<section className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 sm:py-14" aria-labelledby="x-title">
-  <div className="surface-glass rounded-2xl p-6 sm:p-8">
+<section className="public-auth-frame max-w-3xl" aria-labelledby="x-title">
+  <div className="surface-glass public-auth-panel">
     <p className="fg-accent text-xs font-semibold uppercase tracking-widest">CTU-G Workspace</p>
-    <h1 id="x-title" className="fg-strong mt-2 text-2xl font-bold">…</h1>
+    <h1 id="x-title" className="fg-strong type-auth-heading mt-2">…</h1>
     <p className="fg-muted mt-2 text-sm leading-relaxed">One-sentence purpose.</p>
     <form noValidate className="mt-6 space-y-6">…</form>
   </div>
 </section>
 ```
-Use `max-w-xl` for single-purpose steps (verification, reset). Put the back link last: `link-accent block text-center text-sm`.
+Use `max-w-xl` for verification and `max-w-md` for recovery and the reset pointer. Put the back link last: `link-accent block text-center text-sm`.
 
 ### 1.2 Public home sections (Current)
-Each section is `screen-section scroll-mt-16` (fills the viewport under the 64px header and snaps). Content sits in `mx-auto w-full max-w-[1920px] px-4 sm:px-6 lg:px-8`. Add a section id to `PAGE_SECTION_IDS` in `utils/constants.ts`, and to `NAV_ITEMS` if it belongs in the nav. Snap scrolling is enabled on `/` only.
+The hero uses `.public-hero-layout` and the styled `#login-panel` card. The `#login` fragment lands at the hero start on desktop and at the card in stacked layouts. The fragment anchor sets the Tab starting point before the card. On-page Sign In controls focus the first field or the signed-in Dashboard button without a second scroll. The card reserves the form's space when a session check replaces its contents. The home hero preloads Clash Grotesk and keeps its fallback for that visit if the font arrives after the first layout. `screen-section` gives public home sections room below the sticky 64px header. Desktop with a fine pointer uses proximity snapping and preserves natural scrolling through tall sections. Touch, tablet and reduced-motion layouts scroll natively. Add new section IDs through the existing constants and navigation registry.
 
 ### 1.3 Dashboard view (Current: `features/dashboard/SessionDashboardPage.tsx`)
 
 ```tsx
-// The shell renders <Breadcrumbs/> and <PageHeader title={item.label} description={item.description}/>.
+// The shell renders <Breadcrumbs/> and <PageHeader title={activeModule.label} description={item.description}/>.
 <div className="space-y-5">
   <section className="dashboard-panel rounded-2xl border p-4 sm:p-6" aria-labelledby="…">
-    <h2 id="…" className="dashboard-heading text-lg font-semibold">Pending applications</h2>
+    <h2 id="…" className="dashboard-heading type-section">Pending applications</h2>
     …
   </section>
 </div>
 ```
-**Surfaces:** the dashboard sits on the public mint / forest-green / black gradient. Use `.dashboard-panel` (nearly solid) for every data surface: tables, forms, filters, financial and administrative screens, menus and states. Use `.dashboard-glass` only on the overview (welcome widgets and module cards). Text never sits directly on raw transparency without a verified composited contrast check, and blur falls back to solid colours where it is unsupported.
+**Current surfaces.** The dashboard uses the shared Ivory, Emerald or Midnight palette. Use `.dashboard-panel` for outer workspace panels and `.dashboard-glass` for raised overview cards. In Glass, the outer panels show the same static canvas as the rail and footer. Applicant reviews keeps its filter area translucent and uses an opaque fill on the table and mobile records. Apply `.dashboard-data-surface` at the dense record level. Keep campus photography in the dashboard welcome banner and on public pages. Verify composited contrast where text sits over photography or translucent surfaces.
 
 The shell (Dashboard Shell v0.1) supplies the global header, the breadcrumb/context row and the page `h1` from the navigation registry (label and description), plus the `<main>`. Views never render their own page title: they start at `h2` for their sections. Use `.dashboard-eyebrow` only for small group labels inside a view (for example the module groups on the dashboard).
 
@@ -39,18 +39,20 @@ The shell (Dashboard Shell v0.1) supplies the global header, the breadcrumb/cont
 | Pattern | Below the breakpoint | At or above it |
 | --- | --- | --- |
 | Public nav | Hamburger → dropdown menu (`<1152px`) | Inline nav + Sign In / Get Started |
-| Dashboard nav | Off-canvas drawer + scrim (`<1024px`) | Pinned 272px sidebar |
+| Dashboard nav | Off-canvas drawer + scrim (`<1024px`) | Pinned 252px sidebar with a 64px rail |
 | Hero | Stacked, centered (`<1024px`) | Two columns: text left, login card right |
 | Card grids | 1 column | `sm:grid-cols-2` → `lg:grid-cols-4` (public services), `sm:grid-cols-2 xl:grid-cols-3` (dashboard modules), `sm:grid-cols-2 lg:grid-cols-3` (stats) |
 | Form fields | 1 column | `sm:grid-cols-2` |
 | Button rows | `flex-col` full width (hero) or `flex-wrap gap-3` | `sm:flex-row` |
 | Tables | `overflow-x-auto` wrapper; the table keeps `min-w-[580px]` | Full width |
-| Theme toggle | In the mobile menu (public) or hidden from the topbar (`<640px`) | In the header or topbar |
-| Typography | Hero H1 30px → 36px (`sm`) → 48px (`lg`); dashboard H2 24px → 30px (`sm`) | Fluid +2px from 1280 to 1920 (public) |
+| Appearance | Header control with a viewport-clamped dropdown | Header control with its dropdown aligned to the trigger |
+| Typography | Below 768px, public hero 40px and dashboard module title 28px | From 768px, 52px and 30px. From 1024px, 64px and 32px. See TOKENS.md §2 for other roles |
 
-Touch targets: new controls are **at least 44×44px** on touch layouts (`min-h-11`, as the sidebar links already are). Today's `Button` is 40px tall and the theme-toggle options are 32×28 (AUDIT A-11). Don't go smaller than these existing sizes.
+Aim for 44×44px touch targets. Public buttons, footer actions, password visibility toggles, Appearance controls and dashboard actions use the touch minimum. Check the applicable 24px minimum and spacing for compact controls (AUDIT A-11).
 
-Test at 360, 768, 1024 and 1440px. No horizontal page scroll at 360px. Only tables may scroll horizontally, inside their wrapper.
+Check representative pages from 320 CSS pixels, including short landscape and desktop. Keep horizontal scrolling local to content that needs two dimensions. Provide a visible keyboard focus outline and an accessible name on table scroll regions. The account dropdown scrolls within the space below the sticky header.
+
+**Current management flow.** The H1 names the active module. Follow it with secondary feature buttons, any existing tertiary category tabs, the search/filter toolbar and permitted actions, records or forms, then pagination. Omit the secondary row for a single destination. Use wrapping navigation on small screens. Keep long tables inside their scroll wrapper or reuse their mobile record list. Keep selection, validation and request behavior with the feature that owns it.
 
 ## 3. Forms and validation (Standard, matching the current registration and login forms)
 
@@ -58,6 +60,7 @@ Test at 360, 768, 1024 and 1440px. No horizontal page scroll at 360px. Only tabl
 2. **Required marking:** append ` *` to required labels and ` (optional)` to optional ones, and say once near the top: "Fields marked * are required." (`fg-muted text-xs`).
 3. **Helper text:** below the field or group, `fg-muted mt-3 text-xs leading-relaxed`, linked with `aria-describedby` (see `register-credentials-hint`).
 4. **Validation timing:** validate **on submit**. When a field changes, clear that field's error (and the form-level failure). Don't validate on every keystroke. Don't add blur validation to existing approved forms.
+   New-password forms provide immediate strength and confirmation feedback and block submission when the password is Weak or the confirmation differs. Django makes the final decision.
 5. **On a failed submit:** set field errors, show an `ApiErrorNotice` summary ("Check the highlighted registration fields."), pass `announceError={false}` to the fields, and **focus the first invalid field**.
 6. **Error messages** are specific and actionable, in the shape "what is wrong + how to fix it": "Please enter your CTU-G ID.", "Enter the six-digit code from your email." Never "Invalid input".
 7. **The submit button stays enabled**. Disable it only while a request is in flight, while a throttle countdown runs, or while a hard prerequisite is missing (for example, no code has been delivered yet). A disabled button needs visible text that explains why ("Try again in 42 seconds.").
@@ -85,19 +88,9 @@ Test at 360, 768, 1024 and 1440px. No horizontal page scroll at 360px. Only tabl
 ## 5. Loading, empty, error and edge states (required for every data view)
 
 ### 5.1 Loading
-- **Current:** text-only status lines (`role="status"`: "Loading pending requests…", "Checking your session…").
-- **Standard for new views:** a skeleton that matches the real layout (same panel, same row count and heights, line widths of 60–90%), so nothing shifts when data arrives. **Proposed** CSS for `dashboard.css`:
-  ```css
-  .skeleton { background: var(--db-edge); border-radius: .375rem; position: relative; overflow: hidden; }
-  .skeleton::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%);
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent);
-    animation: skeleton-shimmer 1.4s ease-in-out infinite; }
-  .dark .skeleton::after { background: linear-gradient(90deg, transparent, rgba(255,255,255,.06), transparent); }
-  @keyframes skeleton-shimmer { to { transform: translateX(100%); } }
-  @media (prefers-reduced-motion: reduce) { .skeleton::after { animation: none; } }
-  ```
-  Put `aria-hidden="true"` on the skeleton, with a visually hidden `role="status"` "Loading …" next to it.
-- Use a spinner only inside buttons, or for waits expected to be under about 300ms.
+- Use a `role="status"` line. The dashboard route, review queue, school directory and shared academic record loaders reserve at least 8rem to keep surrounding content stable during the initial wait. An existing compact status line can remain during an in-place refresh.
+- Keep the shell visible while a route loads. `RouteContent` gives a failed route an alert and a Reload page action. The session, permission, workflow availability and student gate checks run before their protected feature is rendered.
+- Use static placeholders where a view needs further space reservation. Keep any decorative placeholder out of the accessibility tree and use one status announcement.
 
 ### 5.2 Empty
 `dashboard-panel rounded-2xl border p-6` + an optional icon chip + an `h4` (`dashboard-heading font-semibold`) + one muted sentence explaining why it is empty + a primary action **only if the user is permitted to take one**. Filtered-empty and truly-empty states are different: "No matching pending registrations on this page." vs "No additional module spaces yet".
@@ -106,7 +99,7 @@ Test at 360, 768, 1024 and 1440px. No horizontal page scroll at 360px. Only tabl
 Say in plain language what failed and offer a recovery action ("We could not verify your session." + **Try again**). Show the request reference when one exists. Never show raw codes, exceptions or backend text.
 
 ### 5.4 Permission denied or unavailable (Current)
-"This section is unavailable" + "Your current session does not report the required module permission." + **Return to overview**. Don't reveal what the permission would unlock.
+"This section is unavailable" + "Your current session does not report the required module permission." + **Return to dashboard**. Keep the message neutral.
 
 ### 5.5 Overflow and formatting
 - Long single-line values (names, IDs, roles in the sidebar and topbar): `truncate` + `min-w-0` on the flex child. Add a `title` attribute when the full value is otherwise unavailable.
@@ -116,7 +109,7 @@ Say in plain language what failed and offer a recovery action ("We could not ver
 - Counts: show exact numbers (no "1.2k" abbreviations). Volumes are small and records are official.
 
 ### 5.6 Optimistic UI
-**Not allowed** for account, permission, review, clearance or financial actions. Update the UI only after the server confirms. Optimistic updates are allowed only for local view state (filters, the theme, a collapsed panel).
+**Not allowed** for account, permission, review, clearance or financial actions. Update the UI only after the server confirms. Optimistic updates are allowed only for local view state (filters, appearance preferences, a collapsed panel).
 
 ## 6. Tables (Current: the registration review queue)
 
@@ -151,7 +144,8 @@ The key column is first and `font-semibold`. Dates are muted. Actions are compac
 - Live regions: `role="alert"` (assertive) for errors that need action, and `role="status"` / `aria-live="polite"` for confirmations. Announce once: don't pair a summary alert with per-field alerts.
 - Icon-only buttons need an `aria-label`, and toggles use `aria-pressed` or `aria-expanded`. A button's visible text must equal (or start) its accessible name (WCAG 2.5.3). Put countdowns in `aria-describedby`, not in the label.
 - Images: give meaningful ones `alt` text. Decorative images and logos next to the brand name get `alt=""`. Decorative SVGs are `aria-hidden`.
-- Keep the dashboard skip link working and add `tabIndex={-1}` to new focus targets that are not controls.
+- Keep the public and dashboard skip links first in their tab order and focus the main landmark on activation. Keep focus targets clear of the sticky header. Use `tabIndex={-1}` on programmatic focus targets that are outside the sequential tab order.
+- Check visible focus, target size, zoom and reflow in addition to composited text contrast in both Solid and Glass. Use the applicable WCAG 2.2 Level AA criteria. [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
 - Contrast and reduced motion: see TOKENS.md §1.5 and §8.
 
 ## 9. Content and microcopy

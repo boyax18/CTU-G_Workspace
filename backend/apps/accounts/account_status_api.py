@@ -12,6 +12,13 @@ tables. The eligible population, authorization and actions are unchanged; a cate
 by the account's actual assigned roles. Roles and the Student's active-semester Class Section are
 read for the whole page in constant queries (no N+1). Without ``category`` the response is the original
 WF-02.05 contract.
+
+MT-02.01 (4 Dec 2026): directory VISIBILITY is separated from mutation AUTHORITY. Every read (list, detail,
+history) covers every Approved, non-framework account, including accounts that also hold Admin, Technical
+Super Admin or other governance roles, and the signed-in reviewer's own account. Visibility never grants a
+change: the suspend/activate and assisted-recovery services still refuse administrator, governance,
+framework and own accounts inside their locks (D-71), and the detail view reports such an account as
+``protection`` and advertises no status action for it.
 """
 
 import re
@@ -38,26 +45,33 @@ QUERY_FIELDS = frozenset({"page", "q", "status", "category"})
 STATUSES = {"active": True, "inactive": False}
 # MT-02: the two Account Directory tables. Categorized ONLY by the account's actual assigned roles (never
 # by the signed-in reviewer's or the target's selected role context); an account holding both appears in
-# both tables as the same record. Every other assigned role (Treasurer, Admin-visible custom roles) is
-# shown in the Roles column, never as a category.
+# both tables as the same record, once per table. Every other assigned role (Admin, Technical Super Admin,
+# Treasurer, SSG Advisor, custom roles) is shown in the Roles column, never as a category or an exclusion
+# (MT-02.01).
 CATEGORIES = {"student": "Student", "instructor": "Instructor"}
 _SECTION_QUERY = re.compile(r"(?P<code>[A-Z0-9./]*?)-?(?P<year>[1-6])(?P<letter>[A-D])?")
 _COURSE_CODE = re.compile(r"[A-Z0-9./]{2,20}")
 
 
-def _reserved_role_ids():
-    from apps.access_control.models import Role
-    return [role.pk for role in Role.objects.all() if is_reserved_role(role.role_name)]
+def directory_accounts():
+    """MT-02.01: the Account Directory's READ population: every Approved, non-framework account, whatever
+    other roles it holds (Admin, Technical Super Admin, Treasurer, custom roles) and including the reviewer.
+    Pending and Rejected accounts are never listed. Visibility only: it never decides a change (D-71 is
+    enforced by the mutation services inside their locks; see ``protection``)."""
+    return Account.objects.filter(request_status="Approved", is_staff=False, is_superuser=False)
 
 
-def eligible_accounts(actor):
-    """D-63/D-71: Approved, non-framework accounts holding no administrator or governance role,
-    never the actor. Pending and Rejected accounts are never listed."""
-    reserved = AccountRole.objects.filter(account_id=OuterRef("pk"), role_id__in=_reserved_role_ids())
-    return (Account.objects
-            .filter(request_status="Approved", is_staff=False, is_superuser=False)
-            .exclude(pk=actor.pk)
-            .filter(~Exists(reserved)))
+def protection(actor, account):
+    """D-71 as a read-only hint for one visible account: ``own_account``, ``privileged_account`` (any assigned
+    administrator or governance role, active or not, or a framework account) or None. Never authorizes:
+    the suspend/activate and assisted-recovery services re-check the same rules inside their locks."""
+    if account.pk == actor.pk:
+        return "own_account"
+    if account.is_staff or account.is_superuser or any(
+            is_reserved_role(name) for name in AccountRole.objects.filter(account_id=account.pk)
+            .values_list("role__role_name", flat=True)):
+        return "privileged_account"
+    return None
 
 
 def _roles(account):
@@ -210,7 +224,7 @@ class SchoolAccountListView(SchoolAccountReadAPI):
     throttle_classes = [ReviewListThrottle]
 
     def get(self, request):
-        actor = self.require_actor(request, READ_CODE)
+        self.require_actor(request, READ_CODE)
         params = request.query_params
         if set(params) - QUERY_FIELDS:
             raise exceptions.ValidationError("Unsupported query fields.")
@@ -224,7 +238,7 @@ class SchoolAccountListView(SchoolAccountReadAPI):
         category = _single(params, "category")
         if category is not None and category not in CATEGORIES:
             raise exceptions.ValidationError("Invalid category.")
-        eligible = eligible_accounts(actor)
+        eligible = directory_accounts()
         qs = eligible
         if category is not None:
             qs = qs.filter(_holds(CATEGORIES[category]))
@@ -267,7 +281,7 @@ class SchoolAccountListView(SchoolAccountReadAPI):
                 item["class_section"] = sections[item["account_id"]]
             body["current_semester"] = ({"label": semester.label, "school_year_label": semester.school_year.label}
                                         if semester is not None else None)
-        # Never a silent exclusion: eligible accounts holding neither table's role are counted (no third table).
+        # Never a silent exclusion: listed accounts holding neither table's role are counted (no third table).
         body["category"] = category
         body["unclassified_count"] = eligible.exclude(_holds("Student")).exclude(_holds("Instructor")).count()
         return Response(body)
@@ -283,11 +297,12 @@ class SchoolAccountDetailView(SchoolAccountReadAPI):
             raise exceptions.ValidationError("Unsupported query fields.")
         if not 1 <= account_id <= MAX_ACCOUNT_ID:
             raise exceptions.NotFound()
-        account = eligible_accounts(actor).select_related("requested_role", "profile").filter(pk=account_id).first()
+        account = directory_accounts().select_related("requested_role", "profile").filter(pk=account_id).first()
         if account is None:
             raise exceptions.NotFound()
         profile = _profile_or_none(account)
         roles = _roles(account)
+        protected = protection(actor, account)
         response = Response({
             "account_id": account.pk, "school_id": account.school_id, "id_label": _id_label(account),
             "name": {field: _clean(getattr(profile, f"{field}_name" if field != "suffix" else "suffix", None))
@@ -297,21 +312,24 @@ class SchoolAccountDetailView(SchoolAccountReadAPI):
             "request_status": account.request_status, "created_at": account.created_at.isoformat(),
             # A hint only: the service re-checks it inside the lock (D-63).
             "can_reactivate": bool(roles),
+            # MT-02.01: visible is not changeable. A hint only; the services re-check D-71 inside their locks.
+            "protection": protected,
             # WF-02.06 D-75/D-76: status dates; None means "Not recorded".
             "approved_at": _approved_at(account),
             "last_status_change": next(
                 (_history_entry(row, actor) for row in _history_rows(account.pk, STATUS_ACTIONS)[:1]), None),
         })
         from .management_availability import attach_available_actions
-        return attach_available_actions(response, actor, account.pk, "status")
+        # A protected account is readable but never offered a status change.
+        return attach_available_actions(response, actor, account.pk, "status" if protected is None else "none")
 
 
 class SchoolAccountHistoryView(SchoolAccountReadAPI):
     """WF-02.06 D-76: read-only, paginated status history of ONE eligible account.
 
     Same gate, session, Admin-assignment, service and exact-permission checks as the WF-02.05 detail
-    (accounts.school_accounts.read; account-level Deny wins), the same eligibility queryset and the
-    same non-enumerating 404. Only the D-74 allowlisted events are read; nothing is written.
+    (accounts.school_accounts.read; account-level Deny wins), the same directory population (MT-02.01)
+    and the same non-enumerating 404. Only the D-74 allowlisted events are read; nothing is written.
     """
 
     http_method_names = ["get", "head", "options"]
@@ -325,7 +343,7 @@ class SchoolAccountHistoryView(SchoolAccountReadAPI):
         page = _page(params)
         if not 1 <= account_id <= MAX_ACCOUNT_ID:
             raise exceptions.NotFound()
-        if not eligible_accounts(actor).filter(pk=account_id).exists():
+        if not directory_accounts().filter(pk=account_id).exists():
             raise exceptions.NotFound()
         start = (page - 1) * PAGE_SIZE
         rows = list(_history_rows(account_id, tuple(HISTORY_EVENTS))[start:start + PAGE_SIZE + 1])

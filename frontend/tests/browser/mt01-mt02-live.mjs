@@ -115,10 +115,11 @@ async function adminBeforePhase() {
   assert.ok(irregular.includes('Enrolled · no class section'), irregular); // finalized without a Class Section
   const firstTime = await rowOf(students, DATA.accounts.first_time);
   assert.ok(firstTime.includes('Student, Treasurer') && firstTime.includes('Not enrolled'), firstTime); // every assigned role
-  assert.ok(!(await students.innerText()).includes(DATA.accounts.admin)); // the reviewer and administrators are not listed
+  // MT-02.01: administrators are listed under the Student/Instructor roles they hold; this Admin-only reviewer holds neither.
+  assert.ok(!(await students.innerText()).includes(DATA.accounts.admin));
   const text = await main(page);
   assert.ok(text.includes('First semester, S.Y. 2026–2027'), 'Class Section source semester');
-  assert.ok(text.includes('1 eligible account holds neither the Student nor the Instructor role'), 'Treasurer-only account counted');
+  assert.ok(text.includes('2 eligible accounts hold neither the Student nor the Instructor role'), 'Treasurer-only and Admin-only accounts counted');
   await evidence(page, 'mt02-01-student-table', { at: page.getByRole('heading', { name: 'School accounts' }) });
   await tabs.getByRole('tab', { name: 'Instructor' }).click();
   const instructors = page.getByRole('table', { name: 'Instructor accounts' });
@@ -202,14 +203,14 @@ async function studentsPhase() {
   assert.equal(await tabs.getByRole('tab', { selected: true }).innerText(), 'S.Y. 2026–2027');
   const current = page.getByRole('tabpanel', { name: 'S.Y. 2026–2027' });
   const now = await current.innerText();
-  for (const expected of ['First semester', 'BSIT - 2A', 'Regular', 'Verified', 'Confirmed by you', '010004', 'IT 201', '3.0', 'Maria Santos',
+  for (const expected of ['First semester', 'BSIT - 2A', 'Regular', 'Verified', 'Confirmed by you', DATA.codes.current, 'IT 201', '3.0', 'Maria Santos',
     'Enrolled subjects: 1', 'Total units: 3.0 units', 'Second semester', 'Not enrolled']) assert.ok(now.includes(expected), expected);
   assert.deepEqual(await lower(current.getByRole('table')), SUBJECT_HEADERS);
   await evidence(page, 'mt01-02-after-completion', { at: page.getByRole('heading', { name: 'Enrollment records' }) });
   await tabs.getByRole('tab', { name: 'S.Y. 2025–2026' }).click();
   const older = await page.getByRole('tabpanel', { name: 'S.Y. 2025–2026' }).innerText();
   for (const expected of ['First semester', 'Second semester', 'BSIT - 1A', 'BSIT - 1B', 'No class section (Irregular)', 'Irregular',
-    '010001', '010002', '010003', 'Jose Reyes', 'Total units: 6.0 units']) assert.ok(older.includes(expected), expected);
+    ...DATA.codes.older, 'Jose Reyes', 'Total units: 6.0 units']) assert.ok(older.includes(expected), expected);
   assert.ok(!older.includes('Not enrolled') && !older.includes('BSIT - 2A')); // that year's own values
   await evidence(page, 'mt01-03-school-year-switched', { at: page.getByRole('heading', { name: 'Enrollment records' }) });
   await page.reload(); // a later visit: the records again, without the one-time completion summary

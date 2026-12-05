@@ -4,6 +4,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import Modal from '../../../components/common/Modal.tsx';
+import DashboardSearchField from '../../../components/dashboard/DashboardSearchField';
 import { ConfigApiError, configErrorText } from '../academicConfigurationApi.ts';
 import type { DefinitionStatus, Page } from '../academicConfigurationApi.ts';
 import { describedBy, fieldErrors } from './configHelpers.ts';
@@ -58,7 +59,7 @@ export function FailureText({ text }: { text: string }) {
 export function Field({ id, label, error, hint, children }: { id: string; label: string; error?: string; hint?: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <label htmlFor={id} className="dashboard-muted mb-1 block text-xs font-medium">{label}</label>
+      <label htmlFor={id} className="dashboard-field-label mb-1">{label}</label>
       {children}
       {error ? <p id={`${id}-error`} className="dashboard-error mt-1 text-xs">{error}</p>
         : hint ? <p id={`${id}-hint`} className="dashboard-muted mt-1 text-xs">{hint}</p> : null}
@@ -78,8 +79,8 @@ export function SearchableSelect({ id, label, value, options, onChange, disabled
   return (
     <Field id={id} label={label} error={error} hint={hint}>
       <div className="grid gap-2">
-        <input type="search" aria-label={`Search ${label.toLowerCase()}`} aria-controls={id} value={filter} maxLength={50}
-          disabled={disabled} placeholder="Type to filter" onChange={(e) => setFilter(e.target.value)} className={fieldClass} />
+        <DashboardSearchField aria-label={`Search ${label.toLowerCase()}`} aria-controls={id} value={filter} maxLength={50}
+          disabled={disabled} placeholder="Type to filter" onChange={(e) => setFilter(e.target.value)} />
         <select id={id} value={value} disabled={disabled} aria-invalid={error ? true : undefined}
           aria-describedby={describedBy(id, error, hint)} onChange={(e) => onChange(e.target.value)} className={fieldClass}>
           <option value="">{shown.length === 0 && needle ? 'Nothing matches' : placeholder}</option>
@@ -94,7 +95,7 @@ export function Pager({ label, page, hasNext, total, loading = false, onPage }: 
   loading?: boolean; onPage: (page: number) => void }) {
   if (page <= 1 && !hasNext) return <p className="dashboard-muted mt-3 text-xs">{total} record{total === 1 ? '' : 's'}</p>;
   return (
-    <nav aria-label={`${label} pages`} className="mt-3 flex flex-wrap items-center justify-between gap-3">
+    <nav aria-label={`${label} pages`} className="dashboard-pagination">
       <span className="dashboard-muted text-xs">{total} record{total === 1 ? '' : 's'} · page {page}</span>
       <span className="flex gap-2">
         <button type="button" className={compactButton} disabled={page <= 1 || loading} onClick={() => onPage(page - 1)}>Previous</button>
@@ -110,8 +111,9 @@ export function DataTable<T>({ caption, columns, rows, keyOf, actions, dimmed = 
   caption: string; columns: Column<T>[]; rows: T[]; keyOf: (item: T) => number; actions?: (item: T) => ReactNode; dimmed?: boolean;
 }) {
   return (
-    <div className={`relative mt-4 overflow-x-auto ${dimmed ? 'pointer-events-none opacity-60' : ''}`} aria-busy={dimmed}>
-      <table className="w-full min-w-[580px] text-left text-sm">
+    <div className={`dashboard-table-scroll relative mt-4 overflow-x-auto ${dimmed ? 'pointer-events-none opacity-60' : ''}`}
+      role="region" aria-label={`${caption} records`} tabIndex={0} aria-busy={dimmed}>
+      <table className="dashboard-record-table w-full min-w-[580px] text-left text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead><tr className="dashboard-muted border-b text-xs uppercase tracking-wide">
           {columns.map((c) => <th key={c.header} scope="col" className="px-2 py-3">{c.header}</th>)}
@@ -344,7 +346,7 @@ export function RecordManager<T>(props: RecordManagerProps<T>) {
           </div>
         </div>
         {updating && listing.status === 'ready' && <p role="status" className="dashboard-muted mt-3 text-xs">Updating results…</p>}
-        {listing.status === 'loading' && <p role="status" className="dashboard-muted mt-4 text-sm">Loading {props.title.toLowerCase()}…</p>}
+        {listing.status === 'loading' && <p role="status" className="dashboard-muted dashboard-route-status mt-4 text-sm">Loading {props.title.toLowerCase()}…</p>}
         {listing.status === 'failed' && <LoadFailure error={listing.error} onRetry={reload} />}
         {listing.status === 'ready' && rows.length === 0 && (
           <p className="dashboard-muted mt-4 rounded-xl border border-dashed p-4 text-center text-sm">

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import Modal from '../../components/common/Modal';
 import {
   applySimulatedDecision,
   canSimulateDecision,
@@ -59,7 +60,7 @@ export default function RegistrationReviewPreview({ permissions }: { permissions
         <p className="dashboard-muted mt-2 text-sm">Preview the request list, filters and decision flow. Nothing here is connected to your database.</p>
       </header>
 
-      <section role="status" aria-label="Preview safety notice" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+      <section role="status" aria-label="Preview safety notice" className="dashboard-warning rounded-xl border p-4 text-sm">
         <strong>Fictional data · Disabled feature preview.</strong> All CTU-G IDs below are invented. Decisions are simulated in your browser only; no approval, rejection, notification or audit record is submitted.
       </section>
 
@@ -78,11 +79,11 @@ export default function RegistrationReviewPreview({ permissions }: { permissions
           <div className="flex flex-wrap gap-2">
             <label className="dashboard-muted flex flex-col gap-1 text-xs">
               Search fictional CTU-G ID
-              <input className="dashboard-panel w-48 rounded-lg border px-3 py-2 text-sm" value={search} onChange={(event) => setSearch(event.target.value)} maxLength={50} placeholder="Search CTU-G ID" />
+              <input className="dashboard-panel dashboard-field w-48 max-w-full" value={search} onChange={(event) => setSearch(event.target.value)} maxLength={50} placeholder="Search CTU-G ID" />
             </label>
             <label className="dashboard-muted flex flex-col gap-1 text-xs">
               Requested role
-              <select className="dashboard-panel rounded-lg border px-3 py-2 text-sm" value={role} onChange={(event) => setRole(event.target.value as 'All' | ReviewRole)}>
+              <select className="dashboard-panel dashboard-field" value={role} onChange={(event) => setRole(event.target.value as 'All' | ReviewRole)}>
                 <option value="All">All</option>
                 <option value="Student">Student</option>
                 <option value="Instructor">Instructor</option>
@@ -94,7 +95,7 @@ export default function RegistrationReviewPreview({ permissions }: { permissions
           <p className="dashboard-muted rounded-lg border p-5 text-sm">No matching fictional pending requests.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[580px] text-left text-sm">
+            <table className="dashboard-record-table w-full min-w-[580px] text-left text-sm">
               <thead><tr className="dashboard-muted border-b text-xs uppercase tracking-wide"><th scope="col" className="px-2 py-3">CTU-G ID</th><th scope="col" className="px-2 py-3">Requested role</th><th scope="col" className="px-2 py-3">Submitted</th><th scope="col" className="px-2 py-3">Demo actions</th></tr></thead>
               <tbody>{visible.map((item) => (
                 <tr key={item.account_id} className="border-b last:border-0">
@@ -103,8 +104,8 @@ export default function RegistrationReviewPreview({ permissions }: { permissions
                   <td className="dashboard-muted px-2 py-3">{new Date(item.created_at).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' })}</td>
                   <td className="px-2 py-3">
                     <div className="flex gap-2">
-                      <button type="button" disabled={!canSimulateDecision(permissions, 'approve')} onClick={() => choose(item.account_id, 'approve')} className="dashboard-primary-link rounded-lg px-3 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-40">Simulate approve</button>
-                      <button type="button" disabled={!canSimulateDecision(permissions, 'reject')} onClick={() => choose(item.account_id, 'reject')} className="rounded-lg border px-3 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-40">Simulate reject</button>
+                      <button type="button" disabled={!canSimulateDecision(permissions, 'approve')} onClick={() => choose(item.account_id, 'approve')} className="dashboard-action dashboard-primary-link">Simulate approve</button>
+                      <button type="button" disabled={!canSimulateDecision(permissions, 'reject')} onClick={() => choose(item.account_id, 'reject')} className="dashboard-action dashboard-outline-button">Simulate reject</button>
                     </div>
                   </td>
                 </tr>
@@ -115,24 +116,26 @@ export default function RegistrationReviewPreview({ permissions }: { permissions
       </section>
 
       {notice && <p role="status" className="dashboard-panel rounded-lg border p-3 text-sm">{notice}</p>}
-      {selected && selectedRecord && (
-        <section role="dialog" aria-modal="true" aria-labelledby="mock-confirm-title" className="dashboard-panel rounded-2xl border-2 border-amber-300 p-5">
-          <h3 id="mock-confirm-title" className="dashboard-heading text-lg font-bold">Simulate {selected.action === 'approve' ? 'approval' : 'rejection'}?</h3>
+      <Modal open={Boolean(selected && selectedRecord)} title={`Simulate ${selected?.action === 'approve' ? 'approval' : 'rejection'}?`}
+        onClose={() => { setSelected(null); setReason(''); }}
+        actions={selected && <>
+          <button type="button" className="dashboard-action dashboard-tertiary-button"
+            onClick={() => { setSelected(null); setReason(''); }}>Cancel</button>
+          <button type="button" className={`dashboard-action ${selected.action === 'reject' ? 'dashboard-destructive-button' : 'dashboard-primary-link'}`}
+            disabled={selected.action === 'reject' && !reason} onClick={confirm}>Confirm simulation only</button>
+        </>}>
+        {selected && selectedRecord && <>
           <p className="dashboard-muted mt-2 text-sm">Fictional CTU-G ID {selectedRecord.school_id}. This changes preview data only; it will NOT affect a real account.</p>
           {selected.action === 'reject' && (
             <label className="mt-4 block text-sm font-medium">Mock rejection reason
-              <select className="dashboard-panel mt-2 block w-full max-w-md rounded-lg border p-3" value={reason} onChange={(event) => setReason(event.target.value as RejectionCode | '')}>
+              <select className="dashboard-panel dashboard-field mt-2 block w-full max-w-md" value={reason} onChange={(event) => setReason(event.target.value as RejectionCode | '')}>
                 <option value="">Select a reason</option>
                 {REJECTION_OPTIONS.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}
               </select>
             </label>
           )}
-          <div className="mt-5 flex flex-wrap gap-3">
-            <button type="button" className="dashboard-primary-link rounded-lg px-4 py-2 text-sm disabled:opacity-40" disabled={selected.action === 'reject' && !reason} onClick={confirm}>Confirm simulation only</button>
-            <button type="button" className="rounded-lg border px-4 py-2 text-sm" onClick={() => { setSelected(null); setReason(''); }}>Cancel</button>
-          </div>
-        </section>
-      )}
+        </>}
+      </Modal>
     </div>
   );
 }

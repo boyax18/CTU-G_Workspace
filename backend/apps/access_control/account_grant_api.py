@@ -16,11 +16,12 @@ from apps.accounts.registration_review_api import (
 from .delegation import (
     ACCOUNT_PERMISSION_MANAGE, DelegationPolicyUnavailable,
     PermissionManagementDenied, PermissionManagementValidationError,
-    is_governance_permission, is_reserved_role, require_delegation,
+    delegation_scope_or_reason, is_framework_only_role, is_reserved_role, ordinary_management_enabled,
+    ordinary_mode_or_none, requires_role,
 )
 from .executor.client import enabled as executor_enabled
 from .models import (
-    AccountPermission, AccountPermissionRoleScope, AccountRole, Permission, Role,
+    AccountPermission, AccountPermissionRoleScope, AccountRole, Permission, Role, RolePermission,
 )
 from .mutations import AccountGrantStateConflict, grant_account_permission_for_role
 from .ordinary_role_runtime import (
@@ -28,18 +29,30 @@ from .ordinary_role_runtime import (
 )
 from .technical_admin import has_technical_authority
 from .writer_boundary import WriterBoundaryUnavailable
+from .audit import AUDIT_REASON_CODES
+from .custom_roles import custom_delegation_enabled, custom_role_may_hold, is_custom_role
 
 MAX_ID = 2_147_483_647
 MAX_PERMISSIONS = 1024
 
 
+def _custom_names(names):
+    """MT-03: custom role names a target may hold while remaining an ordinary target (reviewed switch only)."""
+    if not custom_delegation_enabled():
+        return set()
+    return {name for name in names if is_custom_role(Role(role_name=name))}
+
+
+def _directory(actor):
+    """Approved, active, non-framework accounts; the actor too under catalogue v2.7 (self-overrides of ordinary codes)."""
+    accounts = Account.objects.filter(request_status="Approved", is_active=True, is_staff=False, is_superuser=False)
+    return accounts if ordinary_mode_or_none() else accounts.exclude(pk=actor.pk)
+
+
 def _eligible_target(actor, account_id):
     if type(account_id) is not int or not 1 <= account_id <= MAX_ID:
         raise exceptions.NotFound()
-    target = Account.objects.filter(
-        pk=account_id, request_status="Approved", is_active=True,
-        is_staff=False, is_superuser=False,
-    ).exclude(pk=actor.pk).select_related("profile").first()
+    target = _directory(actor).filter(pk=account_id).select_related("profile").first()
     if target is None:
         raise exceptions.NotFound()
     return target
@@ -51,24 +64,66 @@ def _role_names_and_instances(target):
     ).order_by("role_name", "role_id"))
 
 
+def _appointment_missing(target, role):
+    return role.role_name in ORDINARY_ROLE_NAMES and (
+        not runtime_enforcement_enabled() or role.role_name not in verified_ordinary_roles_for(target.pk))
+
+
+def _grant_state(actor, target, role, permission, target_all_role_names, ordinary=None):
+    """UI hint only: (allowed, restriction reason) for an Allow of ``permission`` scoped to ``role``."""
+    if ordinary is None:
+        ordinary = ordinary_mode_or_none()
+    if ordinary:
+        # Catalogue v2.7: any active role of the target except the framework-only roles; appointment evidence
+        # is still required for Treasurer and SSG Advisor scopes.
+        if role is None or is_framework_only_role(role.role_name):
+            return False, "framework_role"
+        scope, reason = delegation_scope_or_reason(actor, permission, ACCOUNT_PERMISSION_MANAGE)
+        if scope is None:
+            return False, reason
+        if is_custom_role(role) and not custom_role_may_hold(role, permission):
+            return False, "custom_boundary"
+        if _appointment_missing(target, role):
+            return False, "appointment_required"
+        return True, None
+    if role is None or is_reserved_role(role.role_name):
+        return False, "reserved_role"
+    scope, reason = delegation_scope_or_reason(actor, permission, ACCOUNT_PERMISSION_MANAGE)
+    if scope is None:
+        return False, reason
+    custom = _custom_names(target_all_role_names)
+    if (not target_all_role_names - custom or not target_all_role_names <= (scope.role_names | custom)):
+        return False, "account_not_eligible"
+    if role.role_name not in scope.role_names and not custom_role_may_hold(role, permission):
+        return False, "role_not_eligible"
+    if _appointment_missing(target, role):
+        return False, "appointment_required"
+    return True, None
+
+
 def _grant_allowed(actor, target, role, permission, target_all_role_names):
-    if (role is None or is_reserved_role(role.role_name)
-            or not permission.service.is_active or is_governance_permission(permission)):
-        return False
-    try:
-        scope = require_delegation(actor, permission)
-        if not target_all_role_names or not target_all_role_names <= scope.role_names:
-            return False
-        if role.role_name not in scope.role_names:
-            return False
-        if role.role_name in ORDINARY_ROLE_NAMES and (
-            not runtime_enforcement_enabled()
-            or role.role_name not in verified_ordinary_roles_for(target.pk)
-        ):
-            return False
-        return True
-    except (PermissionManagementDenied, PermissionManagementValidationError):
-        return False
+    return _grant_state(actor, target, role, permission, target_all_role_names)[0]
+
+
+def _row_restriction(actor, target, active_roles, permission, all_names, can_write, ordinary=None):
+    """The first reason no Allow can be offered for this permission (display only)."""
+    if not can_write:
+        return [], "mutations_off"
+    if not active_roles:
+        return [], "account_not_eligible"
+    allowed, reasons = [], []
+    for role in active_roles:
+        ok, why = _grant_state(actor, target, role, permission, all_names, ordinary)
+        if ok:
+            allowed.append(role.pk)
+        else:
+            reasons.append(why)
+    if allowed:
+        return allowed, None
+    order = ("service_inactive", "governance", "blocked", "unclassified", "not_delegated", "no_authority",
+             "account_not_eligible", "appointment_required", "role_not_eligible", "custom_boundary",
+             "framework_role", "reserved_role")
+    return [], next((r for r in order if r in reasons), "role_not_eligible")
 
 
 class AccountGrantAPI(RegistrationReviewAPI):
@@ -113,10 +168,8 @@ class AccountGrantSearchView(AccountGrantAPI):
         if type(q) is not str or not 3 <= len(q.strip()) <= 64 or q != q.strip():
             raise exceptions.ValidationError("Provide a CTU-G ID prefix (3-64 characters).")
         # Protected, bounded directory; never expose pending/disabled/framework accounts.
-        accounts = list(Account.objects.filter(
-            school_id__istartswith=q, request_status="Approved", is_active=True,
-            is_staff=False, is_superuser=False,
-        ).exclude(pk=actor.pk).select_related("profile").order_by("school_id", "account_id")[:21])
+        accounts = list(_directory(actor).filter(school_id__istartswith=q)
+                        .select_related("profile").order_by("school_id", "account_id")[:21])
         return Response({"accounts": [
             {"account_id": a.pk, "ctug_id": a.school_id, "full_name": _full_name(a) or "Name unavailable"}
             for a in accounts[:20]
@@ -150,12 +203,20 @@ class AccountGrantDetailView(AccountGrantAPI):
         ).values_list("account_permission_id", "role_id"))
         can_write = (getattr(settings, "WORKSPACE_WF0303_ACCOUNT_GRANT_MUTATIONS_ENABLED", False) is True
                      and getattr(settings, "WORKSPACE_WF0303_SCOPED_GRANT_EVALUATION_ENABLED", False) is True)
+        ordinary = ordinary_mode_or_none()
+        # Display only (ACM-04 effective-result explanation): the held active roles whose active bindings carry
+        # each permission. Runtime authorization stays in the evaluator (role context, appointments, Explicit Deny).
+        inherited = {}
+        for permission_id, role_id in RolePermission.objects.filter(
+                role__in=active_roles, is_active=True).order_by("role__role_name", "role_id").values_list(
+                "permission_id", "role_id"):
+            inherited.setdefault(permission_id, []).append(role_id)
         rows = []
         for permission in permissions:
             binding = active.get(permission.pk)
             scope_role_id = scopes.get(binding.pk) if binding is not None else None
-            allowed_role_ids = [role.pk for role in active_roles if can_write and binding is None
-                and _grant_allowed(actor, target, role, permission, all_names)]
+            allowed_role_ids, restriction = ([], None) if binding is not None else _row_restriction(
+                actor, target, active_roles, permission, all_names, can_write, ordinary)
             rows.append({
                 "permission_id": permission.pk,
                 "permission_code": permission.permission_code,
@@ -164,6 +225,9 @@ class AccountGrantDetailView(AccountGrantAPI):
                 "effect": binding.effect if binding is not None else None,
                 "scope_role_id": scope_role_id,
                 "grant_role_ids": allowed_role_ids,
+                "inherited_role_ids": inherited.get(permission.pk, []),
+                "requires_role": requires_role(permission),
+                "restriction": restriction,
             })
         return Response({"account": {
             "account_id": target.pk, "ctug_id": target.school_id,
@@ -181,10 +245,12 @@ class AccountGrantChangeView(AccountGrantAPI):
                 or getattr(settings, "WORKSPACE_WF0303_SCOPED_GRANT_EVALUATION_ENABLED", False) is not True):
             raise ReviewAPIUnavailable()
         body = request.data
-        if (type(body) is not dict or set(body) != {"role_id", "expected_active"}
+        if (type(body) is not dict or set(body) not in ({"role_id", "expected_active"}, {"role_id", "expected_active", "reason"})
                 or type(body["role_id"]) is not int or not 1 <= body["role_id"] <= MAX_ID
-                or body["expected_active"] is not False):
+                or body["expected_active"] is not False
+                or ("reason" in body and (type(body["reason"]) is not str or body["reason"] not in AUDIT_REASON_CODES))):
             raise exceptions.ValidationError("Provide the selected role and an inactive expected state.")
+        ordinary_management_enabled()  # a configured but unavailable v2.7 policy refuses as unavailable (503)
         target = _eligible_target(actor, account_id)
         permission = Permission.objects.select_related("service").filter(pk=permission_id).first()
         role = Role.objects.filter(pk=body["role_id"], is_active=True).first()
@@ -197,6 +263,7 @@ class AccountGrantChangeView(AccountGrantAPI):
         changed = grant_account_permission_for_role(
             actor=actor, target=target, role=role,
             permission=permission, expected_active=body["expected_active"],
+            reason=body.get("reason", "permission_change"),
         )
         return Response({"account_id": target.pk, "permission_id": permission.pk,
                          "role_id": role.pk, "effect": "Grant", "changed": bool(changed)})

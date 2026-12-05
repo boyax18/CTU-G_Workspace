@@ -173,12 +173,12 @@ class IntegratedEndToEndTests(TestCase):
         # School Admin: course, subjects with whole, fractional or no Units (AC-V06).
         course = ok(self, post(admin, CFG + "courses/", {"code": "BSIT", "name": "Bachelor of Science in Information Technology"}), 201)
         subjects = {}
-        mis = iter(range(10021, 10100))
         for code, units in (("CC 101", "3"), ("CC 102", "3"), ("CC 102L", "1"), ("GE 01", "1.5"), ("NSTP 1", None),
                             ("CC 103", "3")):
-            body = {"code": code, "title": f"{code} description", "units": units,
-                    "mis_code": f"0{next(mis)}"}  # AC-V05: the MIS code is entered once, on the Subject
+            body = {"code": code, "title": f"{code} description", "units": units}  # MT-05: no MIS code on a Subject
             subjects[code] = ok(self, post(admin, CFG + "subjects/", body), 201)["subject_id"]
+        legacy = post(admin, CFG + "subjects/", {"code": "CC 198", "title": "Legacy field", "mis_code": "010099"})
+        self.assertEqual(legacy.status_code, 400)  # MT-05: the Subject MIS code field no longer exists
         retired = post(admin, CFG + "subjects/", {"code": "CC 199", "title": "Both", "lecture_units": "3", "lab_units": "1"})
         self.assertEqual(retired.status_code, 400)  # AC-V06: the classified unit fields no longer exist
         # Sections BSIT - 1A and 1B; one reusable curriculum created directly from 1A.
@@ -197,15 +197,17 @@ class IntegratedEndToEndTests(TestCase):
         sem = year["semesters"][0]["semester_id"]
         ok(self, post(admin, f"{ROOT}semesters/{sem}/dates/", {"start_date": "2026-08-10", "end_date": "2026-12-18",
                                                                "expected_version": 1}))
-        # Instructor Subject Assignments: Instructor A teaches all of 1A, Instructor B all of 1B (AC-V05).
-        for teacher, letter in ((w.instructor, "A"), (w.instructor2, "B")):
+        # Instructor Subject Assignments: Instructor A teaches all of 1A, Instructor B all of 1B; each new class
+        # gets its own MIS code in the same batch (MT-05).
+        for teacher, letter, base in ((w.instructor, "A", 10021), (w.instructor2, "B", 10041)):
             assigned = ok(self, post(admin, CFG + "assignments/", {
                 "instructor_account_id": teacher.pk, "school_year_id": year["school_year_id"], "semester_id": sem,
-                "section_id": sections[letter]["section_id"], "subject_ids": first}), 201)
+                "section_id": sections[letter]["section_id"],
+                "subjects": [{"subject_id": s, "mis_code": f"0{base + i}"} for i, s in enumerate(first)]}), 201)
             self.assertEqual(assigned["assigned"], 5)
         listing = ok(self, admin.get(CFG + "assignments/subjects/", {"semester_id": sem}))
         self.assertEqual(listing["counts"], {"total": 10, "assigned": 10, "unassigned": 0})
-        self.assertEqual(len({o["mis_code"] for o in listing["results"]}), 5)  # one Subject MIS code, two sections
+        self.assertEqual(len({o["mis_code"] for o in listing["results"]}), 10)  # one MIS code per class
         by_section = {}
         for o in listing["results"]:
             by_section.setdefault(o["section"]["name"], []).append(o["offering_id"])

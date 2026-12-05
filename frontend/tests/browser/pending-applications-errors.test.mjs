@@ -74,7 +74,7 @@ test('an authorized reviewer sees the list and no decision controls without deci
     const body = await page.locator('body').innerText();
     assert.ok(!body.includes(PRIVATE_EMAIL) && !/password|token|hash/i.test(body));
     // Navigation item is live (no "Soon") and was shown from the exact permission hint.
-    const nav = page.getByRole('link', { name: 'Applicant reviews' }).first();
+    const nav = page.getByRole('link', { name: 'Account management' }).first();
     assert.equal(await nav.getAttribute('aria-current'), 'page');
     assert.ok(!(await nav.innerText()).includes('Soon'));
     assert.ok(initialOnly(fake.state.lists), JSON.stringify(fake.state.lists));

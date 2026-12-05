@@ -11,7 +11,7 @@
 
 No model here represents a Student fee obligation, payment, receipt or clearance: obligations are
 created only by successful Student Semester Onboarding (WF-05.05 / WF-07.02), not by this module.
-Not registered in Django Admin: the only write path is apps.finance.fees (HDAC-enforced).
+Django Admin provides a framework maintenance path for schedules and draft revisions.
 """
 
 from decimal import Decimal
@@ -48,6 +48,9 @@ class SemesterFeeSchedule(models.Model):
 
     class Meta:
         db_table = "finance_semester_fee_schedules"
+
+    def __str__(self):
+        return str(self.semester)
 
 
 class SemesterFeeRevision(models.Model):

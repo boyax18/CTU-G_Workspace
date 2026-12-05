@@ -269,7 +269,7 @@ export default function ApplicantDetailPanel({
             <Row label="Middle name"><Value value={data.name.middle} /></Row>
             <Row label="Last name"><Value value={data.name.last} /></Row>
             <Row label="Suffix"><Value value={data.name.suffix} /></Row>
-            <Row label={data.id_label}><span className="font-semibold">{data.school_id}</span></Row>
+            <Row label={data.id_label}><span className="type-id">{data.school_id}</span></Row>
             <Row label="Requested role">{data.requested_role}</Row>
             <Row label="Submitted"><time dateTime={data.created_at}>{formatTimestamp(data.created_at)}</time></Row>
             <Row label="Request status">Pending review</Row>

@@ -1,0 +1,111 @@
+{
+  "schema_version": "catalogue-delta-v2.7",
+  "base": {
+    "manifest_version": "catalogue-v2.6",
+    "effective_digest": "49f167b79518d32d644670309517df6551f6f7df47b4d8eb3f2ae120b159a91c",
+    "addendum_sha256": "921b044d3452db61b6aab2123e4e656eea36ed24360d9229ee7bc58f719ba5e0"
+  },
+  "addendum": {
+    "path": "review_only/access_control_v2_7/ADDENDUM_PROPOSED.md",
+    "sha256": "d2090f9bde01a96e7b8a6c4eca76741228f5ca1cf0c1c9879ad4f4f141755e44"
+  },
+  "result": {
+    "schema_version": "static-catalogue-v2.7",
+    "manifest_version": "catalogue-v2.7",
+    "source_revision": "v2.7-candidate-2"
+  },
+  "operations": [
+    {
+      "op": "set_ordinary_management_model",
+      "per_service_delegation_required": false,
+      "self_and_assigned_role_ordinary_mutations_allowed": true,
+      "ordinary_management": {
+        "model": "ordinary_catalogue_classification",
+        "authority": {
+          "role_permissions": "access_control.role_permissions.manage",
+          "account_overrides": "access_control.account_permissions.manage"
+        },
+        "ordinary": {
+          "grant_protection": "ORD",
+          "readiness": "P",
+          "blocked": false,
+          "governance_namespace": false,
+          "stored_service_must_match": true
+        },
+        "protected": [
+          "GOV",
+          "GOVERNANCE_NAMESPACE",
+          "BLOCKED",
+          "UNCLASSIFIED"
+        ],
+        "governance_namespaces": [
+          "access_control",
+          "admin",
+          "auth",
+          "authentication",
+          "authorization",
+          "governance",
+          "security"
+        ],
+        "framework_only_roles": [
+          "Technical Super Admin"
+        ],
+        "own_role_restriction": false,
+        "self_overrides_allowed": true,
+        "framework_accounts_eligible": false,
+        "appointment_evidence_roles": [
+          "Treasurer",
+          "SSG Advisor"
+        ],
+        "appointment": {
+          "roles": {
+            "Treasurer": "Student",
+            "SSG Advisor": "Instructor"
+          },
+          "method": "technical_super_admin_decision",
+          "authority": "access_control.role_assignments.ordinary.manage",
+          "decision_action": "account.appointment.decide",
+          "confirmation_required": true,
+          "fixed_reason_code_required": true,
+          "self_appointment_allowed": false,
+          "independent_evidence_accepted": true,
+          "independent_verification_required": false,
+          "validity": "until_revoked"
+        },
+        "explicit_deny_precedence": true,
+        "fixed_reason_codes_required": true,
+        "per_code_allowlist": false
+      }
+    },
+    {
+      "op": "reclassify_ordinary_permissions",
+      "service_code": "accounts",
+      "grant_protection": {
+        "from": "GOV",
+        "to": "ORD"
+      },
+      "permission_codes": [
+        "accounts.authentication_events.school.read",
+        "accounts.profile.self.read",
+        "accounts.profile.self.update",
+        "accounts.registration_requests.approve",
+        "accounts.registration_requests.read",
+        "accounts.registration_requests.reject",
+        "accounts.school_accounts.activate",
+        "accounts.school_accounts.read",
+        "accounts.school_accounts.suspend"
+      ]
+    },
+    {
+      "op": "set_appointment_eligibility",
+      "role_eligibility": {
+        "Treasurer": "Eligible Student plus a Treasurer appointment: independently verified D-110 evidence, or (catalogue v2.7, local development) an explicit Technical Super Admin appointment decision with confirmation, fixed reason code and audit receipt; retain Student.",
+        "SSG Advisor": "Eligible active Instructor plus a monitoring-responsibility appointment: independently verified D-110 evidence, or (catalogue v2.7, local development) an explicit Technical Super Admin appointment decision with confirmation, fixed reason code and audit receipt."
+      }
+    }
+  ],
+  "independent_review": {
+    "status": "OPEN",
+    "note": "Candidate 2 (ordinary-permission management by catalogue classification, ordinary account-management reclassification, Technical Super Admin appointment decision). Owner local-development authorization given 4 December 2026; independent governance and pin approval not performed."
+  }
+}

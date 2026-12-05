@@ -358,8 +358,9 @@ class PersistenceGuardTests(Base):
     def test_the_counter_is_not_editable_or_exposed(self):
         field = Account._meta.get_field("session_revocation_version")
         self.assertFalse(field.editable)
-        from apps.accounts.admin import AccountReadOnlyAdmin
-        self.assertNotIn("session_revocation_version", AccountReadOnlyAdmin.fields)
+        from apps.accounts.admin import AccountAdmin
+        fields = {name for _, section in (*AccountAdmin.fieldsets, *AccountAdmin.add_fieldsets) for name in section["fields"]}
+        self.assertNotIn("session_revocation_version", fields)
         holder = self.password_account("0042922", "Instructor")
         _, response = self.authenticated(self.signed_in_client(holder))
         self.assertNotIn("session_revocation", response.content.decode())

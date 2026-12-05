@@ -14,11 +14,10 @@ import { rejectApplication } from './registrationReviewApi.ts';
 import { REGISTRATION_REJECTION_CODES, REJECTION_PUBLIC_LABELS } from './registrationReviewApiContract.ts';
 import type { ApplicantDetail, RegistrationReviewRejectionCode } from './registrationReviewApiContract.ts';
 
-const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)] disabled:cursor-not-allowed disabled:opacity-50';
-const secondaryButton = `dashboard-outline-button inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors ${focusRing}`;
+const secondaryButton = 'dashboard-action dashboard-outline-button';
 // COMPONENTS §2 destructive style: only for the dialog's confirm button, never the button that opens it.
-const destructiveButton = `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#b91c1c] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#991b1b] ${focusRing}`;
-const fieldClass = `dashboard-panel min-h-11 w-full rounded-lg border px-3 py-2 text-sm ${focusRing}`;
+const destructiveButton = 'dashboard-action dashboard-destructive-button';
+const fieldClass = 'dashboard-panel dashboard-field w-full';
 
 type Phase = 'idle' | 'confirming' | 'submitting';
 
@@ -170,7 +169,7 @@ export default function ApplicantRejectionPanel({ data, onRejected, onGone, onRe
       <Modal open={phase !== 'idle'} title="Confirm rejection?" busy={busy} onClose={() => setPhase('idle')}
         actions={(
           <>
-            <button type="button" className={secondaryButton} disabled={busy} onClick={() => setPhase('idle')}>Cancel</button>
+            <button type="button" className="dashboard-action dashboard-tertiary-button" disabled={busy} onClick={() => setPhase('idle')}>Cancel</button>
             <button type="button" className={destructiveButton} disabled={busy} onClick={confirmRejection}>
               {busy ? 'Rejecting…' : 'Confirm rejection'}
             </button>

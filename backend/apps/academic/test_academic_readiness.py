@@ -13,7 +13,7 @@ from apps.access_control.models import AccountRole
 
 from . import configuration as cfg
 from . import onboarding, readiness, services, teaching
-from .models import Course, Section, Semester, Subject, SubjectOffering
+from .models import Course, Section, Semester, SubjectOffering
 from .test_student_onboarding import ONBOARD, OnboardingBase, open_semester, prepare_semester, regular_steps
 from .test_wf1101_http import signed_in
 
@@ -95,8 +95,8 @@ class AcademicReadinessTests(OnboardingBase):
         prepared = prepare_semester(self.w, self.cat, skip={("1-B", "IT 101")})
         sem = prepared["semester_id"]
         off = prepared["offerings"]
-        # CHANGED EXPECTATION (AC-V05): the class MIS code is the Subject's; a Subject without one is a gap.
-        Subject.objects.filter(pk=self.cat["subjects"]["IT 201"]).update(mis_code=None)
+        # MT-05: the MIS code is the class's own; a legacy class without one (never fabricated) is a gap.
+        SubjectOffering.objects.filter(pk=off[("2-A", "IT 201")]).update(mis_code=None)
         current = teaching.current_assignment(cfg._offerings_qs().get(pk=off[("CS1-A", "CS 101")]))
         teaching.end_assignment(actor=self.w.admin, offering_id=off[("CS1-A", "CS 101")],
                                 expected_assignment_id=current.pk, reason_code="schedule_change")

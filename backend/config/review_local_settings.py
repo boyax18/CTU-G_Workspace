@@ -168,3 +168,68 @@ WORKSPACE_WF0305_EFFECTIVE_ACCESS_INSPECT_ENABLED = (
 WORKSPACE_WF0306_AUDIT_HISTORY_ENABLED = (
     os.environ.get("CTUG_WF0306_AUDIT_LOCAL_ACK") == "LOCAL_WF0306_AUDIT_READ"
 )
+
+# MT-03 Access Control Management (owner-authorized local activation, 3 Dec 2026): custom roles and their
+# assignment, and the read-only Permission Catalogue. Separate process-only markers, default OFF; the
+# composite Technical Super Admin profile and access_control.roles.custom.manage still decide every request.
+WORKSPACE_CUSTOM_ROLES_ENABLED = os.environ.get("CTUG_MT03_LOCAL_ACK") == "LOCAL_MT03_CUSTOM_ROLES"
+WORKSPACE_CUSTOM_ROLE_MUTATIONS_ENABLED = (
+    os.environ.get("CTUG_MT03_LOCAL_MUTATION_ACK") == "LOCAL_MT03_CUSTOM_ROLE_MUTATIONS"
+)
+WORKSPACE_PERMISSION_CATALOGUE_ENABLED = (
+    os.environ.get("CTUG_MT03_CATALOGUE_LOCAL_ACK") == "LOCAL_MT03_PERMISSION_CATALOGUE"
+)
+# Custom roles may receive ordinary permissions only through a reviewed delegation policy. Catalogue v2.5
+# (owner decision 3 Dec 2026, local development only, independent review OPEN): exactly
+# clearance.signatures.self.manage, to active custom roles ONLY (no predefined role is named, so predefined role
+# bindings and account overrides stay refused). Process-only marker, default OFF; the launcher sets it only after
+# the read-only readiness check verifies the v2.5 provisioning. The value equals validation_v2_5.DELEGATION_POLICY.
+_V25_CLEARANCE_DELEGATION = (
+    os.environ.get("CTUG_MT03_DELEGATION_LOCAL_ACK") == "LOCAL_V25_CLEARANCE_CUSTOM_ROLES"
+)
+ACCESS_CONTROL_DELEGATION_POLICY = {
+    "clearance": {"authority_permission": "access_control.delegate.clearance",
+                  "permission_codes": ["clearance.signatures.self.manage"], "role_names": []},
+} if _V25_CLEARANCE_DELEGATION else {}
+# Catalogue v2.6 (MT-03 final functional completion; owner approval of the consolidated scope required, independent
+# review OPEN): explicit ordinary self-service codes of the academic and clearance services, with explicit predefined
+# roles per code (code_role_names only narrows); never a governance code, a reserved or appointment role, or a code
+# whose runtime authorization also needs the School Admin role. Process-only marker, default OFF, honoured only
+# together with the v2.5 marker; the launcher sets it only after the v2.6 readiness check passes. The value equals
+# validation_v2_6.policy_as_settings().
+_V26_ORDINARY_DELEGATION = _V25_CLEARANCE_DELEGATION and (
+    os.environ.get("CTUG_MT03_DELEGATION_V26_LOCAL_ACK") == "LOCAL_V26_ORDINARY_DELEGATION"
+)
+if _V26_ORDINARY_DELEGATION:
+    ACCESS_CONTROL_DELEGATION_POLICY = {
+        "clearance": {"authority_permission": "access_control.delegate.clearance",
+                      "permission_codes": ["clearance.signatures.self.manage", "clearance.assignments.self.read",
+                                           "clearance.requests.assigned.read"],
+                      "role_names": ["Student", "Instructor"],
+                      "code_role_names": {"clearance.assignments.self.read": ["Instructor"],
+                                          "clearance.requests.assigned.read": ["Instructor"]}},
+        "academic": {"authority_permission": "access_control.delegate.academic",
+                     "permission_codes": ["academic.catalogue.read", "academic.profile.self.read",
+                                          "academic.semester_onboarding.self.submit"],
+                     "role_names": ["Student", "Instructor"],
+                     "code_role_names": {"academic.profile.self.read": ["Student"],
+                                         "academic.semester_onboarding.self.submit": ["Student"]}},
+    }
+ACCESS_CONTROL_CUSTOM_ROLE_DELEGATION_ENABLED = _V25_CLEARANCE_DELEGATION
+# Catalogue v2.7 ordinary-permission management (owner-authorized 4 Dec 2026, local development only, independent
+# review OPEN): the catalogue classification replaces the per-code allowlist for every service. Process-only marker,
+# default OFF, honoured only together with the v2.6 marker; the launcher sets it only after the read-only v2.7 check
+# passes. The value equals validation_v2_7.policy_as_settings(); any other value refuses every ordinary change.
+_V27_ORDINARY_MANAGEMENT = _V26_ORDINARY_DELEGATION and (
+    os.environ.get("CTUG_MT03_ORDINARY_MANAGEMENT_V27_LOCAL_ACK") == "LOCAL_V27_ORDINARY_MANAGEMENT"
+)
+if _V27_ORDINARY_MANAGEMENT:
+    ACCESS_CONTROL_ORDINARY_MANAGEMENT_POLICY = {
+        "revision": "catalogue-v2.7", "model": "ordinary_catalogue_classification",
+        "framework_only_roles": ["Technical Super Admin"],
+    }
+    # Catalogue v2.7 appointment decisions (D-100 simplified by the owner, 4 Dec 2026): the ordinary-role
+    # assignment route and the D-111 per-request appointment enforcement are enabled together, never one alone.
+    # The appointment evidence registry (D-110) stays off; verified evidence would still be accepted.
+    WORKSPACE_ORDINARY_ROLE_ASSIGNMENT_ENABLED = True
+    WORKSPACE_ORDINARY_APPOINTMENT_RUNTIME_ENFORCEMENT_ENABLED = True

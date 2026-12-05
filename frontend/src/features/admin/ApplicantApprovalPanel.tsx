@@ -14,9 +14,9 @@ import { approveApplication } from './registrationReviewApi.ts';
 import { ELIGIBILITY_SOURCE_FOR_ROLE, ELIGIBILITY_SOURCE_LABELS } from './registrationReviewApiContract.ts';
 import type { ApplicantDetail, EligibilitySource } from './registrationReviewApiContract.ts';
 
-const primaryButton = 'dashboard-primary-link inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)] disabled:cursor-not-allowed disabled:opacity-50';
-const secondaryButton = 'dashboard-outline-button inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)] disabled:cursor-not-allowed disabled:opacity-50';
-const fieldClass = 'dashboard-panel min-h-11 w-full rounded-lg border px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--db-focus)]';
+const primaryButton = 'dashboard-action dashboard-primary-link';
+const secondaryButton = 'dashboard-action dashboard-outline-button';
+const fieldClass = 'dashboard-panel dashboard-field w-full';
 
 type Phase = 'idle' | 'confirming' | 'submitting';
 
@@ -207,7 +207,7 @@ export default function ApplicantApprovalPanel({ data, onApproved, onGone, onRel
       <Modal open={phase !== 'idle'} title="Confirm approval?" busy={busy} onClose={() => setPhase('idle')}
         actions={(
           <>
-            <button type="button" className={secondaryButton} disabled={busy} onClick={() => setPhase('idle')}>Cancel</button>
+            <button type="button" className="dashboard-action dashboard-tertiary-button" disabled={busy} onClick={() => setPhase('idle')}>Cancel</button>
             <button type="button" className={primaryButton} disabled={busy} onClick={confirmApproval}>
               {busy ? 'Approving…' : 'Confirm approval'}
             </button>

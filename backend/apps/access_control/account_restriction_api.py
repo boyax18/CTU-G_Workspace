@@ -17,41 +17,60 @@ from apps.accounts.registration_review_api import (
 from .delegation import (
     ACCOUNT_PERMISSION_MANAGE, DelegationPolicyUnavailable,
     PermissionManagementDenied, PermissionManagementValidationError,
-    is_governance_permission, require_delegation,
+    delegation_scope_or_reason, ordinary_management_enabled, ordinary_mode_or_none,
 )
 from .executor.client import enabled as executor_enabled
-from .models import AccountPermission, AccountPermissionRoleScope, AccountRole, Permission
+from .models import AccountPermission, AccountPermissionRoleScope, AccountRole, Permission, Role
 from .mutations import AccountRestrictionStateConflict, change_account_restriction
 from .technical_admin import has_technical_authority
 from .writer_boundary import WriterBoundaryUnavailable
+from .audit import AUDIT_REASON_CODES
+from .custom_roles import custom_delegation_enabled, is_custom_role
 
 MAX_ID = 2_147_483_647
 MAX_PERMISSIONS = 1024
 
 
+def _directory(actor):
+    """Approved, active, non-framework accounts; the actor too under catalogue v2.7 (self-restrictions of ordinary
+    codes; governance codes are never restrictable, so the actor cannot remove its own governance authority)."""
+    accounts = Account.objects.filter(request_status="Approved", is_active=True, is_staff=False, is_superuser=False)
+    return accounts if ordinary_mode_or_none() else accounts.exclude(pk=actor.pk)
+
+
 def eligible_target(actor, account_id):
     if type(account_id) is not int or not 1 <= account_id <= MAX_ID:
         raise exceptions.NotFound()
-    target = Account.objects.filter(
-        pk=account_id, request_status="Approved", is_active=True,
-        is_staff=False, is_superuser=False,
-    ).exclude(pk=actor.pk).select_related("profile").first()
+    target = _directory(actor).filter(pk=account_id).select_related("profile").first()
     if target is None:
         raise exceptions.NotFound()
     return target
 
 
+def restriction_state(actor, target, permission, ordinary=None):
+    """UI hint and early refusal: (eligible, restriction reason) for Deny/revoke of ``permission`` on ``target``."""
+    scope, reason = delegation_scope_or_reason(actor, permission, ACCOUNT_PERMISSION_MANAGE)
+    if scope is None:
+        return False, reason
+    if ordinary is None:
+        ordinary = ordinary_mode_or_none()
+    if ordinary:
+        # Catalogue v2.7: any eligible account holding an active role (the locked writer rechecks it).
+        if AccountRole.objects.filter(account=target, role__is_active=True).exists():
+            return True, None
+        return False, "account_not_eligible"
+    # Respect all role assignments, including inactive and reserved roles,
+    # just as the locked mutation writer does.
+    names = set(AccountRole.objects.filter(account=target).values_list("role__role_name", flat=True))
+    # MT-03: custom roles keep an account an ordinary target while the reviewed switch is on.
+    custom = ({n for n in names if is_custom_role(Role(role_name=n))} if custom_delegation_enabled() else set())
+    if bool(names - custom) and names <= (scope.role_names | custom):
+        return True, None
+    return False, "account_not_eligible"
+
+
 def eligible_permission(actor, target, permission):
-    if not permission.service.is_active or is_governance_permission(permission):
-        return False
-    try:
-        scope = require_delegation(actor, permission)
-        # Respect all role assignments, including inactive and reserved roles,
-        # just as the locked mutation writer does.
-        names = set(AccountRole.objects.filter(account=target).values_list("role__role_name", flat=True))
-        return bool(names) and names <= scope.role_names
-    except (PermissionManagementDenied, PermissionManagementValidationError):
-        return False
+    return restriction_state(actor, target, permission)[0]
 
 
 class RestrictionAPI(RegistrationReviewAPI):
@@ -94,10 +113,8 @@ class RestrictionSearchView(RestrictionAPI):
         q = request.query_params.get("q", "")
         if type(q) is not str or not 3 <= len(q) <= 64 or q != q.strip():
             raise exceptions.ValidationError("Provide a CTU-G ID prefix (3-64 characters).")
-        matches = list(Account.objects.filter(
-            school_id__istartswith=q, request_status="Approved", is_active=True,
-            is_staff=False, is_superuser=False,
-        ).exclude(pk=actor.pk).select_related("profile").order_by("school_id", "account_id")[:21])
+        matches = list(_directory(actor).filter(school_id__istartswith=q)
+                       .select_related("profile").order_by("school_id", "account_id")[:21])
         return Response({"accounts": [{
             "account_id": a.pk, "ctug_id": a.school_id,
             "full_name": _full_name(a) or "Name unavailable",
@@ -130,12 +147,14 @@ class RestrictionDetailView(RestrictionAPI):
             getattr(settings, "WORKSPACE_WF0304_ACCOUNT_RESTRICTION_MUTATIONS_ENABLED", False) is True
             and getattr(settings, "WORKSPACE_WF0303_SCOPED_GRANT_EVALUATION_ENABLED", False) is True
         )
+        ordinary = ordinary_mode_or_none()
         rows = []
         for permission in permissions:
             override = overrides.get(permission.pk)
             effect = override.effect if override else None
             scope_id = scopes.get(override.pk) if override and effect == "Grant" else None
-            eligible = write_enabled and eligible_permission(actor, target, permission)
+            eligible, restriction = (restriction_state(actor, target, permission, ordinary) if write_enabled
+                                     else (False, "mutations_off"))
             rows.append({
                 "permission_id": permission.pk,
                 "permission_code": permission.permission_code,
@@ -146,6 +165,7 @@ class RestrictionDetailView(RestrictionAPI):
                 "can_deny": bool(eligible and effect != "Deny"),
                 "can_revoke_grant": bool(eligible and effect == "Grant"),
                 "can_remove_deny": bool(eligible and effect == "Deny"),
+                "restriction": restriction,
             })
         return Response({"account": {
             "account_id": target.pk, "ctug_id": target.school_id,
@@ -163,7 +183,9 @@ class RestrictionChangeView(RestrictionAPI):
                 or getattr(settings, "WORKSPACE_WF0303_SCOPED_GRANT_EVALUATION_ENABLED", False) is not True):
             raise ReviewAPIUnavailable()
         body = request.data
-        if (type(body) is not dict or set(body) != {"action", "expected_effect", "expected_scope_role_id"}
+        keys = {"action", "expected_effect", "expected_scope_role_id"}
+        if (type(body) is not dict or set(body) not in (keys, keys | {"reason"})
+                or ("reason" in body and (type(body["reason"]) is not str or body["reason"] not in AUDIT_REASON_CODES))
                 or type(body["action"]) is not str
                 or body["action"] not in {"deny", "revoke_grant", "remove_deny"}
                 or (body["expected_effect"] is not None and
@@ -172,6 +194,7 @@ class RestrictionChangeView(RestrictionAPI):
                     and (type(body["expected_scope_role_id"]) is not int
                         or not 1 <= body["expected_scope_role_id"] <= MAX_ID))):
             raise exceptions.ValidationError("Provide an action and the observed override state.")
+        ordinary_management_enabled()  # a configured but unavailable v2.7 policy refuses as unavailable (503)
         target = eligible_target(actor, account_id)
         if type(permission_id) is not int or not 1 <= permission_id <= MAX_ID:
             raise exceptions.NotFound()
@@ -184,6 +207,7 @@ class RestrictionChangeView(RestrictionAPI):
             actor=actor, target=target, permission=permission,
             action=body["action"], expected_effect=body["expected_effect"],
             expected_scope_role_id=body["expected_scope_role_id"],
+            reason=body.get("reason", "permission_change"),
         )
         return Response({"account_id": target.pk, "permission_id": permission.pk,
                          "action": body["action"], "changed": bool(changed)})

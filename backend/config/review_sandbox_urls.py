@@ -31,4 +31,6 @@ urlpatterns = [
     path("api/v1/admin/effective-access/", include("apps.access_control.effective_access_urls")),
     # WF-03.06: isolated read-only audit-history API; exact permission + default-off gate.
     path("api/v1/admin/access-audit/", include("apps.access_control.access_audit_urls")),
+    # MT-03 Access Control Management: roles, custom-role assignment, permission catalogue (default-off).
+    path("api/v1/admin/access-control/", include("apps.access_control.access_control_management_urls")),
 ]

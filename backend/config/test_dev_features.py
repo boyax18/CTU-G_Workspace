@@ -77,14 +77,127 @@ class ModeEnvironmentTests(unittest.TestCase):
                 registry.mode_environment("lan", lan_ip=raw, env={})
 
 
+class DatabasePrerequisiteTests(unittest.TestCase):
+    """R1 (owner-authorized 3 Dec 2026): database prerequisites are fail-closed."""
+
+    GATED = {"mt03.access_control_management": ("CTUG_MT03_LOCAL_ACK", "VITE_WORKSPACE_CUSTOM_ROLES_ENABLED"),
+             "mt04.signatures": ("WORKSPACE_SIGNATURES_ENABLED", "VITE_WORKSPACE_SIGNATURES_ENABLED"),
+             "mt03.custom_role_delegation": ("CTUG_MT03_DELEGATION_LOCAL_ACK", None),
+             "mt03.ordinary_delegation_v26": ("CTUG_MT03_DELEGATION_V26_LOCAL_ACK", None),
+             "mt03.ordinary_management_v27": ("CTUG_MT03_ORDINARY_MANAGEMENT_V27_LOCAL_ACK", None)}
+    READY = {"mt03_access_control": [], "mt04_signatures": [], "v25_clearance_delegation": [],
+             "v26_ordinary_delegation": [], "v27_ordinary_management": []}
+
+    def launch(self, database):
+        result = registry.mode_environment("local", env={"WORKSPACE_OUTBOX_KEK_V1_B64": KEY}, database=database)
+        return result, {f["key"]: f for f in result["features"]}
+
+    def assert_off(self, result, features, key, reason_fragment):
+        switch, flag = self.GATED[key]
+        self.assertEqual(features[key]["status"], "blocked", key)
+        self.assertTrue(any(reason_fragment in r for r in features[key]["reasons"]), features[key]["reasons"])
+        self.assertNotIn(switch, result["backend_env"], key)
+        if flag:
+            self.assertEqual(result["frontend_env"][flag], "0", key)
+
+    def test_declared_checks_and_local_only(self):
+        self.assertEqual(registry.database_prerequisite_names("local"),
+                         ("mt03_access_control", "mt04_signatures", "v25_clearance_delegation",
+                          "v26_ordinary_delegation", "v27_ordinary_management"))
+        self.assertEqual(registry.database_prerequisite_names("lan"), ())
+        lan = registry.mode_environment("lan", lan_ip="192.168.7.20", env={}, database=self.READY)
+        for key, (switch, flag) in self.GATED.items():
+            self.assertNotIn(switch, lan["backend_env"], key)  # LAN never, even with every check passing
+            if flag:
+                self.assertEqual(lan["frontend_env"][flag], "0")
+
+    def test_unverified_is_off(self):
+        for database in (None, {}, "ready", {"mt03_access_control": None}, {"mt03_access_control": [""]},
+                         {"mt03_access_control": "", "mt04_signatures": [], "v25_clearance_delegation": []}):
+            with self.subTest(database=database):
+                result, features = self.launch(database)
+                self.assert_off(result, features, "mt03.access_control_management", "not verified")
+                for marker in ("CTUG_ACCESS_CONTROL_LOCAL_ROUTES_ACK", "CTUG_WF0302_LOCAL_MUTATION_ACK",
+                               "CTUG_WF0303_LOCAL_MUTATION_ACK", "CTUG_WF0304_LOCAL_MUTATION_ACK"):
+                    self.assertNotIn(marker, result["backend_env"])
+                self.assertEqual(features["mt03.custom_role_delegation"]["status"], "blocked")
+                self.assertEqual(features["mt03.ordinary_delegation_v26"]["status"], "blocked")
+                self.assertEqual(features["mt03.ordinary_management_v27"]["status"], "blocked")
+        result, features = self.launch(None)
+        self.assert_off(result, features, "mt04.signatures", "not verified")
+        self.assertEqual(features["wf02.applicant_reviews"]["status"], "available")  # unrelated features unaffected
+
+    def test_missing_incomplete_or_invalid_prerequisites_keep_the_feature_off_with_reasons(self):
+        cases = {"mt04_signatures": ["migration signatures.0001_signatures is not applied"],
+                 "mt03_access_control": ["permission access_control.roles.custom.manage is not provisioned"],
+                 "v25_clearance_delegation": ["permission access_control.delegate.clearance differs from the catalogue "
+                                              "definition"],
+                 "v26_ordinary_delegation": ["catalogue v2.6 or the owner's local-development authorization does not "
+                                             "validate"],
+                 "v27_ordinary_management": ["the configured ordinary-management policy is not exactly the reviewed "
+                                             "v2.7 policy"]}
+        for name, reasons in cases.items():
+            with self.subTest(name=name):
+                result, features = self.launch({**self.READY, name: reasons})
+                key = {"mt03_access_control": "mt03.access_control_management", "mt04_signatures": "mt04.signatures",
+                       "v25_clearance_delegation": "mt03.custom_role_delegation",
+                       "v26_ordinary_delegation": "mt03.ordinary_delegation_v26",
+                       "v27_ordinary_management": "mt03.ordinary_management_v27"}[name]
+                self.assert_off(result, features, key, f"{name}: {reasons[0]}")
+        # Requirements cascade: delegation never outlives MT-03 or MT-04.
+        result, features = self.launch({**self.READY, "mt04_signatures": ["x"]})
+        self.assertIn("requires mt04.signatures", features["mt03.custom_role_delegation"]["reasons"])
+        self.assertNotIn("CTUG_MT03_DELEGATION_LOCAL_ACK", result["backend_env"])
+        self.assertEqual(features["mt03.access_control_management"]["status"], "available")
+        # v2.6 never outlives v2.5, and a failing v2.6 check leaves the v2.5 policy in force.
+        result, features = self.launch({**self.READY, "v25_clearance_delegation": ["x"]})
+        self.assertIn("requires mt03.custom_role_delegation", features["mt03.ordinary_delegation_v26"]["reasons"])
+        self.assertNotIn("CTUG_MT03_DELEGATION_V26_LOCAL_ACK", result["backend_env"])
+        result, features = self.launch({**self.READY, "v26_ordinary_delegation": ["x"]})
+        self.assertEqual(result["backend_env"]["CTUG_MT03_DELEGATION_LOCAL_ACK"], "LOCAL_V25_CLEARANCE_CUSTOM_ROLES")
+        self.assertNotIn("CTUG_MT03_DELEGATION_V26_LOCAL_ACK", result["backend_env"])
+        # v2.7 never outlives v2.6, and a failing v2.7 check leaves the v2.6 policy in force.
+        self.assertIn("requires mt03.ordinary_delegation_v26", features["mt03.ordinary_management_v27"]["reasons"])
+        self.assertNotIn("CTUG_MT03_ORDINARY_MANAGEMENT_V27_LOCAL_ACK", result["backend_env"])
+        result, features = self.launch({**self.READY, "v27_ordinary_management": ["x"]})
+        self.assertEqual(result["backend_env"]["CTUG_MT03_DELEGATION_V26_LOCAL_ACK"], "LOCAL_V26_ORDINARY_DELEGATION")
+        self.assertNotIn("CTUG_MT03_ORDINARY_MANAGEMENT_V27_LOCAL_ACK", result["backend_env"])
+
+    def test_complete_prerequisites_enable_exactly_the_feature(self):
+        result, features = self.launch(self.READY)
+        for key, (switch, flag) in self.GATED.items():
+            self.assertEqual(features[key]["status"], "available", key)
+            self.assertIn(switch, result["backend_env"])
+            if flag:
+                self.assertEqual(result["frontend_env"][flag], "1")
+        self.assertEqual(result["backend_env"]["CTUG_MT03_DELEGATION_LOCAL_ACK"], "LOCAL_V25_CLEARANCE_CUSTOM_ROLES")
+        self.assertEqual(result["backend_env"]["CTUG_MT03_DELEGATION_V26_LOCAL_ACK"], "LOCAL_V26_ORDINARY_DELEGATION")
+        self.assertEqual(result["backend_env"]["CTUG_MT03_ORDINARY_MANAGEMENT_V27_LOCAL_ACK"],
+                         "LOCAL_V27_ORDINARY_MANAGEMENT")
+
+    def test_settings_candidate_is_never_the_default(self):
+        candidate = registry.mode_environment("local", env={}, database=registry.SETTINGS_CHECK_CANDIDATE)
+        self.assertIn("CTUG_MT03_LOCAL_ACK", candidate["backend_env"])
+        default = registry.mode_environment("local", env={})
+        self.assertNotIn("CTUG_MT03_LOCAL_ACK", default["backend_env"])
+        preflight = (REPO / "backend" / "scripts" / "ctug_dev_preflight.py").read_text(encoding="utf-8")
+        # The candidate only loads settings; the reported environment is recomputed from the verified results.
+        self.assertEqual(preflight.count("SETTINGS_CHECK_CANDIDATE"), 1)
+        self.assertIn("database=results", preflight)
+        self.assertNotIn("report.update(candidate", preflight)
+
+
 class RegistryTests(unittest.TestCase):
     def test_flags_exist_in_frontend_and_requirements_known(self):
         source = "\n".join(p.read_text(encoding="utf-8") for p in (REPO / "frontend" / "src").rglob("*.ts"))
         keys = [f.key for f in registry.FEATURES]
         self.assertEqual(len(keys), len(set(keys)))
+        readiness = (REPO / "backend" / "apps" / "access_control" / "activation_readiness.py").read_text(encoding="utf-8")
+        CHECKS = set(re.findall(r'^    "([a-z0-9_]+)": check_', readiness, re.MULTILINE))  # no Django setup here
         for item in registry.FEATURES:
             self.assertTrue(set(item.requires) <= set(keys[:keys.index(item.key)]), item.key)
             self.assertTrue(item.modes <= registry.MODES)
+            self.assertTrue(set(item.database_prerequisites) <= set(CHECKS), item.key)
             for flag in item.frontend_flags:
                 self.assertIn(flag, source)
 

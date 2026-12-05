@@ -58,5 +58,7 @@ urlpatterns = [
     # approval also needs WORKSPACE_SEMESTER_FEE_APPROVAL_ENABLED. Exact finance.fee_schedule.manage via a
     # genuine Admin role grant (not provided by the pinned v2.2 catalogue). No payment/obligation route.
     path('api/v1/finance/', include('apps.finance.urls')),
+    # MT-04 own signature (default-off WORKSPACE_SIGNATURES_ENABLED; exact clearance.signatures.self.manage).
+    path('api/v1/signatures/', include('apps.signatures.urls')),
     path('admin/', admin.site.urls),
 ]

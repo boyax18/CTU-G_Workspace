@@ -45,7 +45,7 @@ class RealObligationTests(OnboardingBase):
     def test_closure_reports_real_outstanding_records_and_preserves_them(self):
         preview = lifecycle.closure_preview(actor=self.w.admin, semester_id=self.sem)
         self.assertEqual({o["key"]: (o["status"], o["count"]) for o in preview["obligations"]}, {
-            "outstanding_clearance_signatures": ("evaluated", 4), "unpaid_fee_obligations": ("evaluated", 1),
+            "outstanding_clearance_signatures": ("evaluated", 8), "unpaid_fee_obligations": ("evaluated", 1),
             "incomplete_onboarding": ("evaluated", 1)})
         self.assertTrue({"outstanding_clearance_signatures_outstanding", "unpaid_fee_obligations_outstanding",
                          "incomplete_onboarding_outstanding"} <= set(preview["warnings"]))
@@ -59,7 +59,7 @@ class RealObligationTests(OnboardingBase):
         close(self.w.admin, self.sem, source=dependencies.DEFAULT_BUNDLE)
         audit = AcademicPeriodAuditLog.objects.get(action=lifecycle.CLOSE_ACTION)
         self.assertEqual({o["key"]: o["count"] for o in audit.new_value["obligations"]},
-                         {"outstanding_clearance_signatures": 4, "unpaid_fee_obligations": 1, "incomplete_onboarding": 1})
+                         {"outstanding_clearance_signatures": 8, "unpaid_fee_obligations": 1, "incomplete_onboarding": 1})
         self.assertEqual(records_snapshot(), before)  # closure settles, clears and deletes nothing
         close(self.w.admin, self.sem, source=dependencies.DEFAULT_BUNDLE, archive=True)
         self.assertEqual((Semester.objects.get(pk=self.sem).status, records_snapshot()), ("Archived", before))
@@ -137,7 +137,7 @@ class HistoricalParticipationTests(OnboardingBase):
                          ("historical_correction", None, self.w.admin.pk))
         self.assertEqual(EnrollmentEvidence.objects.get(pk=self.evidence["evidence_id"]).verified_by_id,
                          self.recorder.pk)  # two different School Admins
-        self.assertEqual((SemesterClearance.objects.get().status, ClearanceRequirement.objects.count()), ("Uncleared", 3))
+        self.assertEqual((SemesterClearance.objects.get().status, ClearanceRequirement.objects.count()), ("Uncleared", 7))
         obligation = FeeObligation.objects.get()
         self.assertEqual((obligation.amount, obligation.status), (Decimal("1400.00"), "Unpaid"))  # ORIGINAL rate
         semester = Semester.objects.get(pk=self.past_id)

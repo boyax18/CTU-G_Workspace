@@ -1,0 +1,18 @@
+{
+  "schema_version": "canonical-default-bindings-v1",
+  "catalogue": {
+    "manifest_version": "catalogue-v2.7",
+    "effective_digest": "142fcb13c7b9b4d622feccdc6069e309c9ec356a6f1c897b93d6e1c20164b243"
+  },
+  "approval": {
+    "decision": "Project owner approval, WF-06/WF-07 Phase 3 targeted remediation, item 1, 10 December 2026",
+    "scope": "Default role bindings of existing catalogue v2.7 ordinary permission codes only. No permission code, definition, role, service, blocker, gate or ordinary-management rule changes; the pinned v2.7 catalogue is unchanged."
+  },
+  "default_bindings": [
+    {
+      "role_name": "Student",
+      "permission_code": "clearance.signatures.self.manage",
+      "purpose": "The Student manages their own signature and their own automatic-signing consent for the Student's signature line of their own clearance (CL-04). Explicit Deny, the selected Student role context and ownership still apply."
+    }
+  ]
+}

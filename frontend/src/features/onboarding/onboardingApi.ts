@@ -35,9 +35,15 @@ export interface Draft { status: 'Draft' | 'Completed' | null; student_type: Stu
 export interface Units { total: string; unknown_count: number }
 export interface Eligibility { status: string; basis: string; previous_semester: PeriodRef | null; missing_gaps: PeriodRef[];
   older_uncleared: PeriodRef[] }
-export interface Requirement { kind: 'subject_instructor' | 'treasurer_fee' | 'school_admin_final'; status: 'Pending' | 'Signed';
+const REQUIREMENT_KINDS = ['subject_instructor', 'treasurer_fee', 'school_admin_final', 'computer_lab',
+  'organization_adviser', 'class_adviser', 'department_chairperson', 'student_signature'] as const;
+export interface Requirement { kind: typeof REQUIREMENT_KINDS[number]; status: 'Pending' | 'Signed'; unresolved?: boolean;
   subject: { code: string; title: string } | null; signatory: string | null }
-export interface Clearance { status: 'Uncleared' | 'Cleared'; requirements: Requirement[]; pending_count: number }
+export interface Clearance {
+  status: 'Uncleared' | 'Cleared'; requirements: Requirement[]; pending_count: number; reconciliation_required?: boolean;
+  /** INT-02: completed, then invalidated by a payment reversal; not complete again yet. */
+  correction_required?: boolean;
+}
 export interface Fee { amount: string; currency: 'PHP'; status: string }
 export interface Result { participation_id: number; student_type: StudentType; course: CourseRef; year_level: number;
   verification_basis: VerificationBasis; section: SectionChoice | null;
@@ -326,14 +332,21 @@ const parseEligibility = (value: unknown): Eligibility => {
 export function parseClearance(value: unknown): Clearance | null {
   if (value === null) return null;
   const v = rec(value);
+  if (v.reconciliation_required !== undefined && typeof v.reconciliation_required !== 'boolean') throw invalid();
+  if (v.correction_required !== undefined && (typeof v.correction_required !== 'boolean'
+    || (v.correction_required && v.status !== 'Uncleared'))) throw invalid();
   return { status: oneOf(v.status, ['Uncleared', 'Cleared'] as const), pending_count: int(v.pending_count, 0, 100),
+    ...(v.reconciliation_required === undefined ? {} : { reconciliation_required: v.reconciliation_required }),
+    ...(v.correction_required === undefined ? {} : { correction_required: v.correction_required }),
     requirements: list(v.requirements, (item) => {
       const r = rec(item);
-      return { kind: oneOf(r.kind, ['subject_instructor', 'treasurer_fee', 'school_admin_final'] as const),
+      if (r.unresolved !== undefined && (typeof r.unresolved !== 'boolean' || (r.unresolved && r.status !== 'Pending'))) throw invalid();
+      return { kind: oneOf(r.kind, REQUIREMENT_KINDS),
         status: oneOf(r.status, ['Pending', 'Signed'] as const),
+        ...(r.unresolved === undefined ? {} : { unresolved: r.unresolved }),
         subject: r.subject === null ? null : { code: text(rec(r.subject).code, 20), title: text(rec(r.subject).title) },
         signatory: optText(r.signatory) };
-    }, 30) };
+    }, 36) }; // Up to 30 curriculum subjects and six clearance positions.
 }
 export function parseFee(value: unknown): Fee | null {
   if (value === null || value === undefined) return null;

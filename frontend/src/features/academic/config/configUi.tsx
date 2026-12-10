@@ -189,15 +189,16 @@ export function FormDialog<T>({ title, initial, note, render, save, onClose, onS
 }
 
 /** Generic confirmation dialog: states the consequence and that the action is audited (rule 12). */
-export function ConfirmDialog({ title, body, confirmLabel, busyLabel, destructive = false, confirmDisabled = false, onClose, confirm, onDone }: {
+export function ConfirmDialog({ title, body, confirmLabel, busyLabel, destructive = false, confirmDisabled = false,
+  onClose, confirm, onDone, errorText = configErrorText }: {
   title: string; body: ReactNode; confirmLabel: string; busyLabel: string; destructive?: boolean; confirmDisabled?: boolean;
-  onClose: () => void; confirm: () => Promise<void>; onDone: () => void;
+  onClose: () => void; confirm: () => Promise<void>; onDone: () => void; errorText?: (error: unknown) => string;
 }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
   async function run() {
     setBusy(true); setFailure('');
-    try { await confirm(); onDone(); } catch (error: unknown) { setFailure(configErrorText(error)); } finally { setBusy(false); }
+    try { await confirm(); onDone(); } catch (error: unknown) { setFailure(errorText(error)); } finally { setBusy(false); }
   }
   return (
     <Modal open title={title} busy={busy} onClose={onClose} actions={<>

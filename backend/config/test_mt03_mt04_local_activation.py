@@ -137,11 +137,18 @@ class DefaultsTests(SimpleTestCase):
         self.assertIn('os.environ.get("CTUG_ACCESS_CONTROL_LOCAL_ROUTES_ACK") == "LOCAL_MT03_WF0301_WF0304"', decision)
         base = (CONFIG / "settings.py").read_text(encoding="utf-8")
         self.assertIn('WORKSPACE_SIGNATURES_ENABLED = _flag("WORKSPACE_SIGNATURES_ENABLED")', base)
-        self.assertRegex(base, r"or WORKSPACE_SIGNATURES_ENABLED\)\s+and WORKSPACE_DEPLOYMENT_PROFILE != \"local\"")
+        profile_guards = [node for node in ast.parse(base).body if isinstance(node, ast.If)
+                          and "WORKSPACE_DEPLOYMENT_PROFILE != 'local'" in ast.unparse(node.test)]
+        self.assertTrue(any(
+            {"WORKSPACE_SIGNATURES_ENABLED", "WORKSPACE_DEPARTMENTAL_APPOINTMENTS_ENABLED"} <= {
+                child.id for child in ast.walk(guard.test) if isinstance(child, ast.Name)
+            } for guard in profile_guards
+        ))
         self.assertNotIn("WORKSPACE_CLEARANCE_SIGNING_ENABLED", re.sub(r"#.*", "", base))  # signing: no switch, no route
         import config.settings as normal
         self.assertIs(getattr(normal, "WORKSPACE_CUSTOM_ROLES_ENABLED", False), False)
         self.assertIs(getattr(normal, "WORKSPACE_LOCAL_ACCESS_CONTROL_ROUTES", False), False)
+        self.assertIs(normal.WORKSPACE_DEPARTMENTAL_APPOINTMENTS_ENABLED, False)
 
 
 class DecisionRoutesTests(SimpleTestCase):

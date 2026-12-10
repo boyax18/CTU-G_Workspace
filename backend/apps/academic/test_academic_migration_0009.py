@@ -7,15 +7,17 @@ from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase, override_settings
 
+from apps.clearance.test_support import use_legacy_requirements
+
 from .models import Subject
 from .test_academic_configuration import CONFIG
-from .test_academic_migration_0005 import LATEST, applied, columns, foreign_keys, migrate, rows, sql
+from .test_academic_migration_0005 import applied, columns, foreign_keys, migrate, migrate_latest, rows, sql
 from .test_student_onboarding import (
     ONBOARD, OnboardingWorld, build_catalogue, finalize, open_semester, record, record_counts, regular_steps,
 )
 
 BASELINE = [("academic", "0008_semester_deactivated_status")]
-TARGET = [("academic", "0009_subject_units")]  # LATEST (cleanup) is now academic.0010
+TARGET = [("academic", "0009_subject_units")]
 MIGRATION = importlib.import_module("apps.academic.migrations.0009_subject_units")
 # The conversion table of the AC-V06 specification, plus boundary values.
 CASES = {"CC 0901": ("3.0", None), "CC 0902L": (None, "1.0"), "CC 0903": ("2.5", None), "CC 0904": (None, None),
@@ -34,13 +36,14 @@ def constraints(table):
 @override_settings(**(CONFIG | ONBOARD))
 class AcademicMigration0009Tests(TransactionTestCase):
     def setUp(self):
-        self.addCleanup(migrate, LATEST)
+        self.addCleanup(migrate_latest)
         self.world = OnboardingWorld()
         self.catalogue = build_catalogue(self.world)
         semester_id = open_semester(self.world, self.catalogue)["semester_id"]
         record(self.world, self.world.student, semester_id, self.catalogue, ["MATH 101", "IT 101"])
         self.assertEqual(finalize(self.world.student, regular_steps(self.world.student, self.catalogue))["outcome"],
                          "completed")  # participation, clearance and fee obligation exist before the upgrade
+        use_legacy_requirements()
         migrate(BASELINE)
         self.assertEqual({"lecture_units", "lab_units"} & columns("academic_subjects"), {"lecture_units", "lab_units"})
         self.assertNotIn("units", columns("academic_subjects"))
@@ -51,8 +54,7 @@ class AcademicMigration0009Tests(TransactionTestCase):
 
     def old_models(self):
         loader = MigrationExecutor(connection).loader
-        targets = [node for node in loader.graph.leaf_nodes() if node[0] != "academic"] + BASELINE
-        old_apps = loader.project_state(targets).apps
+        old_apps = loader.project_state(list(loader.applied_migrations)).apps
         return old_apps, [model for label in ("academic", "accounts", "access_control", "clearance", "finance")
                           for model in old_apps.get_app_config(label).get_models() if model._meta.managed]
 

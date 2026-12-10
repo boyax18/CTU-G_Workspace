@@ -193,7 +193,7 @@ class SignatureManagementTests(TestCase):
         self.assertEqual(first.status_code, 201, first.content)
         v1 = first.json()
         self.assertEqual((v1["version"], v1["is_active"], v1["source"], v1["width"], v1["height"]), (1, True, "drawn", 300, 100))
-        image = owner.get(ROOT + f"me/{v1['signature_id']}/image/")
+        image = owner.get(ROOT + f"me/{v1['signature_id']}/image/", HTTP_ACCEPT="image/png")
         self.assertEqual((image.status_code, image["Content-Type"], image["X-Content-Type-Options"]), (200, "image/png", "nosniff"))
         self.assertIn("no-store", image["Cache-Control"])
         self.assertEqual(image.content, Signature.objects.get(pk=v1["signature_id"]).image)
@@ -226,7 +226,8 @@ class SignatureManagementTests(TestCase):
         owner = client_for(self.w.instructor)
         mine = self.save(owner).json()
         other = client_for(self.w.instructor2)
-        self.assertEqual(other.get(ROOT + f"me/{mine['signature_id']}/image/").status_code, 404)  # never another account's
+        refused = other.get(ROOT + f"me/{mine['signature_id']}/image/", HTTP_ACCEPT="image/png")
+        self.assertEqual((refused.status_code, refused["Content-Type"]), (404, "application/json"))  # never another account's
         self.assertIsNone(other.get(ROOT + "me/").json()["current"])
         self.assertEqual(client_for(self.w.student).get(ROOT + "me/").status_code, 403)  # no effective permission
         self.assertEqual(post(client_for(self.w.student), "me/", {"image": data_url(make_png()), "source": "drawn",

@@ -114,9 +114,35 @@ test('responses are parsed strictly and fail closed', () => {
     { kind: 'subject_instructor', status: 'Pending', subject: { subject_id: 3, code: 'MATH 101', title: 'Math' }, signatory: 'Ana Cruz' },
     { kind: 'treasurer_fee', status: 'Pending', subject: null, signatory: null }] });
   assert.equal(clearance.requirements[1].signatory, null);
+  assert.equal(clearance.requirements[1].unresolved, undefined);
   assert.throws(() => api.parseClearance({ status: 'Cleared', pending_count: 0, requirements: [{ kind: 'payment', status: 'Pending',
     subject: null, signatory: null }] }), (e) => e.code === 'invalid_response');
   assert.equal(api.peso('1500.00'), '₱1,500.00');
+});
+
+test('clearance summaries accept current positions and preserve the legacy review flag', () => {
+  const kinds = ['treasurer_fee', 'computer_lab', 'organization_adviser', 'class_adviser', 'department_chairperson', 'student_signature'];
+  const record = { status: 'Uncleared', pending_count: kinds.length, reconciliation_required: true,
+    requirements: kinds.map((kind) => ({ kind, status: 'Pending', subject: null, signatory: 'Test Signatory', unresolved: false })) };
+  assert.deepEqual(api.parseClearance(record), record);
+  const subjects = Array.from({ length: 30 }, (_, i) => ({ kind: 'subject_instructor', status: 'Pending',
+    subject: { code: `TEST ${i + 1}`, title: 'Test subject' }, signatory: 'Test Instructor' }));
+  assert.equal(api.parseClearance({ ...record, requirements: [...subjects, ...record.requirements] }).requirements.length, 36);
+  assert.throws(() => api.parseClearance({ ...record, reconciliation_required: 'true' }), (e) => e.code === 'invalid_response');
+  assert.throws(() => api.parseClearance({ ...record, requirements: [{ ...record.requirements[0], unresolved: 'yes' }] }),
+    (e) => e.code === 'invalid_response');
+});
+
+test('clearance summaries carry the INT-02 correction flag only on an uncleared clearance', () => {
+  const record = { status: 'Uncleared', pending_count: 1, correction_required: true,
+    requirements: [{ kind: 'treasurer_fee', status: 'Pending', subject: null, signatory: null, unresolved: false }] };
+  assert.equal(api.parseClearance(record).correction_required, true);
+  assert.equal(api.parseClearance({ ...record, correction_required: false }).correction_required, false);
+  const { correction_required: _omitted, ...legacy } = record;
+  assert.equal(api.parseClearance(legacy).correction_required, undefined);
+  assert.throws(() => api.parseClearance({ ...record, correction_required: 'yes' }), (e) => e.code === 'invalid_response');
+  assert.throws(() => api.parseClearance({ ...record, status: 'Cleared', pending_count: 0,
+    requirements: [{ ...record.requirements[0], status: 'Signed' }] }), (e) => e.code === 'invalid_response');
 });
 
 test('errors map to fixed copy and never echo server text', () => {

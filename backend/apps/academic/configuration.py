@@ -720,9 +720,16 @@ def update_section(*, actor, section_id, year_level, section_letter, expected_ve
             _validate_adviser(adviser_account_id)
             changes["adviser_id"] = adviser_account_id
         before = {**_section_snapshot(section), "version": section.version}
+        previous_adviser_id = section.adviser_id
         _bump(Section, section, **changes)
         audit(auth, "academic.section.update", "section", section.pk, before,
               {**_section_snapshot(section), "version": section.version})
+        if adviser_changed:
+            # Business rule 19: the section's unfinished Class Adviser requirements follow the new adviser (audited).
+            from apps.clearance.services import transfer_class_adviser_requirements
+            transfer_class_adviser_requirements(section_id=section.pk, previous_adviser_id=previous_adviser_id,
+                                                new_adviser_id=section.adviser_id, changed_by_id=auth.account.pk,
+                                                changed_role_id=auth.acting_role_id)
         return section.pk
     return section_payload(_sections_qs().get(pk=write(actor, "sections", apply)))
 

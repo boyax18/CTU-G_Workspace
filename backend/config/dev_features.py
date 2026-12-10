@@ -196,6 +196,7 @@ FEATURES = (
             backend_env={"WORKSPACE_STUDENT_ONBOARDING_ENABLED": "1"},
             frontend_flags=("VITE_WORKSPACE_STUDENT_ONBOARDING_ENABLED",),
             requires=("wf11.academic_periods",),
+            database_prerequisites=("cl02_clearance_requirements",),
             note="Draft steps only; finalization has its own switch."),
     Feature("wf05.student_onboarding_finalization", "WF-05.05 / WF-06.01 / WF-07.02",
             "Onboarding finalization (participation, clearance, fee obligation)",
@@ -216,6 +217,7 @@ FEATURES = (
             backend_env={"WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED": "1"},
             frontend_flags=("VITE_WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED",),
             requires=("wf05.enrollment_verification", "wf11.semester_fee_configuration"),
+            database_prerequisites=("cl02_clearance_requirements",),
             note="Two different School Admins; needs the original-period approved fee; never reopens the semester."),
     # Instructor read-only class lists, authorized for loopback development on 30 Nov 2026.
     Feature("wf06.instructor_class_lists", "WF-06 / WF-11 integration", "Instructor class lists (own offerings and students)",
@@ -233,6 +235,124 @@ FEATURES = (
             frontend_flags=("VITE_WORKSPACE_SIGNATURES_ENABLED",),
             database_prerequisites=("mt04_signatures",),
             note="Permission-based (clearance.signatures.self.manage); images are private to their owner."),
+    # INT-05 authorizes the following WF-06/WF-07 features for the loopback launcher.
+    Feature("wf06.departmental_appointments", "CL-01 / WF-06.02-06.03", "Signatory configuration",
+            modes=frozenset({LOCAL}),
+            backend_env={"WORKSPACE_DEPARTMENTAL_APPOINTMENTS_ENABLED": "1"},
+            frontend_flags=("VITE_WORKSPACE_DEPARTMENTAL_APPOINTMENTS_ENABLED",),
+            database_prerequisites=("cl01_departmental_appointments",),
+            note="Uses the existing signatory permission and Technical Super Admin context."),
+    # Needs finance.0003 on the target database and the canonical v2.7 Treasurer bindings; no catalogue change.
+    Feature("wf07.financial_overview", "FIN-01 / WF-07.01, 07.03, 07.06", "Financial overview and collection settings",
+            modes=frozenset({LOCAL}),
+            backend_env={"WORKSPACE_FINANCIAL_OVERVIEW_ENABLED": "1"},
+            frontend_flags=("VITE_WORKSPACE_FINANCIAL_OVERVIEW_ENABLED",),
+            database_prerequisites=("fin_financial_operations",),
+            note="Eligible Treasurer context (finance.summary.read; settings also finance.payments.record); "
+                 "read-only SSG Advisor monitoring (finance.monitoring.overview.read)."),
+    Feature("wf07.enrolled_students", "FIN-02 / WF-07.01, 07.02, 07.06, 07.08", "Enrolled students and fee obligations",
+            modes=frozenset({LOCAL}),
+            backend_env={"WORKSPACE_FINANCE_ENROLLED_STUDENTS_ENABLED": "1"},
+            frontend_flags=("VITE_WORKSPACE_FINANCE_ENROLLED_STUDENTS_ENABLED",),
+            requires=("wf07.financial_overview",),
+            database_prerequisites=("fin_financial_operations",),
+            note="Eligible Treasurer context (finance.payments.read); finalized participations and original snapshots."),
+    # Needs finance.0004 and the canonical v2.7 Treasurer bindings of finance.payments.record and
+    # finance.receipts.issue; no catalogue change.
+    Feature("wf07.cash_payments", "FIN-03 / WF-07.03, 07.04, 07.06", "Cash payments and receipts",
+            modes=frozenset({LOCAL}),
+            backend_env={"WORKSPACE_FINANCE_PAYMENTS_ENABLED": "1"},
+            frontend_flags=("VITE_WORKSPACE_FINANCE_PAYMENTS_ENABLED",),
+            requires=("wf07.enrolled_students",),
+            database_prerequisites=("fin_cash_payments",),
+            note="Eligible Treasurer context (finance.payments.record and finance.receipts.issue); manual receipt "
+                 "numbers; receipts signed only when the Treasurer authorizes that receipt."),
+    # Needs finance.0005 and the canonical v2.7 Treasurer bindings of finance.expenses.record,
+    # finance.expense_images.attach and finance.ledger.read; no catalogue change.
+    Feature("wf07.expenses", "FIN-04 / WF-07.05, 07.06", "Expenses and supporting evidence",
+            modes=frozenset({LOCAL}),
+            backend_env={"WORKSPACE_FINANCE_EXPENSES_ENABLED": "1"},
+            frontend_flags=("VITE_WORKSPACE_FINANCE_EXPENSES_ENABLED",),
+            requires=("wf07.financial_overview",),
+            database_prerequisites=("fin_expenses",),
+            note="Eligible Treasurer context (finance.expenses.record; evidence also finance.expense_images.attach; "
+                 "lists finance.ledger.read); no routine approval; private evidence files."),
+    Feature("wf07.revenue", "FIN-05 / WF-07.06, 07.07", "Other revenue",
+            modes=frozenset({LOCAL}),
+            backend_env={"WORKSPACE_FINANCE_REVENUE_ENABLED": "1"},
+            frontend_flags=("VITE_WORKSPACE_FINANCE_REVENUE_ENABLED",),
+            requires=("wf07.financial_overview",),
+            database_prerequisites=("fin_revenue",),
+            note="Eligible Treasurer context (finance.funds.record, with or without evidence; lists finance.ledger.read); "
+                 "no routine approval; separate from fee payments and never settles an obligation."),
+    # Needs finance.0007; reversals reuse the recording code of each ledger; no catalogue change.
+    Feature("wf07.corrections", "FIN-06 / WF-07.03, 07.04, 07.06", "Corrections and transaction history",
+            modes=frozenset({LOCAL}),
+            backend_env={"WORKSPACE_FINANCE_CORRECTIONS_ENABLED": "1"},
+            frontend_flags=("VITE_WORKSPACE_FINANCE_CORRECTIONS_ENABLED",),
+            requires=("wf07.financial_overview",),
+            database_prerequisites=("fin_corrections",),
+            note="Eligible Treasurer context reverses with the original recording code (payments "
+                 "finance.payments.record, expenses finance.expenses.record, revenue finance.funds.record); each kind "
+                 "also needs its ledger's switch; read-only redacted SSG Advisor summaries "
+                 "(finance.monitoring.transactions.read). A reversal is not a cash refund."),
+    # Reuses the canonical v2.7 Student bindings of finance.payments.self.read and finance.receipts.self.read;
+    # no migration and no catalogue change.
+    Feature("wf07.student_fees", "FIN-07 / WF-07.02, 07.04, 07.06", "My organizational fee",
+            modes=frozenset({LOCAL}),
+            backend_env={"WORKSPACE_FINANCE_STUDENT_FEES_ENABLED": "1"},
+            frontend_flags=("VITE_WORKSPACE_FINANCE_STUDENT_FEES_ENABLED",),
+            requires=("wf07.cash_payments",),
+            database_prerequisites=("fin_student_fees",),
+            note="Selected Student context reads only its own obligations and payments (finance.payments.self.read) "
+                 "and receipts (finance.receipts.self.read); read only; every period, including earlier School "
+                 "Years; reversed payments shown as reversed."),
+    # Reuses the canonical v2.7 bindings of reports.financial.generate (Treasurer) and
+    # reports.monitoring.financial.read (SSG Advisor); no migration and no catalogue change.
+    Feature("wf07.financial_reports", "FIN-08 / WF-07.06, 07.07", "Financial reports and PDF exports",
+            modes=frozenset({LOCAL}),
+            backend_env={"WORKSPACE_FINANCE_REPORTS_ENABLED": "1"},
+            frontend_flags=("VITE_WORKSPACE_FINANCE_REPORTS_ENABLED",),
+            requires=("wf07.cash_payments", "wf07.expenses", "wf07.revenue", "wf07.corrections"),
+            database_prerequisites=("fin_reports",),
+            note="Eligible Treasurer context (reports.financial.generate with the read code of each report's "
+                 "records); read-only aggregate and redacted SSG Advisor reports (reports.monitoring.financial.read "
+                 "with the monitoring codes; no Student payment history). Generated on request; never finalized."),
+    # CL-03 to CL-08 need signatures.0002 and the current clearance migrations. Automatic-signing consent uses
+    # the canonical Student binding of
+    # clearance.signatures.self.manage (owner-approved canonical default binding, 10 Dec 2026).
+    Feature("wf06.my_clearance", "CL-03/CL-05 / WF-06.01, 06.02, 06.04, 06.05", "My clearance and Request clearance",
+            modes=frozenset({LOCAL}),
+            backend_env={"WORKSPACE_CLEARANCE_STUDENT_ENABLED": "1"},
+            frontend_flags=("VITE_WORKSPACE_CLEARANCE_STUDENT_ENABLED",),
+            database_prerequisites=("cl_phase3_clearance",),
+            note="Selected Student context: own clearance of every period (clearance.requests.self.read), combined "
+                 "request and resubmission (clearance.requests.self.submit); document download and print only when "
+                 "Cleared."),
+    Feature("wf06.automatic_signatures", "CL-04 / WF-06.02, 06.03, WF-07.02, 07.03",
+            "Automatic Student and Treasurer signatures under the signer's consent",
+            modes=frozenset({LOCAL}),
+            backend_env={"WORKSPACE_CLEARANCE_AUTOMATIC_SIGNING_ENABLED": "1"},
+            frontend_flags=("VITE_WORKSPACE_CLEARANCE_AUTOMATIC_SIGNING_ENABLED",),
+            requires=("mt04.signatures",),
+            database_prerequisites=("cl_phase3_clearance",),
+            note="Owner-granted, purpose-specific, revocable consent; Treasurer resolved by settlement_evidence; "
+                 "no substitution; payments and enrollments never depend on signing."),
+    Feature("wf06.clearance_reviews", "CL-06/CL-07 / WF-06.02, 06.03, 06.04, 06.05",
+            "Clearance reviews and Department Chairperson final signing",
+            modes=frozenset({LOCAL}),
+            backend_env={"WORKSPACE_CLEARANCE_REVIEWS_ENABLED": "1", "WORKSPACE_CLEARANCE_DECISIONS_ENABLED": "1"},
+            frontend_flags=("VITE_WORKSPACE_CLEARANCE_REVIEWS_ENABLED",),
+            requires=("mt04.signatures",),
+            database_prerequisites=("cl_phase3_clearance",),
+            note="clearance.requests.assigned.read; decisions clearance.subject_requests.sign or "
+                 "clearance.organization_requests.sign; assignment, settlement and signature revalidated per decision."),
+    Feature("wf06.clearance_monitoring", "CL-08 / WF-06.04, 06.05, WF-07.06", "Clearance monitoring",
+            modes=frozenset({LOCAL}),
+            backend_env={"WORKSPACE_CLEARANCE_MONITORING_ENABLED": "1"},
+            frontend_flags=("VITE_WORKSPACE_CLEARANCE_MONITORING_ENABLED",),
+            database_prerequisites=("cl_phase3_clearance",),
+            note="clearance.progress.read (School Admin); read only; no signing authority and no signature images."),
     # Catalogue v2.5 clearance delegation (owner decision 3 Dec 2026: CUSTOM ROLES ONLY; local development only;
     # independent review OPEN). Sets the process-only marker that turns on the reviewed policy in
     # review_local_settings: the Technical Super Admin may grant or revoke exactly clearance.signatures.self.manage

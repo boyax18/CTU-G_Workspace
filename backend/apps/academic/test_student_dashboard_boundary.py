@@ -173,9 +173,14 @@ class SignatoryAndSecurityTests(OnboardingBase):
                             expected_version=state["onboarding"]["version"])
         self.assertEqual(exc.details, ("MATH 101",))
         # Defence in depth: the clearance service refuses a self-signatory even if called directly.
-        participation = SemesterParticipation(pk=1, student_id=teacher_student.pk, semester_id=self.sem)
-        row = ParticipationSubject(participation_id=1, subject_id=self.cat["subjects"]["MATH 101"], offering_id=offering,
-                                   instructor_id=teacher_student.pk)
+        draft = SemesterOnboarding.objects.get(student=teacher_student, semester_id=self.sem)
+        participation = SemesterParticipation.objects.create(
+            student=teacher_student, semester_id=self.sem, onboarding=draft, source="onboarding",
+            verification_basis="student_confirmed", student_type="Regular", course_id=draft.course_id,
+            year_level=draft.year_level, section_id=draft.section_id, created_by=teacher_student)
+        row = ParticipationSubject.objects.create(
+            participation=participation, subject_id=self.cat["subjects"]["MATH 101"], offering_id=offering,
+            instructor_id=teacher_student.pk)
         from django.db import transaction
         with self.assertRaises(ClearanceCreationRefused) as caught, transaction.atomic():
             create_semester_clearance(participation, [row])

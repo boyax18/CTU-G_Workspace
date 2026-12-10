@@ -1,0 +1,2588 @@
+{
+ "advisor:collection": {
+  "activity": {
+   "collections": {
+    "gross": "500.00",
+    "gross_count": 3,
+    "net": "400.00",
+    "net_count": 2,
+    "reversed": "100.00",
+    "reversed_count": 1
+   }
+  },
+  "basis": {
+   "activity": "Activity is dated by business date (payments: recording time in campus days; expenses and revenue: their entry dates).",
+   "net_cash_inflow": "Net cash inflow = collections + other revenue - expenses. It excludes any opening balance and is not cash on hand.",
+   "position": "Assessed fees, amounts paid and outstanding balances are the current position at generation time.",
+   "reversals": "Entries reversed at any time up to generation are excluded from valid totals; reversal events are listed by their own date for information only."
+  },
+  "filters": {
+   "category": null,
+   "category_label": null,
+   "course": null,
+   "date_from": null,
+   "date_to": null,
+   "kind": null,
+   "section": null,
+   "status": null,
+   "student": null
+  },
+  "fingerprint": "222aa9b083af35863bfd7a09ab9679c9b350a780de1b0761e0d4a61b91e4c3b0",
+  "generated": {
+   "at": "2026-12-10T12:27:33.946001+00:00",
+   "by": {
+    "ctug_id": "FIN-ADV",
+    "full_name": "Ada Advisor"
+   },
+   "role": "SSG Advisor"
+  },
+  "groups": [
+   {
+    "collected_in_range": null,
+    "course_code": "BSCS",
+    "fee": "300.00",
+    "missing_obligation_count": 0,
+    "outstanding": "300.00",
+    "paid": "0.00",
+    "paid_count": 0,
+    "partial_count": 0,
+    "section": {
+     "name": "BSCS - 1A",
+     "section_id": 4,
+     "short_name": "1A"
+    },
+    "semester_id": 1,
+    "semester_label": "First semester, 2026–2027",
+    "student_count": 1,
+    "unpaid_count": 1,
+    "year_level": 1,
+    "zero_fee_count": 0
+   },
+   {
+    "collected_in_range": null,
+    "course_code": "BSIT",
+    "fee": "300.00",
+    "missing_obligation_count": 0,
+    "outstanding": "0.00",
+    "paid": "300.00",
+    "paid_count": 1,
+    "partial_count": 0,
+    "section": {
+     "name": "BSIT - 1A",
+     "section_id": 1,
+     "short_name": "1A"
+    },
+    "semester_id": 1,
+    "semester_label": "First semester, 2026–2027",
+    "student_count": 1,
+    "unpaid_count": 0,
+    "year_level": 1,
+    "zero_fee_count": 0
+   },
+   {
+    "collected_in_range": null,
+    "course_code": "BSIT",
+    "fee": "300.00",
+    "missing_obligation_count": 0,
+    "outstanding": "200.00",
+    "paid": "100.00",
+    "paid_count": 0,
+    "partial_count": 1,
+    "section": {
+     "name": "BSIT - 1B",
+     "section_id": 2,
+     "short_name": "1B"
+    },
+    "semester_id": 1,
+    "semester_label": "First semester, 2026–2027",
+    "student_count": 1,
+    "unpaid_count": 0,
+    "year_level": 1,
+    "zero_fee_count": 0
+   }
+  ],
+  "integrity": {
+   "consistent": true,
+   "mismatch_count": 0
+  },
+  "position": {
+   "collected": "400.00",
+   "missing_obligation_count": 0,
+   "obligation_count": 3,
+   "outstanding": "500.00",
+   "paid_count": 1,
+   "partial_count": 1,
+   "participation_count": 3,
+   "scope": "current",
+   "total_obligations": "900.00",
+   "unpaid_count": 1,
+   "zero_fee_count": 0
+  },
+  "record_count": 3,
+  "records": null,
+  "report": {
+   "currency": "PHP",
+   "redacted": true,
+   "title": "Collection report",
+   "type": "collection"
+  },
+  "scope": {
+   "kind": "semester",
+   "school_year": {
+    "label": "2026–2027",
+    "school_year_id": 1
+   },
+   "semester": {
+    "end_date": "2026-12-18",
+    "label": "First semester",
+    "school_year_id": 1,
+    "school_year_label": "2026–2027",
+    "semester_id": 1,
+    "start_date": "2026-08-10",
+    "status": "Active",
+    "term": "first"
+   },
+   "semesters": [
+    {
+     "end_date": "2026-12-18",
+     "label": "First semester",
+     "school_year_id": 1,
+     "school_year_label": "2026–2027",
+     "semester_id": 1,
+     "start_date": "2026-08-10",
+     "status": "Active",
+     "term": "first"
+    }
+   ]
+  },
+  "viewer": {
+   "mode": "monitor"
+  }
+ },
+ "advisor:expenses": {
+  "activity": {
+   "entries": {
+    "gross": "995.25",
+    "gross_count": 3,
+    "net": "495.25",
+    "net_count": 2,
+    "reversed": "500.00",
+    "reversed_count": 1
+   },
+   "reversal_events": {
+    "amount": "500.00",
+    "count": 1
+   }
+  },
+  "basis": {
+   "activity": "Activity is dated by business date (payments: recording time in campus days; expenses and revenue: their entry dates).",
+   "net_cash_inflow": "Net cash inflow = collections + other revenue - expenses. It excludes any opening balance and is not cash on hand.",
+   "position": "Assessed fees, amounts paid and outstanding balances are the current position at generation time.",
+   "reversals": "Entries reversed at any time up to generation are excluded from valid totals; reversal events are listed by their own date for information only."
+  },
+  "categories": [
+   {
+    "amount": "450.00",
+    "category": "supplies",
+    "count": 1,
+    "label": "Supplies"
+   },
+   {
+    "amount": "0.00",
+    "category": "events",
+    "count": 0,
+    "label": "Events and activities"
+   },
+   {
+    "amount": "45.25",
+    "category": "transportation",
+    "count": 1,
+    "label": "Transportation"
+   },
+   {
+    "amount": "0.00",
+    "category": "printing",
+    "count": 0,
+    "label": "Printing"
+   },
+   {
+    "amount": "0.00",
+    "category": "other",
+    "count": 0,
+    "label": "Other"
+   }
+  ],
+  "filters": {
+   "category": null,
+   "category_label": null,
+   "course": null,
+   "date_from": null,
+   "date_to": null,
+   "kind": null,
+   "section": null,
+   "status": null,
+   "student": null
+  },
+  "fingerprint": "d94d47a04a3f908fd0b99c3da942ae783dd6f80f2ff483a5d5d163a53f79c19e",
+  "generated": {
+   "at": "2026-12-10T12:27:33.997453+00:00",
+   "by": {
+    "ctug_id": "FIN-ADV",
+    "full_name": "Ada Advisor"
+   },
+   "role": "SSG Advisor"
+  },
+  "record_count": 3,
+  "records": [
+   {
+    "amount": "500.00",
+    "category": "supplies",
+    "category_label": "Supplies",
+    "date": "2026-08-30",
+    "reference": "EX-20260901-3C5DA6FC",
+    "reversal": {
+     "reference": "RE-20260901-AC132810",
+     "reversed_on": "2026-12-10"
+    },
+    "validity": "reversed"
+   },
+   {
+    "amount": "450.00",
+    "category": "supplies",
+    "category_label": "Supplies",
+    "date": "2026-08-31",
+    "reference": "EX-20260901-A49E0E95",
+    "reversal": null,
+    "validity": "valid"
+   },
+   {
+    "amount": "45.25",
+    "category": "transportation",
+    "category_label": "Transportation",
+    "date": "2026-08-31",
+    "reference": "EX-20260901-72E90BC5",
+    "reversal": null,
+    "validity": "valid"
+   }
+  ],
+  "report": {
+   "currency": "PHP",
+   "redacted": true,
+   "title": "Expense report",
+   "type": "expenses"
+  },
+  "scope": {
+   "kind": "semester",
+   "school_year": {
+    "label": "2026–2027",
+    "school_year_id": 1
+   },
+   "semester": {
+    "end_date": "2026-12-18",
+    "label": "First semester",
+    "school_year_id": 1,
+    "school_year_label": "2026–2027",
+    "semester_id": 1,
+    "start_date": "2026-08-10",
+    "status": "Active",
+    "term": "first"
+   },
+   "semesters": [
+    {
+     "end_date": "2026-12-18",
+     "label": "First semester",
+     "school_year_id": 1,
+     "school_year_label": "2026–2027",
+     "semester_id": 1,
+     "start_date": "2026-08-10",
+     "status": "Active",
+     "term": "first"
+    }
+   ]
+  },
+  "viewer": {
+   "mode": "monitor"
+  }
+ },
+ "advisor:revenue": {
+  "activity": {
+   "entries": {
+    "gross": "1200.00",
+    "gross_count": 2,
+    "net": "1000.00",
+    "net_count": 1,
+    "reversed": "200.00",
+    "reversed_count": 1
+   },
+   "reversal_events": {
+    "amount": "200.00",
+    "count": 1
+   }
+  },
+  "basis": {
+   "activity": "Activity is dated by business date (payments: recording time in campus days; expenses and revenue: their entry dates).",
+   "net_cash_inflow": "Net cash inflow = collections + other revenue - expenses. It excludes any opening balance and is not cash on hand.",
+   "position": "Assessed fees, amounts paid and outstanding balances are the current position at generation time.",
+   "reversals": "Entries reversed at any time up to generation are excluded from valid totals; reversal events are listed by their own date for information only."
+  },
+  "filters": {
+   "category": null,
+   "category_label": null,
+   "course": null,
+   "date_from": null,
+   "date_to": null,
+   "kind": null,
+   "section": null,
+   "status": null,
+   "student": null
+  },
+  "fingerprint": "ca1ab86d86af9e3c97896472e0365eab2570ee38d9bf9fda4c6ca9be34c1c847",
+  "generated": {
+   "at": "2026-12-10T12:27:34.053486+00:00",
+   "by": {
+    "ctug_id": "FIN-ADV",
+    "full_name": "Ada Advisor"
+   },
+   "role": "SSG Advisor"
+  },
+  "record_count": 2,
+  "records": [
+   {
+    "amount": "1000.00",
+    "date": "2026-08-29",
+    "reference": "RV-20260901-17412B50",
+    "reversal": null,
+    "validity": "valid"
+   },
+   {
+    "amount": "200.00",
+    "date": "2026-08-30",
+    "reference": "RV-20260901-B5DEEACB",
+    "reversal": {
+     "reference": "RR-20260901-3AA85921",
+     "reversed_on": "2026-12-10"
+    },
+    "validity": "reversed"
+   }
+  ],
+  "report": {
+   "currency": "PHP",
+   "redacted": true,
+   "title": "Revenue report",
+   "type": "revenue"
+  },
+  "scope": {
+   "kind": "semester",
+   "school_year": {
+    "label": "2026–2027",
+    "school_year_id": 1
+   },
+   "semester": {
+    "end_date": "2026-12-18",
+    "label": "First semester",
+    "school_year_id": 1,
+    "school_year_label": "2026–2027",
+    "semester_id": 1,
+    "start_date": "2026-08-10",
+    "status": "Active",
+    "term": "first"
+   },
+   "semesters": [
+    {
+     "end_date": "2026-12-18",
+     "label": "First semester",
+     "school_year_id": 1,
+     "school_year_label": "2026–2027",
+     "semester_id": 1,
+     "start_date": "2026-08-10",
+     "status": "Active",
+     "term": "first"
+    }
+   ]
+  },
+  "viewer": {
+   "mode": "monitor"
+  }
+ },
+ "advisor:summary": {
+  "activity": {
+   "collections": {
+    "gross": "500.00",
+    "gross_count": 3,
+    "net": "400.00",
+    "net_count": 2,
+    "reversed": "100.00",
+    "reversed_count": 1
+   },
+   "expenses": {
+    "gross": "995.25",
+    "gross_count": 3,
+    "net": "495.25",
+    "net_count": 2,
+    "reversed": "500.00",
+    "reversed_count": 1
+   },
+   "net_cash_inflow": {
+    "amount": "904.75",
+    "basis": "collections_plus_revenue_minus_expenses",
+    "excludes": [
+     "opening_balance"
+    ],
+    "is_cash_on_hand": false
+   },
+   "other_revenue": {
+    "gross": "1200.00",
+    "gross_count": 2,
+    "net": "1000.00",
+    "net_count": 1,
+    "reversed": "200.00",
+    "reversed_count": 1
+   },
+   "reversal_events": {
+    "expenses": {
+     "amount": "500.00",
+     "count": 1
+    },
+    "other_revenue": {
+     "amount": "200.00",
+     "count": 1
+    },
+    "payments": {
+     "amount": "100.00",
+     "count": 1
+    }
+   }
+  },
+  "basis": {
+   "activity": "Activity is dated by business date (payments: recording time in campus days; expenses and revenue: their entry dates).",
+   "net_cash_inflow": "Net cash inflow = collections + other revenue - expenses. It excludes any opening balance and is not cash on hand.",
+   "position": "Assessed fees, amounts paid and outstanding balances are the current position at generation time.",
+   "reversals": "Entries reversed at any time up to generation are excluded from valid totals; reversal events are listed by their own date for information only."
+  },
+  "categories": [
+   {
+    "amount": "450.00",
+    "category": "supplies",
+    "count": 1,
+    "label": "Supplies"
+   },
+   {
+    "amount": "0.00",
+    "category": "events",
+    "count": 0,
+    "label": "Events and activities"
+   },
+   {
+    "amount": "45.25",
+    "category": "transportation",
+    "count": 1,
+    "label": "Transportation"
+   },
+   {
+    "amount": "0.00",
+    "category": "printing",
+    "count": 0,
+    "label": "Printing"
+   },
+   {
+    "amount": "0.00",
+    "category": "other",
+    "count": 0,
+    "label": "Other"
+   }
+  ],
+  "filters": {
+   "category": null,
+   "category_label": null,
+   "course": null,
+   "date_from": null,
+   "date_to": null,
+   "kind": null,
+   "section": null,
+   "status": null,
+   "student": null
+  },
+  "fingerprint": "9682374369b9d9ed94a4eb4b3ab0be929071499b5b8bd345a5cb9aba3e87983a",
+  "generated": {
+   "at": "2026-12-10T12:27:34.196095+00:00",
+   "by": {
+    "ctug_id": "FIN-ADV",
+    "full_name": "Ada Advisor"
+   },
+   "role": "SSG Advisor"
+  },
+  "integrity": {
+   "consistent": true,
+   "mismatch_count": 0
+  },
+  "periods": [
+   {
+    "collections": {
+     "gross": "500.00",
+     "gross_count": 3,
+     "net": "400.00",
+     "net_count": 2,
+     "reversed": "100.00",
+     "reversed_count": 1
+    },
+    "expenses": {
+     "gross": "995.25",
+     "gross_count": 3,
+     "net": "495.25",
+     "net_count": 2,
+     "reversed": "500.00",
+     "reversed_count": 1
+    },
+    "net_cash_inflow": {
+     "amount": "904.75",
+     "basis": "collections_plus_revenue_minus_expenses",
+     "excludes": [
+      "opening_balance"
+     ],
+     "is_cash_on_hand": false
+    },
+    "other_revenue": {
+     "gross": "1200.00",
+     "gross_count": 2,
+     "net": "1000.00",
+     "net_count": 1,
+     "reversed": "200.00",
+     "reversed_count": 1
+    },
+    "position": {
+     "collected": "400.00",
+     "missing_obligation_count": 0,
+     "obligation_count": 3,
+     "outstanding": "500.00",
+     "paid_count": 1,
+     "partial_count": 1,
+     "participation_count": 3,
+     "scope": "current",
+     "total_obligations": "900.00",
+     "unpaid_count": 1,
+     "zero_fee_count": 0
+    },
+    "semester": {
+     "end_date": "2026-12-18",
+     "label": "First semester",
+     "school_year_id": 1,
+     "school_year_label": "2026–2027",
+     "semester_id": 1,
+     "start_date": "2026-08-10",
+     "status": "Active",
+     "term": "first"
+    }
+   }
+  ],
+  "position": {
+   "collected": "400.00",
+   "missing_obligation_count": 0,
+   "obligation_count": 3,
+   "outstanding": "500.00",
+   "paid_count": 1,
+   "partial_count": 1,
+   "participation_count": 3,
+   "scope": "current",
+   "total_obligations": "900.00",
+   "unpaid_count": 1,
+   "zero_fee_count": 0
+  },
+  "record_count": 1,
+  "report": {
+   "currency": "PHP",
+   "redacted": true,
+   "title": "Financial summary",
+   "type": "summary"
+  },
+  "scope": {
+   "kind": "semester",
+   "school_year": {
+    "label": "2026–2027",
+    "school_year_id": 1
+   },
+   "semester": {
+    "end_date": "2026-12-18",
+    "label": "First semester",
+    "school_year_id": 1,
+    "school_year_label": "2026–2027",
+    "semester_id": 1,
+    "start_date": "2026-08-10",
+    "status": "Active",
+    "term": "first"
+   },
+   "semesters": [
+    {
+     "end_date": "2026-12-18",
+     "label": "First semester",
+     "school_year_id": 1,
+     "school_year_label": "2026–2027",
+     "semester_id": 1,
+     "start_date": "2026-08-10",
+     "status": "Active",
+     "term": "first"
+    }
+   ]
+  },
+  "viewer": {
+   "mode": "monitor"
+  }
+ },
+ "advisor:transactions": {
+  "activity": {
+   "collections": {
+    "gross": "500.00",
+    "gross_count": 3,
+    "net": "400.00",
+    "net_count": 2,
+    "reversal_events": {
+     "amount": "100.00",
+     "count": 1
+    },
+    "reversed": "100.00",
+    "reversed_count": 1
+   },
+   "expenses": {
+    "gross": "995.25",
+    "gross_count": 3,
+    "net": "495.25",
+    "net_count": 2,
+    "reversal_events": {
+     "amount": "500.00",
+     "count": 1
+    },
+    "reversed": "500.00",
+    "reversed_count": 1
+   },
+   "other_revenue": {
+    "gross": "1200.00",
+    "gross_count": 2,
+    "net": "1000.00",
+    "net_count": 1,
+    "reversal_events": {
+     "amount": "200.00",
+     "count": 1
+    },
+    "reversed": "200.00",
+    "reversed_count": 1
+   }
+  },
+  "basis": {
+   "activity": "Activity is dated by business date (payments: recording time in campus days; expenses and revenue: their entry dates).",
+   "net_cash_inflow": "Net cash inflow = collections + other revenue - expenses. It excludes any opening balance and is not cash on hand.",
+   "position": "Assessed fees, amounts paid and outstanding balances are the current position at generation time.",
+   "reversals": "Entries reversed at any time up to generation are excluded from valid totals; reversal events are listed by their own date for information only."
+  },
+  "filters": {
+   "category": null,
+   "category_label": null,
+   "course": null,
+   "date_from": null,
+   "date_to": null,
+   "kind": "all",
+   "section": null,
+   "status": null,
+   "student": null
+  },
+  "fingerprint": "4f78a3541cf147b8ca2f895bfca36ef6c126fd7bfbb6a942684eb39f37a32e66",
+  "generated": {
+   "at": "2026-12-10T12:27:34.116094+00:00",
+   "by": {
+    "ctug_id": "FIN-ADV",
+    "full_name": "Ada Advisor"
+   },
+   "role": "SSG Advisor"
+  },
+  "net_cash_inflow": {
+   "amount": "904.75",
+   "basis": "collections_plus_revenue_minus_expenses",
+   "excludes": [
+    "opening_balance"
+   ],
+   "is_cash_on_hand": false
+  },
+  "record_count": 11,
+  "records": [
+   {
+    "amount": "1000.00",
+    "category_label": null,
+    "date": "2026-08-29",
+    "entry": "transaction",
+    "kind": "revenue",
+    "original_reference": null,
+    "reference": "RV-20260901-17412B50",
+    "reversal_reference": null,
+    "validity": "valid"
+   },
+   {
+    "amount": "500.00",
+    "category_label": "Supplies",
+    "date": "2026-08-30",
+    "entry": "transaction",
+    "kind": "expense",
+    "original_reference": null,
+    "reference": "EX-20260901-3C5DA6FC",
+    "reversal_reference": "RE-20260901-AC132810",
+    "validity": "reversed"
+   },
+   {
+    "amount": "200.00",
+    "category_label": null,
+    "date": "2026-08-30",
+    "entry": "transaction",
+    "kind": "revenue",
+    "original_reference": null,
+    "reference": "RV-20260901-B5DEEACB",
+    "reversal_reference": "RR-20260901-3AA85921",
+    "validity": "reversed"
+   },
+   {
+    "amount": "45.25",
+    "category_label": "Transportation",
+    "date": "2026-08-31",
+    "entry": "transaction",
+    "kind": "expense",
+    "original_reference": null,
+    "reference": "EX-20260901-72E90BC5",
+    "reversal_reference": null,
+    "validity": "valid"
+   },
+   {
+    "amount": "450.00",
+    "category_label": "Supplies",
+    "date": "2026-08-31",
+    "entry": "transaction",
+    "kind": "expense",
+    "original_reference": null,
+    "reference": "EX-20260901-A49E0E95",
+    "reversal_reference": null,
+    "validity": "valid"
+   },
+   {
+    "amount": "300.00",
+    "category_label": null,
+    "date": "2026-12-10",
+    "entry": "transaction",
+    "kind": "payment",
+    "original_reference": null,
+    "reference": "FP-20260901-55E1CA82",
+    "reversal_reference": null,
+    "validity": "valid"
+   },
+   {
+    "amount": "100.00",
+    "category_label": null,
+    "date": "2026-12-10",
+    "entry": "transaction",
+    "kind": "payment",
+    "original_reference": null,
+    "reference": "FP-20260901-C9401D89",
+    "reversal_reference": null,
+    "validity": "valid"
+   },
+   {
+    "amount": "100.00",
+    "category_label": null,
+    "date": "2026-12-10",
+    "entry": "transaction",
+    "kind": "payment",
+    "original_reference": null,
+    "reference": "FP-20260901-E89413D0",
+    "reversal_reference": "RP-20260901-24FA18BE",
+    "validity": "reversed"
+   },
+   {
+    "amount": "500.00",
+    "category_label": "Supplies",
+    "date": "2026-12-10",
+    "entry": "reversal",
+    "kind": "expense",
+    "original_reference": "EX-20260901-3C5DA6FC",
+    "reference": "RE-20260901-AC132810",
+    "reversal_reference": null,
+    "validity": null
+   },
+   {
+    "amount": "100.00",
+    "category_label": null,
+    "date": "2026-12-10",
+    "entry": "reversal",
+    "kind": "payment",
+    "original_reference": "FP-20260901-E89413D0",
+    "reference": "RP-20260901-24FA18BE",
+    "reversal_reference": null,
+    "validity": null
+   },
+   {
+    "amount": "200.00",
+    "category_label": null,
+    "date": "2026-12-10",
+    "entry": "reversal",
+    "kind": "revenue",
+    "original_reference": "RV-20260901-B5DEEACB",
+    "reference": "RR-20260901-3AA85921",
+    "reversal_reference": null,
+    "validity": null
+   }
+  ],
+  "report": {
+   "currency": "PHP",
+   "redacted": true,
+   "title": "Transaction report",
+   "type": "transactions"
+  },
+  "scope": {
+   "kind": "semester",
+   "school_year": {
+    "label": "2026–2027",
+    "school_year_id": 1
+   },
+   "semester": {
+    "end_date": "2026-12-18",
+    "label": "First semester",
+    "school_year_id": 1,
+    "school_year_label": "2026–2027",
+    "semester_id": 1,
+    "start_date": "2026-08-10",
+    "status": "Active",
+    "term": "first"
+   },
+   "semesters": [
+    {
+     "end_date": "2026-12-18",
+     "label": "First semester",
+     "school_year_id": 1,
+     "school_year_label": "2026–2027",
+     "semester_id": 1,
+     "start_date": "2026-08-10",
+     "status": "Active",
+     "term": "first"
+    }
+   ]
+  },
+  "viewer": {
+   "mode": "monitor"
+  }
+ },
+ "options": {
+  "categories": [
+   {
+    "category": "supplies",
+    "label": "Supplies"
+   },
+   {
+    "category": "events",
+    "label": "Events and activities"
+   },
+   {
+    "category": "transportation",
+    "label": "Transportation"
+   },
+   {
+    "category": "printing",
+    "label": "Printing"
+   },
+   {
+    "category": "other",
+    "label": "Other"
+   }
+  ],
+  "courses": [],
+  "kinds": [
+   "all",
+   "payments",
+   "expenses",
+   "revenue"
+  ],
+  "max_rows": 1500,
+  "school_years": [
+   {
+    "label": "2026–2027",
+    "school_year_id": 1,
+    "semesters": [
+     {
+      "end_date": null,
+      "label": "Second semester",
+      "school_year_id": 1,
+      "school_year_label": "2026–2027",
+      "semester_id": 2,
+      "start_date": null,
+      "status": "Draft",
+      "term": "second"
+     },
+     {
+      "end_date": "2026-12-18",
+      "label": "First semester",
+      "school_year_id": 1,
+      "school_year_label": "2026–2027",
+      "semester_id": 1,
+      "start_date": "2026-08-10",
+      "status": "Active",
+      "term": "first"
+     }
+    ]
+   }
+  ],
+  "sections": [],
+  "statuses": [
+   "unpaid",
+   "partial",
+   "paid",
+   "missing"
+  ],
+  "types": [
+   {
+    "title": "Collection report",
+    "type": "collection"
+   },
+   {
+    "title": "Expense report",
+    "type": "expenses"
+   },
+   {
+    "title": "Revenue report",
+    "type": "revenue"
+   },
+   {
+    "title": "Transaction report",
+    "type": "transactions"
+   },
+   {
+    "title": "Financial summary",
+    "type": "summary"
+   },
+   {
+    "title": "Student payment history",
+    "type": "student_history"
+   }
+  ]
+ },
+ "options_advisor": {
+  "categories": [
+   {
+    "category": "supplies",
+    "label": "Supplies"
+   },
+   {
+    "category": "events",
+    "label": "Events and activities"
+   },
+   {
+    "category": "transportation",
+    "label": "Transportation"
+   },
+   {
+    "category": "printing",
+    "label": "Printing"
+   },
+   {
+    "category": "other",
+    "label": "Other"
+   }
+  ],
+  "courses": [],
+  "kinds": [
+   "all",
+   "payments",
+   "expenses",
+   "revenue"
+  ],
+  "max_rows": 1500,
+  "school_years": [
+   {
+    "label": "2026–2027",
+    "school_year_id": 1,
+    "semesters": [
+     {
+      "end_date": null,
+      "label": "Second semester",
+      "school_year_id": 1,
+      "school_year_label": "2026–2027",
+      "semester_id": 2,
+      "start_date": null,
+      "status": "Draft",
+      "term": "second"
+     },
+     {
+      "end_date": "2026-12-18",
+      "label": "First semester",
+      "school_year_id": 1,
+      "school_year_label": "2026–2027",
+      "semester_id": 1,
+      "start_date": "2026-08-10",
+      "status": "Active",
+      "term": "first"
+     }
+    ]
+   }
+  ],
+  "sections": [],
+  "statuses": [
+   "unpaid",
+   "partial",
+   "paid",
+   "missing"
+  ],
+  "types": [
+   {
+    "title": "Collection report",
+    "type": "collection"
+   },
+   {
+    "title": "Expense report",
+    "type": "expenses"
+   },
+   {
+    "title": "Revenue report",
+    "type": "revenue"
+   },
+   {
+    "title": "Transaction report",
+    "type": "transactions"
+   },
+   {
+    "title": "Financial summary",
+    "type": "summary"
+   }
+  ]
+ },
+ "students": {
+  "results": [
+   {
+    "account_id": 6,
+    "ctug_id": "WF0505-STU2",
+    "full_name": "Juan Santos"
+   }
+  ]
+ },
+ "treasurer:collection": {
+  "activity": {
+   "collections": {
+    "gross": "500.00",
+    "gross_count": 3,
+    "net": "400.00",
+    "net_count": 2,
+    "reversed": "100.00",
+    "reversed_count": 1
+   }
+  },
+  "basis": {
+   "activity": "Activity is dated by business date (payments: recording time in campus days; expenses and revenue: their entry dates).",
+   "net_cash_inflow": "Net cash inflow = collections + other revenue - expenses. It excludes any opening balance and is not cash on hand.",
+   "position": "Assessed fees, amounts paid and outstanding balances are the current position at generation time.",
+   "reversals": "Entries reversed at any time up to generation are excluded from valid totals; reversal events are listed by their own date for information only."
+  },
+  "filters": {
+   "category": null,
+   "category_label": null,
+   "course": null,
+   "date_from": null,
+   "date_to": null,
+   "kind": null,
+   "section": null,
+   "status": null,
+   "student": null
+  },
+  "fingerprint": "0bd72b7886e1137ebf80d54be064ab72907a61daac97ffa478c05f06002f6a3f",
+  "generated": {
+   "at": "2026-12-10T12:27:33.438575+00:00",
+   "by": {
+    "ctug_id": "FIN-T1",
+    "full_name": "Tessa Treasurer"
+   },
+   "role": "Treasurer"
+  },
+  "groups": [
+   {
+    "collected_in_range": null,
+    "course_code": "BSCS",
+    "fee": "300.00",
+    "missing_obligation_count": 0,
+    "outstanding": "300.00",
+    "paid": "0.00",
+    "paid_count": 0,
+    "partial_count": 0,
+    "section": {
+     "name": "BSCS - 1A",
+     "section_id": 4,
+     "short_name": "1A"
+    },
+    "semester_id": 1,
+    "semester_label": "First semester, 2026–2027",
+    "student_count": 1,
+    "unpaid_count": 1,
+    "year_level": 1,
+    "zero_fee_count": 0
+   },
+   {
+    "collected_in_range": null,
+    "course_code": "BSIT",
+    "fee": "300.00",
+    "missing_obligation_count": 0,
+    "outstanding": "0.00",
+    "paid": "300.00",
+    "paid_count": 1,
+    "partial_count": 0,
+    "section": {
+     "name": "BSIT - 1A",
+     "section_id": 1,
+     "short_name": "1A"
+    },
+    "semester_id": 1,
+    "semester_label": "First semester, 2026–2027",
+    "student_count": 1,
+    "unpaid_count": 0,
+    "year_level": 1,
+    "zero_fee_count": 0
+   },
+   {
+    "collected_in_range": null,
+    "course_code": "BSIT",
+    "fee": "300.00",
+    "missing_obligation_count": 0,
+    "outstanding": "200.00",
+    "paid": "100.00",
+    "paid_count": 0,
+    "partial_count": 1,
+    "section": {
+     "name": "BSIT - 1B",
+     "section_id": 2,
+     "short_name": "1B"
+    },
+    "semester_id": 1,
+    "semester_label": "First semester, 2026–2027",
+    "student_count": 1,
+    "unpaid_count": 0,
+    "year_level": 1,
+    "zero_fee_count": 0
+   }
+  ],
+  "integrity": {
+   "consistent": true,
+   "mismatch_count": 0
+  },
+  "position": {
+   "collected": "400.00",
+   "missing_obligation_count": 0,
+   "obligation_count": 3,
+   "outstanding": "500.00",
+   "paid_count": 1,
+   "partial_count": 1,
+   "participation_count": 3,
+   "scope": "current",
+   "total_obligations": "900.00",
+   "unpaid_count": 1,
+   "zero_fee_count": 0
+  },
+  "record_count": 3,
+  "records": [
+   {
+    "balance": "300.00",
+    "collected_in_range": null,
+    "course_code": "BSCS",
+    "fee": "300.00",
+    "paid": "0.00",
+    "participation_id": 3,
+    "section": {
+     "name": "BSCS - 1A",
+     "section_id": 4,
+     "short_name": "1A"
+    },
+    "semester_label": "First semester, 2026–2027",
+    "status": "Unpaid",
+    "student": {
+     "account_id": 11,
+     "ctug_id": "FIN-STU3",
+     "full_name": "Liza Reyes"
+    },
+    "year_level": 1,
+    "zero_fee": false
+   },
+   {
+    "balance": "0.00",
+    "collected_in_range": null,
+    "course_code": "BSIT",
+    "fee": "300.00",
+    "paid": "300.00",
+    "participation_id": 1,
+    "section": {
+     "name": "BSIT - 1A",
+     "section_id": 1,
+     "short_name": "1A"
+    },
+    "semester_label": "First semester, 2026–2027",
+    "status": "Paid",
+    "student": {
+     "account_id": 5,
+     "ctug_id": "WF0505-STU1",
+     "full_name": "Maria Dela Cruz"
+    },
+    "year_level": 1,
+    "zero_fee": false
+   },
+   {
+    "balance": "200.00",
+    "collected_in_range": null,
+    "course_code": "BSIT",
+    "fee": "300.00",
+    "paid": "100.00",
+    "participation_id": 2,
+    "section": {
+     "name": "BSIT - 1B",
+     "section_id": 2,
+     "short_name": "1B"
+    },
+    "semester_label": "First semester, 2026–2027",
+    "status": "Partial",
+    "student": {
+     "account_id": 6,
+     "ctug_id": "WF0505-STU2",
+     "full_name": "Juan Santos"
+    },
+    "year_level": 1,
+    "zero_fee": false
+   }
+  ],
+  "report": {
+   "currency": "PHP",
+   "redacted": false,
+   "title": "Collection report",
+   "type": "collection"
+  },
+  "scope": {
+   "kind": "semester",
+   "school_year": {
+    "label": "2026–2027",
+    "school_year_id": 1
+   },
+   "semester": {
+    "end_date": "2026-12-18",
+    "label": "First semester",
+    "school_year_id": 1,
+    "school_year_label": "2026–2027",
+    "semester_id": 1,
+    "start_date": "2026-08-10",
+    "status": "Active",
+    "term": "first"
+   },
+   "semesters": [
+    {
+     "end_date": "2026-12-18",
+     "label": "First semester",
+     "school_year_id": 1,
+     "school_year_label": "2026–2027",
+     "semester_id": 1,
+     "start_date": "2026-08-10",
+     "status": "Active",
+     "term": "first"
+    }
+   ]
+  },
+  "viewer": {
+   "mode": "treasurer"
+  }
+ },
+ "treasurer:collection_dated": {
+  "activity": {
+   "collections": {
+    "gross": "500.00",
+    "gross_count": 3,
+    "net": "400.00",
+    "net_count": 2,
+    "reversed": "100.00",
+    "reversed_count": 1
+   }
+  },
+  "basis": {
+   "activity": "Activity is dated by business date (payments: recording time in campus days; expenses and revenue: their entry dates).",
+   "net_cash_inflow": "Net cash inflow = collections + other revenue - expenses. It excludes any opening balance and is not cash on hand.",
+   "position": "Assessed fees, amounts paid and outstanding balances are the current position at generation time.",
+   "reversals": "Entries reversed at any time up to generation are excluded from valid totals; reversal events are listed by their own date for information only."
+  },
+  "filters": {
+   "category": null,
+   "category_label": null,
+   "course": null,
+   "date_from": "2026-08-29",
+   "date_to": null,
+   "kind": null,
+   "section": null,
+   "status": null,
+   "student": null
+  },
+  "fingerprint": "21ca17e848496871bc43f0b5ac1861d842aa0389c3a2f0e7e52da1bd91a55727",
+  "generated": {
+   "at": "2026-12-10T12:27:33.505719+00:00",
+   "by": {
+    "ctug_id": "FIN-T1",
+    "full_name": "Tessa Treasurer"
+   },
+   "role": "Treasurer"
+  },
+  "groups": [
+   {
+    "collected_in_range": "0.00",
+    "course_code": "BSCS",
+    "fee": "300.00",
+    "missing_obligation_count": 0,
+    "outstanding": "300.00",
+    "paid": "0.00",
+    "paid_count": 0,
+    "partial_count": 0,
+    "section": {
+     "name": "BSCS - 1A",
+     "section_id": 4,
+     "short_name": "1A"
+    },
+    "semester_id": 1,
+    "semester_label": "First semester, 2026–2027",
+    "student_count": 1,
+    "unpaid_count": 1,
+    "year_level": 1,
+    "zero_fee_count": 0
+   },
+   {
+    "collected_in_range": "300.00",
+    "course_code": "BSIT",
+    "fee": "300.00",
+    "missing_obligation_count": 0,
+    "outstanding": "0.00",
+    "paid": "300.00",
+    "paid_count": 1,
+    "partial_count": 0,
+    "section": {
+     "name": "BSIT - 1A",
+     "section_id": 1,
+     "short_name": "1A"
+    },
+    "semester_id": 1,
+    "semester_label": "First semester, 2026–2027",
+    "student_count": 1,
+    "unpaid_count": 0,
+    "year_level": 1,
+    "zero_fee_count": 0
+   },
+   {
+    "collected_in_range": "100.00",
+    "course_code": "BSIT",
+    "fee": "300.00",
+    "missing_obligation_count": 0,
+    "outstanding": "200.00",
+    "paid": "100.00",
+    "paid_count": 0,
+    "partial_count": 1,
+    "section": {
+     "name": "BSIT - 1B",
+     "section_id": 2,
+     "short_name": "1B"
+    },
+    "semester_id": 1,
+    "semester_label": "First semester, 2026–2027",
+    "student_count": 1,
+    "unpaid_count": 0,
+    "year_level": 1,
+    "zero_fee_count": 0
+   }
+  ],
+  "integrity": {
+   "consistent": true,
+   "mismatch_count": 0
+  },
+  "position": {
+   "collected": "400.00",
+   "missing_obligation_count": 0,
+   "obligation_count": 3,
+   "outstanding": "500.00",
+   "paid_count": 1,
+   "partial_count": 1,
+   "participation_count": 3,
+   "scope": "current",
+   "total_obligations": "900.00",
+   "unpaid_count": 1,
+   "zero_fee_count": 0
+  },
+  "record_count": 3,
+  "records": [
+   {
+    "balance": "300.00",
+    "collected_in_range": "0.00",
+    "course_code": "BSCS",
+    "fee": "300.00",
+    "paid": "0.00",
+    "participation_id": 3,
+    "section": {
+     "name": "BSCS - 1A",
+     "section_id": 4,
+     "short_name": "1A"
+    },
+    "semester_label": "First semester, 2026–2027",
+    "status": "Unpaid",
+    "student": {
+     "account_id": 11,
+     "ctug_id": "FIN-STU3",
+     "full_name": "Liza Reyes"
+    },
+    "year_level": 1,
+    "zero_fee": false
+   },
+   {
+    "balance": "0.00",
+    "collected_in_range": "300.00",
+    "course_code": "BSIT",
+    "fee": "300.00",
+    "paid": "300.00",
+    "participation_id": 1,
+    "section": {
+     "name": "BSIT - 1A",
+     "section_id": 1,
+     "short_name": "1A"
+    },
+    "semester_label": "First semester, 2026–2027",
+    "status": "Paid",
+    "student": {
+     "account_id": 5,
+     "ctug_id": "WF0505-STU1",
+     "full_name": "Maria Dela Cruz"
+    },
+    "year_level": 1,
+    "zero_fee": false
+   },
+   {
+    "balance": "200.00",
+    "collected_in_range": "100.00",
+    "course_code": "BSIT",
+    "fee": "300.00",
+    "paid": "100.00",
+    "participation_id": 2,
+    "section": {
+     "name": "BSIT - 1B",
+     "section_id": 2,
+     "short_name": "1B"
+    },
+    "semester_label": "First semester, 2026–2027",
+    "status": "Partial",
+    "student": {
+     "account_id": 6,
+     "ctug_id": "WF0505-STU2",
+     "full_name": "Juan Santos"
+    },
+    "year_level": 1,
+    "zero_fee": false
+   }
+  ],
+  "report": {
+   "currency": "PHP",
+   "redacted": false,
+   "title": "Collection report",
+   "type": "collection"
+  },
+  "scope": {
+   "kind": "semester",
+   "school_year": {
+    "label": "2026–2027",
+    "school_year_id": 1
+   },
+   "semester": {
+    "end_date": "2026-12-18",
+    "label": "First semester",
+    "school_year_id": 1,
+    "school_year_label": "2026–2027",
+    "semester_id": 1,
+    "start_date": "2026-08-10",
+    "status": "Active",
+    "term": "first"
+   },
+   "semesters": [
+    {
+     "end_date": "2026-12-18",
+     "label": "First semester",
+     "school_year_id": 1,
+     "school_year_label": "2026–2027",
+     "semester_id": 1,
+     "start_date": "2026-08-10",
+     "status": "Active",
+     "term": "first"
+    }
+   ]
+  },
+  "viewer": {
+   "mode": "treasurer"
+  }
+ },
+ "treasurer:expenses": {
+  "activity": {
+   "entries": {
+    "gross": "995.25",
+    "gross_count": 3,
+    "net": "495.25",
+    "net_count": 2,
+    "reversed": "500.00",
+    "reversed_count": 1
+   },
+   "reversal_events": {
+    "amount": "500.00",
+    "count": 1
+   }
+  },
+  "basis": {
+   "activity": "Activity is dated by business date (payments: recording time in campus days; expenses and revenue: their entry dates).",
+   "net_cash_inflow": "Net cash inflow = collections + other revenue - expenses. It excludes any opening balance and is not cash on hand.",
+   "position": "Assessed fees, amounts paid and outstanding balances are the current position at generation time.",
+   "reversals": "Entries reversed at any time up to generation are excluded from valid totals; reversal events are listed by their own date for information only."
+  },
+  "categories": [
+   {
+    "amount": "450.00",
+    "category": "supplies",
+    "count": 1,
+    "label": "Supplies"
+   },
+   {
+    "amount": "0.00",
+    "category": "events",
+    "count": 0,
+    "label": "Events and activities"
+   },
+   {
+    "amount": "45.25",
+    "category": "transportation",
+    "count": 1,
+    "label": "Transportation"
+   },
+   {
+    "amount": "0.00",
+    "category": "printing",
+    "count": 0,
+    "label": "Printing"
+   },
+   {
+    "amount": "0.00",
+    "category": "other",
+    "count": 0,
+    "label": "Other"
+   }
+  ],
+  "filters": {
+   "category": null,
+   "category_label": null,
+   "course": null,
+   "date_from": null,
+   "date_to": null,
+   "kind": null,
+   "section": null,
+   "status": null,
+   "student": null
+  },
+  "fingerprint": "b55c94df2e7c679889dc840840462fd4c22cd6077540b396379278034542809e",
+  "generated": {
+   "at": "2026-12-10T12:27:33.565310+00:00",
+   "by": {
+    "ctug_id": "FIN-T1",
+    "full_name": "Tessa Treasurer"
+   },
+   "role": "Treasurer"
+  },
+  "record_count": 3,
+  "records": [
+   {
+    "amount": "500.00",
+    "category": "supplies",
+    "category_label": "Supplies",
+    "corrects": null,
+    "date": "2026-08-30",
+    "description": "Bond paper",
+    "has_evidence": false,
+    "recorded_at": "2026-12-10T12:27:32+00:00",
+    "recorded_by": "Tessa Treasurer",
+    "reference": "EX-20260901-3C5DA6FC",
+    "reversal": {
+     "reason": "Wrong amount on the supplier invoice",
+     "reference": "RE-20260901-AC132810",
+     "reversed_at": "2026-12-10T12:27:32+00:00",
+     "reversed_by": "Tessa Treasurer",
+     "reversed_on": "2026-12-10"
+    },
+    "validity": "reversed"
+   },
+   {
+    "amount": "450.00",
+    "category": "supplies",
+    "category_label": "Supplies",
+    "corrects": "EX-20260901-3C5DA6FC",
+    "date": "2026-08-31",
+    "description": "Bond paper (corrected)",
+    "has_evidence": false,
+    "recorded_at": "2026-12-10T12:27:32+00:00",
+    "recorded_by": "Tessa Treasurer",
+    "reference": "EX-20260901-A49E0E95",
+    "reversal": null,
+    "validity": "valid"
+   },
+   {
+    "amount": "45.25",
+    "category": "transportation",
+    "category_label": "Transportation",
+    "corrects": null,
+    "date": "2026-08-31",
+    "description": "Jeepney fare",
+    "has_evidence": false,
+    "recorded_at": "2026-12-10T12:27:32+00:00",
+    "recorded_by": "Tessa Treasurer",
+    "reference": "EX-20260901-72E90BC5",
+    "reversal": null,
+    "validity": "valid"
+   }
+  ],
+  "report": {
+   "currency": "PHP",
+   "redacted": false,
+   "title": "Expense report",
+   "type": "expenses"
+  },
+  "scope": {
+   "kind": "semester",
+   "school_year": {
+    "label": "2026–2027",
+    "school_year_id": 1
+   },
+   "semester": {
+    "end_date": "2026-12-18",
+    "label": "First semester",
+    "school_year_id": 1,
+    "school_year_label": "2026–2027",
+    "semester_id": 1,
+    "start_date": "2026-08-10",
+    "status": "Active",
+    "term": "first"
+   },
+   "semesters": [
+    {
+     "end_date": "2026-12-18",
+     "label": "First semester",
+     "school_year_id": 1,
+     "school_year_label": "2026–2027",
+     "semester_id": 1,
+     "start_date": "2026-08-10",
+     "status": "Active",
+     "term": "first"
+    }
+   ]
+  },
+  "viewer": {
+   "mode": "treasurer"
+  }
+ },
+ "treasurer:revenue": {
+  "activity": {
+   "entries": {
+    "gross": "1200.00",
+    "gross_count": 2,
+    "net": "1000.00",
+    "net_count": 1,
+    "reversed": "200.00",
+    "reversed_count": 1
+   },
+   "reversal_events": {
+    "amount": "200.00",
+    "count": 1
+   }
+  },
+  "basis": {
+   "activity": "Activity is dated by business date (payments: recording time in campus days; expenses and revenue: their entry dates).",
+   "net_cash_inflow": "Net cash inflow = collections + other revenue - expenses. It excludes any opening balance and is not cash on hand.",
+   "position": "Assessed fees, amounts paid and outstanding balances are the current position at generation time.",
+   "reversals": "Entries reversed at any time up to generation are excluded from valid totals; reversal events are listed by their own date for information only."
+  },
+  "filters": {
+   "category": null,
+   "category_label": null,
+   "course": null,
+   "date_from": null,
+   "date_to": null,
+   "kind": null,
+   "section": null,
+   "status": null,
+   "student": null
+  },
+  "fingerprint": "649ee5f4b502ab2bc4453ff3f21b7d2747330607527ab540e77e12faf350432d",
+  "generated": {
+   "at": "2026-12-10T12:27:33.615377+00:00",
+   "by": {
+    "ctug_id": "FIN-T1",
+    "full_name": "Tessa Treasurer"
+   },
+   "role": "Treasurer"
+  },
+  "record_count": 2,
+  "records": [
+   {
+    "amount": "1000.00",
+    "corrects": null,
+    "date": "2026-08-29",
+    "description": "Alumni donation",
+    "has_evidence": false,
+    "recorded_at": "2026-12-10T12:27:32+00:00",
+    "recorded_by": "Tessa Treasurer",
+    "reference": "RV-20260901-17412B50",
+    "reversal": null,
+    "source": "Donation",
+    "validity": "valid"
+   },
+   {
+    "amount": "200.00",
+    "corrects": null,
+    "date": "2026-08-30",
+    "description": "Sponsor pledge",
+    "has_evidence": false,
+    "recorded_at": "2026-12-10T12:27:32+00:00",
+    "recorded_by": "Tessa Treasurer",
+    "reference": "RV-20260901-B5DEEACB",
+    "reversal": {
+     "reason": "Pledge not received",
+     "reference": "RR-20260901-3AA85921",
+     "reversed_at": "2026-12-10T12:27:32+00:00",
+     "reversed_by": "Tessa Treasurer",
+     "reversed_on": "2026-12-10"
+    },
+    "source": "Pledge",
+    "validity": "reversed"
+   }
+  ],
+  "report": {
+   "currency": "PHP",
+   "redacted": false,
+   "title": "Revenue report",
+   "type": "revenue"
+  },
+  "scope": {
+   "kind": "semester",
+   "school_year": {
+    "label": "2026–2027",
+    "school_year_id": 1
+   },
+   "semester": {
+    "end_date": "2026-12-18",
+    "label": "First semester",
+    "school_year_id": 1,
+    "school_year_label": "2026–2027",
+    "semester_id": 1,
+    "start_date": "2026-08-10",
+    "status": "Active",
+    "term": "first"
+   },
+   "semesters": [
+    {
+     "end_date": "2026-12-18",
+     "label": "First semester",
+     "school_year_id": 1,
+     "school_year_label": "2026–2027",
+     "semester_id": 1,
+     "start_date": "2026-08-10",
+     "status": "Active",
+     "term": "first"
+    }
+   ]
+  },
+  "viewer": {
+   "mode": "treasurer"
+  }
+ },
+ "treasurer:student_history": {
+  "activity": {
+   "payments": {
+    "gross": "200.00",
+    "gross_count": 2,
+    "net": "100.00",
+    "net_count": 1,
+    "reversed": "100.00",
+    "reversed_count": 1
+   }
+  },
+  "basis": {
+   "activity": "Activity is dated by business date (payments: recording time in campus days; expenses and revenue: their entry dates).",
+   "net_cash_inflow": "Net cash inflow = collections + other revenue - expenses. It excludes any opening balance and is not cash on hand.",
+   "position": "Assessed fees, amounts paid and outstanding balances are the current position at generation time.",
+   "reversals": "Entries reversed at any time up to generation are excluded from valid totals; reversal events are listed by their own date for information only."
+  },
+  "filters": {
+   "category": null,
+   "category_label": null,
+   "course": null,
+   "date_from": null,
+   "date_to": null,
+   "kind": null,
+   "section": null,
+   "status": null,
+   "student": {
+    "account_id": 6,
+    "ctug_id": "WF0505-STU2",
+    "full_name": "Juan Santos"
+   }
+  },
+  "fingerprint": "a38cce63f2f109e0dca7018fa7c7aa18d5f13eebb54caad9a5e873de2a9c33f4",
+  "generated": {
+   "at": "2026-12-10T12:27:33.886822+00:00",
+   "by": {
+    "ctug_id": "FIN-T1",
+    "full_name": "Tessa Treasurer"
+   },
+   "role": "Treasurer"
+  },
+  "integrity": {
+   "consistent": true,
+   "mismatch_count": 0
+  },
+  "obligations": [
+   {
+    "balance": "200.00",
+    "course_code": "BSIT",
+    "fee": "300.00",
+    "obligation_id": 2,
+    "paid": "100.00",
+    "payments": [
+     {
+      "amount": "100.00",
+      "balance_after": "200.00",
+      "balance_before": "300.00",
+      "corrects": null,
+      "date": "2026-12-10",
+      "method": "Cash",
+      "processed_by": "Tessa Treasurer",
+      "receipt_number": "OR-R2",
+      "recorded_at": "2026-12-10T12:27:32+00:00",
+      "reference": "FP-20260901-E89413D0",
+      "reversal": {
+       "reason": "Amount entered incorrectly; the student paid less.",
+       "reference": "RP-20260901-24FA18BE",
+       "reversed_at": "2026-12-10T12:27:32+00:00",
+       "reversed_by": "Tomas Treasurer"
+      },
+      "validity": "reversed"
+     },
+     {
+      "amount": "100.00",
+      "balance_after": "200.00",
+      "balance_before": "300.00",
+      "corrects": "FP-20260901-E89413D0",
+      "date": "2026-12-10",
+      "method": "Cash",
+      "processed_by": "Tomas Treasurer",
+      "receipt_number": "OR-R3",
+      "recorded_at": "2026-12-10T12:27:32+00:00",
+      "reference": "FP-20260901-C9401D89",
+      "reversal": null,
+      "validity": "valid"
+     }
+    ],
+    "section": {
+     "name": "BSIT - 1B",
+     "section_id": 2,
+     "short_name": "1B"
+    },
+    "semester": {
+     "end_date": "2026-12-18",
+     "label": "First semester",
+     "school_year_id": 1,
+     "school_year_label": "2026–2027",
+     "semester_id": 1,
+     "start_date": "2026-08-10",
+     "status": "Active",
+     "term": "first"
+    },
+    "settled_at": null,
+    "status": "Partial",
+    "year_level": 1,
+    "zero_fee": false
+   }
+  ],
+  "position": {
+   "collected": "100.00",
+   "missing_obligation_count": 0,
+   "obligation_count": 1,
+   "outstanding": "200.00",
+   "paid_count": 0,
+   "partial_count": 1,
+   "participation_count": 1,
+   "scope": "current",
+   "total_obligations": "300.00",
+   "unpaid_count": 0,
+   "zero_fee_count": 0
+  },
+  "record_count": 3,
+  "report": {
+   "currency": "PHP",
+   "redacted": false,
+   "title": "Student payment history",
+   "type": "student_history"
+  },
+  "scope": {
+   "kind": "all_periods",
+   "school_year": null,
+   "semester": null,
+   "semesters": null
+  },
+  "viewer": {
+   "mode": "treasurer"
+  }
+ },
+ "treasurer:summary": {
+  "activity": {
+   "collections": {
+    "gross": "500.00",
+    "gross_count": 3,
+    "net": "400.00",
+    "net_count": 2,
+    "reversed": "100.00",
+    "reversed_count": 1
+   },
+   "expenses": {
+    "gross": "995.25",
+    "gross_count": 3,
+    "net": "495.25",
+    "net_count": 2,
+    "reversed": "500.00",
+    "reversed_count": 1
+   },
+   "net_cash_inflow": {
+    "amount": "904.75",
+    "basis": "collections_plus_revenue_minus_expenses",
+    "excludes": [
+     "opening_balance"
+    ],
+    "is_cash_on_hand": false
+   },
+   "other_revenue": {
+    "gross": "1200.00",
+    "gross_count": 2,
+    "net": "1000.00",
+    "net_count": 1,
+    "reversed": "200.00",
+    "reversed_count": 1
+   },
+   "reversal_events": {
+    "expenses": {
+     "amount": "500.00",
+     "count": 1
+    },
+    "other_revenue": {
+     "amount": "200.00",
+     "count": 1
+    },
+    "payments": {
+     "amount": "100.00",
+     "count": 1
+    }
+   }
+  },
+  "basis": {
+   "activity": "Activity is dated by business date (payments: recording time in campus days; expenses and revenue: their entry dates).",
+   "net_cash_inflow": "Net cash inflow = collections + other revenue - expenses. It excludes any opening balance and is not cash on hand.",
+   "position": "Assessed fees, amounts paid and outstanding balances are the current position at generation time.",
+   "reversals": "Entries reversed at any time up to generation are excluded from valid totals; reversal events are listed by their own date for information only."
+  },
+  "categories": [
+   {
+    "amount": "450.00",
+    "category": "supplies",
+    "count": 1,
+    "label": "Supplies"
+   },
+   {
+    "amount": "0.00",
+    "category": "events",
+    "count": 0,
+    "label": "Events and activities"
+   },
+   {
+    "amount": "45.25",
+    "category": "transportation",
+    "count": 1,
+    "label": "Transportation"
+   },
+   {
+    "amount": "0.00",
+    "category": "printing",
+    "count": 0,
+    "label": "Printing"
+   },
+   {
+    "amount": "0.00",
+    "category": "other",
+    "count": 0,
+    "label": "Other"
+   }
+  ],
+  "filters": {
+   "category": null,
+   "category_label": null,
+   "course": null,
+   "date_from": null,
+   "date_to": null,
+   "kind": null,
+   "section": null,
+   "status": null,
+   "student": null
+  },
+  "fingerprint": "bf6da04f5d83ce6cb4d7b8d1d6fb493e5402dd57c949c41da1e19545843f24fa",
+  "generated": {
+   "at": "2026-12-10T12:27:33.847025+00:00",
+   "by": {
+    "ctug_id": "FIN-T1",
+    "full_name": "Tessa Treasurer"
+   },
+   "role": "Treasurer"
+  },
+  "integrity": {
+   "consistent": true,
+   "mismatch_count": 0
+  },
+  "periods": [
+   {
+    "collections": {
+     "gross": "500.00",
+     "gross_count": 3,
+     "net": "400.00",
+     "net_count": 2,
+     "reversed": "100.00",
+     "reversed_count": 1
+    },
+    "expenses": {
+     "gross": "995.25",
+     "gross_count": 3,
+     "net": "495.25",
+     "net_count": 2,
+     "reversed": "500.00",
+     "reversed_count": 1
+    },
+    "net_cash_inflow": {
+     "amount": "904.75",
+     "basis": "collections_plus_revenue_minus_expenses",
+     "excludes": [
+      "opening_balance"
+     ],
+     "is_cash_on_hand": false
+    },
+    "other_revenue": {
+     "gross": "1200.00",
+     "gross_count": 2,
+     "net": "1000.00",
+     "net_count": 1,
+     "reversed": "200.00",
+     "reversed_count": 1
+    },
+    "position": {
+     "collected": "400.00",
+     "missing_obligation_count": 0,
+     "obligation_count": 3,
+     "outstanding": "500.00",
+     "paid_count": 1,
+     "partial_count": 1,
+     "participation_count": 3,
+     "scope": "current",
+     "total_obligations": "900.00",
+     "unpaid_count": 1,
+     "zero_fee_count": 0
+    },
+    "semester": {
+     "end_date": "2026-12-18",
+     "label": "First semester",
+     "school_year_id": 1,
+     "school_year_label": "2026–2027",
+     "semester_id": 1,
+     "start_date": "2026-08-10",
+     "status": "Active",
+     "term": "first"
+    }
+   }
+  ],
+  "position": {
+   "collected": "400.00",
+   "missing_obligation_count": 0,
+   "obligation_count": 3,
+   "outstanding": "500.00",
+   "paid_count": 1,
+   "partial_count": 1,
+   "participation_count": 3,
+   "scope": "current",
+   "total_obligations": "900.00",
+   "unpaid_count": 1,
+   "zero_fee_count": 0
+  },
+  "record_count": 1,
+  "report": {
+   "currency": "PHP",
+   "redacted": false,
+   "title": "Financial summary",
+   "type": "summary"
+  },
+  "scope": {
+   "kind": "semester",
+   "school_year": {
+    "label": "2026–2027",
+    "school_year_id": 1
+   },
+   "semester": {
+    "end_date": "2026-12-18",
+    "label": "First semester",
+    "school_year_id": 1,
+    "school_year_label": "2026–2027",
+    "semester_id": 1,
+    "start_date": "2026-08-10",
+    "status": "Active",
+    "term": "first"
+   },
+   "semesters": [
+    {
+     "end_date": "2026-12-18",
+     "label": "First semester",
+     "school_year_id": 1,
+     "school_year_label": "2026–2027",
+     "semester_id": 1,
+     "start_date": "2026-08-10",
+     "status": "Active",
+     "term": "first"
+    }
+   ]
+  },
+  "viewer": {
+   "mode": "treasurer"
+  }
+ },
+ "treasurer:transactions": {
+  "activity": {
+   "collections": {
+    "gross": "500.00",
+    "gross_count": 3,
+    "net": "400.00",
+    "net_count": 2,
+    "reversal_events": {
+     "amount": "100.00",
+     "count": 1
+    },
+    "reversed": "100.00",
+    "reversed_count": 1
+   },
+   "expenses": {
+    "gross": "995.25",
+    "gross_count": 3,
+    "net": "495.25",
+    "net_count": 2,
+    "reversal_events": {
+     "amount": "500.00",
+     "count": 1
+    },
+    "reversed": "500.00",
+    "reversed_count": 1
+   },
+   "other_revenue": {
+    "gross": "1200.00",
+    "gross_count": 2,
+    "net": "1000.00",
+    "net_count": 1,
+    "reversal_events": {
+     "amount": "200.00",
+     "count": 1
+    },
+    "reversed": "200.00",
+    "reversed_count": 1
+   }
+  },
+  "basis": {
+   "activity": "Activity is dated by business date (payments: recording time in campus days; expenses and revenue: their entry dates).",
+   "net_cash_inflow": "Net cash inflow = collections + other revenue - expenses. It excludes any opening balance and is not cash on hand.",
+   "position": "Assessed fees, amounts paid and outstanding balances are the current position at generation time.",
+   "reversals": "Entries reversed at any time up to generation are excluded from valid totals; reversal events are listed by their own date for information only."
+  },
+  "filters": {
+   "category": null,
+   "category_label": null,
+   "course": null,
+   "date_from": null,
+   "date_to": null,
+   "kind": "all",
+   "section": null,
+   "status": null,
+   "student": null
+  },
+  "fingerprint": "11a9076e29322cce9e8f48a47bd0519857dea01e0437d76866d2962ac3666deb",
+  "generated": {
+   "at": "2026-12-10T12:27:33.697498+00:00",
+   "by": {
+    "ctug_id": "FIN-T1",
+    "full_name": "Tessa Treasurer"
+   },
+   "role": "Treasurer"
+  },
+  "net_cash_inflow": {
+   "amount": "904.75",
+   "basis": "collections_plus_revenue_minus_expenses",
+   "excludes": [
+    "opening_balance"
+   ],
+   "is_cash_on_hand": false
+  },
+  "record_count": 11,
+  "records": [
+   {
+    "amount": "1000.00",
+    "category_label": null,
+    "corrects": null,
+    "date": "2026-08-29",
+    "details": "Donation: Alumni donation",
+    "entry": "transaction",
+    "kind": "revenue",
+    "original_reference": null,
+    "receipt_number": null,
+    "recorded_by": "Tessa Treasurer",
+    "reference": "RV-20260901-17412B50",
+    "reversal_reference": null,
+    "time": "2026-12-10T12:27:32+00:00",
+    "validity": "valid"
+   },
+   {
+    "amount": "500.00",
+    "category_label": "Supplies",
+    "corrects": null,
+    "date": "2026-08-30",
+    "details": "Supplies: Bond paper",
+    "entry": "transaction",
+    "kind": "expense",
+    "original_reference": null,
+    "receipt_number": null,
+    "recorded_by": "Tessa Treasurer",
+    "reference": "EX-20260901-3C5DA6FC",
+    "reversal_reference": "RE-20260901-AC132810",
+    "time": "2026-12-10T12:27:32+00:00",
+    "validity": "reversed"
+   },
+   {
+    "amount": "200.00",
+    "category_label": null,
+    "corrects": null,
+    "date": "2026-08-30",
+    "details": "Pledge: Sponsor pledge",
+    "entry": "transaction",
+    "kind": "revenue",
+    "original_reference": null,
+    "receipt_number": null,
+    "recorded_by": "Tessa Treasurer",
+    "reference": "RV-20260901-B5DEEACB",
+    "reversal_reference": "RR-20260901-3AA85921",
+    "time": "2026-12-10T12:27:32+00:00",
+    "validity": "reversed"
+   },
+   {
+    "amount": "45.25",
+    "category_label": "Transportation",
+    "corrects": null,
+    "date": "2026-08-31",
+    "details": "Transportation: Jeepney fare",
+    "entry": "transaction",
+    "kind": "expense",
+    "original_reference": null,
+    "receipt_number": null,
+    "recorded_by": "Tessa Treasurer",
+    "reference": "EX-20260901-72E90BC5",
+    "reversal_reference": null,
+    "time": "2026-12-10T12:27:32+00:00",
+    "validity": "valid"
+   },
+   {
+    "amount": "450.00",
+    "category_label": "Supplies",
+    "corrects": "EX-20260901-3C5DA6FC",
+    "date": "2026-08-31",
+    "details": "Supplies: Bond paper (corrected)",
+    "entry": "transaction",
+    "kind": "expense",
+    "original_reference": null,
+    "receipt_number": null,
+    "recorded_by": "Tessa Treasurer",
+    "reference": "EX-20260901-A49E0E95",
+    "reversal_reference": null,
+    "time": "2026-12-10T12:27:32+00:00",
+    "validity": "valid"
+   },
+   {
+    "amount": "300.00",
+    "category_label": null,
+    "corrects": null,
+    "date": "2026-12-10",
+    "details": "Organizational fee: Maria Dela Cruz (WF0505-STU1)",
+    "entry": "transaction",
+    "kind": "payment",
+    "original_reference": null,
+    "receipt_number": "OR-R1",
+    "recorded_by": "Tessa Treasurer",
+    "reference": "FP-20260901-55E1CA82",
+    "reversal_reference": null,
+    "time": "2026-12-10T12:27:32+00:00",
+    "validity": "valid"
+   },
+   {
+    "amount": "100.00",
+    "category_label": null,
+    "corrects": "FP-20260901-E89413D0",
+    "date": "2026-12-10",
+    "details": "Organizational fee: Juan Santos (WF0505-STU2)",
+    "entry": "transaction",
+    "kind": "payment",
+    "original_reference": null,
+    "receipt_number": "OR-R3",
+    "recorded_by": "Tomas Treasurer",
+    "reference": "FP-20260901-C9401D89",
+    "reversal_reference": null,
+    "time": "2026-12-10T12:27:32+00:00",
+    "validity": "valid"
+   },
+   {
+    "amount": "100.00",
+    "category_label": null,
+    "corrects": null,
+    "date": "2026-12-10",
+    "details": "Organizational fee: Juan Santos (WF0505-STU2)",
+    "entry": "transaction",
+    "kind": "payment",
+    "original_reference": null,
+    "receipt_number": "OR-R2",
+    "recorded_by": "Tessa Treasurer",
+    "reference": "FP-20260901-E89413D0",
+    "reversal_reference": "RP-20260901-24FA18BE",
+    "time": "2026-12-10T12:27:32+00:00",
+    "validity": "reversed"
+   },
+   {
+    "amount": "500.00",
+    "category_label": "Supplies",
+    "corrects": null,
+    "date": "2026-12-10",
+    "details": "Reversal: Wrong amount on the supplier invoice",
+    "entry": "reversal",
+    "kind": "expense",
+    "original_reference": "EX-20260901-3C5DA6FC",
+    "receipt_number": null,
+    "recorded_by": "Tessa Treasurer",
+    "reference": "RE-20260901-AC132810",
+    "reversal_reference": null,
+    "time": "2026-12-10T12:27:32+00:00",
+    "validity": null
+   },
+   {
+    "amount": "100.00",
+    "category_label": null,
+    "corrects": null,
+    "date": "2026-12-10",
+    "details": "Reversal: Amount entered incorrectly; the student paid less.",
+    "entry": "reversal",
+    "kind": "payment",
+    "original_reference": "FP-20260901-E89413D0",
+    "receipt_number": null,
+    "recorded_by": "Tomas Treasurer",
+    "reference": "RP-20260901-24FA18BE",
+    "reversal_reference": null,
+    "time": "2026-12-10T12:27:32+00:00",
+    "validity": null
+   },
+   {
+    "amount": "200.00",
+    "category_label": null,
+    "corrects": null,
+    "date": "2026-12-10",
+    "details": "Reversal: Pledge not received",
+    "entry": "reversal",
+    "kind": "revenue",
+    "original_reference": "RV-20260901-B5DEEACB",
+    "receipt_number": null,
+    "recorded_by": "Tessa Treasurer",
+    "reference": "RR-20260901-3AA85921",
+    "reversal_reference": null,
+    "time": "2026-12-10T12:27:32+00:00",
+    "validity": null
+   }
+  ],
+  "report": {
+   "currency": "PHP",
+   "redacted": false,
+   "title": "Transaction report",
+   "type": "transactions"
+  },
+  "scope": {
+   "kind": "semester",
+   "school_year": {
+    "label": "2026–2027",
+    "school_year_id": 1
+   },
+   "semester": {
+    "end_date": "2026-12-18",
+    "label": "First semester",
+    "school_year_id": 1,
+    "school_year_label": "2026–2027",
+    "semester_id": 1,
+    "start_date": "2026-08-10",
+    "status": "Active",
+    "term": "first"
+   },
+   "semesters": [
+    {
+     "end_date": "2026-12-18",
+     "label": "First semester",
+     "school_year_id": 1,
+     "school_year_label": "2026–2027",
+     "semester_id": 1,
+     "start_date": "2026-08-10",
+     "status": "Active",
+     "term": "first"
+    }
+   ]
+  },
+  "viewer": {
+   "mode": "treasurer"
+  }
+ },
+ "treasurer:transactions_payments": {
+  "activity": {
+   "collections": {
+    "gross": "500.00",
+    "gross_count": 3,
+    "net": "400.00",
+    "net_count": 2,
+    "reversal_events": {
+     "amount": "100.00",
+     "count": 1
+    },
+    "reversed": "100.00",
+    "reversed_count": 1
+   }
+  },
+  "basis": {
+   "activity": "Activity is dated by business date (payments: recording time in campus days; expenses and revenue: their entry dates).",
+   "net_cash_inflow": "Net cash inflow = collections + other revenue - expenses. It excludes any opening balance and is not cash on hand.",
+   "position": "Assessed fees, amounts paid and outstanding balances are the current position at generation time.",
+   "reversals": "Entries reversed at any time up to generation are excluded from valid totals; reversal events are listed by their own date for information only."
+  },
+  "filters": {
+   "category": null,
+   "category_label": null,
+   "course": null,
+   "date_from": null,
+   "date_to": null,
+   "kind": "payments",
+   "section": null,
+   "status": null,
+   "student": null
+  },
+  "fingerprint": "1a5d1b43a371acbacea170420497e7777b3f16870efc129274e6185f94d9ce04",
+  "generated": {
+   "at": "2026-12-10T12:27:33.769172+00:00",
+   "by": {
+    "ctug_id": "FIN-T1",
+    "full_name": "Tessa Treasurer"
+   },
+   "role": "Treasurer"
+  },
+  "record_count": 4,
+  "records": [
+   {
+    "amount": "300.00",
+    "category_label": null,
+    "corrects": null,
+    "date": "2026-12-10",
+    "details": "Organizational fee: Maria Dela Cruz (WF0505-STU1)",
+    "entry": "transaction",
+    "kind": "payment",
+    "original_reference": null,
+    "receipt_number": "OR-R1",
+    "recorded_by": "Tessa Treasurer",
+    "reference": "FP-20260901-55E1CA82",
+    "reversal_reference": null,
+    "time": "2026-12-10T12:27:32+00:00",
+    "validity": "valid"
+   },
+   {
+    "amount": "100.00",
+    "category_label": null,
+    "corrects": "FP-20260901-E89413D0",
+    "date": "2026-12-10",
+    "details": "Organizational fee: Juan Santos (WF0505-STU2)",
+    "entry": "transaction",
+    "kind": "payment",
+    "original_reference": null,
+    "receipt_number": "OR-R3",
+    "recorded_by": "Tomas Treasurer",
+    "reference": "FP-20260901-C9401D89",
+    "reversal_reference": null,
+    "time": "2026-12-10T12:27:32+00:00",
+    "validity": "valid"
+   },
+   {
+    "amount": "100.00",
+    "category_label": null,
+    "corrects": null,
+    "date": "2026-12-10",
+    "details": "Organizational fee: Juan Santos (WF0505-STU2)",
+    "entry": "transaction",
+    "kind": "payment",
+    "original_reference": null,
+    "receipt_number": "OR-R2",
+    "recorded_by": "Tessa Treasurer",
+    "reference": "FP-20260901-E89413D0",
+    "reversal_reference": "RP-20260901-24FA18BE",
+    "time": "2026-12-10T12:27:32+00:00",
+    "validity": "reversed"
+   },
+   {
+    "amount": "100.00",
+    "category_label": null,
+    "corrects": null,
+    "date": "2026-12-10",
+    "details": "Reversal: Amount entered incorrectly; the student paid less.",
+    "entry": "reversal",
+    "kind": "payment",
+    "original_reference": "FP-20260901-E89413D0",
+    "receipt_number": null,
+    "recorded_by": "Tomas Treasurer",
+    "reference": "RP-20260901-24FA18BE",
+    "reversal_reference": null,
+    "time": "2026-12-10T12:27:32+00:00",
+    "validity": null
+   }
+  ],
+  "report": {
+   "currency": "PHP",
+   "redacted": false,
+   "title": "Transaction report",
+   "type": "transactions"
+  },
+  "scope": {
+   "kind": "semester",
+   "school_year": {
+    "label": "2026–2027",
+    "school_year_id": 1
+   },
+   "semester": {
+    "end_date": "2026-12-18",
+    "label": "First semester",
+    "school_year_id": 1,
+    "school_year_label": "2026–2027",
+    "semester_id": 1,
+    "start_date": "2026-08-10",
+    "status": "Active",
+    "term": "first"
+   },
+   "semesters": [
+    {
+     "end_date": "2026-12-18",
+     "label": "First semester",
+     "school_year_id": 1,
+     "school_year_label": "2026–2027",
+     "semester_id": 1,
+     "start_date": "2026-08-10",
+     "status": "Active",
+     "term": "first"
+    }
+   ]
+  },
+  "viewer": {
+   "mode": "treasurer"
+  }
+ }
+}

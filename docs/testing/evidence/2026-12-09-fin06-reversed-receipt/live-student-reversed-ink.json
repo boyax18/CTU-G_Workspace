@@ -1,0 +1,52 @@
+{
+ "number": "OR-LIVE/0001",
+ "reversed": true,
+ "pdf": {
+  "size": [
+   1860,
+   2763
+  ],
+  "scale": 3,
+  "stampInk": [
+   28022,
+   27330
+  ],
+  "wordInk": [
+   6627,
+   6627
+  ],
+  "stray": 0,
+  "placed": [
+   true,
+   true
+  ],
+  "copies": [
+   442,
+   442
+  ]
+ },
+ "print": {
+  "size": [
+   620,
+   917
+  ],
+  "scale": 1,
+  "stampInk": [
+   2725,
+   2518
+  ],
+  "wordInk": [
+   730,
+   730
+  ],
+  "stray": 0,
+  "placed": [
+   true,
+   true
+  ],
+  "copies": [
+   440,
+   440
+  ]
+ }
+}

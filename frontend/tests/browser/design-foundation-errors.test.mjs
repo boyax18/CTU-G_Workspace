@@ -92,6 +92,13 @@ test('local variable fonts, responsive scale and focus stay readable', async () 
       sample.textContent = '₱1,250.00';
       document.querySelector('.surface-glass').append(sample);
     });
+    // The DevTools font query reports glyphs from the rendered layout.
+    const sample = page.locator('#peso-font-sample');
+    await sample.scrollIntoViewIfNeeded();
+    await sample.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
     const inspector = await page.context().newCDPSession(page);
     await inspector.send('DOM.enable');
     await inspector.send('CSS.enable');
@@ -102,7 +109,7 @@ test('local variable fonts, responsive scale and focus stay readable', async () 
     assert.match(pesoFonts[0].familyName, /^Geist Mono/);
     assert.equal(pesoFonts[0].isCustomFont, true);
     await inspector.detach();
-    await page.locator('#peso-font-sample').evaluate((element) => element.remove());
+    await sample.evaluate((element) => element.remove());
 
     const field = page.getByLabel('CTU-G ID *', { exact: true });
     for (const width of [360, 768, 1024, 1440]) {

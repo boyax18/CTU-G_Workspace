@@ -92,7 +92,10 @@ function Blocked({ status }: { status: Status }) {
         <h3 id="clearance-required" className="dashboard-heading text-lg font-semibold">Clearance required</h3>
         <p className="dashboard-muted text-sm">Enrollment verification for {status.semester ? periodLabel(status.semester) : 'the active semester'} opens
           after your clearance for {previous ? periodLabel(previous.semester) : 'your previous semester'} is cleared: every required
-          signature and the School Admin final approval.</p>
+          signature and the applicable final approval.</p>
+        {e?.basis === 'previous_correction_required' && <p className="dashboard-heading text-sm">A payment for that semester’s
+          organizational fee was reversed after your clearance was completed, so that clearance is no longer valid. Settling the
+          fee alone is not enough: the Department Chairperson must approve your clearance again.</p>}
         {previous && <ClearanceList clearance={previous.clearance} title={`Clearance · ${periodLabel(previous.semester)}`} />}
         {previous?.fee && <p className="dashboard-heading text-sm">Organizational fee: <span className="type-money">{peso(previous.fee.amount)}</span> · {previous.fee.status}</p>}
         <Warn text="If you were not enrolled in a semester in between, ask the School Admin in person to verify it against your official CTU records." />

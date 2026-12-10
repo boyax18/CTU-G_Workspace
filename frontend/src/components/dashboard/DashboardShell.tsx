@@ -105,7 +105,7 @@ export default function DashboardShell({
   const returnFocus = useRef(false);
   const item = getDashboardItem(view);
   const tabId = useId();
-  const modules = getVisibleDashboardModules(session.permissions);
+  const modules = getVisibleDashboardModules(session.permissions, session.can_configure_signatories, session.finance, session.clearance);
   const activeModule = viewPermitted ? modules.find((module) => module.features.some((feature) => feature.view === view)) : undefined;
   const features = activeModule?.features ?? [];
   const activeFeature = getActiveDashboardFeature(features, view, search);

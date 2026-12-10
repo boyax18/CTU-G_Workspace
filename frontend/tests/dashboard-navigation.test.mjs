@@ -114,7 +114,7 @@ test('multi-role permissions produce one deduplicated tree', () => {
   assert.equal(new Set(visible).size, visible.length);
   const tree = getVisibleNavGroups(merged, 'main').flatMap((group) => group.items.map((item) => item.id));
   assert.equal(new Set(tree).size, tree.length);
-  assert.ok(visible.includes('my-payments') && visible.includes('payments'));
+  assert.ok(visible.includes('my-payments') && visible.includes('enrolled-students'));
 });
 
 test('groups with no permitted links are hidden', () => {

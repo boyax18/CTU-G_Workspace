@@ -15,9 +15,15 @@ import { EFFECTIVE_ACCESS_INSPECT_ENABLED } from '../access-control/effectiveAcc
 import { ACCESS_AUDIT_ENABLED } from '../access-control/accessAuditConfig';
 import { APPOINTMENT_MANAGEMENT_ENABLED } from '../access-control/appointmentManagementConfig';
 import { SIGNATURES_ENABLED } from '../signatures/signatureConfig';
+import { DEPARTMENTAL_APPOINTMENTS_ENABLED } from '../clearance/appointmentConfig';
+import { CLEARANCE_MONITORING_ENABLED, CLEARANCE_REVIEWS_ENABLED, CLEARANCE_STUDENT_ENABLED } from '../clearance/clearanceConfig';
 import { ACADEMIC_PERIODS_ENABLED } from '../academic/academicPeriodsConfig';
 import { ACADEMIC_CONFIGURATION_ENABLED } from '../academic/academicConfigurationConfig';
 import { SEMESTER_FEE_CONFIGURATION_ENABLED } from '../finance/semesterFeesConfig';
+import {
+  FINANCE_ENROLLED_STUDENTS_ENABLED, FINANCE_EXPENSES_ENABLED, FINANCE_PAYMENTS_ENABLED, FINANCE_REVENUE_ENABLED,
+  FINANCE_REPORTS_ENABLED, FINANCE_STUDENT_FEES_ENABLED, FINANCIAL_OVERVIEW_ENABLED,
+} from '../finance/financialOperationsConfig';
 import { REGISTRATION_REVIEW_UI_PREVIEW_ENABLED } from '../admin/registrationReviewPreviewGate';
 import OnboardingNotice from '../onboarding/OnboardingNotice';
 import { GATE_TARGET, guardFor, useStudentGate } from '../onboarding/studentGateRules';
@@ -34,10 +40,19 @@ const EffectiveAccessPanel = lazy(() => import('../access-control/EffectiveAcces
 const AccessAuditPanel = lazy(() => import('../access-control/AccessAuditPanel'));
 const AppointmentManagementPanel = lazy(() => import('../access-control/AppointmentManagementPanel'));
 const MySignaturePanel = lazy(() => import('../signatures/MySignaturePanel'));
+const SignatoryConfigurationPanel = lazy(() => import('../clearance/SignatoryConfigurationPanel'));
+const MyClearancePanel = lazy(() => import('../clearance/MyClearancePanel'));
+const ClearanceReviewsPanel = lazy(() => import('../clearance/ClearanceReviewsPanel'));
+const ClearanceMonitoringPanel = lazy(() => import('../clearance/ClearanceMonitoringPanel'));
 const RegistrationReviewPreview = lazy(() => import('../admin/RegistrationReviewPreview'));
 const SchoolPeriodsPanel = lazy(() => import('../academic/SchoolPeriodsPanel'));
 const AcademicSettingsPanel = lazy(() => import('../academic/AcademicSettingsPanel'));
 const SemesterFeesPanel = lazy(() => import('../finance/SemesterFeesPanel'));
+const FinancialOverviewPanel = lazy(() => import('../finance/FinancialOverviewPanel'));
+const EnrolledStudentsPanel = lazy(() => import('../finance/EnrolledStudentsPanel'));
+const TransactionsPanel = lazy(() => import('../finance/TransactionsPanel'));
+const MyOrganizationalFeePanel = lazy(() => import('../finance/MyOrganizationalFeePanel'));
+const FinancialReportsPanel = lazy(() => import('../finance/FinancialReportsPanel'));
 const StudentOnboardingPanel = lazy(() => import('../onboarding/StudentOnboardingPanel'));
 const MySemesterPanel = lazy(() => import('../onboarding/MySemesterPanel'));
 const EnrollmentVerificationPanel = lazy(() => import('../onboarding/EnrollmentVerificationPanel'));
@@ -100,7 +115,7 @@ function Overview() {
   );
   const displayRole = currentRole?.role_name === 'Admin' ? 'School Admin' : currentRole?.role_name;
   const widgets = getWidgets(permissions);
-  const modules = getVisibleDashboardModules(permissions).filter((module) => module.id !== 'overview');
+  const modules = getVisibleDashboardModules(permissions, session.can_configure_signatories, session.finance, session.clearance).filter((module) => module.id !== 'overview');
 
   return (
     <div className="space-y-8">
@@ -203,7 +218,7 @@ export default function SessionDashboardPage() {
   const guard = guardFor(view, gate);
   useEffect(() => { if (guard === 'redirect') navigate(GATE_TARGET, { replace: true }); }, [guard, navigate]);
 
-  if (!canOpenDashboardView(view, permissions)) return <AccessDenied onBack={back} />;
+  if (!canOpenDashboardView(view, permissions, session.can_configure_signatories, session.finance, session.clearance)) return <AccessDenied onBack={back} />;
   if (guard === 'wait' || guard === 'redirect') {
     return <p role="status" className="dashboard-muted text-sm">Checking your enrollment verification…</p>;
   }
@@ -247,6 +262,7 @@ function DashboardOutlet({ view, permissions, onBack }: {
   if (view === 'access-control' && getDashboardItem('access-control').integration === 'shell') return <AccessControlPanel />;
   // MT-04: the account's own signature (clearance.signatures.self.manage); Django re-checks every request.
   if (view === 'my-signature' && SIGNATURES_ENABLED) return <MySignaturePanel />;
+  if (view === 'signatory-configuration' && DEPARTMENTAL_APPOINTMENTS_ENABLED) return <SignatoryConfigurationPanel />;
   // WF-03.05: read-only effective access and service state inspection.
   if (view === 'access-reviews' && EFFECTIVE_ACCESS_INSPECT_ENABLED) return <EffectiveAccessPanel permissions={permissions} />;
   // WF-03.06: read-only, default-off audit history for Technical Super Admin.
@@ -257,6 +273,22 @@ function DashboardOutlet({ view, permissions, onBack }: {
   if (view === 'academic-references' && ACADEMIC_CONFIGURATION_ENABLED) return <AcademicSettingsPanel />;
   // Semester organizational fee (School Admin): default-off; Django authorizes every request.
   if (view === 'semester-fees' && SEMESTER_FEE_CONFIGURATION_ENABLED) return <SemesterFeesPanel />;
+  // WF-07 FIN-01/02: Treasurer (or read-only SSG Advisor) financial management; default-off, Django authorizes.
+  if (view === 'finance-overview' && FINANCIAL_OVERVIEW_ENABLED) return <FinancialOverviewPanel />;
+  if (view === 'enrolled-students' && FINANCE_ENROLLED_STUDENTS_ENABLED) return <EnrolledStudentsPanel />;
+  if (view === 'finance-transactions' && (FINANCE_PAYMENTS_ENABLED || FINANCE_EXPENSES_ENABLED || FINANCE_REVENUE_ENABLED)) {
+    return <TransactionsPanel />;
+  }
+  // WF-07 FIN-07: the Student's own organizational fee (read only; every period); Django checks codes and ownership.
+  if (view === 'my-payments' && FINANCE_STUDENT_FEES_ENABLED) return <MyOrganizationalFeePanel />;
+  // WF-07 FIN-08: financial reports generated on request (Treasurer; read-only redacted SSG Advisor); Django authorizes.
+  if (view === 'financial-reports' && FINANCE_REPORTS_ENABLED) return <FinancialReportsPanel />;
+  // WF-06 CL-03/05: the Student's own clearance (every period); Django checks the codes, ownership and settlement.
+  if (view === 'my-clearance' && CLEARANCE_STUDENT_ENABLED) return <MyClearancePanel />;
+  // WF-06 CL-06/07: requests for the caller's current assignments; Django revalidates every decision.
+  if (view === 'clearance-reviews' && CLEARANCE_REVIEWS_ENABLED) return <ClearanceReviewsPanel />;
+  // WF-06 CL-08: School Admin read-only monitoring (no signing authority, no signature images).
+  if (view === 'clearance-monitoring' && CLEARANCE_MONITORING_ENABLED) return <ClearanceMonitoringPanel />;
   // WF-05.05: the Student's own onboarding and semester data; Django gates the data on finalization.
   if (view === 'semester-onboarding' && STUDENT_ONBOARDING_ENABLED) return <StudentOnboardingPanel />;
   if (view === 'my-subjects' && STUDENT_ONBOARDING_ENABLED) return <MySemesterPanel />;

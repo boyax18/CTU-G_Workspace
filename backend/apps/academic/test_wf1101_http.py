@@ -155,7 +155,7 @@ class RouteSurfaceTests(SimpleTestCase):
               "WORKSPACE_SEMESTER_FEE_CONFIGURATION_ENABLED", "WORKSPACE_SEMESTER_FEE_APPROVAL_ENABLED",
               "WORKSPACE_STUDENT_ONBOARDING_ENABLED", "WORKSPACE_STUDENT_ONBOARDING_FINALIZATION_ENABLED",
               "WORKSPACE_ENROLLMENT_VERIFICATION_ENABLED", "WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED")
-        local = dev_features.mode_environment("local", env={})
+        local = dev_features.mode_environment("local", env={}, database={"cl02_clearance_requirements": []})
         lan = dev_features.mode_environment("lan", env={}, lan_ip="192.168.1.20")
         for flag in on:
             self.assertEqual(local["backend_env"][flag], "1")

@@ -21,6 +21,14 @@ clearance. Rules, evaluated at onboarding entry and again inside finalization:
 Every blocking state is resolved BEFORE the wizard, through the School Admin's existing in-person
 verification (first-time evidence or verified gaps). Read-only. Callers that finalize must hold the
 shared locks first.
+
+INT-03: only the CURRENT status counts. A clearance a payment reversal returned from Cleared to Uncleared
+(apps.clearance.reconciliation) is not cleared: ``clearance_required`` with basis
+``previous_correction_required`` (the explanation), until the ordinary workflow completes it again. A
+historical completion never satisfies the prerequisite, a settled fee alone never does, and the first-time
+and verified-gap rules are unchanged. Finalization evaluates with ``lock=True``: the previous clearance row is
+read with a row lock after the shared service locks, so the status it relies on is the committed one. An
+enrollment already finalized is never re-evaluated, cancelled or changed by a later reversal.
 """
 
 from django.db import DEFAULT_DB_ALIAS
@@ -50,7 +58,23 @@ def _ref(semester):
             "status": semester.status}
 
 
-def evaluate(student, semester, evidence=None):
+def _clearance_status(clearance, lock):
+    if clearance is None:
+        return None
+    if not lock:
+        return clearance.status
+    from apps.clearance.models import SemesterClearance
+    return (SemesterClearance.objects.using(DB).select_for_update().filter(pk=clearance.pk)
+            .values_list("status", flat=True).first())
+
+
+def _correction_required(clearance):
+    """A completed clearance invalidated by a payment reversal and not complete again (INT-02 records)."""
+    from apps.clearance import reconciliation
+    return reconciliation.available() and reconciliation.was_invalidated(clearance.pk)
+
+
+def evaluate(student, semester, evidence=None, *, lock=False):
     prior = prior_applicable_periods(semester)
     participations = {p.semester_id: p for p in SemesterParticipation.objects.using(DB)
                       .select_related("clearance").filter(student=student, semester__in=[s.pk for s in prior])}
@@ -67,8 +91,11 @@ def evaluate(student, semester, evidence=None):
     previous = prior[-1]
     if previous.pk in participations:
         clearance = getattr(participations[previous.pk], "clearance", None)
-        if clearance is not None and clearance.status == "Cleared":
+        status = _clearance_status(clearance, lock)
+        if status == "Cleared":
             return {**result, "basis": "previous_cleared"}
+        if clearance is not None and _correction_required(clearance):
+            return {**result, "status": "clearance_required", "basis": "previous_correction_required"}
         return {**result, "status": "clearance_required", "basis": "previous_uncleared"}
     participated = [s for s in prior if s.pk in participations]
     if participated:

@@ -5,7 +5,7 @@ from apps.accounts.models import Account
 from config.admin_models import EvidenceAdmin, WorkspaceModelAdmin
 
 from . import png, services
-from .models import Signature, SignatureAuditAction, SignatureAuditLog, SignatureSource
+from .models import Signature, SignatureAuditAction, SignatureAuditLog, SignatureSource, SigningConsent
 
 
 class SignatureUploadForm(forms.ModelForm):
@@ -93,3 +93,13 @@ class SignatureAuditAdmin(EvidenceAdmin):
     search_fields = ("account__school_id", "actor__school_id", "sha256")
     fields = readonly_fields = (*list_display, "previous_signature", "acting_role_id", "sha256")
     ordering = ("-created_at", "-pk")
+
+
+@admin.register(SigningConsent)
+class SigningConsentAdmin(EvidenceAdmin):
+    """CL-04 consent evidence (signatures.0002): read only; only the owner grants or revokes, in My signature."""
+    list_display = ("account", "purpose", "statement_version", "granted_at", "revoked_at", "active_slot")
+    list_filter = ("purpose",)
+    search_fields = ("account__school_id", "statement_sha256")
+    fields = readonly_fields = (*list_display, "statement_sha256", "granted_role", "granted_signature", "revoked_role")
+    ordering = ("-granted_at", "-pk")

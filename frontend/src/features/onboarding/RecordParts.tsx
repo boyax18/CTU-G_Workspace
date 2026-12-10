@@ -5,7 +5,9 @@ import { peso } from './onboardingApi.ts';
 import type { Clearance, Result } from './onboardingApi.ts';
 
 const REQUIREMENT_TEXT = { subject_instructor: 'Subject instructor', treasurer_fee: 'SSG Treasurer · organizational fee',
-  school_admin_final: 'School Admin · final approval' } as const;
+  school_admin_final: 'School Admin · final approval', computer_lab: 'Computer Lab In-charge',
+  organization_adviser: 'Organization Adviser', class_adviser: 'Class Adviser',
+  department_chairperson: 'Department Chairperson · final approval', student_signature: 'Student signature' } as const;
 
 export function ClearanceList({ clearance, title, level = 4 }: { clearance: Clearance | null; title: string; level?: 3 | 4 }) {
   const ids = useId();
@@ -16,14 +18,21 @@ export function ClearanceList({ clearance, title, level = 4 }: { clearance: Clea
       <Heading id={ids} className="dashboard-heading font-semibold">{title}{' '}
         <span className={`${badgeClass} ${clearance.status === 'Cleared' ? 'dashboard-accent' : 'dashboard-heading'}`}>
           <span aria-hidden="true">{clearance.status === 'Cleared' ? '●' : '○'}</span>{clearance.status}</span></Heading>
-      <p className="dashboard-muted text-sm">{clearance.pending_count === 0 ? 'Every requirement is signed.'
-        : `${clearance.pending_count} requirement${clearance.pending_count === 1 ? '' : 's'} still pending.`}</p>
+      {(clearance.pending_count > 0 || !clearance.reconciliation_required) &&
+        <p className="dashboard-muted text-sm">{clearance.pending_count === 0 ? 'Every requirement is signed.'
+          : `${clearance.pending_count} requirement${clearance.pending_count === 1 ? '' : 's'} still pending.`}</p>}
+      {clearance.reconciliation_required && <p className="dashboard-warning text-sm" role="status">This legacy clearance needs review before it can continue.</p>}
+      {clearance.correction_required && <p className="dashboard-warning text-sm" role="status">This clearance was completed, but a
+        payment for its organizational fee was later reversed, so it is no longer valid. It is completed again once the fee is
+        settled and the Department Chairperson approves it again.</p>}
       <ul className="space-y-2">
         {clearance.requirements.map((r, index) => (
           <li key={`${r.kind}-${r.subject?.code ?? index}`} className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl border p-3 text-sm">
             <span className="dashboard-heading min-w-0">
               {r.subject ? `${r.subject.code} · ${r.subject.title}` : REQUIREMENT_TEXT[r.kind]}
-              {r.signatory && <span className="dashboard-muted block text-xs">Instructor: {r.signatory}</span>}
+              {r.signatory && <span className="dashboard-muted block text-xs">{r.subject ? 'Instructor' : 'Signatory'}: {r.signatory}</span>}
+              {r.unresolved && <span className="dashboard-muted block text-xs">{r.kind === 'treasurer_fee'
+                ? 'Awaiting Treasurer assignment after settlement' : 'Awaiting signatory assignment'}</span>}
             </span>
             <span className={`${badgeClass} ${r.status === 'Signed' ? 'dashboard-accent' : 'dashboard-muted border-dashed'}`}>
               <span aria-hidden="true">{r.status === 'Signed' ? '✓' : '○'}</span>{r.status}</span>
@@ -68,8 +77,8 @@ export function ResultSummary({ result, level = 4 }: { result: Result; level?: 3
         </table>
       </div>
       <ClearanceList clearance={result.clearance} title="Clearance requirements" level={level} />
-      <p className="dashboard-muted text-xs">Cleared means every required signature plus the School Admin final approval, not only a paid
-        fee. Payments are recorded separately by the SSG Treasurer. CTU remains the official enrollment authority.</p>
+      <p className="dashboard-muted text-xs">Clearance requires all applicable signatures and final approval. The SSG Treasurer records
+        payments separately. CTU remains the official enrollment authority.</p>
     </div>
   );
 }

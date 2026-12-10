@@ -751,7 +751,7 @@ def _finalize_locked(auth, expected_version, expected_fee_revision_id, expected_
     if step != 4:
         raise OnboardingConflict({1: "type_required", 2: "academic_info_required"}.get(step, "subjects_required"))
     evidence = _evidence(student, semester, lock=True)
-    eligible = eligibility.evaluate(student, semester, evidence)
+    eligible = eligibility.evaluate(student, semester, evidence, lock=True)  # INT-03: revalidated under locks
     if eligible["status"] in eligibility.BLOCKING:
         raise OnboardingConflict("eligibility_blocked", [eligible["status"]])
     rows = _draft_subjects(onboarding)
@@ -785,9 +785,9 @@ def _finalize_locked(auth, expected_version, expected_fee_revision_id, expected_
         _fail("obligation")
         obligation = create_fee_obligation(participation, revision)
     except (ClearanceCreationRefused, ObligationRefused) as exc:
-        raise OnboardingConflict("instructor_unassigned" if exc.reason == "instructor_unassigned"
+        raise OnboardingConflict("fee_unavailable" if exc.reason == "fee_unavailable"
                                  else "instructor_conflict" if exc.reason == "signatory_conflict"
-                                 else "fee_unavailable" if exc.reason == "fee_unavailable" else "finalization_conflict") from exc
+                                 else "finalization_conflict") from exc
     _fail("audit")
     services.write_audit(auth, action=FINALIZE_ACTION, school_year_id=semester.school_year_id, semester_id=semester.pk,
                          new_value={"participation_id": participation.pk, "onboarding_id": onboarding.pk,
@@ -838,10 +838,12 @@ def finalize(*, actor, expected_version, expected_fee_revision_id, expected_seme
     except IntegrityError as exc:
         # A concurrent confirmation that won the unique constraints: return its records, never a duplicate.
         semester = active_semester()
-        participation = _participation(actor, semester) if semester is not None else None
+        participation = _participation(actor, semester) if semester is not None and semester.pk == expected_semester_id else None
         if participation is None:
             raise OnboardingConflict("finalization_conflict") from exc
     participation = _participation(participation.student, participation.semester)
+    from apps.clearance.automatic import after_finalization
+    after_finalization(participation, actor)  # CL-04: consented Student signature, after commit; never undoes it
     return {"outcome": "completed", "state": "completed", "semester": semester_ref(participation.semester),
             "result": _participation_result(participation), "dashboard_unlocked": True, "dashboard_route": "dashboard"}
 

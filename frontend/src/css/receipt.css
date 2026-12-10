@@ -1,0 +1,107 @@
+/* WF-07 FIN-03 Treasurer acknowledgement receipt: the original SSG Finance Treasurer receipt
+   (Views/Dashboard/treasurer_dashboard.cshtml lines 365-419 and 427-505) with its two copies and cut line.
+   The paper keeps fixed colours in every Workspace appearance: white paper, near-black text, no logo or
+   watermark. Long values wrap instead of being clipped. Only the surrounding viewer follows the theme. */
+.ssg-receipt { display: flex; flex-direction: column; align-items: center; gap: 0; inline-size: 620px; }
+.ssg-receipt .receipt-paper {
+  box-sizing: border-box; inline-size: 620px; background: #ffffff; border: 1px solid #cccccc;
+  padding: 10px 56px 28px; font-family: Arial, Helvetica, sans-serif; color: #111111; position: relative;
+  flex-shrink: 0; text-align: start; line-height: normal; letter-spacing: normal; forced-color-adjust: none;
+}
+.ssg-receipt .rp-header { text-align: center; margin-bottom: 12px; position: relative; z-index: 1; }
+.ssg-receipt .rp-org { font-size: 12px; font-weight: 700; letter-spacing: .01em; margin-bottom: 1px; }
+.ssg-receipt .rp-campus { font-size: 11px; font-weight: 400; }
+.ssg-receipt .rp-divider { border: none; border-top: 1px solid #555555; margin: 8px 0 6px; block-size: 0; }
+.ssg-receipt .rp-type { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin-top: 6px; }
+.ssg-receipt .rp-copy { font-size: 11px; font-style: italic; color: #111111; margin-top: 1px; }
+.ssg-receipt .rp-meta {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; margin-bottom: 12px;
+  position: relative; z-index: 1; gap: 8px;
+}
+.ssg-receipt .rp-meta > div { min-inline-size: 0; max-inline-size: 100%; }
+.ssg-receipt .rp-meta-label { font-size: 11px; font-weight: 400; }
+.ssg-receipt .rp-meta-value {
+  font-size: 12px; font-weight: 700; color: #111111; border-bottom: 1px solid #888888; min-inline-size: 140px;
+  max-inline-size: 100%; display: inline-block; padding-bottom: 2px; text-align: center; overflow-wrap: anywhere;
+}
+.ssg-receipt .rp-receipt-number { color: #cc0000; }
+.ssg-receipt .rp-section-title {
+  text-align: center; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  margin-bottom: 10px; position: relative; z-index: 1;
+}
+.ssg-receipt .rp-field { display: flex; align-items: baseline; margin-bottom: 6px; position: relative; z-index: 1; }
+.ssg-receipt .rp-field-label { font-size: 12px; font-weight: 400; min-inline-size: 150px; flex-shrink: 0; }
+.ssg-receipt .rp-field-value {
+  flex: 1; min-inline-size: 0; font-size: 12px; font-weight: 700; border-bottom: 1px solid #888888; padding-bottom: 2px;
+  min-block-size: 18px; padding-left: 6px; font-family: Arial, Helvetica, sans-serif; overflow-wrap: anywhere;
+}
+.ssg-receipt .rp-status-badge {
+  display: inline-block; padding: 1px 10px; border: none; font-size: 12px; font-weight: 700; font-style: italic;
+  background: transparent; color: #111111;
+}
+.ssg-receipt .rp-signature-section { margin-top: 24px; display: flex; justify-content: flex-end; position: relative; z-index: 1; }
+.ssg-receipt .rp-sig-block { text-align: center; min-inline-size: 220px; }
+.ssg-receipt .rp-sig-label { font-size: 11px; margin-bottom: 6px; }
+/* The original placed the printed name 8 px above the rule inside a 48 px box; a flex column keeps that geometry
+   and lets an unusually long name grow the box instead of overlapping the "Received by:" label. */
+.ssg-receipt .rp-sig-area {
+  position: relative; box-sizing: border-box; inline-size: 220px; min-block-size: 48px; padding-bottom: 8px;
+  display: flex; flex-direction: column; justify-content: flex-end;
+}
+.ssg-receipt .rp-sig-name {
+  font-size: 12px; font-weight: 700; color: #111111; text-align: center; position: relative; z-index: 1;
+  overflow-wrap: anywhere;
+}
+.ssg-receipt .rp-sig-rule { border-top: 1px solid #555555; inline-size: 100%; position: absolute; bottom: 0; left: 0; z-index: 1; }
+.ssg-receipt .rp-sig-image {
+  position: absolute; bottom: -14px; left: 50%; transform: translateX(-50%); max-block-size: 52px; max-inline-size: 180px;
+  object-fit: contain; z-index: 2;
+  filter: invert(12%) sepia(100%) saturate(5000%) hue-rotate(345deg) brightness(80%) contrast(119%);
+}
+.ssg-receipt .rp-sig-name-label { font-size: 11px; color: #111111; text-align: center; }
+/* FIN-06: a reversed payment's receipt carries this mark on each copy (screen, print and PDF), in the empty space left
+   of the signature block, so no field moves and the receipt keeps its height. It reuses the receipt's own red, stays
+   unrotated and opaque (the PDF painter draws backgrounds, solid borders and text only) and is absent from a valid
+   receipt, which keeps the original design unchanged. */
+.ssg-receipt .rp-reversed {
+  box-sizing: border-box; flex: 0 1 auto; align-self: center; max-inline-size: 260px; margin-inline-end: auto;
+  padding: 3px 12px 5px; border: 2px solid #cc0000; background: #ffffff; color: #cc0000; text-align: center;
+}
+.ssg-receipt .rp-reversed-mark { font-size: 20px; font-weight: 700; letter-spacing: .3em; padding-inline-start: .3em; line-height: 1.15; }
+.ssg-receipt .rp-reversed-detail { font-size: 11px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.ssg-receipt .receipt-cut-line {
+  box-sizing: border-box; inline-size: 620px; display: flex; align-items: center; gap: 10px; padding: 10px 0;
+  background: #ffffff; forced-color-adjust: none;
+}
+.ssg-receipt .receipt-cut-line > span:not(.rp-cut-label) { flex: 1; border-top: 2px dashed #888888; }
+.ssg-receipt .rp-cut-label { font-size: 11px; color: #777777; white-space: nowrap; font-family: Arial, sans-serif; }
+
+/* Viewer: the themed controls stay outside the printable document; the paper scales to fit narrow screens. */
+.receipt-viewer { inline-size: min(60rem, calc(100vw - 1rem)); max-inline-size: none; max-block-size: calc(100dvh - 1rem); padding: 0; }
+.receipt-viewer-controls {
+  position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
+  padding: .75rem 1rem; background: var(--appearance-dialog); border-block-end: 1px solid var(--db-edge);
+}
+.receipt-viewer-body { padding: .75rem 1rem 0; }
+.receipt-viewer-body:empty { display: none; }
+.receipt-viewer-stage { padding: 1rem; }
+.receipt-viewer-stage { overflow: auto; max-block-size: calc(100dvh - 12rem); overscroll-behavior: contain; touch-action: pan-x pan-y; }
+.receipt-viewer-stage:focus-visible { outline: 2px solid var(--db-focus); outline-offset: -2px; }
+.receipt-viewer-fit { margin-inline: auto; }
+.receipt-viewer-paper .receipt-paper { box-shadow: 0 8px 40px rgba(0, 0, 0, .25); }
+
+/* Printable copy: attached to <body>, off-screen on screen, the only thing printed. */
+.receipt-print-root { position: fixed; left: -10000px; top: 0; pointer-events: none; }
+@media print {
+  html:has(.receipt-print-root) body > *:not(.receipt-print-root) { display: none !important; }
+  dialog.receipt-viewer, dialog.receipt-viewer::backdrop { display: none !important; }
+  html:has(.receipt-print-root), html:has(.receipt-print-root) body {
+    background: #ffffff !important; color: #000000 !important; margin: 0 !important; padding: 0 !important;
+    display: block !important; overflow: visible !important; min-height: 0 !important; height: auto !important;
+  }
+  .receipt-print-root { position: static; left: auto; display: block; }
+  .receipt-print-root .ssg-receipt { margin: 0 auto; }
+  .receipt-print-root .receipt-paper { border: none !important; box-shadow: none !important; break-inside: avoid; }
+  .receipt-print-root, .receipt-print-root * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  @page { margin: 12mm; size: auto; }
+}

@@ -1,6 +1,1099 @@
 ﻿# Test Results and Evidence — CTU-G Workspace
 
-**As of 4 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
+**As of 11 December 2026.** Each dated entry records the evidence for that change. Earlier entries retain their historical results.
+
+## 11 December 2026 — INT-05 LOCAL activation verification
+
+**PASS · 21/22 complete (95.45%).** The existing LOCAL launcher started Django, Vite and its existing email
+delivery worker on the reconciled runtime. INT-04 remains the evidence for writes and the full regression suite.
+Focused checks exercised the actual launcher and the existing records after activation.
+
+| Check | Result |
+| --- | --- |
+| Dependency consistency and audits | `pip check` and `npm ls --all` passed. PyPI audit covered 17 Python packages with zero findings and zero skips. Full and production-only npm audits each reported zero findings. |
+| Launcher gates and assets | `python -m unittest config.test_dev_features` passed 14/14. LOCAL enables 14 backend and 13 frontend switches only after readiness checks. The TypeScript/Vite build passed with the existing password-strength bundle warning. |
+| Database and provisioning | TLS loopback MySQL 8.4.13, consistent migration ledger, 12 applied and zero pending, 66/66 tables checked, zero Django system issues and zero drift. Narrow provisioning added 1/20/27 with 48 receipts. Repeat dry run returned `VERIFIED` with zero additions. |
+| Browser and role navigation | Headless Edge reached the actual LOCAL frontend. The root page, CSRF and session responded HTTP 200. All 11 protected anonymous requests returned 401. The navigation code served by Vite evaluated payloads from 11 existing eligible role contexts. |
+| Finance and Clearance services | MySQL-enforced read-only checks used the same selected-role authorization as the application. The existing Treasurer read Finance overview and enrolled students, generated the Financial summary in memory and passed the payment reversal authorization check. Admin monitoring, assigned review access and Technical Super Admin signatory access were checked. |
+| Student access and eligibility | Three existing Student contexts could read their own signature management and consent settings, fees and clearance. All three were refused another student's clearance or signature and Treasurer Finance and Reports access. The two prior Uncleared records blocked eligibility for the next Draft semester. |
+| LAN | Read-only preflight found the same database and zero migrations pending, with all 14 new backend and 13 frontend flags off. Connection probes from the host to its Wi-Fi address on ports 5173 and 8000 failed. |
+
+No browser sessions or business records were created for the role checks. Existing live data had zero Explicit Denies,
+zero departmental appointments, zero signing consents and no eligible SSG Advisor context. The archived INT-04
+evidence covers Explicit Deny precedence and the reversal, consent and signing write paths. Logs are under
+`.local/int05-activation/`. [Activation and recovery record](../operations/INT05_Local_Activation_2026-12-11.md)
+
+## 11 December 2026 — WF-06/WF-07 stale-document remediation
+
+**INT-04 decision: PASS.** The dedicated ISSUE-05 connected cross-session real-stack scenario passed on isolated
+MySQL 8.4.13 with actual React, Django, and independently authenticated Student, Treasurer, and Chairperson browser
+contexts. The full regressions and other acceptance evidence recorded below also remain valid: this final step changed
+only the retained test drivers and documentation, not production behavior. Verified progress is **20/22 (90.91%)**.
+
+Root causes and corrections:
+- **Clearance export.** `ClearanceViewer` exported the last React-rendered print copy without a fresh document read.
+  PDF and print now re-fetch the own-clearance document, current clearance status and completion identity, re-fetch
+  its authorized signatory images, refresh changed previews, and refuse export on network, authorization or validity
+  failure. A current completion change or historical-completion change is displayed and requires a second explicit
+  attempt. Concurrent PDF/print actions share one busy state.
+- **Receipt export.** `ReceiptViewer` loaded a list/detail snapshot and could export after an external reversal.
+  It now performs a fresh authorized receipt read before PDF and print, re-fetches the signature image and replaces
+  the preview when receipt or reversal status changes. Reversed output and historical evidence remain unchanged.
+- **Monitoring layout.** The monitoring detail summary now uses a 1/2/3-column responsive summary grid so settlement
+  status and timestamps wrap rather than clip.
+- **Mobile readability.** Receipt and clearance preview stages now use bounded scrolling and zoom out/zoom in/reset
+  controls. These controls affect only the preview; printable and PDF dimensions remain unchanged.
+
+Checks completed for this remediation:
+- `npm test` — pass, exit 0 (full frontend unit suite).
+- `npm run lint` — pass, exit 0.
+- `npm run build` — pass, exit 0 (`tsc -b` and Vite).
+- `git diff --check` — pass, exit 0.
+- Serial browser: `node --test --test-concurrency=1 tests/browser/clearance-phase3-errors.test.mjs tests/browser/cash-payments-errors.test.mjs tests/browser/financial-reports-errors.test.mjs` — **28/28 pass**, exit 0.
+
+### 11 December 2026 — Final ISSUE-05 connected Phase 4 acceptance
+
+**Result: PASS (1/1 Django integration test, exit 0; 64.592 seconds).** Executed from `backend/` with the isolated
+handoff runner:
+
+`.venv\Scripts\python.exe ..\.local\int04-handoff\runner.py script int04-phase4-live scripts\verify_int04_phase4_live.py <evidence-directory>`
+
+The runner created disposable database `test_ctug_registration_43a1ffb57b0db0ad` on temporary MySQL 8.4.13. No owner
+database, launcher environment, feature switch, or canonical permission catalogue was changed. The scenario seeded
+synthetic enrollment and approvals, recorded the original payment through the Treasurer's React UI, and opened the
+Student's receipt and completed-clearance viewers in an independently authenticated browser context before reversal.
+
+| Acceptance point | Observed result |
+| --- | --- |
+| Treasurer reversal from another authenticated session | React transaction UI returned HTTP 201 and reversal reference `RP-20260901-0521DC40`. |
+| Financial report correction | Authorized Financial summary UI/API returned HTTP 200; collection gross **₱300.00**, reversed **₱300.00**, net **₱0.00**, integrity consistent. |
+| Already-open Student viewers | Clearance PDF and Print attempts both revalidated, refreshed, and produced no export. Receipt revalidation refreshed the status; its PDF and print output showed the REVERSED mark on both copies, including reference, timestamp, and validity explanation. |
+| Preserved history and enrollment | Original receipt number, amount, processor/signature evidence, payment row, clearance snapshot, academic signoff records, and finalized subsequent participation, subjects, obligation, and clearance remained preserved. |
+| Eligibility after reversal | The subsequent semester's eligibility basis became `previous_correction_required`; the already-finalized enrollment remained unchanged. |
+| Recovery | Treasurer recorded signed corrected receipt `INT04-OR-0002`, which named the reversal and automatically restored the Treasurer approval with the existing purpose-specific consent. The independently authenticated Chairperson approved the new final request. |
+| Restored document and eligibility | Clearance completion sequence 2 became current; its Legal PDF and print checks passed with two copies and signature evidence. Eligibility returned to `eligible` / `previous_cleared`. |
+
+Retained executable drivers: `backend/scripts/verify_int04_phase4_live.py` and
+`frontend/tests/browser/phase4-live.mjs`. Actual output is in `.local/int04-handoff/evidence/backend-int04-phase4-live.log`
+and `.local/int04-handoff/evidence/phase4-connected-2026-12-11/phase4/`, including separate reversal/recovery JSON,
+financial-summary JSON, screenshots, reversed-receipt PDF/print, and restored-clearance PDF/print.
+Before/after screenshots: `student-open-valid-clearance.png`, `student-clearance-export-refused.png`,
+`student-reversed-receipt.png`, and `student-restored-clearance.png`.
+
+**Limitations:** A document downloaded before a reversal cannot be retroactively invalidated. Client revalidation
+immediately before PDF generation or printing narrows the stale-data window but cannot guarantee protection from a
+concurrent server-side change after validation.
+
+### 11 December 2026 final consolidated rerun
+
+| Check | Command/result |
+| --- | --- |
+| Full backend regression | `runner.py full`: **2,935/2,935 tests**, 186 modules, eight isolated disposable MySQL groups, exit 0. Group totals: 409, 313, 394, 390, 425, 382, 342 and 280. |
+| Full frontend unit regression | `npm test`: **415/415**, exit 0. |
+| Clean serial browser regression | `npm run test:registration-ui`: **309/309**, exit 0, no cancelled or skipped cases. |
+| Phase 3 real stack | `runner.py live03 ...`: **1/1**, exit 0. React, Django and disposable MySQL verified completion, document PDF/print and historical snapshot preservation. |
+| Finance real stack | `runner.py live0307 ...`: **1/1**, exit 0. Reversed/corrected payments, reversed receipts and reporting behavior passed. |
+| Migration/backup/provisioning rehearsal | `runner.py script int04-rehearse ...`: **1/1**, exit 0. The 12 pending migrations, 49-table baseline snapshot, DPAPI synthetic backup restore, schema and row checks, 1/20/27 provisioning, idempotency and rollback refusal passed. |
+| Frontend lint/build/type-check | `npm run lint`; `npm run build`: exit 0. |
+| Whitespace/diff validation | `git diff --check`: exit 0. |
+| npm dependency audit | `npm audit --json`: exit 0, 0 vulnerabilities. |
+| Launcher Python audit | Existing launcher environment was not modified or re-audited by this run. Prior evidence reports it vulnerable and requiring an INT-05 refresh prerequisite. |
+
+The clean serial browser run covered completed clearance PDF/print, reversal and invalid-completion UI, receipt
+PDF/print, financial reports, six appearance combinations and the existing narrow/desktop appearance matrix. The
+dedicated connected cross-session reversal was then executed separately above; it is not represented as a browser-suite
+test or combined from partial runs.
+
+## WF-06/WF-07 INT-04 consolidated verification
+
+INT-04 resumed on 10 December 2026 on `ronald` at `b69d99f` and continued on 11 December, Manila time. All write tests use disposable MySQL 8.4.13 schemas and synthetic data. The shared `ctug_workspace` inventory was taken in a session with MySQL read-only transactions enforced.
+
+### Recovered backend regression
+
+The handoff runner's `full` mode invoked `manage.py test <explicit module labels> --settings=config.test_settings --noinput --verbosity=2` in eight groups. The recovered command lines cover all 185 original modules. The worktree changes since the run began add one provisioning command and one test module to the backend. The recovered logs, module labels and SHA-256 digests are in `.local/int04-handoff/evidence/`.
+
+| Group | Modules | Tests passed | Test result | Wrapper exit |
+| --- | ---: | ---: | --- | ---: |
+| `accounts-1` | 23 | 409 | OK | 0 |
+| `accounts-2` | 22 | 313 | OK | 0 |
+| `access-1` | 21 | 424 | OK | 0 |
+| `access-2` | 20 | 410 | OK | 0 |
+| `access-3` | 20 | 398 | OK | 0 |
+| `access-4` | 20 | 352 | OK | 0 |
+| `other-1` | 30 | 342 | OK | Missing |
+| `other-2` | 29 | 280 | OK | 0 |
+| **Total** | **185** | **2,928** | **0 failures, errors or test skips** | |
+
+`other-1` was still active on resume. It finished all 342 discovered tests, printed Django's `OK`, reported teardown of its disposable schema and then lost the wrapper status line. Process inspection confirmed the prior test process had exited. The completed Django evidence was retained. The `access-3` log records the separate named-pipe production checkpoint as `NOT_RUN`; this is outside INT-04.
+
+### Read-only owner inventory and canonical delta
+
+MySQL 8.4.13, 49 base tables and a consistent migration ledger. The installed baseline is academic `0010`, accounts `0008`, access control `0005`, signatures `0001`, clearance `0002` and finance `0002`. The 12 pending migrations are finance `0003`–`0007`, signatures `0002` and clearance `0003`–`0008`. The snapshot contained one Active and one Draft semester, two participations, two Uncleared clearances with 18 Pending requirements, two signatures, zero signoffs and two Unpaid obligations.
+
+The owner inventory has five active services, 30 permissions, 39 active role bindings, three active bindings outside the canonical defaults, two account Grants and zero account Denies. The scoped existing services `clearance` and `finance` match their full canonical definitions. There were no inactive bindings or audited delegated revocations in the scoped plan. The stored canonical defaults already include both Instructor class-list reads and the Student, Instructor, Treasurer and Admin signature bindings. The pinned v2.7 catalogue supplies 32 scoped defaults, and the canonical Student signature amendment supplies the 33rd.
+
+| Addition | Exact proposed scope |
+| --- | --- |
+| 1 service | `reports` with the canonical Financial Reports name and description |
+| 6 clearance definitions | `clearance.organization_requests.sign`, `clearance.progress.read`, `clearance.requests.self.read`, `clearance.requests.self.submit`, `clearance.signatories.manage`, `clearance.subject_requests.sign` |
+| 12 finance definitions | `finance.expense_images.attach`, `finance.expenses.record`, `finance.funds.record`, `finance.ledger.read`, `finance.monitoring.overview.read`, `finance.monitoring.transactions.read`, `finance.payments.read`, `finance.payments.record`, `finance.payments.self.read`, `finance.receipts.issue`, `finance.receipts.self.read`, `finance.summary.read` |
+| 2 report definitions | `reports.financial.generate`, `reports.monitoring.financial.read` |
+| 27 role bindings | Admin 6, Instructor 2, SSG Advisor 3, Student 4, Treasurer 12. Full role/code pairs are in `.local/int04-handoff/owner-services-resume.json`. |
+
+The same code validates the read-only inventory and the command's provisioning plan. The 23 scoped definitions are all ordinary and provisionable in v2.7. Evaluating both launcher modes in memory confirmed that they select `ctug_workspace` and keep all 14 new backend switches and their frontend flags off. The procedure uses one migration and one provisioning apply. [Shared-database procedure](../wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#86-int-04-shared-database-migration-and-provisioning-procedure)
+
+### Consolidated checks
+
+The runner started each MySQL instance on a separate loopback port with a temporary data directory and generated credential. Exact `manage.py` test arguments and terminal results are in the corresponding `backend-*.log` files under `.local/int04-handoff/evidence/`.
+
+| Check | Command and result |
+| --- | --- |
+| Narrow provisioning | `runner.py tests int04-provision-final apps.access_control.test_provision_wf06_wf07`. **7/7**, exit 0. An exact 1/20/27 delta produced 48 actor-attributed receipts. Reapply and verify returned zero additions. Explicit Deny precedence, a scoped Grant, existing bindings and a custom-role binding were preserved. An audited delegated revoke remained absent. Wrong confirmation, on switches, LAN role context, a Technical Super Admin actor, metadata mismatch, inactive binding and pending migrations were refused. Injected audit failure rolled back the entire addition. |
+| Bootstrap and seed parity | `apps.access_control.test_bootstrap_workspace` passed **6/6**, including Django/SQL row parity and preservation of intentional grants. `runner.py manage int04-seed generate_workspace_seed --output <temporary file> --settings=config.settings` exited 0. The regenerated seed matched `scripts/sql/workspace_seed.sql` after line-ending normalization, with 6 roles, 10 services, 99 permissions and 113 bindings. |
+| Audited Python runtime compatibility | `runner.py tests int04-pinned-compat <10 explicit modules>` passed **148/148**, exit 0, on the 17-package pinned runtime. Covered Student and Instructor registration OTP, outbox and worker, executor receipts, TLS, FIN-08 HTTP and INT-02 migration and concurrency. This repeats selected cases from the consolidated backend scope. |
+| Finance migration rehearsal | `runner.py rehearse0307` ran `scripts/rehearse_fin0307_migrations.py`, **1/1**, exit 0. A single finance `0002` → `0007` upgrade preserved three obligations, settled the PHP 0.00 obligation without a payment and refused rollback after evidence was created. |
+| Frontend unit tests | `npm test`, **415/415**, no skips, exit 0. |
+| Serial browser regression | `npm run test:registration-ui`, **308/309** on the first run, no skips, exit 1. The closed-semester finance overview notice exceeded the 30-second wait. `node --test --test-concurrency=1 tests/browser/financial-management-errors.test.mjs` then passed **11/11**, exit 0, without source changes. All **309 distinct cases** passed across the two runs. FIN-08 coverage included the report's 216 × 330 mm print layout, live recheck, authorization and stale-preview handling. |
+| Real-stack clearance | `runner.py live03 <evidence directory>` ran `scripts/verify_phase3_live.py` with a React build, disposable Django/MySQL backend and Edge. **1/1**, exit 0, 11 browser phases. Verified consent and signature handling, assigned approvals, Chairperson completion, role refusals and Legal PDF/print. Later identity, appointment and signature changes kept the rendered historical document and PDF page images identical. |
+| Real-stack finance | `runner.py live0307 <evidence directory>` ran `scripts/verify_fin0307_live.py` on the same isolated stack. **1/1**, exit 0, four browser phases. Verified attributable payment and expense reversals and corrections, revenue and exact totals, redacted Advisor access, Student ownership, receipt PDF/print and reversed-receipt history. |
+| Static and schema checks | `npm run lint`, `npm run build` (`tsc -b` and Vite), `runner.py check`, and `runner.py drift` all exited 0. Vite reported a chunk-size warning for the password-strength bundle. Django reported no issues and no model-to-migration drift. |
+
+The new seven-test module brings distinct backend regression coverage to **2,935 tests across 186 modules**. A first attempt at the provisioning tests identified an unsupported audit snapshot key and a test settings override that masked the requested refusal. The command now uses the existing audit-field allowlist, and the test exercises the intended settings gates. The corrected tests passed in a fresh isolated run.
+
+### Dependency audits
+
+`npm audit --json` and `npm audit --omit=dev --json` both exited 0 with zero findings. All 222 lockfile entries resolve to the official npm registry. `pip-audit --vulnerability-service pypi --no-deps --disable-pip -r <pip freeze --all>` found zero vulnerabilities and zero skips in the 17-package disposable pinned runtime (`cryptography==51.0.1`, `pip==26.3`). `pip check` passed in both Python environments. Registry queries used public dependency names and versions with owner authorization.
+
+The existing launcher uses `backend/.venv`. Its audit exited 1 with 13 entries covering seven distinct advisories in `cryptography==46.0.4`. That installed version differs from the three repository requirement pins at `51.0.1`. No dependency pins or installed launcher packages were changed during INT-04. Activation requires the launcher runtime to match the verified pins and pass a fresh audit.
+
+| Advisory | Reported fixed release |
+| --- | --- |
+| PYSEC-2026-2141 / CVE-2026-26007 [GHSA-r6ph-v2qm-q3c2](https://github.com/advisories/GHSA-r6ph-v2qm-q3c2) | 46.0.5 |
+| PYSEC-2026-35 / CVE-2026-34073 [GHSA-m959-cc7f-wv43](https://github.com/advisories/GHSA-m959-cc7f-wv43) | 46.0.6 |
+| PYSEC-2026-36 / CVE-2026-39892 [GHSA-p423-j2cm-9vmq](https://github.com/advisories/GHSA-p423-j2cm-9vmq) | 46.0.7 |
+| Bundled OpenSSL [GHSA-537c-gmf6-5ccf](https://github.com/advisories/GHSA-537c-gmf6-5ccf) | 48.0.1 |
+| PYSEC-2026-3554 / CVE-2026-69248 [GHSA-m2h6-j472-rp4c](https://github.com/advisories/GHSA-m2h6-j472-rp4c) | 49.0.0 |
+| PYSEC-2026-3553 / CVE-2026-69249 [GHSA-jwv3-5hgf-82ww](https://github.com/advisories/GHSA-jwv3-5hgf-82ww) | 49.0.0 |
+| PYSEC-2026-3552 / CVE-2026-69247 [GHSA-g6cj-pr64-35w5](https://github.com/advisories/GHSA-g6cj-pr64-35w5) | 50.0.0 |
+
+## WF-06/WF-07 INT-02 and INT-03 implementation checks, 10 December 2026
+
+**Status: Implementation complete. Consolidated verification is deferred to INT-04.**
+- INT-02 reconciles a clearance when a payment reversal leaves the fee unpaid:
+  - the Treasurer approval is withdrawn;
+  - for a completed clearance, the final approval and the completion are also withdrawn;
+  - history is kept, completions are recorded, and earlier documents carry their validity;
+  - recovery needs a new Chairperson approval.
+- INT-03 makes next-semester eligibility count only the previous clearance's current status. It re-checks under a row lock at finalization and never changes a finalized enrollment.
+
+The work is uncommitted and default-off. It adds the additive migration `clearance.0008_payment_reversal_reconciliation` and no permission. [Plan §8.4–8.5](../wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#84-int-02-implementation) · [Migration log](../database/MIGRATION_LOG.md#int-02-payment-reversal-reconciliation-clearance0008--10-december-2026)
+
+Only the essential checks were run, as the testing schedule requires. Every backend check used a disposable MySQL 8.4.13 instance and synthetic accounts. The owner's `ctug_workspace` database, settings, credentials and keys were not used.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Migration | `makemigrations clearance payment_reversal_reconciliation`, then hand-edited (backfill, refused rollback, operation order) | Generated |
+| System check and migration drift (final code) | `manage.py check`; `makemigrations --check --dry-run` | No issues; no changes detected |
+| `test_int02_reconciliation`, first run | `manage.py test apps.clearance.test_int02_reconciliation` | 11 run: 1 failure, 1 error, both in the test code (below) |
+| `test_int02_reconciliation`, after the corrections | same | **10/10 passed** in 46 s |
+| Affected backend suites | `manage.py test` with the 16 modules: `apps.clearance` (`test_clearance_requirements`, `test_departmental_appointments`, `test_int02_reconciliation`, `test_phase3_clearance`, `test_phase3_migrations`, `test_phase3_remediation`, `test_phase3_remediation_migrations`); `apps.finance` (`test_corrections`, `test_cash_payments`, `test_student_fees`, `test_reports`, `test_financial_operations`); `apps.academic` (`test_student_onboarding`, `test_student_dashboard_boundary`); `apps.signatures` (`test_mt04_migrations`, `test_mt04_signatures`) | 242 run in 819 s: **240 passed, 2 failed**. Both failures were Phase 3 migration tests that pinned the pre-0008 `clearance_requests` schema (below). No application test failed. |
+| Migration tests after the correction | `manage.py test apps.clearance.test_int02_migrations apps.clearance.test_phase3_migrations apps.clearance.test_phase3_remediation_migrations` | **6/6 passed** in 77 s, including the two new `ReconciliationMigrationTests` |
+| Schema and DBML | `apps.academic.test_schema_reconciliation` with `CTUG_SCHEMA_DBML_OUT` | 2/2 passed. The model and MySQL schemas match (44 tables). `full_schema.dbml` §8 is regenerated; its only differences are the two new tables, `invalidated_at` and `cl_request_state_v2`. |
+| Type check, lint and build | `tsc -b`; `npm run lint`; `npm run build` | Clean; clean; passed with the existing large-chunk warning |
+| Affected frontend unit files | `node --test tests/clearance-phase3.test.mjs tests/student-onboarding.test.mjs tests/student-fees.test.mjs tests/corrections.test.mjs tests/dashboard-navigation.test.mjs tests/session.test.mjs tests/financial-reports.test.mjs` | **86/86 passed**, including the four new INT-02 parser cases. The first run of the new clearance cases had one failure from an over-broad assertion in the test (below). |
+| Clearance browser file | `node --test --test-concurrency=1 tests/browser/clearance-phase3-errors.test.mjs` | First run 12/14: two failures in the new test code (below). After the corrections, **14/14 passed on two consecutive runs**, including the four INT-02 cases. |
+| Other affected browser files | `node --test --test-concurrency=1 tests/browser/finance-ledgers-errors.test.mjs tests/browser/student-onboarding-errors.test.mjs tests/browser/student-dashboard-boundary-errors.test.mjs` | **28/28 passed** |
+| Whitespace | `git diff --check` on the changed paths; trailing-space search of the new files | Clean (Git printed line-ending notices only); clean |
+
+`test_int02_reconciliation` covers:
+- **Reconciliation:**
+  - a reversal before any Treasurer approval changes no clearance;
+  - a reversal after the Treasurer approval withdraws only that approval. Student, subject and departmental approvals, the receipt and the payment are kept, and replaying the same idempotency key changes nothing;
+  - a reversal after completion withdraws the Treasurer and final approvals and the approved final request, returns the clearance to Uncleared and marks completion 1 invalid. The current document is not downloadable; the completion 1 document renders from its own approvals with `valid` false;
+  - a pending final request is kept, but its approval is refused with `settlement_required` (also the queue blocker) until the fee is settled again;
+  - Closed semesters reconcile like Active ones.
+- **Recovery:**
+  - The processing Treasurer is resolved again. A missing signature (`signature_required`), then missing consent (`consent_required`), leaves the payment recorded with no other Treasurer substituted.
+  - A corrected single payment by another Treasurer is signed by that Treasurer.
+  - Several valid payments resolve to the Default Treasurer.
+  - A new final request (attempt 2) needs an explicit Chairperson approval and records completion 2. Completion 1 stays invalid and readable.
+- **INT-03:**
+  - A reversal after a later enrollment keeps that enrollment, its subjects and fee snapshot. It records the later participation and flags the clearance (`previous_correction_required`).
+  - Finalization re-evaluates and refuses when the previous clearance was invalidated after the wizard started.
+- **Concurrency (real threads on MySQL):**
+  - A reversal racing the final approval always succeeds and never leaves a valid clearance or completion behind. The approval either commits first and is withdrawn, or is refused with `settlement_required`.
+  - Two concurrent reversals of one payment give one reversal and one `already_reversed`. Concurrent recovery runs never duplicate a sign-off.
+
+`test_int02_migrations` covers:
+- the fresh install: every new column, foreign key, UNIQUE and CHECK constraint, each refused by MySQL itself;
+- the populated upgrade: rollback to 0007 and forward with no pre-existing row changed, a backfilled completion identical to the one the service records, and the same rendered document;
+- the rollback refused before any DDL once a reversal is reconciled.
+
+The frontend cases cover:
+- **Parsers:** the correction and completion fields, rejected when inconsistent; an historical document whose `downloadable` must equal `valid`; the monitoring correction fields without reasons; and the onboarding `correction_required` flag, refused on a Cleared clearance.
+- **My clearance in the browser:**
+  - "Correction required" and the notice with the reversal reference;
+  - the completion history, and the completion 1 viewer with two `aria-hidden` NOT VALID marks in the receipt's red on white, outside the approved document;
+  - Download PDF and Print disabled, no print copy, and focus returned on Escape;
+  - only the completion's own approvals fetched, and nothing sent.
+- **My organizational fee** explains the reversal and opens My clearance.
+- **Monitoring:**
+  - the `correction` filter, the row badge and the count;
+  - the read-only detail with the reversal reference and completions, no images and no actions.
+- **Appearances:** the invalid completion viewer in six appearances × four widths, with AA contrast and the mark's colours unchanged.
+
+### Defects found and corrected
+
+| Defect | Correction |
+| --- | --- |
+| A recovery test expected `consent_required`, but the replacement Treasurer had no saved signature, so the server correctly answered `signature_required`. | The test now expects `signature_required`, adds the signature, then expects `consent_required`. |
+| A test read the onboarding status without the Student's selected-role context. | It reads it in the Student scope. |
+| Importing `Phase3ConcurrencyTests` by name made the runner discover and run it a second time. | The test module is imported instead. |
+| `Phase3MigrationTests` and `AdviserSnapshotMigrationTests` pinned the pre-0008 `clearance_requests` schema: the column set, the constraint name, and `SELECT *` snapshots compared across a rollback. | The column set adds `invalidated_at` and the constraint is `cl_request_state_v2`. The snapshot names the columns that existed before 0007, as its docstring states. Every other assertion is unchanged. |
+| A frontend unit assertion searched the whole serialized body for `reason"`, which legitimately appears in requirement rows. | It checks that no reconciliation record has a `reason` field, which was its intent. |
+| The new browser fee case opened `view=my-fees`; the view is `my-payments`. Adding the reversed row to the shared synthetic monitoring server changed the existing CL-08 case's totals. | The case uses `my-payments`. The reversed row is opt-in for the INT-02 case only, so the CL-08 case sees its original data. |
+
+No application defect was found. The following are deferred to INT-04 and not claimed here:
+- the full backend, frontend unit and browser suites;
+- real-stack verification;
+- the complete migration rehearsal (`signatures.0002`, `clearance.0003`–`0008`, `finance.0003`–`0007`);
+- backup and restoration;
+- security and dependency audits;
+- physical printing.
+
+## WF-07 FIN-08 implementation checks, 10 December 2026
+
+**Status: Implementation complete. Consolidated verification is deferred to INT-04.** FIN-08 adds Reports → Financial reports: the Collection, Expense, Revenue and Transaction reports, the Financial summary and Student payment history, each with a preview, a PDF download and printing. The work is uncommitted and default-off. It is controlled by `WORKSPACE_FINANCE_REPORTS_ENABLED`, which also needs the FIN-03 to FIN-06 switches.
+
+Only the essential checks were run, as the testing schedule requires. Every backend check used a disposable MySQL 8.4.13 instance and synthetic accounts. The owner's `ctug_workspace` database, settings, credentials and keys were not used. FIN-08 has no migration.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| System check and migration drift | `manage.py check`; `makemigrations --check --dry-run` | No issues; no changes detected |
+| `test_reports`, first run | `manage.py test apps.finance.test_reports …test_routes_are_classified_staff_and_exist` | 19 of 20 passed. One failure was in the test code; it is corrected below. |
+| Focused backend tests | `manage.py test apps.finance.test_reports apps.finance.test_financial_operations.FinanceHTTPTests.test_routes_are_classified_staff_and_exist apps.academic.test_student_dashboard_boundary` | **33/33 passed** in 73 s: `test_reports` 20, route classification 1, `test_student_dashboard_boundary` 12 |
+| Contract fixture | `test_reports.ReportsHTTPTests.test_http_bodies_for_the_frontend_contract_fixture` with `CTUG_REPORT_CONTRACT_OUT` | Passed. It wrote `frontend/tests/fixtures/financial-reports.json`, the real HTTP bodies for both modes (synthetic accounts only). |
+| Type check and lint | `tsc -b`; `npm run lint` | Clean. Lint was clean after one correction (below). |
+| Build | `npm run build` | Passed, with the existing large-chunk warning. No frontend `.env` file exists, so every switch stays off in the build. |
+| New frontend unit file | `node --test tests/financial-reports.test.mjs` | **12/12 passed.** The first run had one failure, a wrong query-order expectation in the test. |
+| Affected frontend unit files | `node --test tests/financial-reports.test.mjs tests/clearance-phase3.test.mjs tests/dashboard-navigation.test.mjs tests/session.test.mjs tests/corrections.test.mjs tests/financial-operations.test.mjs tests/cash-payments.test.mjs tests/student-fees.test.mjs` | **89/89 passed**, including the new `reports` session-hint case |
+| New browser file | `node --test --test-concurrency=1 tests/browser/financial-reports-errors.test.mjs` | **7/7 passed on three consecutive runs** after the corrections below |
+| Whitespace | `git diff --check` on the changed paths; trailing-space search of the new files | Clean; clean |
+
+`test_reports` covers:
+- **Calculations** (synthetic ledger: one payment reversed and corrected, one expense reversed and corrected, one revenue entry reversed):
+  - collections net ₱400.00, other revenue ₱1,000.00, expenses ₱495.25 and net cash inflow ₱904.75, each counted once;
+  - a school-year scope that matches the semester scope;
+  - dates that change activity but never the current position (₱900.00 assessed, ₱400.00 paid, ₱500.00 outstanding);
+  - collection groups, rows, filters and the ledger check;
+  - reversed entries listed with their reversal;
+  - an 11-row chronological journal that matches the summary;
+  - Student payment history with every receipt;
+  - a stable content fingerprint;
+  - strict per-report filters;
+  - oversized reports refused, not truncated;
+  - nothing written.
+- **Authorization:**
+  - the Advisor's aggregate and redacted projection;
+  - eligible contexts only, with every required code;
+  - Explicit Deny of any required code refuses the report;
+  - the switches and the `reports` service fail closed;
+  - options and the student lookup.
+- **HTTP:**
+  - 200 with `no-store`;
+  - 400 for any filter a report does not accept;
+  - 404 for an unknown report;
+  - 405 for a CSRF-valid POST;
+  - the session hint;
+  - the Advisor refused Student payment history and the lookup;
+  - Student, Admin and anonymous clients refused;
+  - 503 with the switch off;
+  - `report_too_many_rows` as a field error.
+- **Readiness:** `fin_reports` passes with the canonical bindings and names each gap.
+
+`financial-reports.test.mjs` parses every real body for its type and mode. It also covers:
+- refusal of a body for another type, and of any private field in an Advisor body;
+- refusal of totals that do not reconcile and of a "cash on hand" inflow;
+- acceptance of a negative net cash inflow;
+- per-report query filters;
+- no request while the switch is off;
+- the navigation gate;
+- exact signed pesos;
+- pagination of 200 random reports (every row exactly once, headers repeated, totals kept with the last rows, no page overfilled);
+- the bounded 216 × 330 mm PDF writer.
+
+The browser file uses the real report bodies. It covers:
+- the Treasurer summary: preview, a PDF of 216 × 330 mm pages, and one re-request before export;
+- a 1,200-record journal split over pages: every record once and in order, nothing clipped, one PDF page per report page;
+- printing only the report pages on the named page;
+- a report that changed after its preview is replaced rather than downloaded;
+- the Advisor's redacted reports;
+- error and validation states;
+- six appearances × four widths for the form and the viewer, with WCAG AA text contrast and white paper.
+
+### Defects found and corrected
+
+| Defect | Correction |
+| --- | --- |
+| The route test sent a POST without a JSON body and received 415, not the 405 it checks. | It now uses the shared CSRF-valid `post()` helper. |
+| `ReportDocument.tsx` exported helpers and a hook beside its components (lint `react-refresh/only-export-components`). | The text helpers moved to `reportText.ts`, and the layout hook became the `ReportMeasure` component. |
+| Closing the viewer left focus on the page body: the Generate button is disabled while a report is generated, so it was not focused when the dialog opened. | The viewer now returns focus to the Generate button (`returnFocus`), and the form sets `aria-busy` while generating. |
+| The PDF file name repeated the title ("Financial-report-Financial-summary-…"). | The name is now "<report title>-<period>-<date>.pdf". |
+| Browser test timing: the report tabs were read before the options loaded, and one locator matched two elements. | The tests wait for the tabs and scope the locator. |
+
+### Browser runs not counted
+
+- One run failed two cases with `net::ERR_NETWORK_CHANGED` on `127.0.0.1` module loads, a Windows network change during the run.
+- One appearance check read 1.64 contrast on a tab label. The pointer, left at an earlier click position, hovered the tab after a viewport resize, and the probe read a colour mid-transition. The sweep now parks the pointer before each measurement. The contrast assertion is unchanged.
+- Neither run is counted. The three runs counted above passed completely.
+
+No unresolved defect was found. The following are deferred to INT-04 and not claimed here:
+- the full backend, frontend unit and browser suites;
+- real-stack verification;
+- migration rehearsals;
+- security and dependency audits;
+- physical printing.
+
+## WF-06 Phase 3 targeted remediation, 10 December 2026
+
+**Result: PASS.** The owner directed three corrections before Phase 4. All three are implemented and verified:
+- the Student default binding of `clearance.signatures.self.manage`;
+- audited Class Adviser reassignment;
+- historical clearance integrity.
+
+The Phase 3 regression was repeated on the corrected code: backend, frontend, browser, real-stack, migration, PDF and print, audits and diff checks. Progress stays at 16/22 (72.73%), and Phase 4 has not started.
+
+Every backend, migration and real-stack check used a disposable MySQL 8.4.13 instance. Each had its own data directory, port and generated credential, and the runner verified each one before use. `ctug_workspace` was not read, migrated, provisioned or seeded. Accounts are synthetic. Nothing was committed, pushed, merged, deployed or activated. The owner's local launcher stayed running throughout and was not touched: Django `runserver` with its reloader processes, Vite on 5173 and the outbox worker.
+
+### Corrections
+
+| Item | Implementation |
+| --- | --- |
+| **1. Student signature permission** | The owner-approved Student default binding of the existing ordinary code `clearance.signatures.self.manage`:<br>• a pinned canonical amendment, `catalogue/canonical_default_bindings.json`, with its SHA-256 and binding set fixed in code and validated in `catalogue/canonical.py`;<br>• the pinned HDAC v2.7 catalogue, its digest and the owner's authorization record are unchanged, and no permission code is added;<br>• `canonical_configuration()` gives 99 permissions and 113 bindings; `bootstrap_workspace` and `scripts/sql/workspace_seed.sql` (regenerated, +1 statement) provision the same rows;<br>• MT-04 readiness and the MT-03/MT-04 provisioner accept the canonical Student binding without requiring it. |
+| **2. Class Adviser reassignment** | A section adviser change moves that section's unfinished Class Adviser requirements, and their Pending requests, to the replacement in the same transaction. This applies in Academic Configuration and in the Django Superuser administration.<br>• **Replacement:** taken from the section record. Clearing the adviser leaves the work unassigned. If the replacement is the clearance's own Student, that requirement stays unassigned.<br>• **Scope:** Closed semesters move; Archived semesters never do. Signed requirements, approvals, signer names, signature versions and decided requests are never touched.<br>• **Audit:** each change that moves work records `clearance_class_adviser_changes` (previous adviser, replacement, actor, role context, time). It also records one transfer row per requirement naming the request carried over.<br>• **Reuse:** the departmental transfer architecture is reused; departmental transfers now record the carried-over request too.<br>• **Serialization:** the academic service lock serializes adviser changes with clearance requests and decisions. UNIQUE(requirement, adviser_change) and in-place updates prevent duplicates.<br>• **Unmigrated databases:** the transfer is dormant on a database without `clearance.0007`, such as `ctug_workspace` today, so the active Academic Configuration keeps working there. |
+| **3. Historical clearance integrity** | Inspection of `clearance/student.py` and the models found:<br>• **Already immutable:** subject codes and titles (locked once a class uses them, including in the framework administration); a referenced section's identity; signer names of approvals since `clearance.0006`; bound signature versions with their SHA-256. Completed clearances are never transferred.<br>• **Mutable:** the Student's name and CTU-G ID (account and profile administration); a course code referenced only through participations (`course_in_use` does not count participations); signer names of approvals before `clearance.0006`.<br>• **Correction:** the completing final approval captures `clearance_document_snapshots` with only those values, atomically. Cleared documents and the Cleared My clearance header render from it.<br>• **Earlier completions:** clearances completed before `clearance.0007` get an `upgrade` snapshot, labelled as such. No evidence is fabricated or overwritten. |
+
+### Checks
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Focused permission and provisioning | `apps.clearance.test_phase3_remediation.StudentDefaultBindingTests`, `apps.access_control.test_bootstrap_workspace`, `test_mt03_activation_readiness`, `test_v26_ordinary_delegation` | Passed in the focused runs and in the final full run. Default Student permissions only: no account or role grant is injected (the Phase 3 tests' `grant_student_manage` was removed). |
+| Provisioning parity | `test_bootstrap_workspace` (6 tests) | Django and SQL provisioning reconcile identical rows: 99 permissions and 113 bindings, with the Student binding `(Student, active, granted_by NULL)` in both. The local-development foundation is unchanged at 94 permissions and 102 bindings. |
+| Class Adviser reassignment | `ClassAdviserReassignmentTests` (5) | Transfer with audit; completed approval and evidence unchanged; previous adviser refused (404) and removed from the queue; the replacement approves; clearing and reassigning; Closed moves and Archived is protected; the framework administration path; service guards and database uniqueness. |
+| Class Adviser concurrency | `ClassAdviserConcurrencyTests` (2) | Previous adviser's approval against a replacement (one serial outcome, never both); two changes from one version (one wins, the other `stale_version`); a Student request against a change (exactly one Pending request, owned by the current adviser). |
+| Historical preservation | `HistoricalDocumentTests` (3) | After changes to the name, CTU-G ID, course code, signatory names, departmental appointments, class adviser and every signature, the document payload, Cleared header, requirement rows and every bound signature image are identical. Section and subject edits are refused `in_use`. An in-progress document still follows current records. |
+| Migrations, fresh and populated | `apps.clearance.test_phase3_remediation_migrations` (2), `apps.clearance.test_phase3_migrations` (2) | **Fresh:** tables, keys and every new CHECK and UNIQUE constraint enforced by MySQL.<br>**Populated:** rollback and forward with no pre-existing row changed; the upgrade snapshot reproduces the same document; an adviser change on the 0006 schema succeeds and moves nothing; rollback refused before DDL while adviser changes or completion snapshots exist. |
+| Phase 2 migration rehearsal | `python scripts/rehearse_fin0307_migrations.py` | **Passed** in 21.9 s: `finance.0002` → `0007` preserved three obligations and refused the rollback |
+| Full backend regression | `manage.py test` in eight isolated groups (182 modules) | **First run:** 2,895/2,896. The one failure, `test_v26_ordinary_delegation`, expected a Student binding to be foreign; it was updated for the approved binding, and that group reran 410/410.<br>**Final run, on the final code:** **2,896/2,896 passed**, none skipped: other-1 368, other-2 222, accounts-1 409, accounts-2 313, access-1 424, access-2 410, access-3 398, access-4 352. |
+| Migration drift and system check | `makemigrations --check --dry-run`; `manage.py check` | No changes after `clearance.0007`; no issues (both on the final code) |
+| Schema DBML | `apps.academic.test_schema_reconciliation` with `CTUG_SCHEMA_DBML_OUT` | 2/2 passed. `full_schema.dbml` §8 regenerated: 42 implemented tables, adding `clearance_class_adviser_changes` and `clearance_document_snapshots`. |
+| Frontend unit suite | `npm test` | **398/398 passed** |
+| Lint, type check and build | `npm run lint`; `npm run build -- --outDir <scratch>` (`tsc -b && vite build`) | Clean. The build passed with the existing large-chunk warning; the shared `dist/` was not touched. |
+| Phase 3 browser cases (PDF and print) | `node --test tests/browser/clearance-phase3-errors.test.mjs` | **11/11 passed** in 57.6 s. 5, 9 and 16 subjects: identical copies, Legal PDF within 3 mm margins, print on Legal. Evidence: `evidence/2026-12-10-phase3-remediation/browser/`. |
+| Full browser suite, serial | `npm run test:registration-ui` (35 files) | **299/299 passed in one complete run** (1,140 s), with none failed, cancelled or skipped. See *Browser timeouts*. |
+| Real stack, Phase 3 | `python scripts/verify_phase3_live.py <evidence>` | **1 test, eleven phases passed** in 103.8 s on the final code (78.7 s on the first passing run). The ten phases of the Phase 3 regression pass unchanged, with the Student acting on default permissions only. An eleventh phase repeats the completed document after later changes; see *PDF and print consistency*. |
+| Real stack, Phase 2 | `python scripts/verify_fin0307_live.py` | **1 test, four phases passed** in 40.3 s. Payment, expense and revenue corrections are unchanged, and no receipt changed after the Student's previews, PDFs and prints. |
+| npm audit | `npm audit --json`; `npm audit --omit=dev --json` | Zero advisories at every severity, 222 dependencies |
+| Python audit | `pip-audit --no-deps --disable-pip -r <pip freeze --all of the isolated runtime>`; `pip check` | Zero known vulnerabilities across 17 packages, with no skips; no broken requirements |
+| Whitespace | `git diff --check`; trailing-whitespace and conflict-marker scan of the new files | Clean |
+
+**PDF and print consistency.** The real-stack check now ends with an eleventh phase, after the historical changes. The Student signs in with the changed CTU-G ID, then views, downloads and prints the completed clearance again. Compared with the first rendering:
+- the document record (the one response both copies, the PDF and the print render from) is identical;
+- every bound signature image is identical (SHA-256);
+- the preview and print text are identical, contain the captured name and CTU-G ID, and contain none of the later values;
+- the download name, the PDF page images (SHA-256), the signature ink of all 16 drawings and the two copies' ink are identical.
+
+The downloaded PDF and the print screenshot are byte-identical files. The browser's print PDF differs only in its creation and modification timestamps (4 to 6 bytes, depending on the run). Evidence: `evidence/2026-12-10-phase3-remediation/real-stack/` (`p3-live-document-*` and `p3-live-document-history-*`).
+
+### Browser timeouts
+
+The four earlier failures (Phase 3 regression, 10 December):
+- each was a mid-file test using the shared `scene()` harness;
+- each timed out at its first 30-second wait for an element that renders at once, with no Vite error;
+- they ran with 2.6 GB free memory and the user's browser open.
+
+During this remediation's backend regression, free memory fell to 0.4 GB, which shows how much the parallel MySQL and Django runs load this machine. The earlier logs had no page-side diagnostics, so their cause could not be proven.
+
+Investigation:
+- **Diagnostics added.** `scene()` (`registrationHarness.mjs`) now attaches page errors, console errors, failed and still-pending requests, renderer crashes, elapsed time and the URL to a failing test. The real-stack driver's sign-in does the same. No assertion, wait or timeout changed.
+- **Controlled run.** The browser suite ran alone. No other test process was running (checked: only the owner's launcher, the MySQL services and an unrelated desktop application's Node runtime), and the backend regression had finished. Free memory was 2.4 GB at the start and 1.9 GB at the end.
+- **Result.** One complete run passed 299/299. The four earlier failures took 1.1–14.0 s each. No timeout recurred.
+- **Conclusion.** Not reproduced under controlled conditions. The evidence is consistent with machine load, not an application defect, but the cause remains unproven. No separate runs were combined: the result is a single complete run.
+
+The diagnostics did find a different, deterministic failure in the Phase 3 real-stack check: the ninth sign-in (the School Admin's) was refused `429 too_many_attempts` by the per-address budget of 8 sign-ins per minute. The run is faster now and signs in eleven times. The script now resets the in-process throttles before each phase, as `verify_mt03_v27_live.py` already does ("throttles are per run, never shared with a real environment"). The production throttle is unchanged.
+
+### Defects found and corrected
+
+| Defect | Cause | Correction |
+| --- | --- | --- |
+| **Remediation design: an adviser-only account could no longer be deleted.** `test_academic_configuration` (`test_deleting_the_adviser_account_keeps_the_class_section_and_its_audit`) failed with `ProtectedError`. | The first design recorded every adviser change with `PROTECT` foreign keys, even when no clearance work moved. | `clearance_class_adviser_changes` is written only when work moves. Every section change stays audited by Academic Configuration. |
+| **Remediation design: the active local Academic Configuration would fail on `ctug_workspace`.** | That database has `clearance.0002` only. The transfer query reads Phase 1 to 3 columns and tables it does not have. | The transfer is dormant until `clearance.0007`'s table exists. Shown on a database rolled back to 0006. |
+| Readiness tests treated the Student binding as foreign | `test_mt03_activation_readiness` and `test_v26_ordinary_delegation` used Student as their example of a foreign binding. | Updated for the approved canonical binding. The foreign-binding refusal is still tested with Technical Super Admin and SSG Advisor. |
+| Real-stack sign-in throttled (test environment) | See *Browser timeouts* | Per-phase throttle reset in the script |
+| Test-side errors in the new tests | A `TestCase` always runs inside a transaction (so its outside-transaction guard moved to a `TransactionTestCase`); a race branch read the wrong field; diagnostics appended to `message` were not printed | Each corrected without weakening an assertion |
+
+### Limits and items for the owner
+
+- **Owner's database.** `ctug_workspace` does not have `clearance.0003` to `0007`, `finance.0003` to `0007` or `signatures.0002`. Migrating it is the owner's INT-05 step. Provisioning the canonical Student binding there is part of the same step, through one of:
+  - the full canonical `bootstrap_workspace`;
+  - the SQL seed;
+  - an audited v2.7 role-permission grant by the Technical Super Admin.
+- **Owner's launcher.** The owner's running local launcher uses this working tree. Phase 1 to 3 code that needs those migrations was not tested against `ctug_workspace`.
+- **Live views.** Monitoring and the review queues identify the Student by current records. Only the completed document and the Cleared My clearance header are historical.
+- **Upgrade snapshots** capture the records current at the upgrade, not at completion. They are labelled `upgrade`.
+- **Independent review.** The canonical amendment is the owner's approval. Independent review of the catalogue (v2.1 to v2.7) stays OPEN.
+- **Evidence.** The new evidence folder is 12 MB. Whether to commit it is the owner's choice.
+- **Physical printing.** Physical printer verification remains an INT-06 manual acceptance item.
+- **Phase 4 not started.** Payment reversal and completed-clearance reconciliation (INT-02), FIN-08 and INT-03 are untouched.
+
+## WF-06 Phase 3 consolidated regression, 10 December 2026
+
+**Result: PASS, with one qualification.** Neither complete run of the full browser suite finished without a timeout. Each timeout was in an unchanged Phase 1 or Phase 2 test, and none repeated (see *Browser timeouts*). CL-03 to CL-08 passed the consolidated regression that the Phase 3 testing schedule deferred to this point, as did the existing Phase 1 and Phase 2 functionality. Every task had essential checks only at implementation.
+
+Every backend and real-stack check used disposable MySQL 8.4.13 instances. Each instance had its own data directory, port, generated credential and `test_` or `finrun_` database, and was verified before use. `ctug_workspace` was not read, migrated, provisioned or seeded. Accounts are synthetic. Nothing was committed, pushed or activated.
+
+The real-stack check found one **application defect** in the Phase 2 file routes, described below. It is corrected, and every check in the table ran on the corrected code.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Full backend regression | `manage.py test` in eight isolated groups (180 modules) | **2,881/2,881 passed** on the final code, none skipped:<br>other-1 355, other-2 220, accounts-1 409, accounts-2 313, access-1 424, access-2 410, access-3 398, access-4 352.<br>The first run (below) is recorded with its failures. |
+| Corrected file routes | `apps.clearance.test_phase3_clearance`, `apps.finance.test_cash_payments`, `test_student_fees`, `test_expenses`, `test_revenue`, `apps.signatures.test_mt04_signatures` | **99/99 passed** in 849 s. With the correction disabled, the same modules failed **7 tests, each with `406 not_acceptable`**, one or more per file route. |
+| Full frontend unit suite | `npm test` | **398/398 passed** |
+| Lint, type check and build | `npm run lint`; `npm run build` (`tsc -b && vite build`) | Clean. The build passed with the existing large-chunk warning. |
+| Phase 3 browser cases | `node --test tests/browser/clearance-phase3-errors.test.mjs` | **11/11 passed** in 91 s. See *Phase 3 browser cases* below. Evidence is in `evidence/2026-12-10-phase3/browser/`. |
+| Full browser suite, serial | `npm run test:registration-ui` (35 files) | Two complete runs on the final code:<br>• **298/299** in 1,172 s;<br>• **296/299** in 1,309 s.<br>None were cancelled or skipped. The four failures do not overlap, so **every one of the 299 tests passed in at least one complete run**. Every file with a failure then passed alone. Every Phase 3 and finance case passed in both runs. |
+| Real stack, Phase 3 | `python scripts/verify_phase3_live.py docs/testing/evidence/2026-12-10-phase3/real-stack` | **1 test, ten phases passed** in 103 s, through the production build, Django and a disposable database. See *Real-stack phases* below. |
+| Real stack, Phase 2 | `python scripts/verify_fin0307_live.py` | **1 test, four phases passed** on the final code. The payment was reversed and corrected, the expense reversed and corrected, and revenue recorded. The SSG Advisor and Student phases changed no finance record, and every stored receipt is unchanged after the Student's previews, PDFs and prints. Phase 2 behaviour is preserved. |
+| Migration rehearsal, Phase 3 | `apps.clearance.test_phase3_migrations` (in the full run) | **2/2 passed.** See *Phase 3 migration tests* below. |
+| Migration rehearsal, Phase 2 | `python scripts/rehearse_fin0307_migrations.py` | **Passed** with the Phase 3 migrations present. `finance.0002` → `0007` in one step preserved three obligations (one settled at ₱0.00) and served every Phase 2 operation. The rollback was refused without change. |
+| Migration drift and system check | `makemigrations --check --dry-run`; `manage.py check` | No changes after `clearance.0006` and `signatures.0002`; no issues |
+| Schema DBML | `apps.academic.test_schema_reconciliation` with `CTUG_SCHEMA_DBML_OUT` | 2/2 passed. `docs/database/full_schema.dbml` §8 regenerated: 40 implemented tables, now including `clearance_requests` and `signature_signing_consents`. |
+| Provisioning parity | `apps.access_control.test_bootstrap_workspace` (in the full run) | Django and SQL provisioning reconcile identical canonical rows: 99 permissions and 112 bindings, unchanged from Phase 2. Phase 3 reuses canonical v2.7 codes and adds none. |
+| Concurrency | `Phase3ConcurrencyTests` and the Phase 2 concurrency tests (in the full run) | Simultaneous requests, decisions and automatic signing runs never duplicate. Payments, reversals and corrections post once. |
+| Security | Phase 3 HTTP tests; the real-stack refusals; static review | See *Security* below. |
+| npm audit | `npm audit --json`; `npm audit --omit=dev --json` | Zero advisories at every severity, 222 dependencies |
+| Python audit | `pip-audit --no-deps --disable-pip -r <pip freeze --all of the isolated runtime>`; `pip check` | Zero known vulnerabilities across 17 packages, with no skips; no broken requirements |
+| Whitespace | `git diff --check`; a trailing-whitespace and conflict-marker scan of the 113 untracked text files | Clean |
+
+**Phase 3 browser cases.** The 11 tests cover:
+
+- **My clearance:** Request clearance, Request again for one rejected requirement, the in-progress preview, archived periods, and the unsettled fee linking to My organizational fee and back.
+- **CL-03 documents (5, 9 and 16 long subjects):** see *Rendered documents* below.
+- **Consent, reviews and monitoring:** CL-04 consent; the CL-06 Subject queue with stale batch items; the CL-06/07 Departmental and Advisory queues and the Chairperson's final approval; reviews without decisions or without a saved signature; CL-08 monitoring.
+- **Appearances:** six appearances × 360, 768, 1024 and 1440 px, with AA contrast and no overflow.
+
+**Real-stack phases.** The ten phases, in order:
+
+1. **Treasurer:** consent given in My signature. A single valid full payment signed the Treasurer line as the processing Treasurer.
+2. **Treasurer:** the signed receipt OR-P3/0001 shows the stored signature on both copies (`Accept: image/png` 200).
+3. **Student:**
+   - consent signed the Student line at once;
+   - one Request clearance submitted five manual requirements;
+   - the in-progress preview shows two signatures and offers no PDF or print;
+   - refusals: another Student's clearance, document and request 404; no CSRF 403; monitoring, reviews and decisions 403.
+4. **Instructor:** MATH 101 rejected with remarks (Reject is disabled until remarks are entered); IT 101 approved; another signatory's request 404.
+5. **Student:** requested MATH 101 again; only that requirement was sent.
+6. **Instructor:** the second attempt approved in an explicit one-item batch.
+7. **Department Chairperson:** approved the automatic final request; the clearance is Cleared with that approval as its final sign-off. A repeated approval returns 409.
+8. **Student:** the completed document, with eight recorded signatures on both copies; the PDF on one Legal page within 3 mm margins; print on Legal.
+9. **School Admin:** monitoring with no images or actions. A decision returns 404; the Student's document returns 403.
+10. **My clearance switch off:** 503, and the view is hidden.
+
+The database checks confirm every outcome above. The read-only phases changed no clearance, signature, consent or finance record.
+
+**Phase 3 migration tests.** The two tests cover:
+
+- a fresh install, with the tables, keys and enforced constraints of `signatures.0002` and `clearance.0006`;
+- a populated upgrade of real Phase 1 and 2 records, through the Phase 3 services. Every rollback is refused while consent, request or approval evidence exists. The records are preserved.
+
+**Security.** These checks passed:
+
+- every route is classified and gated; POST without CSRF is 403;
+- another Student's clearance, document, signature image or request is 404;
+- wrong role contexts are refused;
+- School Admin monitoring has no decision route and returns no images;
+- file responses are `no-store`, `nosniff`, sandboxed and same-origin.
+
+No Phase 3 view is CSRF-exempt or overrides authentication. The clearance client uses no browser storage and no raw HTML.
+
+### First runs
+
+- **Full backend, first run:** 2,879/2,881 tests passed. The two failures were subtests of `apps.accounts.test_framework_admin` (`test_all_implemented_models_are_registered_and_visible`), one for `ClearanceRequest` and one for `SigningConsent`. They are corrected (see the defects table). Every group was then rerun on the final code: 2,881/2,881.
+- **Full browser suite:** both complete runs used the final code; see the table and *Browser timeouts*.
+
+### Browser timeouts
+
+Each failure timed out at the first wait of its test, before any action. In each case, an element that normally renders immediately never appeared:
+
+| Run | Test (file) | Waiting for |
+| --- | --- | --- |
+| 1 | bulk approval confirms the selected count… (`applicant-approval-errors`) | the applicant table |
+| 2 | hero and login entrances run once… (`appearance-layout-errors`) | the entrance animations to end (149 s in total) |
+| 2 | six appearances and four viewport widths… (`financial-management-errors`) | the "Semester position" heading |
+| 2 | another tab switches to Sign in required… (`logout-errors`) | the Sign out button |
+
+The same tests passed in the other run, and their files passed alone: `applicant-approval-errors` 18/18 three times, `appearance-layout-errors` 6/6, `financial-management-errors` 11/11 and `logout-errors` 8/8.
+
+The failing tests cover the public home page, registration review, the financial overview and sign-out.
+
+Phase 3's changes to shared frontend code are:
+
+- navigation and session wiring for its new views;
+- the `clearance.css` import, scoped to `.ctug-clearance`, its viewer and its print root, with global rules only in print. `receipt.css` came with Phase 2.
+
+The Vite log records no error at any of the four failures. The only module fetch error in both logs is deliberate: the test "a failed deferred route reports recovery…" forces it, and it passed.
+
+The machine had about 2.6 GB of 15.7 GB memory free, with the user's own browser open. Phase 2 recorded the same kind of stall under load. No test was changed to obtain these results.
+
+### Rendered documents (CL-03)
+
+Each check renders the preview and the print output, and parses the downloaded PDF's pages and images. Evidence for each case is in `evidence/2026-12-10-phase3/browser/`: `-download.pdf`, `-print.pdf`, `-print.png` and `-check.json`.
+
+| Subjects | Download PDF | Browser print | Checks |
+| --- | --- | --- | --- |
+| 5 | 1 Legal page (612 × 1008 pt) | 1 page | Sheet 911.7 px of 1,321.9 px capacity. Nine rows, five filled. |
+| 9 | 1 Legal page | 1 page | Nine rows, all filled |
+| 16, with long titles and names | 2 Legal pages | 2 pages | The page cut falls on a row boundary; no row or signatory block is split. |
+
+Every case also confirmed that:
+
+- the two copies are identical, from one record;
+- the geometry matches the specification: 8.5 pt Times New Roman, 4 mm padding, columns 13/50/22/15 %, white paper;
+- nothing is clipped, and the preview and print heights match;
+- every signature is drawn in both copies, with no stray ink outside the images;
+- the copies' ink matches within 3 % (observed within 1 %);
+- every page lies within the 3 mm margins;
+- print uses the named `@page clearance-legal` (Legal, 3 mm) and hides the dashboard.
+
+The real-stack PDF (2 subjects) is one Legal page with all 16 signature images drawn.
+
+Observations, not defects:
+
+- The downloaded PDF does not repeat the subject table header on page 2; browser print does.
+- Signature images overlay the printed names, as in the original form.
+
+### Defects found and corrected
+
+| Defect | Cause | Correction |
+| --- | --- | --- |
+| **Application (Phase 2, latent): file routes refused the browser.** Signature images on receipts and in the clearance document, and ledger evidence files, never loaded in the browser. Each route answered `406 not_acceptable`. The receipt and document then showed the printed name with a "could not be loaded" note. | The five file views inherit `renderer_classes = [JSONRenderer]` from `WorkspaceSessionAPI`. DRF's content negotiation therefore rejected the client's `Accept: image/png`, `image/jpeg` or `application/pdf` before the view ran. Backend tests sent no `Accept` header; the browser tests used simulated servers; and the Phase 2 real-stack check never signed a receipt or opened evidence. | `FileResponseNegotiation` (`apps/accounts/session_auth.py`) on the five file views ignores the `Accept` header. The file is returned as before, and errors keep the JSON body. Authorization, headers and bodies are unchanged. Tests now send the browser's `Accept` header on success and refusal. The real-stack check now signs its receipt and loads it through Transactions. |
+| **Application: Dark mode darkened the clearance paper.** The dashboard's table background and cell typography matched the paper's tables, giving contrast 1.65:1 and changed row heights. | `.dashboard-app table`, `th` and `td` rules are not scoped away from documents | `css/clearance.css` resets the paper's tables (transparent background; cells inherit the paper's type). Documented in COMPONENTS.md §8d. The receipt has no tables and is unaffected. |
+| **Application: new models missing from Django Superuser administration.** The first full run failed `apps.accounts.test_framework_admin` twice, once for `ClearanceRequest` and once for `SigningConsent`. Every implemented model must be registered and viewable there. | The Phase 3 models were added without admin registration. | Both are registered with the existing read-only `EvidenceAdmin`: no add, change, delete or actions, since decisions and consent happen only in the workflow. The sign-off admin now also shows the new evidence columns, read only. The framework admin tests pass 13/13. |
+| Test-side errors | Ambiguous locators, waits on badge text instead of the status sentence, a print-size string (`legal` vs `legal portrait`), `page.pdf()` called after screen media was restored, a requirement status named `Unsigned` instead of `Pending`, and `[role="dialog"]` used for a native `<dialog>` | Each corrected without weakening the assertion |
+
+### Limits and items for the owner
+
+- All checks used synthetic data on disposable databases. Applying `signatures.0002` and `clearance.0006` to `ctug_workspace`, provisioning, and enabling any switch are separate owner-authorized steps.
+- A Student's consent to automatic signing also needs `clearance.signatures.self.manage` on the Student role. That is an audited v2.7 binding change and an owner decision.
+- No mechanism transfers pending Class Adviser work when a section's adviser changes.
+- The evidence folder is 9.6 MB, mostly the downloaded PDFs (JPEG pages). Whether to commit it is the owner's choice.
+- Physical printer verification remains an INT-06 manual acceptance item.
+
+## WF-07 FIN-06 reversed receipt indicator, 9 December 2026
+
+**Result: PASS. Accepted by the owner on 9 December 2026, with the wording and placement below.** This closes the FIN-06 receipt-validity item left open by the consolidated Phase 2 regression. A reversed payment's receipt showed its reversal on screen only. Its printed and downloaded copies looked like a valid receipt. The change is frontend only, uncommitted, and default-off with FIN-06. No backend code, API, migration, permission or switch changed. The owner's `ctug_workspace` database was not used.
+
+**Change.**
+- `ReceiptDocument` now takes the server's existing validity answer (`validity.reversal`), which both the Treasurer route and the Student's own-receipt route already return. For a reversed receipt, each copy (Treasurer's and Owner's) carries a REVERSED mark. The mark shows the reversal reference, its date and time (Asia/Manila) and "Not valid for the current settlement".
+- `ReceiptViewer` passes the validity answer to both renderings. One is the on-screen preview. The other is the printable copy that Print and Download PDF use.
+- The mark sits in the empty space left of the signature block, so no field moves and each copy keeps its height. The PDF page scale and the one-page print are therefore unchanged.
+  - A first placement under the header added 74 px to each copy. The PDF image then became taller than the page box and would have been scaled to 91%. It was moved before verification.
+- The mark is a plain box in the receipt's existing red (#cc0000, 5.9:1 on white) with a 2 px solid border, no rotation and no transparency. These are the only properties the in-browser PDF painter reproduces.
+- Nothing stored changes: the receipt snapshot, the typed receipt number, the content and signature digests, and the payment and reversal records stay as they were. A valid receipt renders exactly as before, with no mark.
+- The mark records a bookkeeping reversal only. It does not say that cash was refunded.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Shared receipt check (new) | `tests/browser/receiptValidity.mjs`, used by the three files below | For each receipt opened, the check runs on three renderings. **Preview and printable copy:** both copies show the stored receipt number. A reversed receipt has exactly one mark per copy, with its text, reference, red colour, solid border, no transform and full opacity. A valid receipt has none. **Download PDF:** the file is opened, its JPEG is decoded in the page, and strong-red pixels are counted inside each mark and everywhere else. **Print:** under print media only the receipt is shown, the marks are displayed, and a screenshot of the printed receipt is counted the same way. |
+| FIN-04 to FIN-07 browser cases | `node --test tests/browser/finance-ledgers-errors.test.mjs` | **6/6 passed.** **Treasurer:** the corrected receipt OR-2026/0002 is valid and unmarked. The reversed OR-2026/0001 is marked on both copies in the preview, the print and the PDF, and its fields are unchanged (₱300.00, Partial). Previewing, downloading and printing sent no write. **Student:** the same results for their own receipts, using only the owner GET routes. **Geometry:** reversed and valid receipts measure the same: copies 442 px, PDF image 1860 × 2763, print 620 × 917. **Appearances:** in six appearances at four widths, with the reversed receipt open, the mark is present and red, nothing is clipped or overflows, and every text passes 4.5:1. |
+| FIN-03 browser cases | `node --test tests/browser/cash-payments-errors.test.mjs` | **7/7 passed.** Valid receipts, unsigned and signed (with the signature image), show no mark. Their PDF and print have no red outside the receipt number and the signature. |
+| Other finance browser files | `node --test --test-concurrency=1` over the two files above plus `financial-management`, `semester-fees` and `student-dashboard-boundary` | **40/40 passed** in 183 s |
+| Real stack, FIN-03 to FIN-07 | `scripts/verify_fin0307_live.py <evidence directory>` through the disposable runner | **1 test, four phases passed** (production build, real sign-in, Django, disposable MySQL 8.4.13). **Treasurer:** OR-LIVE/0002 is valid and unmarked. The reversed OR-LIVE/0001 is marked on both copies in the preview, the print and the PDF. Its snapshot is shown unchanged (₱300.00, Paid), with the same geometry as the valid receipt. **Student:** their own reversed OR-LIVE/0001 is marked and their own valid OR-LIVE/0002 is not, with the same geometry. The existing ownership and refusal checks still pass. **Database:** the original receipt keeps OR-LIVE/0001 and ₱300.00, and its digest verifies. The obligation has two receipts: the reversal, previews, PDFs and prints issued none. Every stored receipt (number, snapshot, content and signature digests, issue time) is identical before and after the SSG Advisor and Student phases. |
+| Finance backend | `manage.py test` on the seven `apps.finance` test modules (cash payments, corrections, student fees, expenses, revenue, financial operations, semester fees) | **142/142 passed** in 512 s. These include the existing check that a reversal keeps the receipt's content, digest and number, and reports it as reversed. |
+| Frontend unit suite | `npm test` | **388/388 passed** |
+| Lint, type check and build | `npm run lint`; `npm run build` | Clean; passed with the existing large-chunk warning |
+| System check and whitespace | `manage.py check`; `git diff --check`, plus a trailing-space scan of the changed untracked files | Clean |
+
+**Measured ink.** The real stack gave the same figures for the Treasurer and the Student:
+- **PDF (3×):** the word REVERSED is 6,627 red pixels on each copy. The whole marks are 28,022 and 27,330. There are 0 red pixels outside the receipt number and the marks.
+- **Print (1×):** 730 red pixels per word, 2,725 and 2,518 per mark, 0 outside.
+- **Valid receipts:** no mark and 0 red pixels outside the receipt number.
+
+**Evidence** in `docs/testing/evidence/2026-12-09-fin06-reversed-receipt/`, from the real-stack run:
+- `live-student-reversed-download.pdf`: the Student's downloaded PDF.
+- `live-student-reversed-print.pdf` and `live-student-valid-print.pdf`: Chromium's print output, reversed and valid.
+- `live-treasurer-reversed-print.png`: the printed receipt under print media.
+- `fin06-student-reversed-receipt.jpg`: the on-screen preview.
+- `live-*-ink.json`: the four pixel counts.
+
+### Limits and items for the owner
+
+- Copies printed or downloaded before this change carry no mark and cannot be recalled. Every copy printed or downloaded from now on carries it.
+- The PDF is still an image of the receipt, as in the original design, so the mark's text cannot be selected there. Browser print keeps selectable text.
+- Printing was verified with Chromium's print-media emulation and Chromium's PDF printer, not with a physical printer or other browsers' print dialogs. The owner recorded physical printer verification as an INT-06 manual acceptance item ([plan §12](../wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#12-final-acceptance-checklist)).
+- The mark's wording ("REVERSED", the reference, date and time, "Not valid for the current settlement") reuses the on-screen notice. The owner accepted it on 9 December 2026.
+
+## WF-07 Phase 2 consolidated regression, 9 December 2026
+
+**Result: PASS.** FIN-01 to FIN-07 and the existing Phase 1 functionality passed the consolidated regression that the owner's testing schedule of 8 December 2026 deferred to this point. Every backend and real-stack check used disposable MySQL 8.4.13 instances, each with its own data directory, port, generated credential and `test_ctug_registration_*` or `finrun_*` schema. The owner's `ctug_workspace` database, settings, credentials, encryption keys and signature evidence were not used, no migration was applied outside those instances, and no feature was activated. All Phase 2 work remains uncommitted and default-off.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Full backend regression | `manage.py test` in eight isolated groups (178 modules) | **2,856/2,856 passed**, none skipped: other-1 332, other-2 218, accounts-1 409, accounts-2 313, access-1 424, access-2 410, access-3 398, access-4 352 |
+| Full frontend unit suite | `npm test` | **388/388 passed** |
+| Lint, type check and build | `npm run lint`; `npm run build` (`tsc -b && vite build`) | Clean; passed with the existing large-chunk warning |
+| New FIN-04 to FIN-07 browser cases | `node --test tests/browser/finance-ledgers-errors.test.mjs` | **6/6 passed**. Payment reversal (reason required, one confirmed POST with a key), then the corrected payment naming the reversal with an empty, manually typed receipt number; a lost reversal answer retried with the same key and recorded once; an expense recorded, reversed from its details and corrected, and other revenue recorded; the SSG Advisor's redacted summaries with no names, ID numbers, receipt numbers, reasons, descriptions or actions; the Student's own fee with the reversed payment listed and not counted and only the owner routes requested; six appearances × four widths on Transactions → Organizational fees, Expenses and My organizational fee (72 measurements, AA contrast, no overflow). |
+| Full browser suite, serial | `npm run test:registration-ui` (34 files) | **288/288 passed** in 959 s, none failed, cancelled or skipped. The first run (below) is recorded with its failures. |
+| Real stack, Phase 2 | `python scripts/verify_fin0307_live.py docs/testing/evidence/2026-12-09-phase2/real-stack` | **1 test, four phases passed** through the production build, Django and a disposable database. Treasurer: ₱300.00 payment with receipt OR-LIVE/0001, reversed with its reason and corrected by ₱200.00 with OR-LIVE/0002, the reversed receipt kept and marked; ₱500.00 expense reversed and corrected by ₱450.00; ₱1,000.00 revenue; overview ₱200.00 collected, ₱450.00 expenses, ₱1,000.00 revenue, ₱750.00 net inflow. Database: attribution to FIN-T1 and the Treasurer role, links, receipt snapshots unchanged, one audit row per write. SSG Advisor: redacted summaries only; Treasurer ledgers and well-formed writes refused with 403. Student: own fee ₱300.00, paid ₱200.00, balance ₱100.00, own receipt as PDF; another student's receipt 404; staff ledger and well-formed staff writes 403; POST to the own record 405. FIN-07 switch off: 503 and the view hidden. The SSG Advisor and Student phases changed no finance record. Six screenshots are in [`evidence/2026-12-09-phase2/real-stack`](evidence/2026-12-09-phase2/real-stack/). |
+| Real stack, FIN-01 and FIN-02 | covered by the Phase 1 record of 8 December 2026 | Not re-run; the full backend and browser suites cover both. |
+| Migration rehearsal | `python scripts/rehearse_fin0307_migrations.py` | **Passed.** A database populated through the real onboarding service was returned to `finance.0002` (no Phase 2 table) with three obligations, one set to an approved ₱0.00 snapshot. `0003` to `0007` were then applied in one step: every 0002 column of every obligation was preserved, the ₱0.00 obligation settled without a payment, and collection settings, payments, a reversal and correction, an expense, revenue and the Student view worked on the upgraded schema. The rollback to 0002 was then refused before any change, with schema, rows, receipt digests and the reversal intact. Each migration's own populated-upgrade and rollback-guard test also passed in the full backend run. |
+| Migration drift and system check | `makemigrations --check --dry-run`; `manage.py check` | No changes after `finance.0007`; no issues |
+| Provisioning parity | `apps.access_control.test_bootstrap_workspace` (in the full run) | Django and SQL provisioning reconcile identical canonical rows: 99 permissions and 112 bindings. Phase 2 reuses canonical v2.7 codes and adds none. |
+| Concurrency and security | the Phase 2 test modules in the full run; static review | Concurrent payments, reversals and corrections post once; CSRF, Explicit Deny, role context and switches are enforced on every route. No finance view is CSRF-exempt or anonymous; file responses are `no-store` and `nosniff`; evidence is stored in the database and has no public URL. Input format is checked before authorization, but authorization precedes any record lookup, so a refused request reveals nothing about existing records. |
+| npm audit | `npm audit --json`; `npm audit --omit=dev --json` | Zero advisories at every severity, 222 dependencies |
+| Python audit | `pip-audit --no-deps --disable-pip -r <pip freeze --all of the isolated runtime>`; `pip check` | Zero known vulnerabilities across 17 packages; no broken requirements |
+| Whitespace | `git diff --check` | Clean |
+
+### Defects found and corrected
+
+No application defect was found. Each failure below was in test code, and each correction keeps the original assertion.
+
+| Failure | Cause | Correction |
+| --- | --- | --- |
+| FIN-03 receipt sweep (first execution; it had been deferred): the dialog-fit check failed at one width, a different combination on each run (system solid 360 px, then dark glass 360 px). | Measured mid-transition just after resizing from 1440 to 360 px: the receipt's content was briefly 636 px wide inside its 342 px box; 600 ms later it was 342 px and the dialog's right edge (352 px) was always inside the 360 px viewport. | The sweep now waits for running CSS transitions and two animation frames before measuring. Passed three consecutive runs. |
+| New FIN-04 to FIN-07 sweep: "Expenses" measured 1.09:1 in Light, solid, 360 px. | Measured mid-transition: Chromium reports the tab's intermediate background as `oklab(...)`, which the contrast probe does not parse. Settled, the background is white and every text passes. | The same settle wait before measuring. |
+| New browser case, expense confirmation pattern | The pattern assumed description before amount. | Pattern follows the screen order. |
+| Real-stack script (four test-side errors on early runs) | A table name, an audit check that also counted the fixture's own setup rows, an expected total that left out the extra synthetic payment added for the ownership check, and refused writes sent with empty bodies (answered 400 by input checks instead of reaching authorization). | Corrected; refused writes are now well-formed, so 403 is the authorization decision itself. |
+
+**First full browser run.** It ran while the full backend suite and the real-stack check were using the same machine: 285/288 in 4,607 s. Three tests failed:
+- the FIN-03 receipt sweep above;
+- two `student-onboarding-errors` appearance tests, which timed out waiting for a heading after one test stalled for 59 minutes.
+
+The onboarding file then passed 12/12 alone in 8 s, unchanged. The suite run on the quiet machine is the one in the table.
+
+### Limits and items for the owner
+
+- The rehearsal used synthetic data. A copy of the owner's database was not used, by instruction. Applying `finance.0003` to `0007` to `ctug_workspace`, and activating any switch, remain owner-approved steps.
+- The receipt's print and PDF output had no "REVERSED" mark; the reversal was shown on screen only. Resolved the same day: see [WF-07 FIN-06 reversed receipt indicator](#wf-07-fin-06-reversed-receipt-indicator-9-december-2026).
+- These owner decisions are still open:
+  - the expense category list, evidence requirements and amount bounds;
+  - free-text revenue sources;
+  - the reversal reason policy (required, up to 500 characters, no minimum or fixed list);
+  - the SSG Advisor's redacted field set;
+  - how the collection-setting permission is coupled;
+  - FIN-07's payment guidance, which names no office, schedule or deadline.
+- The *Open My clearance* link appears only once Phase 3 makes My clearance live.
+- **Correction, 10 December 2026.** Against the real backend, signed-receipt signature images and expense and revenue evidence files did not load: their routes answered `406` to the browser's `Accept` header. This regression covered them only with simulated servers, and its real-stack check signed no receipt. The routes are corrected and verified in the [Phase 3 consolidated regression](#wf-06-phase-3-consolidated-regression-10-december-2026).
+
+## WF-07 FIN-07 implementation checks, 9 December 2026
+
+**Status: Implementation complete — verification pending.** FIN-07 covers My organizational fee: a Student's own fee, payments and receipts for every semester, read only, in the selected Student context. It is uncommitted and default-off (`WORKSPACE_FINANCE_STUDENT_FEES_ENABLED`, which also needs the payments switch). Essential checks only; every backend check used a disposable MySQL 8.4.13 instance and synthetic accounts. The owner's `ctug_workspace` database, settings, credentials and keys were not used, and no feature was activated. FIN-07 adds no migration.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Migration drift and system check | `makemigrations --check --dry-run`; `manage.py check` | No changes after `finance.0007`; no issues |
+| `test_student_fees`, first run | `manage.py test apps.finance.test_student_fees` | 8 of 10 passed. One failure and one class-setup error, both in the test code; corrected below. |
+| `test_student_fees` re-run | the same label | **10/10 passed** |
+| Focused backend tests | `manage.py test apps.finance.test_student_fees apps.finance.test_cash_payments apps.finance.test_corrections apps.finance.test_financial_operations apps.finance.test_expenses apps.finance.test_revenue config.test_dev_features apps.academic.test_student_dashboard_boundary` | **143/143 passed** in 408 s: `test_student_fees` 10, `test_cash_payments` 28, `test_corrections` 20, `test_financial_operations` 32, `test_expenses` 15, `test_revenue` 13, `test_dev_features` 13, `test_student_dashboard_boundary` 12 |
+| Type check and lint | `tsc -p tsconfig.app.json --noEmit`; `npm run lint` | Clean; clean after one correction (below) |
+| Build | `npm run build` | Passed with the existing large-chunk warning |
+| Affected frontend unit files | `node --test tests/student-fees.test.mjs tests/session.test.mjs tests/cash-payments.test.mjs tests/corrections.test.mjs` | **39/39 passed.** The new `student-fees.test.mjs` (5) covers the switch, every period with its history, a reversed payment listed and not counted, the replacement naming the payment it replaces, a zero fee settled without a payment, refusal of staff fields, inconsistent figures, a duplicate semester and any viewer other than the owner, the owner receipt and signature routes, and navigation. `session.test.mjs` adds the rule that `my_fees` and `my_receipts` arrive together or not at all. |
+| Full frontend unit suite | `npm test` | **388/388 passed** |
+| FIN-03 browser fixtures | `node --test --test-concurrency=1 --test-skip-pattern="six appearances" tests/browser/cash-payments-errors.test.mjs` | **6/6 passed** after the fixtures gained the FIN-06 payment and receipt fields (`obligation_id`, `reversal`, `corrects`, receipt validity, `valid_count`). The six-appearance case runs in the consolidated regression. |
+| Whitespace | `git diff --check`; trailing-space search of the new FIN-07 files | Clean; clean |
+
+`test_student_fees` covers:
+- a Student sees only their own obligations, payments and receipts, and another account's receipt or signature answers 404
+- a reversed payment is listed with its reversal reference and is not counted
+- every period (Active, Closed, Archived) is shown, without an onboarding requirement
+- the three routes are classified as historical for the Student dashboard boundary
+- a constant number of queries
+- selected-context and Explicit Deny checks for each code, and the switches
+- the capability hints
+- nothing is written
+- HTTP: 200 with `no-store`, 400 on a query string, 405 on a CSRF-valid POST, receipt and signature headers, 404 for another Student's receipt, the session hints, 403 `student_context_required` from a Treasurer context, unauthenticated requests refused, and 503 with the switch off
+- readiness
+
+### Defects found and corrected
+
+| Defect | Correction |
+| --- | --- |
+| The readiness test class built its synthetic world without the FIN-07 settings, so the period lookup failed in class setup. | The class now uses the same `override_settings` as the other FIN-07 classes. |
+| The HTTP test sent a POST without a CSRF token and received 403, not the 405 it checks. | It now uses the shared CSRF-valid `post()` helper, so the 405 is the method refusal itself. |
+| `ReceiptViewer.tsx` exported the receipt sources beside the component (lint `react-refresh/only-export-components`). | The sources moved to `receiptSources.ts`. |
+| The test imported `client_for` from the wrong test module. | The import names `apps.clearance.test_departmental_appointments`. |
+
+No unresolved defect was found. Deferred to the consolidated Phase 2 regression and not claimed: the full backend and browser suites, the FIN-04 to FIN-07 browser cases, real-stack verification, the populated migration rehearsal and the security and dependency audits.
+
+## WF-07 FIN-06 implementation checks, 9 December 2026
+
+**Status: Implementation complete — verification pending.** FIN-06 covers reversals of payments, expenses and other revenue, corrected entries, validity and correction history in every list and detail, and the SSG Advisor's redacted transaction summaries. It is uncommitted and default-off (`WORKSPACE_FINANCE_CORRECTIONS_ENABLED`). Essential checks only; every backend check used a disposable MySQL 8.4.13 instance and synthetic accounts. The owner's `ctug_workspace` database, settings, credentials and keys were not used, and no feature was activated.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Migration drift and system check | `makemigrations --check --dry-run`; `manage.py check` | No changes after `finance.0007`; no issues |
+| Focused backend tests, first run | `manage.py test apps.finance.test_corrections apps.finance.test_cash_payments apps.finance.test_financial_operations apps.finance.test_expenses apps.finance.test_revenue config.test_dev_features apps.academic.test_student_dashboard_boundary` | 132/133. One test-side failure, corrected below. |
+| `test_corrections` re-run | `manage.py test apps.finance.test_corrections` | **20/20 passed** |
+| Focused backend tests, final run | the same seven labels, after the frontend and payload changes | **133/133 passed**: `test_corrections` 20, `test_cash_payments` 28, `test_financial_operations` 32, `test_expenses` 15, `test_revenue` 13, `test_dev_features` 13, `test_student_dashboard_boundary` 12. The run also named a nonexistent label, `apps.access_control.test_activation_readiness`, which gave one import error and ran no test; FIN-06 readiness is covered inside `test_corrections`. |
+| Schema document | `apps.academic.test_schema_reconciliation` with `CTUG_SCHEMA_DBML_OUT` | 2/2. The three reversal tables, the three `corrects_reversal_id` columns and 17 references were added to [`full_schema.dbml`](../database/full_schema.dbml); all 13 finance tables match the generated schema. |
+| Type check and lint | `tsc -p tsconfig.app.json --noEmit`; `npm run lint` | Clean; clean |
+| Build | `npm run build` | Passed with the existing large-chunk warning |
+| Affected frontend unit files | `node --test tests/corrections.test.mjs tests/cash-payments.test.mjs tests/expenses.test.mjs tests/revenue.test.mjs tests/session.test.mjs` | **48/48 passed** after one fixture correction (below). The new `corrections.test.mjs` (7) covers the switch, reversed rows accepted in every build, refusal of malformed validity, reversals and correction links, the reversal request sent once and never retried, outcome-unknown answers, local reason checks, a corrected entry and its link, the Advisor's redacted fields only, and navigation. |
+| Full frontend unit suite | `npm test` | **382/382 passed** |
+| Whitespace | `git diff --check` | Clean |
+
+`test_corrections` covers the owner's example (₱300 payment, −₱300 reversal, ₱200 corrected payment, valid collection ₱200), the receipt snapshot kept and reported as reversed, and attribution to the reversing Treasurer. It also covers resettlement to Partial or Unpaid, one reversal per entry, one replacement per reversal, and retries and reused keys. Other cases: period states (Closed allowed, Archived refused; Deactivated is not tested separately), permissions, Deny and context, valid-only totals and Overview reversals, and the Advisor's redacted summaries. It ends with HTTP and CSRF, concurrent reversals and corrections, the migration with its rollback guard, and readiness.
+
+### Defects found and corrected
+
+| Defect | Correction |
+| --- | --- |
+| The migration test compared a database row list with `[(0,)]`; the helper returns tuples. | The expected value is now `((0,),)`; the assertion is equally strict. |
+| `MonitorTransactionsPanel` returned a row object where the table expects a numeric key (type check). | The key is the row's position in the page. |
+| A FIN-03 frontend fixture lacked `valid_count`, which the Transactions response now always includes. | Added to the fixture; the parser still requires the field. |
+
+No unresolved defect was found. Deferred to the consolidated Phase 2 regression and not claimed: the full backend and browser suites, a FIN-06 browser case, real-stack verification, the populated migration rehearsal and the security and dependency audits.
+
+## WF-07 FIN-05 implementation checks, 8 December 2026
+
+**Status: Implementation complete — verification pending.** FIN-05 covers other revenue and Transactions → Revenue. It is uncommitted and default-off (`WORKSPACE_FINANCE_REVENUE_ENABLED`). Essential checks only; every backend check used a disposable MySQL 8.4.13 instance and synthetic accounts. The owner's `ctug_workspace` database, settings, credentials and keys were not used, and no feature was activated.
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Migration drift and system check | `makemigrations --check --dry-run`; `manage.py check` | No changes; no issues |
+| Focused backend tests | `manage.py test apps.finance.test_revenue apps.finance.test_expenses apps.finance.test_financial_operations config.test_dev_features apps.academic.test_student_dashboard_boundary` | **85/85 passed** (the new `test_revenue` 13; the FIN-04 set 72 unchanged). `test_revenue` covers attribution to the actual Treasurer and role, no effect on obligations, payments or receipts, retries and reused keys, invalid sources, descriptions, amounts, dates and evidence, period states, `finance.funds.record` with and without evidence, Deny, the switches, ledger reads and private evidence, search by source and recorder, date filters, Overview other revenue and net cash inflow (₱300.00 collected + ₱3,150.75 revenue − ₱500.00 expenses = ₱2,950.75), fee position unchanged by revenue, a verified zero, HTTP and CSRF, unknown fields such as `category`, `obligation_id` and `student_id` refused, session hints, concurrency, the migration and readiness. |
+| Type check, lint and build | `npm run build` (`tsc -b && vite build`); `npm run lint` | Clean; build passed with the existing large-chunk warning |
+| Affected frontend unit files | `node --test tests/revenue.test.mjs tests/expenses.test.mjs tests/session.test.mjs tests/cash-payments.test.mjs tests/financial-operations.test.mjs tests/dashboard-navigation.test.mjs` | **67/67 passed.** The new `revenue.test.mjs` (7) covers the switch, the Overview guards (revenue and net inflow are accepted only in a build that can show every source), the record request, local refusal, outcome-unknown responses, strict list and detail parsing (a category or a fee reference is refused), evidence in a revenue-only build, form checks and navigation. |
+
+Two FIN-03/FIN-04 source-pattern assertions on navigation were updated to the three-ledger condition; their intent is unchanged. No defect was found. Deferred to the consolidated Phase 2 regression and not claimed: the full suites, a FIN-05 browser case, real-stack verification, the populated migration rehearsal and the security and dependency audits.
+
+## WF-07 FIN-04 implementation checks, 8 December 2026
+
+**Status: Implementation complete — verification pending.** FIN-04 covers expenses, private supporting evidence and Transactions → Expenses. It is uncommitted and default-off (`WORKSPACE_FINANCE_EXPENSES_ENABLED`). Under the amended schedule it received essential checks only; the consolidated Phase 2 regression runs after FIN-07. Every backend check used a disposable MySQL 8.4.13 instance and a `test_ctug_registration_*` schema. The owner's `ctug_workspace` database, settings, credentials and keys were not used, and no feature was activated.
+
+### Essential checks executed
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Focused backend tests, first run | `manage.py test apps.finance.test_expenses apps.finance.test_cash_payments apps.finance.test_financial_operations config.test_dev_features apps.academic.test_student_dashboard_boundary` | 96/100. `test_cash_payments` (28) passed unchanged. Four failures, corrected below. |
+| Focused backend tests, re-run | the same labels without `test_cash_payments` | **72/72 passed**: `test_expenses` 15, `test_financial_operations` 32, `test_dev_features` 13, `test_student_dashboard_boundary` 12. `test_expenses` covers evidence validation by content (PNG CRC and trailing data, JPEG structure, PDF header and end marker, PDF active content including hex-escaped names and compressed streams, size and dimension limits), attribution to the actual Treasurer and server-resolved role, retries and reused keys, invalid amounts, categories, descriptions and dates, period states (Draft refused, Active, Deactivated and Closed allowed, Archived refused), permissions and Deny, search, category and date filters, totals in the Overview, a query count that does not grow with rows and never loads evidence bytes, HTTP and CSRF, a near-2 MB upload, download headers (attachment, `nosniff`, sandbox CSP, `no-store`), concurrent recording, the migration and readiness. |
+| Migration drift and system check | `makemigrations --check --dry-run`; `manage.py check` | No changes; no issues |
+| Type check and lint | `tsc -p tsconfig.app.json --noEmit`; `npm run lint` | Clean; clean |
+| Build | `npm run build` | Passed with the existing large-chunk warning |
+| Affected frontend unit files | `node --test tests/expenses.test.mjs tests/session.test.mjs tests/cash-payments.test.mjs tests/financial-operations.test.mjs`; `node --test tests/dashboard-navigation.test.mjs` | 42/42; 17/17. The new `expenses.test.mjs` (8) covers the parsers, local validation, server reason mapping, evidence preparation limits, the switch and navigation. |
+
+### Defects found and corrected
+
+| Defect | Correction |
+| --- | --- |
+| An HTTP test asserted that the list payload had no `content` key by substring, which also matched `content_type`. | The test now compares the exact evidence key set and checks the evidence bytes are absent. |
+| The query-bound test used a fixed ceiling of 40 queries; the authorization checks alone use more. | The test now requires the same query count for 3 and 30 rows and that no evidence bytes are read. |
+| The route classification test did not yet list the four FIN-04 routes. | Added; each is classified STAFF. |
+| The development-switch registry could not find `VITE_WORKSPACE_FINANCE_EXPENSES_ENABLED` in the frontend. | Added `FINANCE_EXPENSES_ENABLED` to `financialOperationsConfig.ts`. |
+
+No unresolved defect was found. Deferred to the consolidated Phase 2 regression and not claimed: the full backend, frontend and browser suites, a FIN-04 browser case, real-stack verification, the populated migration rehearsal and the security and dependency audits.
+
+## WF-07 FIN-03 implementation checks and testing schedule, 8 December 2026
+
+**Status: Implementation complete — verification pending.** FIN-03 covers cash payments, automatic receipts and Transactions → Organizational fees. It is implemented on `ronald` at `b69d99f`, uncommitted and default-off. On 8 December 2026 the owner amended the testing schedule. Complete regression and integrated acceptance testing will run once, after all seven Phase 2 tasks, covering FIN-01 to FIN-07 and existing Phase 1 functionality. Until then each task receives only essential implementation checks: syntax, type checking, migration consistency and focused financial integrity tests. FIN-03 is therefore not marked complete, and Phase 2 remains 2/7 verified. Every backend check used a disposable MySQL 8.4.13 instance and a `test_ctug_registration_*` schema. The owner's `ctug_workspace` database, settings, credentials and keys were not used, and nothing was migrated, provisioned or seeded against them. No feature was activated in a local, LAN or production environment.
+
+### Regression in progress when the amendment arrived
+
+None was running. A process check found no Django, test-runner or browser test process; the last run had finished at 17:21. Its logs and earlier evidence are preserved in the run folder and in `docs/testing/evidence/`. The last FIN-01/02-scope backend run (86 tests) had one failure: the development-switch registry could not find `VITE_WORKSPACE_FINANCE_PAYMENTS_ENABLED` in the frontend. The switch was added, and the test passed in the focused run below.
+
+### Essential checks executed
+
+| Check | Command | Result |
+| --- | --- | --- |
+| FIN-03 backend tests | `python manage.py test apps.finance.test_cash_payments --settings=config.test_settings` | 28/28. Covers the ₱300 partial-then-final example, exact amount in words, multiple Treasurers, retries and reused keys, case-insensitive duplicate receipt numbers, overpayment and stale balance, and period states. Scheduled is refused; Deactivated and Closed are collectible; Archived is refused. Also covers the zero fee with no payment or receipt fabricated, permissions and Deny, receipt reads, tampered evidence, append-only rows, and per-receipt signing with version history. It then covers ledger integration (overview, students, history, transactions), the switch off, CL-04 settlement evidence, HTTP and CSRF, concurrency (two Treasurers, identical retries, one receipt number across students), the migration rollback guard and readiness. |
+| Focused finance and switch tests | `apps.finance.test_cash_payments apps.finance.test_financial_operations config.test_dev_features` | 73/73 passed. The run label also named a nonexistent module, `apps.access_control.test_activation_readiness`, which produced one import error and no test; FIN-03 readiness is covered inside `test_cash_payments`. The earlier development-switch failure passed. |
+| Migration drift and system check | `makemigrations --check --dry-run`; `manage.py check` | No changes; no issues |
+| Schema document | `apps.academic.test_schema_reconciliation` with `CTUG_SCHEMA_DBML_OUT` | 2/2. The generated `finance_fee_payments` and `finance_fee_receipts` tables and eight references were added to [`full_schema.dbml`](../database/full_schema.dbml). |
+| Type check and lint | `tsc -p tsconfig.app.json --noEmit`; `npm run lint` | Clean; clean |
+| Build | `npm run build` (`tsc -b && vite build`) | Passed with the existing large-chunk warning |
+| Affected frontend unit files | `node --test tests/cash-payments.test.mjs tests/financial-operations.test.mjs tests/session.test.mjs tests/dashboard-navigation.test.mjs tests/semester-fees.test.mjs` | 57/57. The new `cash-payments.test.mjs` (13) covers the parsers, local refusal, the receipt field never prefilled, the PDF writer's page size, margin, aspect and cross-reference table, the signature-ink filter, receipt text and navigation. |
+| FIN-03 browser test, synthetic API | `node --test --test-concurrency=1 --test-skip-pattern="six appearances" tests/browser/cash-payments-errors.test.mjs` | 6/6 functional cases. They cover the record flow with one confirmed POST, a lost response retried with the same key and recorded once, and a used receipt number. They check overpayment and malformed numbers locally, a signed receipt with a long name, and history, Transactions and the daily chart. |
+| Whitespace | `git diff --check` | Clean |
+
+The browser test downloaded the receipt PDF and printed the receipt with `page.pdf` under print media. The downloaded file is PDF 1.4 with one 612.283 × 935.433 pt (216 × 330 mm) page, holding a 1860 px wide JPEG placed inside the 8 mm margin. Its image was extracted and inspected. It shows both copies, the cut line, the red receipt number, the MM/DD/YY date, `₱ 300.00`, the italic status and the right-aligned signature block, with the signature in the original red ink. The 90-character name wraps without clipping. In the print output only the receipt is visible: the dashboard and the viewer are hidden, the papers lose their border, and the text stays selectable. Neither the download nor printing sent another payment request.
+
+Output (synthetic data): [downloaded PDF](evidence/2026-12-08-fin03/fin03-receipt-download.pdf) · [signed receipt with a long name](evidence/2026-12-08-fin03/fin03-receipt-signed-long-name.pdf) · [print output](evidence/2026-12-08-fin03/fin03-receipt-print.pdf)
+
+### Defects found and corrected
+
+| Defect | Correction |
+| --- | --- |
+| The development-switch registry test failed: `VITE_WORKSPACE_FINANCE_PAYMENTS_ENABLED` was not yet in the frontend. | Added `FINANCE_PAYMENTS_ENABLED` to `financialOperationsConfig.ts`; the test passed. |
+| The client accepted the amount `100001` (six digits match the amount pattern) and would have sent it; the server refuses it. | The client now also requires 0 < amount ≤ 100000.00 before any request. A unit assertion covers it. |
+| No payment test exercised a Deactivated semester. | `test_period_states` now records a payment in a Deactivated semester, reactivates it, records again after closing, and is refused after archiving. |
+
+No unresolved defect was found.
+
+### Deferred to the consolidated Phase 2 regression (not executed)
+
+These were not run for FIN-03 and are not claimed as passed:
+
+* the full backend regression (eight isolated groups);
+* the full frontend unit suite (`npm test`);
+* the full serial browser suite (`npm run test:registration-ui`), including the written FIN-03 case for six appearances × four widths (`six appearances and four widths: the receipt paper stays white…`);
+* real React, Django and MySQL verification of FIN-03 (no FIN-03 real-stack script exists yet);
+* the complete migration rehearsal of `finance.0004` against a populated database copy;
+* the comprehensive security verification;
+* the final npm and Python dependency audits (FIN-03 added no dependency).
+
+## WF-07 FIN-01 and FIN-02, 8 December 2026
+
+FIN-01 (Overview and collection settings) and FIN-02 (Enrolled students and fee obligations) were verified on `ronald` at `b69d99f`, with the Phase 1 work in the worktree. Every backend check used a disposable MySQL 8.4.13 instance. The test runner started each one on its own port and data directory, with a generated credential and a `test_ctug_registration_*` schema. The owner's `ctug_workspace` database, settings, credentials and keys were not used, and no migration, provisioning or seed ran against them. `WORKSPACE_FINANCIAL_OVERVIEW_ENABLED`, `WORKSPACE_FINANCE_ENROLLED_STUDENTS_ENABLED` and the matching `VITE_` switches stay off by default. They were on only inside isolated tests and the temporary preview build. Phase 2 is 2/7 and overall progress is 5/22 (22.73%). FIN-03 has not started.
+
+### Commands and results
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Finance and admin suites | `python manage.py test apps.finance.test_financial_operations apps.finance.test_semester_fees apps.accounts.test_framework_admin --settings=config.test_settings` | 69/69 in 179.8 s. Rerun after the search correction below. |
+| Full backend regression | `manage.py test` in eight isolated groups | 2,770 tests: other-1 253, other-2 211, accounts-1 409, accounts-2 313, access-1 424, access-2 410, access-3 398, access-4 352. The first run failed one admin test; see the defects table. The rerun passed 313/313. |
+| Development switches and local activation | `config.test_dev_features`, `config.test_mt03_mt04_local_activation` | 17/17 |
+| Migration drift and system check | `makemigrations --check --dry-run`, `manage.py check` | No changes; no issues |
+| Schema document | `apps.academic.test_schema_reconciliation` with `CTUG_SCHEMA_DBML_OUT` | Generated finance tables and references match [`full_schema.dbml`](../database/full_schema.dbml) |
+| Frontend unit | `npm test` | 343/343, including 10 in `financial-operations.test.mjs` |
+| Lint and build | `npm run lint`; `npm run build` (`tsc -b && vite build`) with both switches off, then on | Lint clean. Type-check and both builds passed with the existing password-strength chunk warning. |
+| Finance browser test, synthetic API | `node --test tests/browser/financial-management-errors.test.mjs` | 11/11, including six appearances at 360, 768, 1024 and 1440 px |
+| Full browser suite, serial | `npm run test:registration-ui` | 275/275 across 32 files in 974 s, none failed, cancelled or skipped |
+| Real stack | `python scripts/verify_fin0102_live.py docs/testing/evidence/2026-12-08-fin0102/real-stack` | 1 test, five modes passed in 65.5 s. A rerun on the final code passed in 59.0 s. |
+| npm audit | `npm audit --json`; `npm audit --omit=dev --json` | Zero advisories, 222 dependencies |
+| Python audit | `pip_audit` against `pip freeze --all` from the isolated runtime; `pip check` | Zero advisories across 17 packages, after updating the disposable runtime's own pip from 25.2 to 26.3. No broken requirements. |
+| Whitespace | `git diff --check` | Clean |
+
+### Real-stack modes
+
+The script serves the production React build through `vite preview` against a Django live server and a disposable database. The browser driver stops unless the backend probe reports that run's own database and run ID.
+
+| Mode | Verified |
+| --- | --- |
+| Disabled | Both backend switches off: the API returns 503 and the React views stay hidden. |
+| Active | Treasurer three-level navigation, exact semester position and progress, and FIN-03, FIN-04 and FIN-05 metrics shown as unavailable. A POST without CSRF is refused. The collection start is saved once through the dialog and focus returns. Status filter and name search run on the server. Record payment is disabled, the payment ledger shows as unavailable, and an invalid page returns 400. 64 view, appearance and viewport checks found no overflow or contrast failure. A second Treasurer sees the shared setting, and a stale version is refused with 409. The SSG Advisor overview is read-only; student records, obligation detail and settings return 403. A School Admin context sees no finance views and receives 403. |
+| Deny | An Explicit Deny of `finance.payments.read` hides Enrolled students and the API refuses it. The overview remains. |
+| Closed | Fees remain collectible; a settings change returns 409 `period_closed`. |
+| Archived | The semester is protected; a settings change returns 409 `period_archived`. |
+
+Afterwards the database held one collection setting and one finance audit entry. The setting starts collection on 3 August 2026, is version 1, and was saved by the synthetic Treasurer FIN-T1 in the Treasurer role. Semester dates, the fee schedule, revisions and obligations were unchanged.
+
+Screenshots: [overview](evidence/2026-12-08-fin0102/real-stack/fin01-overview.jpg) · [mobile](evidence/2026-12-08-fin0102/real-stack/fin01-mobile.jpg) · [Advisor monitoring](evidence/2026-12-08-fin0102/real-stack/fin01-advisor-monitoring.jpg) · [Closed semester](evidence/2026-12-08-fin0102/real-stack/fin01-closed-semester.jpg) · [Enrolled students](evidence/2026-12-08-fin0102/real-stack/fin02-enrolled-students.jpg) · [payment history](evidence/2026-12-08-fin0102/real-stack/fin02-payment-history.jpg)
+
+### Defects corrected during verification
+
+| Defect | Correction |
+| --- | --- |
+| `CollectionSetting` had no Django admin registration, so `test_all_implemented_models_are_registered_and_visible` failed. | Registered view-only. Changes go through the audited, versioned service. |
+| The Overview navigation item required `finance.payments.read`, but Django serves the Treasurer overview with `finance.summary.read`. The real-stack Deny mode found it. | While the switch is on, the item also accepts `finance.summary.read`. A Deny of `finance.payments.read` now hides only Enrolled students. |
+| Searching for a class section as displayed, such as `BSIT - 1A`, returned no rows because the lone hyphen was searched as its own word. | Spaces around a hyphen are removed before the search splits words. A regression assertion covers it. |
+
+Two harness errors were also corrected: the archived mode tried to close a semester that was already closed, and full-page screenshots caught the sidebar mid-transition. Screenshots now use reduced motion.
+
+### Limits
+
+- Cash payment recording, receipts, the daily collections chart and payment history belong to FIN-03. They appear as unavailable, never as zero. The Transactions tab is marked Soon.
+- The real-stack check used headless Microsoft Edge only.
+- The search correction came after the full backend regression. The finance and admin suites, the full browser suite and the real-stack check ran on the final code. The screenshots come from the first real-stack run; the rerun took none.
+- `finance.0003` has not been applied to `ctug_workspace`. See the [migration log](../database/MIGRATION_LOG.md) for the operator steps.
+
+## WF-06/WF-07 Phase 1 security remediation and final regression, 8 December 2026
+
+The remediation uses `ronald` at `b69d99f72ebcd67131416cae4cb7bd5784497f72` with the existing Phase 1 implementation in the worktree. The staging area was empty at inspection. The 25 approved rules match the original plan, and the tracker retains 22 tasks, five phases and all 13 official workflow IDs. Phase 1 implementation is 3/3 and overall progress is 3/22 (13.64%). FIN-01 awaits owner review.
+
+### Dependencies and compatibility
+
+| Component | Before | After | Verification |
+| --- | --- | --- | --- |
+| `cross-spawn` | 7.0.6 | 7.1.2 | Development-only dependency introduced by one package, `eslint`. ESLint accepts the existing upstream `^7.0.6` range, so the lockfile selects a patched release without an override. `npm ls cross-spawn --all` and `npm explain cross-spawn` confirm the resolved path. |
+| ESLint and TypeScript ESLint | 10.13.0 and 8.72.0 | 10.16.0 and 8.75.0 | Compatible upstream updates move all three `minimatch` paths from 10.2.6 to 11.0.11. The paths are ESLint, ESLint via `@eslint/config-array`, and TypeScript ESLint via `@typescript-eslint/typescript-estree`. Node 26.7.0 and npm 11.19.0 accepted clean `npm ci` installs. |
+| `cryptography` | 46.0.4, bundled OpenSSL 3.5.5 | 51.0.1, bundled OpenSSL 4.1.1 | Updated the registration, outbox and security pins together. The Windows wheel installed on CPython 3.13.7. The wheel resolver also selected a compatible `manylinux_2_34_x86_64` wheel for CPython 3.13. Linux runtime and source-build OpenSSL pairing require deployment verification. [Release notes](https://cryptography.io/en/51.0.1/changelog/) · [Platform support](https://cryptography.io/en/51.0.1/installation/) |
+
+The Windows launcher uses fixed Node/Vite arguments and reviewed configuration. Workspace application code has no `cross-spawn` call site. PowerShell parsing passed. `Start-CTUG-LAN.ps1 -Local -CheckOnly` exited 0 against a freshly migrated, disposable MySQL instance. The profile requires a schema named `ctug_workspace`. The temporary instance used that schema name on its own verified port and data directory with a generated credential. The preflight reported 16 of 21 local features available and refused the five with absent provisioning in the test fixture. Check-only started no application servers. Existing local `frontend/node_modules` and `backend/.venv` still contain the previous versions. A separate refresh of those installations is required before using them with the updated source.
+
+Workspace uses AES-GCM and Ed25519 in the reviewed paths. The release notes were checked for API and bundled-library changes. Synthetic evidence generated with 46.0.4 decrypted and verified with 51.0.1, and the reverse check also passed. The checks exercised registration staging data, the outbox recipient envelope, a sealed password-recovery OTP, and the executor's persisted Ed25519 evidence and result verification. A synthetic certificate and trusted loopback TLS 1.3 exchange passed using CPython `ssl`, which reports its own OpenSSL 3.0.16. Production TLS configuration, SMTP delivery and negative certificate-path behavior were outside the runtime test. The compatibility test used disposable keys and evidence.
+
+| Component | Advisory and severity | First patched release on the tested upgrade path |
+| --- | --- | --- |
+| `cross-spawn` | Critical, CVE-2026-137199. [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) | 7.1.0 |
+| `cross-spawn` | High, CVE-2026-137198. [GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh) | 7.1.0 |
+| `cross-spawn` | High, CVE-2026-137197. [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f) | 7.1.1 |
+| `minimatch` | Moderate, CVE-2026-118764. [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) | 11.0.1 |
+| `minimatch` | Moderate, CVE-2026-140006. [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4) | 11.0.8 |
+| `cryptography` | High, PYSEC-2026-2141 / CVE-2026-26007. [GHSA-r6ph-v2qm-q3c2](https://github.com/advisories/GHSA-r6ph-v2qm-q3c2) | 46.0.5 |
+| `cryptography` | Low, PYSEC-2026-35 / CVE-2026-34073. [GHSA-m959-cc7f-wv43](https://github.com/advisories/GHSA-m959-cc7f-wv43) | 46.0.6 |
+| `cryptography` | Moderate, PYSEC-2026-36 / CVE-2026-39892. [GHSA-p423-j2cm-9vmq](https://github.com/advisories/GHSA-p423-j2cm-9vmq) | 46.0.7 |
+| `cryptography` | High, bundled OpenSSL. [GHSA-537c-gmf6-5ccf](https://github.com/advisories/GHSA-537c-gmf6-5ccf) | 48.0.1 |
+| `cryptography` | Moderate, PYSEC-2026-3554 / CVE-2026-69248. [GHSA-m2h6-j472-rp4c](https://github.com/advisories/GHSA-m2h6-j472-rp4c) | 49.0.0 |
+| `cryptography` | High, PYSEC-2026-3553 / CVE-2026-69249. [GHSA-jwv3-5hgf-82ww](https://github.com/advisories/GHSA-jwv3-5hgf-82ww) | 49.0.0 |
+| `cryptography` | High, PYSEC-2026-3552 / CVE-2026-69247. [GHSA-g6cj-pr64-35w5](https://github.com/advisories/GHSA-g6cj-pr64-35w5) | 50.0.0 |
+
+The earlier full npm audit recorded one Critical package finding and nine Moderate package findings, including affected parent tools. The earlier runtime-only npm audit reported zero. The prior Python audit listed 13 entries across the seven distinct advisories in the table.
+
+| Audit command | Result on the remediated environment |
+| --- | --- |
+| `npm audit --json` | Exit 0, zero advisories at all severities. |
+| `npm audit --omit=dev --json` | Exit 0, zero advisories at all severities. |
+| `npm ls cross-spawn minimatch --all` and `npm explain cross-spawn` | Only 7.1.2 for `cross-spawn` and 11.0.11 for `minimatch`. |
+| `python -m pip_audit --no-deps --disable-pip -r audit-freeze-all.txt --format json` | Exit 0, zero advisories and zero skips across 17 installed packages, including pip 26.3. The file came from `python -m pip freeze --all` in the isolated runtime. A separate environment supplied `pip_audit`. |
+| `python -m pip check` | No broken requirements. |
+
+### Defensive verification scope
+
+| Surface | Coverage and limits |
+| --- | --- |
+| SQL and search | Source inspection covered clearance candidate and history filtering, Student clearance scoping, and the reviewed account-review and academic legacy raw-query paths. ORM search terms are passed as values and reviewed raw calls pass their values separately from the query. The candidate HTTP regression exercised apostrophe, literal wildcard characters and ampersand in a synthetic name, an adjacent candidate, duplicate and unknown parameters, fixed error text and absence of appointment writes. |
+| Browser rendering and URLs | The synthetic candidate test checks that harmless formatting markup is displayed literally, that the browser creates no corresponding element, and that ampersand, plus and hash remain in one encoded query value. The signature upload checks image metadata handling. Existing error tests check fixed public copy and discarded internal details. Reviewed React application source has no raw HTML assignment at the tested sinks. |
+| Authorization and private evidence | Isolated tests exercise cross-account reads, endpoint classification, CSRF, selected-role context, direct API access, Explicit Deny, default-off feature gates, signature image ownership and protected historical versions. Signature images have fixed response metadata, a restrictive content policy and MIME handling checks. |
+| Exclusions | Coverage is limited to the inspected code and identified cases. Later CSV and PDF exports and financial receipt generation have no implemented acceptance paths in this phase. Production browser policy, deployment privileges and external network services require separate verification. |
+
+### Browser failure investigation
+
+| Observation | Disposition |
+| --- | --- |
+| Earlier three-worker run, 253/263 | Eight navigations and one locator exceeded the existing 30-second limit. The tenth failure checked the signature panel before its deactivated state had rendered. The historical serial rerun passed 263/263. |
+| Controlled replay of the ten original cases | All ten passed at three workers with the original harness on a clean Windows source mirror. All ten also passed with per-worker Vite caches. The earlier navigation failures did not reproduce case for case. The initial new candidate assertion selected only the name, while the accessible label also contained the account ID. The corrected assertion and the signature upload test both passed in a focused serial run. |
+| Broader three-worker diagnostic run | An Academic Configuration appearance case and an applicant-rejection dialog appearance case failed while concurrent backend and browser workloads were running. The diagnostic run stopped after those failures. Both cases passed serially. Synthetic browser suites intercept API requests and create fresh browser contexts, so they had no shared database writes. Source inspection identified shared Vite optimizer files in the earlier harness. The available evidence leaves the precise causes of the historical timeouts undetermined. |
+| First serial mirror | The font and directory tests reproduced a missing local Clash Grotesk font. Git ignores the supplied font and license files, so a mirror based on Git file inventory omitted them. The run stopped after confirming the omission. The private test mirror now contains byte-matched copies of the local font and license. |
+| Serial run with both fonts installed | 263 of 264 cases passed. The typography test confirmed that both fonts loaded, but the DevTools glyph query returned zero faces for a sample that the test had just appended. The sample now scrolls into view and has a rendering opportunity before the glyph query. The assertion still requires a single custom Geist Mono face for the peso symbol and digits. |
+| Serial run after the typography correction | 263 of 264 cases passed, including the typography case. The Roles and Catalogue appearance test found the rendered table, then timed out waiting for network inactivity. It now waits for the expected table cell and font readiness, with reduced motion set for consistent measurements. The focused rerun passed every layout and contrast assertion. |
+| Supported browser command | `npm run test:registration-ui` runs one worker, with a separate Vite cache, loopback listener and fresh browser contexts for each suite. Test Vite servers ignore local `.env` files, run without file watching or HMR and close on teardown. Navigation and assertion time budgets retain their original values. |
+
+### Regression and integration results
+
+| Suite or check | Result |
+| --- | --- |
+| Complete Django inventory | 2,738/2,738 across 172 module labels. Eight disposable MySQL 8.4.13 runs passed with 431, 386, 410, 398, 352, 385, 313 and 63 cases. They include the additional candidate HTTP case. Each run used `python manage.py test <labels> --settings=config.test_settings --noinput --verbosity=2`; the last run included the ten `tests.py` modules and the new case. |
+| React unit and contract suite | `npm test` passed 333/333. The first source mirror lacked the tracked catalogue reference files used by the navigation tests. The complete mirror rerun found all tests and passed. |
+| Synthetic-response browser suite | `node --test --test-reporter=tap --test-concurrency=1 tests/browser/*-errors.test.mjs` passed 264/264 across 31 files. The run used the same inventory and concurrency as `npm run test:registration-ui`. Zero failures, cancellations, or skips. |
+| Frontend tooling | `npm run lint` and `npm run build` passed. The final build contains both expected font bundles. The existing 820.33 kB minified password-strength chunk still triggers Vite's size warning. |
+| Database and provisioning | Fresh migration checks, populated Closed and Archived clearance upgrades, preserved academic records and fee snapshots, and protected history passed. `python manage.py makemigrations --check --dry-run --settings=config.settings` found no drift on the disposable instance. Django and SQL provisioning parity passed for the canonical 6 roles, 10 services, 99 permissions and 112 bindings. The local foundation tests verified 5 roles, 10 services, 94 permissions and 102 bindings and the separately attributed additions. |
+| Real-stack isolated browser | `python scripts/verify_phase1_live.py <screenshot-directory>` passed all five modes with React, Django, MySQL and Edge. The first mirror was missing a tracked catalogue reference. The complete mirror, including the supplied font, passed in 78.2 seconds. Existing screenshot evidence remains linked below. |
+
+| Real-stack mode | Observed result |
+| --- | --- |
+| Disabled | Direct backend access returned 503 and the React route was unavailable. |
+| Active | Technical Super Admin role selection and four positions worked. Legacy Admin, Student direct access and writes lacking CSRF were refused. A Student selected seven offerings and saw 13 requirements, the unresolved Treasurer and adviser and the original fee snapshot. The run passed 32 appearance and viewport checks, including keyboard focus and responsive navigation. |
+| Closed | Ordinary changes were refused. The dedicated recovery action created one attributable pending transfer. |
+| Explicit Deny | The selected administrator's HTTP request and direct frontend route were blocked. |
+| Archived | Recovery was refused and its controls were absent. Isolated MySQL confirmed 13 requirements, one audited transfer, the original sign-off and the original fee. |
+
+### Checkpoint acceptance and environment
+
+**PASS for the isolated Phase 1 checkpoint.** The final functional and integration suites passed and the remediated dependencies returned zero advisories. No unresolved Critical or High application defect was found in the verified scope. The separate hardening and release items below remain open. The owner database, live settings, credentials, encryption keys and signatures stayed outside the test environment. The disposable MySQL instances and application and browser processes stopped. The isolated installs, test logs, and screenshot evidence remain available for review. Three earlier stopped database folders and the caches from interrupted browser runs remain on disk. No files were staged, committed, pushed or merged.
+
+### Separate security hardening and release dependencies
+
+| Open item | Scope |
+| --- | --- |
+| MFA for privileged accounts | Pending owner review of privileged sign-in and recovery policy. |
+| Application-wide Content Security Policy | Pending application-wide review and rollout. The existing signature image response retains its restrictive policy. |
+| Production database privileges | Verify least-privilege grants for the runtime, migration, worker and any executor identities in the target environment. |
+| Central security monitoring | Verify collection, alert routing, retention and protected audit storage. |
+| Encryption at rest | Verify production database volumes, snapshots and backups. Application envelope evidence covers only the tested encrypted fields. |
+| Activation and remaining implementation | Independent HDAC v2.7 review and owner-controlled activation remain separate. FIN-01 is the next implementation task after owner review. CL-03 retains rendered PDF and print acceptance using the verified original form. |
+
+## WF-06/WF-07 Phase 1 regression checkpoint, 7–8 December 2026
+
+Baseline `ronald` at `b69d99f72ebcd67131416cae4cb7bd5784497f72`, with no staged files and the prior Phase 1 edits in the worktree. The checkpoint retains the 25 approved rules, 22 task IDs, five phases, and 13 official WF-06/WF-07 IDs. Implementation progress remains 3/22 (13.64%). FIN-01 remains pending.
+
+| Changed surface | Regression risk reviewed |
+| --- | --- |
+| MySQL migrations 0003–0005 | Four semester positions, active-slot uniqueness, nullable unresolved assignments, protected supersession and transfer links, and one current sign-off per requirement. Populated upgrade assertions compare legacy requirement and sign-off identities, academic references, fee snapshots and clearance state. |
+| Clearance APIs | Seven appointment endpoints, session capability hint, and Student clearance summary fields for unresolved assignments and historical reconciliation. Candidate lookup and all writes remain permission-gated. Closed recovery uses its own endpoint. |
+| Feature readiness | Onboarding reads and historical correction require the clearance schema to be current. Departmental configuration remains a separately registered default-off feature and validates exact effective authority. |
+| Workspace frontend | The existing shell adds the gated clearance destination and consumes either summary shape. The new parser accepts the maximum supported curriculum plus six positions. The tests cover when the feature is hidden and when the server refuses a direct request. |
+
+### Test inventory and commands
+
+| Area | Command or inventory |
+| --- | --- |
+| Backend | `python manage.py test <modules> --settings=config.test_settings --noinput --verbosity=2` from `backend/`. The seven runs collectively cover all 172 discovered module labels under `apps`, `config` and `scripts`, with no duplicate labels or exclusions. Bare discovery skips the application modules under the `apps` namespace. Each run's log records its literal labels. |
+| React unit, API contracts, and build | `npm test`, `npm run lint`, and `npm run build` from `frontend/`. |
+| Browser with synthetic API responses | `node --test --test-concurrency=1` over all 31 sorted `tests/browser/*-errors.test.mjs` files. The initial concurrency-three run found navigation timeouts under parallel load. |
+| Real browser | `python scripts/verify_phase1_live.py <evidence-directory>` from `backend/`. The script verifies the disposable database identity before fixture setup and rejects a Vite target whose probe does not match its run. |
+| Migration drift | `python manage.py makemigrations --check --dry-run --settings=config.settings` on a verified isolated empty database returned no changes. |
+| Dependency audits | `npm audit --json`, `npm audit --omit=dev --json`, and `python -m pip_audit --no-deps --disable-pip -r <frozen-environment-inventory> --format json`. The Python auditor was installed in a separate temporary virtual environment. |
+| Git and approved baseline | `git diff --check`, staged and untracked inventory, and direct comparison of plan business rules, tracker IDs, phase headings, and Workflow Catalogue IDs with HEAD. |
+
+The backend verification uses synthetic accounts and separate loopback MySQL 8.4.13 instances. `IsolatedMySQLRunner` creates a fresh unpredictable database for each run. The historical migration tests build populated predecessor states on that instance. The registry and provisioning checks use isolated records. The owner's database, persistent feature settings and credentials are outside this checkpoint.
+
+| Final backend run | Discovered | Passed | Failures | Errors | Skips |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Academic, clearance, finance, signatures, launcher, scripts, and app inventory | 431 | 431 | 0 | 0 | 0 |
+| Access control, runs 1–4 | 1,584 | 1,584 | 0 | 0 | 0 |
+| Accounts, runs 1–2 | 722 | 722 | 0 | 0 | 0 |
+| **Total** | **2,737** | **2,737** | **0** | **0** | **0** |
+
+The four access-control runs had 424, 410, 398 and 352 tests. The two accounts runs had 409 and 313. The final runs used the generated isolation key described below. Django system checks reported no issues. No disposable test database was kept for reuse. The initial bare-discovery attempt found 112 tests and surfaced classification and import failures. The final count comes from the complete explicit-label runs, after the corrections.
+
+| Final frontend run | Result |
+| --- | --- |
+| `npm test` | 333 passed, zero failures and skips. |
+| 31 browser suites with synthetic API responses | 263 passed, zero failures, cancellations and skips. The earlier concurrency-three run passed 253 and returned 10 failures under test load. The serial rerun re-exercised all 263 cases. |
+| `npm run lint` and `npm run build` | Both exited 0. The build retained the password-strength chunk warning described below. |
+
+| Provisioning profile | Source inventory and test boundary |
+| --- | --- |
+| Full canonical v2.7 | 6 roles, 10 services, 99 permissions, 112 default bindings. The pinned delta and addendum hashes match the owner authorization. |
+| Local foundation | 5 roles, 10 services, 94 permissions, 102 bindings. The profile deliberately delays SSG Advisor and five actor-attributed permission definitions with their associated default bindings. |
+| Selected and attributed provisioning | Backend tests compare exact permitted role and permission sets, required audit receipts, default bindings, repeatability, unauthorized mode refusal and fail-closed readiness. |
+| Fully provisioned synthetic system | Bootstrap tests compare Django and generated SQL rows, repeat both seed paths, and preserve custom roles, explicit overrides, and protected state as applicable. Isolated catalogue tests exercise HDAC with populated data. |
+
+### Real browser results
+
+The real-stack test passed its five phases on 8 December. Chromium-based Edge ran the built React app through the Vite preview proxy with Django session authentication and disposable MySQL. Every core request reached Django.
+
+| Phase | Evidence |
+| --- | --- |
+| Disabled | Signed-in Technical Super Admin received HTTP 503, and the frontend refused the direct route. |
+| Active | A real role switch selected Technical Super Admin. School Admin and Student requests received 403. A write without a CSRF header received 403. The operator assigned the same eligible Instructor to two distinct positions. A Student submitted seven offerings and saw 13 unsigned requirements, unresolved Treasurer and adviser rows, and a ₱1,500.00 fee. [Configuration](evidence/2026-12-08-phase1/real-stack/phase1-configuration.jpg) · [Student record](evidence/2026-12-08-phase1/real-stack/phase1-enrollment.jpg) |
+| Closed | Ordinary appointment changes received 409. The separate browser recovery action transferred one lab requirement and recorded the old and new assignments with the Technical Super Admin actor and role. The organization assignment, signed subject approval, and fee snapshot stayed intact. [Closed recovery](evidence/2026-12-08-phase1/real-stack/phase1-closed-recovery.jpg) |
+| Explicit Deny | The same selected Technical Super Admin context received 403 and could not open the direct frontend route. |
+| Archived | Recovery received 409 and its buttons were absent. The isolated database confirmed one transfer, thirteen requirements, the original sign-off, and the original fee. |
+| Dashboard UI | The clearance view passed 32 combinations of color and surface settings at 360, 768, 1024, and 1440px, including System under both OS schemes. The probe checked visible dashboard text contrast and document overflow. Browser checks also covered desktop sidebar collapse, the mobile drawer, keyboard interaction and focus return. The phase fixture leaves the separately gated academic catalogue unavailable for its accounts, so the screenshots show the header's fallback. [Mobile](evidence/2026-12-08-phase1/real-stack/phase1-mobile.jpg) |
+
+### Scope and security boundaries
+
+| Area | Evidence boundary |
+| --- | --- |
+| HDAC | Effective permission and selected-role tests, Explicit Deny, custom roles, inactive accounts and services, protected governance, own-record boundaries, staff route classification, and separate authority for Closed recovery. |
+| Authentication | Password policy and hashing, OTP limits and expiration, recovery, login limits, session rotation and invalidation, CSRF and trusted-origin tests. Production TLS termination and actual network controls require deployment verification. |
+| Query and output safety | The changed clearance actions use Django ORM filters and bound lookups. React renders response values through text elements. Review of these paths and malformed-input tests do not establish a system-wide finding about SQL injection or cross-site scripting. |
+| Private evidence | The signature tests cover ownership, file validation, redacted errors, signed-version preservation and disabled signing. Signature image responses carry a restrictive CSP. The workspace has no application-wide CSP in the reviewed settings. |
+| Deployment and governance | Privileged-account MFA was not found in the reviewed application. Central monitoring, encryption at rest, production database-role privileges and production CSP remain deployment or security-review items. Independent v2.7 approval remains open. |
+| Pending workflows | Treasurer settlement and signing, requests and queues, Chairperson completion, ledger operations, and rendered clearance PDF/print acceptance remain later tasks. |
+
+The populated migration fixture for the Closed semester starts with four synthetic clearances, one legacy sign-off, and four fee obligations. It asserts all four clearance and fee rows match after migration and checks every legacy requirement other than the deliberately superseded row against its original fields. The original unsigned row remains with a protected link to the new pending Chairperson row. The other three records represent a signed but uncleared approval, an already Cleared record and a conflict retained for review. An independent Archived fixture compares its full legacy requirement projection. The reverse-path assertions refuse rollback once protected appointment, sign-off or supersession evidence would be discarded.
+
+The frontend build emits an 820.33 kB minified password-strength chunk (398.37 kB gzip). The chunk contains the existing `zxcvbn` implementation used by password inputs. No optimization or password-policy change was made.
+
+### Open security and release findings
+
+| Severity | Evidence and scope | Proposed remediation and retest |
+| --- | --- | --- |
+| Critical advisory | `npm audit` flags development-only `cross-spawn@7.0.6` on Windows. The production npm tree returned zero advisories. Exposure through Workspace inputs was not established. [GitHub advisory](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) | Review the parent development-tool dependency and apply a compatible patched version in a separate change. Repeat the full and production audits and Windows launcher and build checks. |
+| High advisories | `pip-audit` reports 13 entries across seven distinct IDs for `cryptography==46.0.4`. The version is pinned in the security, registration, and outbox requirement files. The reviewed application uses AES-GCM and Ed25519. Reachability of each advisory and production wheel configuration remain unverified. [Elliptic-curve advisory](https://github.com/advisories/GHSA-r6ph-v2qm-q3c2) · [OpenSSL wheel advisory](https://github.com/advisories/GHSA-537c-gmf6-5ccf) | Update the three pins together after compatibility review. Re-audit the resolved install and rerun registration and outbox encryption, executor receipts, and TLS tests. |
+| Medium advisories | The full npm audit reports nine moderate entries in the ESLint and TypeScript ESLint toolchain, including `minimatch`. | Update the affected tooling in the dependency-maintenance change. Repeat the audit and lint. |
+| High hardening gap | Privileged-account MFA is absent from the reviewed Workspace login implementation. The existing password, throttling, and session controls still apply. | Review a privileged MFA and recovery policy separately. Verify enrolment, recovery, removal and enforcement before rollout. |
+| Medium / deployment-dependent | Application-wide CSP was absent from reviewed code. Central monitoring, protected audit retention, volume and backup encryption, and least-privilege production MySQL access were outside the isolated runtime. | Validate these controls in a separate deployment review, including CSP report-only evaluation before enforcement. |
+
+### Defects corrected during the checkpoint
+
+| Severity | Reproduction and correction |
+| --- | --- |
+| Medium | The Student dashboard route inventory found all seven CL-01/02 API routes unclassified. All seven now have the existing staff route class. The endpoint still independently requires the selected Technical Super Admin context and effective permission. |
+| Medium | The direct clearance creation regression found that invalid participation input could reach an integrity error and that the service no longer explicitly refused a self-signatory. The service validates the stored participation and rejects a self-signing subject. The regression exercises the boundary with persisted synthetic enrollment evidence. Ordinary missing assignments still remain unresolved. |
+| Low | The MT-03/04 profile guard test matched adjacency in source and failed when CL-01 joined the existing local-only guard. The check now inspects the guard expression and verifies the departmental switch defaults off. |
+| Low | The standalone registration profile test could not import its sibling CLI during package discovery. It now supports both package-based and direct invocation. |
+| Medium | The framework-admin model inventory found no browser for appointment and reassignment history. Both are registered through the existing framework-only evidence admin, with view access and no add, edit, delete, or bulk actions. |
+| Low | Older regression fixtures assumed onboarding required no schema readiness result and treated the reviewed framework v2.7 binding allowlist as an exposed authorization route. The updated tests supply the verified CL-02 prerequisite and still reject runtime references outside the two exact reviewed allowlist entries. |
+| Test environment | Isolated recovery tests had no synthetic outbox encryption key. The rerun sets a newly generated process-only key so those tests can verify durable messages using in-memory mail. |
+
+### Acceptance and environment
+
+**FAIL.** The checkpoint requires all applicable tests and no unresolved Critical or High findings. The dependency audits found an unresolved Critical advisory in the Windows development tree and High advisories in the pinned Python dependency. The audit found no advisories in the production npm tree. The package findings remain open even when the tested functional paths pass.
+
+The completed final runs destroyed their disposable databases and shut down their separate MySQL and application processes. The two older CL-02 folders were verified as disposable MySQL directories. Neither contained a `ctug_workspace` directory or a reparse point, and neither had a running MySQL process. Automatic tool policy blocked recursive cleanup, so both folders remain. An interrupted preliminary run also left its stopped MySQL data directory, with only system and disposable schemas. The temporary audit environment and evidence logs remain. The owner database, live credentials, environment files, provisioning policies and feature activation stayed outside the checkpoint.
 
 ## 4 December 2026 — MT-02.01 Account Directory visibility correction
 

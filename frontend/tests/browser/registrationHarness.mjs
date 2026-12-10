@@ -1,40 +1,45 @@
 // Repository UI tests: fresh headless browser profile, localhost-only, all API mocked.
 // Uses the existing node:test runner and installed Edge; no real credentials/mail/DB.
 import { before, after } from 'node:test';
-import { spawn } from 'node:child_process';
-import { createServer } from 'node:net';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { createServer } from 'vite';
 
 const frontend = fileURLToPath(new URL('../../', import.meta.url));
 const reference = 'a'.repeat(32);
 const privateText = 'PRIVATE-SMTP-OTP-654321-ENCRYPTION-KEY';
 const summary = { status: 'verification_required', delivery_sent: true, expires_in: 1800, retry_after: 0, resends_remaining: 3, attempts_remaining: 5 };
 const failure = (code, extra = {}) => ({ status: code, ...extra, error: { code, message: privateText, request_id: reference, ...(code === 'resend_cooldown' ? { retry_after: 30 } : {}) } });
-let browser, server, origin;
+let browser, server, origin, cacheDir;
 
 before(async () => {
-  const probe = createServer();
-  await new Promise(resolve => probe.listen(0, '127.0.0.1', resolve));
-  const port = probe.address().port;
-  await new Promise(resolve => probe.close(resolve));
-  origin = `http://127.0.0.1:${port}`;
-  server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
-    cwd: frontend, windowsHide: true, stdio: 'ignore',
+  // Each node:test worker needs its own optimizer files and listener.
+  cacheDir = await mkdtemp(join(tmpdir(), 'ctug-browser-vite-'));
+  server = await createServer({
+    root: frontend,
+    envDir: false,
+    cacheDir,
+    server: { host: '127.0.0.1', strictPort: true, watch: null, hmr: false },
   });
-  const deadline = Date.now() + 30000;
-  while (true) {
-    try { if ((await fetch(origin)).ok) break; } catch { /* Startup observation only. */ }
-    if (Date.now() >= deadline || server.exitCode !== null) throw new Error('Isolated UI test server did not start.');
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
+  await server.listen(0);
+  origin = `http://127.0.0.1:${server.httpServer.address().port}`;
   browser = await chromium.launch({ headless: true,
     ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH }
       : { channel: process.env.CTUG_TEST_BROWSER_CHANNEL || (process.platform === 'win32' ? 'msedge' : 'chromium') }),
   });
 }, { timeout: 45000 });
 
-after(async () => { await browser?.close(); server?.kill(); });
+after(async () => {
+  try {
+    await browser?.close();
+  } finally {
+    await server?.close();
+    if (cacheDir) await rm(cacheDir, { recursive: true, force: true });
+  }
+});
 
 async function scene(handler, check, pathname = '/register/verify', { preparePage, ...contextOptions } = {}) {
   const context = await browser.newContext(contextOptions);
@@ -55,7 +60,32 @@ async function scene(handler, check, pathname = '/register/verify', { preparePag
     if (url.pathname.endsWith('/verification/')) seen.statusReads++;
     return handler({ path: url.pathname, request, route, respond, seen });
   });
+  // Diagnostics only (no assertion changes): a failing scene reports page errors, console errors, failed and
+  // still-pending requests and renderer crashes, so a timeout can be told apart from a stalled request or crash.
+  const notes = [];
+  const pending = new Map();
+  const where = (request) => `${request.method()} ${new URL(request.url()).pathname}`;
+  page.on('pageerror', (error) => notes.push(`pageerror: ${String(error?.message ?? error).slice(0, 300)}`));
+  page.on('console', (message) => { if (message.type() === 'error') notes.push(`console: ${message.text().slice(0, 300)}`); });
+  page.on('crash', () => notes.push('crash: the renderer crashed'));
+  page.on('request', (request) => pending.set(request, Date.now()));
+  page.on('requestfinished', (request) => pending.delete(request));
+  page.on('requestfailed', (request) => {
+    pending.delete(request);
+    notes.push(`requestfailed: ${where(request)} ${request.failure()?.errorText ?? ''}`);
+  });
+  const started = Date.now();
   try { await preparePage?.(page); await page.goto(origin + pathname); await check(page, seen); }
+  catch (error) {
+    const open = [...pending].map(([request, since]) => `${where(request)} (${Date.now() - since} ms)`);
+    const note = `Scene diagnostics: ${JSON.stringify({ elapsed_ms: Date.now() - started, url: page.url(),
+      notes: notes.slice(-15), pending: open.slice(0, 15) })}`;
+    if (error instanceof Error) {
+      error.message += `\n${note}`;
+      if (error.stack) error.stack += `\n${note}`;
+    }
+    throw error;
+  }
   finally { await context.close(); }
 }
 

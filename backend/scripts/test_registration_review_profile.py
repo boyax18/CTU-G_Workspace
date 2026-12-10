@@ -3,7 +3,10 @@
 import copy
 import unittest
 
-from plan_registration_review_profile import load_local, verify, ProfileContractError
+if __package__:
+    from .plan_registration_review_profile import load_local, verify, ProfileContractError
+else:
+    from plan_registration_review_profile import load_local, verify, ProfileContractError
 
 
 class RegistrationReviewProfileTests(unittest.TestCase):

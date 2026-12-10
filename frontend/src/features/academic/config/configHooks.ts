@@ -56,7 +56,7 @@ export function useAllSections() {
 }
 
 /** Dependent School year -> Semester selection (the Active semester is preselected when there is one). */
-export function usePeriodSelection() {
+export function usePeriodSelection(load: () => Promise<{ results: SemesterRef[]; features?: Features }> = listSemesters) {
   const [semesters, setSemesters] = useState<SemesterRef[] | null>(null);
   const [features, setFeatures] = useState<Features | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
@@ -65,14 +65,14 @@ export function usePeriodSelection() {
   const [version, setVersion] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    listSemesters().then((r) => {
+    load().then((r) => {
       if (cancelled) return;
-      setSemesters(r.results); setFeatures(r.features); setFailure(null);
+      setSemesters(r.results); setFeatures(r.features ?? null); setFailure(null);
       const preferred = r.results.find((s) => s.status === 'Active') ?? r.results.find((s) => s.status === 'Draft') ?? r.results[0];
       if (preferred) { setYearId(String(preferred.school_year_id)); setSemesterId(String(preferred.semester_id)); }
     }).catch((e: unknown) => { if (!cancelled) setFailure(e); });
     return () => { cancelled = true; };
-  }, [version]);
+  }, [load, version]);
   const years = [...new Map((semesters ?? []).map((s) => [s.school_year_id, s.school_year_label])).entries()];
   const semester = semesters?.find((s) => String(s.semester_id) === semesterId) ?? null;
   return { semesters, features, failure, retry: () => setVersion((v) => v + 1), years, yearId, semesterId, semester,

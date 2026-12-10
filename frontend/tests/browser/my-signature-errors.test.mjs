@@ -144,7 +144,8 @@ test('uploading a JPEG replaces the current version with the expected id; deacti
       x.strokeStyle = '#111'; x.lineWidth = 4; x.beginPath(); x.moveTo(40, 100); x.bezierCurveTo(120, 10, 200, 140, 360, 50); x.stroke();
       return c.toDataURL('image/jpeg', 0.9);
     });
-    await page.getByLabel(/Signature image/).setInputFiles({ name: 'signature.jpg', mimeType: 'image/jpeg',
+    const filename = '<em data-regression="filename">Signature</em>.jpg';
+    await page.getByLabel(/Signature image/).setInputFiles({ name: filename, mimeType: 'image/jpeg',
       buffer: Buffer.from(jpeg.split(',')[1], 'base64') });
     await page.getByRole('img', { name: 'Preview of the signature to save' }).waitFor();
     await page.getByRole('button', { name: 'Replace signature' }).click();
@@ -152,6 +153,8 @@ test('uploading a JPEG replaces the current version with the expected id; deacti
     await page.getByRole('status').filter({ hasText: /replaced/ }).waitFor();
     const { body } = fake.state.posts[0];
     assert.deepEqual([body.source, body.expected_current_id], ['uploaded', 11]);
+    assert.equal(Object.values(body).includes(filename), false);
+    assert.equal(await page.locator('[data-regression="filename"]').count(), 0);
     assert.ok(inspect(body.image).types.every((t) => ALLOWED.has(t)));
     // Deactivate the new current version.
     await page.getByRole('button', { name: 'Deactivate signature' }).click();
@@ -159,7 +162,7 @@ test('uploading a JPEG replaces the current version with the expected id; deacti
     await page.getByRole('dialog').getByRole('button', { name: 'Deactivate' }).click();
     await page.getByRole('status').filter({ hasText: /deactivated/ }).waitFor();
     assert.deepEqual(fake.state.posts[1], { path: `${ROOT}me/deactivate/`, body: { expected_current_id: 12 } });
-    assert.match(await page.locator('main').innerText(), /No active signature/);
+    await page.locator('main').getByText('No active signature', { exact: true }).waitFor();
     assert.equal(await page.getByRole('table', { name: 'Signature versions' }).locator('tbody tr').count(), 2);
   }, VIEW);
 });

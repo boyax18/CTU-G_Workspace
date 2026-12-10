@@ -12,7 +12,10 @@ from decimal import Decimal
 from django.db import connections
 from django.test import TransactionTestCase, override_settings
 
-from apps.clearance.models import ClearanceRequirement, SemesterClearance
+from apps.accounts.active_role_context import bind_role_scope
+from apps.clearance import appointments
+from apps.clearance.models import ClearanceRequirement, DepartmentalAppointment, RequirementKind, SemesterClearance
+from apps.clearance.test_departmental_appointments import ENABLED, TECHNICAL, provision_test_permission
 from apps.finance import fees
 from apps.finance.models import FeeObligation, SemesterFeeRevision
 
@@ -71,7 +74,7 @@ class FinalizationConcurrencyTests(TransactionTestCase):
         self.assertEqual(FeeObligation.objects.count(), participations)
         for clearance in SemesterClearance.objects.all():
             self.assertEqual(ClearanceRequirement.objects.filter(clearance=clearance).count(),
-                             SemesterParticipation.objects.get(pk=clearance.participation_id).subjects.count() + 2)
+                             SemesterParticipation.objects.get(pk=clearance.participation_id).subjects.count() + 6)
         for obligation in FeeObligation.objects.select_related("fee_revision"):
             self.assertEqual(obligation.amount, obligation.fee_revision.amount)
 
@@ -80,7 +83,7 @@ class FinalizationConcurrencyTests(TransactionTestCase):
         results = self.race(attempt, attempt, attempt)
         self.assertTrue(all(r[0] == "ok" and r[1]["outcome"] == "completed" for r in results), results)
         self.assertEqual(len({r[1]["result"]["participation_id"] for r in results}), 1)
-        self.assertEqual(record_counts(), {"participations": 1, "subjects": 2, "clearances": 1, "requirements": 4,
+        self.assertEqual(record_counts(), {"participations": 1, "subjects": 2, "clearances": 1, "requirements": 8,
                                            "obligations": 1})
 
     def test_two_students_finalize_concurrently(self):
@@ -88,6 +91,38 @@ class FinalizationConcurrencyTests(TransactionTestCase):
         self.assertTrue(all(r[0] == "ok" and r[1]["outcome"] == "completed" for r in results), results)
         self.assertEqual(SemesterParticipation.objects.count(), 2)
         self.assert_consistent()
+
+    @override_settings(**ENABLED)
+    def test_finalization_racing_departmental_replacement_uses_one_current_appointment(self):
+        actor = self.w.account("CL02-TECH", "Instructor", "Admin", TECHNICAL)
+        provision_test_permission(self.w)
+        args = {"actor": actor, "semester_id": self.sem, "position": RequirementKind.COMPUTER_LAB.value}
+        with bind_role_scope(actor.pk, self.w.roles[TECHNICAL].pk):
+            appointments.assign(**args, account_id=self.w.instructor.pk, expected_appointment_id=None)
+        original = DepartmentalAppointment.objects.get()
+
+        def replace():
+            with bind_role_scope(actor.pk, self.w.roles[TECHNICAL].pk):
+                return appointments.assign(**args, account_id=self.w.instructor2.pk,
+                                           expected_appointment_id=original.pk)
+
+        student = self.w.student
+        with bind_role_scope(self.w.admin.pk, self.w.roles["Admin"].pk):
+            record(self.w, student, self.sem, self.cat, ["MATH 101", "IT 101"])
+        with bind_role_scope(student.pk, self.w.roles["Student"].pk):
+            attempt = self.ready(student, evidence=False)
+
+        def confirm():
+            with bind_role_scope(student.pk, self.w.roles["Student"].pk):
+                return attempt()
+
+        results = self.race(confirm, replace)
+        self.assertTrue(all(result[0] == "ok" for result in results), results)
+        self.assert_consistent()
+        active = DepartmentalAppointment.objects.get(active_slot=1)
+        row = ClearanceRequirement.objects.get(kind=RequirementKind.COMPUTER_LAB)
+        self.assertEqual((row.appointment_id, row.signatory_id), (active.pk, self.w.instructor2.pk))
+        self.assertLessEqual(row.assignment_changes.count(), 1)
 
     def test_finalization_racing_closure_is_serialized(self):
         attempt = self.ready(self.w.student)

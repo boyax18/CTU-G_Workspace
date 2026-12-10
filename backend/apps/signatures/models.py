@@ -84,3 +84,53 @@ class SignatureAuditLog(models.Model):
 
     class Meta:
         db_table = "signature_audit_logs"
+
+
+class ConsentPurpose(models.TextChoices):
+    """CL-04 purposes for which an owner may let the Workspace apply their current signature automatically."""
+    CLEARANCE_STUDENT = "clearance_student_signature", "Student signature on my semester clearance"
+    CLEARANCE_TREASURER = "clearance_treasurer_signature", "Organization Treasurer signature on settled clearances"
+
+
+class SigningConsent(models.Model):
+    """CL-04 explicit, purpose-specific, owner-granted consent to automatic signature use (append-only evidence).
+
+    Uploading or drawing a signature is never consent, and consent for one purpose never covers another or the
+    FIN-03 receipt signature (which the Treasurer still requests per receipt). A consent row is created only by its
+    owner in the matching selected role context and records who granted it, in which role, when, under which
+    statement wording and which signature version was current at that moment. Revocation only stops FUTURE
+    automatic use: ``revoked_at``/``revoked_role`` are filled and the slot is released; earlier automatic approvals
+    keep referencing this row. At most one active consent per account and purpose: ``active_slot`` is 1 while active
+    and NULL afterwards, and UNIQUE(account, purpose, active_slot) enforces it in MySQL (no partial indexes). The
+    state CHECK names ``active_slot IS NOT NULL`` explicitly: MySQL accepts a CHECK that evaluates to NULL, so
+    ``active_slot = 1`` alone would let a row with neither a slot nor a revocation through.
+    """
+
+    consent_id = models.AutoField(primary_key=True)
+    account = models.ForeignKey(settings.AUTH_USER_MODEL, db_column="account_id", on_delete=models.PROTECT,
+                                related_name="signing_consents", editable=False)
+    purpose = MySQLEnumField(max_length=32, choices=ConsentPurpose.choices, editable=False)
+    statement_version = models.CharField(max_length=16, editable=False)
+    statement_sha256 = models.CharField(max_length=64, editable=False)
+    granted_role = models.ForeignKey("access_control.Role", db_column="granted_role_id", on_delete=models.PROTECT,
+                                     null=True, blank=True, related_name="+", editable=False)
+    granted_signature = models.ForeignKey(Signature, db_column="granted_signature_id", on_delete=models.PROTECT,
+                                          related_name="+", editable=False)
+    granted_at = MySQLTimestampField(db_default=CurrentTimestamp(), editable=False)
+    active_slot = models.PositiveSmallIntegerField(null=True, blank=True, default=1, editable=False)
+    revoked_at = MySQLTimestampField(null=True, blank=True, editable=False)
+    revoked_role = models.ForeignKey("access_control.Role", db_column="revoked_role_id", on_delete=models.PROTECT,
+                                     null=True, blank=True, related_name="+", editable=False)
+
+    class Meta:
+        db_table = "signature_signing_consents"
+        indexes = [models.Index(fields=["account", "purpose", "-consent_id"], name="sig_consent_history_idx")]
+        constraints = [
+            models.UniqueConstraint(fields=["account", "purpose", "active_slot"], name="sig_consent_one_active"),
+            models.CheckConstraint(condition=Q(purpose__in=ConsentPurpose.values), name="sig_consent_purpose_valid"),
+            models.CheckConstraint(
+                condition=(Q(active_slot__isnull=False, active_slot=1, revoked_at__isnull=True,
+                             revoked_role__isnull=True)
+                           | Q(active_slot__isnull=True, revoked_at__isnull=False)),
+                name="sig_consent_state_valid"),
+        ]

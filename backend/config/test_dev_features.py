@@ -61,7 +61,7 @@ class ModeEnvironmentTests(unittest.TestCase):
         self.assertNotIn("WORKSPACE_BULK_REGISTRATION_REVIEW_ENABLED", result["backend_env"])
 
     def test_instructor_class_lists_are_loopback_only(self):
-        local = registry.mode_environment("local", env={})
+        local = registry.mode_environment("local", env={}, database={"cl02_clearance_requirements": []})
         lan = registry.mode_environment("lan", lan_ip="192.168.7.20", env={})
         switch = "WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED"
         self.assertEqual(local["backend_env"][switch], "1")
@@ -81,11 +81,12 @@ class DatabasePrerequisiteTests(unittest.TestCase):
     """R1 (owner-authorized 3 Dec 2026): database prerequisites are fail-closed."""
 
     GATED = {"mt03.access_control_management": ("CTUG_MT03_LOCAL_ACK", "VITE_WORKSPACE_CUSTOM_ROLES_ENABLED"),
+             "wf05.student_onboarding": ("WORKSPACE_STUDENT_ONBOARDING_ENABLED", "VITE_WORKSPACE_STUDENT_ONBOARDING_ENABLED"),
              "mt04.signatures": ("WORKSPACE_SIGNATURES_ENABLED", "VITE_WORKSPACE_SIGNATURES_ENABLED"),
              "mt03.custom_role_delegation": ("CTUG_MT03_DELEGATION_LOCAL_ACK", None),
              "mt03.ordinary_delegation_v26": ("CTUG_MT03_DELEGATION_V26_LOCAL_ACK", None),
              "mt03.ordinary_management_v27": ("CTUG_MT03_ORDINARY_MANAGEMENT_V27_LOCAL_ACK", None)}
-    READY = {"mt03_access_control": [], "mt04_signatures": [], "v25_clearance_delegation": [],
+    READY = {"mt03_access_control": [], "cl02_clearance_requirements": [], "mt04_signatures": [], "v25_clearance_delegation": [],
              "v26_ordinary_delegation": [], "v27_ordinary_management": []}
 
     def launch(self, database):
@@ -102,7 +103,10 @@ class DatabasePrerequisiteTests(unittest.TestCase):
 
     def test_declared_checks_and_local_only(self):
         self.assertEqual(registry.database_prerequisite_names("local"),
-                         ("mt03_access_control", "mt04_signatures", "v25_clearance_delegation",
+                         ("mt03_access_control", "cl02_clearance_requirements", "mt04_signatures",
+                          "cl01_departmental_appointments", "fin_financial_operations", "fin_cash_payments",
+                          "fin_expenses", "fin_revenue", "fin_corrections", "fin_student_fees",
+                          "fin_reports", "cl_phase3_clearance", "v25_clearance_delegation",
                           "v26_ordinary_delegation", "v27_ordinary_management"))
         self.assertEqual(registry.database_prerequisite_names("lan"), ())
         lan = registry.mode_environment("lan", lan_ip="192.168.7.20", env={}, database=self.READY)
@@ -110,6 +114,26 @@ class DatabasePrerequisiteTests(unittest.TestCase):
             self.assertNotIn(switch, lan["backend_env"], key)  # LAN never, even with every check passing
             if flag:
                 self.assertEqual(lan["frontend_env"][flag], "0")
+
+    def test_int05_switches_require_local_readiness(self):
+        features = [feature for feature in registry.FEATURES if feature.key.startswith(("wf06.", "wf07."))
+                    and feature.key != "wf06.instructor_class_lists"]
+        self.assertEqual(len(features), 13)
+        self.assertEqual(sum(len(feature.backend_env) for feature in features), 14)
+        ready = {name: [] for name in registry.database_prerequisite_names("local")}
+        local, _ = self.launch(ready)
+        unchecked, _ = self.launch(None)
+        lan = registry.mode_environment("lan", lan_ip="192.168.7.20", env={}, database=ready)
+        for feature in features:
+            with self.subTest(feature=feature.key):
+                for switch, value in feature.backend_env.items():
+                    self.assertEqual(local["backend_env"].get(switch), value)
+                    self.assertNotIn(switch, unchecked["backend_env"])
+                    self.assertNotIn(switch, lan["backend_env"])
+                for flag in feature.frontend_flags:
+                    self.assertEqual(local["frontend_env"][flag], "1")
+                    self.assertEqual(unchecked["frontend_env"][flag], "0")
+                    self.assertEqual(lan["frontend_env"][flag], "0")
 
     def test_unverified_is_off(self):
         for database in (None, {}, "ready", {"mt03_access_control": None}, {"mt03_access_control": [""]},
@@ -129,6 +153,7 @@ class DatabasePrerequisiteTests(unittest.TestCase):
 
     def test_missing_incomplete_or_invalid_prerequisites_keep_the_feature_off_with_reasons(self):
         cases = {"mt04_signatures": ["migration signatures.0001_signatures is not applied"],
+                 "cl02_clearance_requirements": ["migration clearance.0005_reconcile_legacy_final_requirements is not applied"],
                  "mt03_access_control": ["permission access_control.roles.custom.manage is not provisioned"],
                  "v25_clearance_delegation": ["permission access_control.delegate.clearance differs from the catalogue "
                                               "definition"],
@@ -140,10 +165,15 @@ class DatabasePrerequisiteTests(unittest.TestCase):
             with self.subTest(name=name):
                 result, features = self.launch({**self.READY, name: reasons})
                 key = {"mt03_access_control": "mt03.access_control_management", "mt04_signatures": "mt04.signatures",
+                       "cl02_clearance_requirements": "wf05.student_onboarding",
                        "v25_clearance_delegation": "mt03.custom_role_delegation",
                        "v26_ordinary_delegation": "mt03.ordinary_delegation_v26",
                        "v27_ordinary_management": "mt03.ordinary_management_v27"}[name]
                 self.assert_off(result, features, key, f"{name}: {reasons[0]}")
+        result, features = self.launch({**self.READY, "cl02_clearance_requirements": ["migration missing"]})
+        self.assertEqual(features["wf05.student_onboarding_finalization"]["status"], "blocked")
+        self.assertNotIn("WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED", result["backend_env"])
+        self.assertNotIn("WORKSPACE_DEPARTMENTAL_APPOINTMENTS_ENABLED", result["backend_env"])
         # Requirements cascade: delegation never outlives MT-03 or MT-04.
         result, features = self.launch({**self.READY, "mt04_signatures": ["x"]})
         self.assertIn("requires mt04.signatures", features["mt03.custom_role_delegation"]["reasons"])

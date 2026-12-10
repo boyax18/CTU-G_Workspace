@@ -14,10 +14,11 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase, override_settings
 
 from apps.clearance.models import ClearanceRequirement
+from apps.clearance.test_support import use_legacy_requirements
 
 from .models import ParticipationSubject, Subject, SubjectOffering
 from .test_academic_configuration import CONFIG
-from .test_academic_migration_0005 import LATEST, applied, foreign_keys, migrate, rows, sql
+from .test_academic_migration_0005 import LATEST, applied, foreign_keys, migrate, migrate_latest, rows, sql
 from .test_student_onboarding import (
     ONBOARD, OnboardingWorld, build_catalogue, class_code, finalize, open_semester, record_counts, regular_steps,
 )
@@ -46,13 +47,14 @@ def table_ddl(table):
 class AcademicMigration0010Tests(TransactionTestCase):
     def setUp(self):
         cache.clear()
-        self.addCleanup(migrate, LATEST)
+        self.addCleanup(migrate_latest)
         self.world = OnboardingWorld()
         self.cat = build_catalogue(self.world)
         prepared = open_semester(self.world, self.cat)
         self.sem, self.off = prepared["semester_id"], prepared["offerings"]
         self.assertEqual(finalize(self.world.student, regular_steps(self.world.student, self.cat))["outcome"],
                          "completed")  # BSIT - 1A: participation, clearance requirements and fee obligation exist
+        use_legacy_requirements()
         migrate(BASELINE)
         # The pre-MT-05 shape (raw SQL against the 0009 schema): BSIT - 1A's classes, already referenced by the
         # finalized enrollment and its clearance, have no code of their own and display their Subjects' codes.
@@ -64,8 +66,7 @@ class AcademicMigration0010Tests(TransactionTestCase):
 
     def old_models(self):
         loader = MigrationExecutor(connection).loader
-        targets = [node for node in loader.graph.leaf_nodes() if node[0] != "academic"] + BASELINE
-        old_apps = loader.project_state(targets).apps
+        old_apps = loader.project_state(list(loader.applied_migrations)).apps
         return [model for label in ("academic", "accounts", "access_control", "clearance", "finance")
                 for model in old_apps.get_app_config(label).get_models() if model._meta.managed]
 
@@ -107,6 +108,7 @@ class AcademicMigration0010Tests(TransactionTestCase):
         self.assertEqual(referenced, {self.off[("1-A", "IT 101")], self.off[("1-A", "MATH 101")]})
         self.assertTrue(set(ClearanceRequirement.objects.exclude(offering__isnull=True)
                             .values_list("offering_id", flat=True)) <= referenced)
+        migrate_latest()  # Exercise the current HTTP read path against its supported schema.
         history = signed_in(self.world.student).get(HISTORY)
         self.assertEqual(history.status_code, 200, history.content)
         enrollment = history.json()["school_years"][0]["semesters"][0]["enrollment"]

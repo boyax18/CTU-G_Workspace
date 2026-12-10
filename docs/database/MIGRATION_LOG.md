@@ -927,3 +927,379 @@ sign-in; the global write counters were unchanged over each check.
 
 **Rollback.** Restore `wf11-mt05-20261204-133529-77d8a455` (verified restorable) and return `ronald` to `00139d9`;
 changes made after 13:36 would be lost. Rolling back the code alone is also safe, as stated above.
+
+## CL-01 departmental signatory configuration — 7 December 2026
+
+`clearance.0003_departmental_appointments` adds `clearance_departmental_appointments`. It depends on
+`clearance.0002`, `academic.0010`, `access_control.0005`, and the account model. The forward migration creates
+the new table and its indexes and constraints. Existing academic participation, fee obligations, clearance
+requirements, and sign-offs retain their data and relationships.
+
+| Invariant | Implementation |
+| --- | --- |
+| Campus-wide semester scope | A protected semester reference and one of four validated position codes. The same account can hold multiple eligible positions. |
+| One current appointment | Unique (`semester_id`, `position`, `active_slot`). The current row has slot `1`. Replaced rows keep a NULL slot, timestamps, and ending actor/role. A CHECK enforces both row shapes. |
+| History and provenance | Protected links cover the appointee, appointment and replacement actors and roles, semester, and copied source row. Replacement closes the previous row and appends the next row in one transaction. |
+| Upgrade and rollback | Additive schema. Reverse migration refuses while any appointment history exists. |
+| Activation | Registered for separate authorization. Readiness checks the migration, active academic and clearance services, and the existing canonical permission definition. The owner's database was outside this change and verification. |
+
+Isolated MySQL 8.4.13 verification covered fresh schema reconciliation, upgrade from `clearance.0002` with
+existing enrollment, fee and completed sign-off evidence, atomic replacement, concurrent appointment writes,
+and refusal to reverse the migration once appointment history exists.
+
+## CL-02 clearance requirements and legacy reconciliation — 7 December 2026
+
+Fresh schema reconciliation passed 2/2 on disposable MySQL 8.4.13, and the migration drift check reported
+no changes. The populated rehearsal applied `0004` and `0005` over the CL-01 baseline. Synthetic records
+exercised one eligible supersession, one retained approval requiring review, one retained conflicting
+record, one retained completed record, and one retained Archived record. Applying the migrations to the
+owner's `ctug_workspace` remains a separately authorized operation.
+
+| Migration | Effect | Direct dependency |
+| --- | --- | --- |
+| `clearance.0004_expand_clearance_requirements` | Expands requirement ENUMs and shape/state CHECKs, adds protected appointment and supersession references, and creates the protected assignment-transfer table. Preserves the unique student/semester clearance, participation link and clearance/requirement key. The sign-off foreign key keeps existing approvals in current slot `1`, with a composite unique key and a CHECK for slot `1` or NULL. | `clearance.0003`, `academic.0010`, `access_control.0005`, `signatures.0001`, configured account model |
+| `clearance.0005_reconcile_legacy_final_requirements` | Reconciles eligible pending unsigned legacy finals using stored enrollment evidence on non-Archived, uncleared records. Keeps the original row linked to its pending Chairperson successor. Aggregates counts for reconciled records, approvals and conflicts retained for review, and completed or Archived records preserved. | `clearance.0004` |
+
+The reconciliation preserves finalized enrollment, existing subject and Treasurer requirements, fee snapshots,
+historical approvals, and completed clearance state. The migration reports aggregate counts. An uncleared,
+non-Archived record with a retained legacy final continues to show a review status in the owned summary.
+
+`0005` refuses reversal once a superseded row exists. `0004` refuses before schema changes when the
+expanded schema is in use, including additional kinds, supersession, recorded assignment history, unresolved
+subject signers, an assigned Treasurer or retained inactive approval evidence. A populated reversal past those
+boundaries requires a verified backup restore and coordinated code rollback. MySQL schema migration uses
+non-transactional DDL. During an authorized migration window, stop writers and verify a restorable backup
+before applying the schema. Verify the migration ledger, schema and reconciliation counts before restarting
+the updated enrollment and clearance readers.
+
+**Phase 1 regression checkpoint, 8 December 2026.** The final disposable MySQL 8.4.13 runs
+applied the full migration chain and passed all 2,737 backend tests. The populated clearance
+rehearsals retained legacy sign-off identities, fee snapshots, completed records and Archived
+history. The rollback guards refused changes that would discard protected evidence. The model
+drift check returned no changes. The owner database was outside the checkpoint.
+[Regression evidence](../testing/TEST_RESULTS.md#wf-06wf-07-phase-1-regression-checkpoint-78-december-2026)
+
+**Phase 1 security remediation, 8 December 2026.** A fresh MySQL 8.4.13 instance applied the
+full migration chain. The 2,738-case backend inventory repeated fresh and populated migration,
+HDAC, and provisioning checks with the updated Python dependencies. `makemigrations --check
+--dry-run` reported no model drift. Django and SQL provisioning matched, and an isolated real-stack
+run confirmed the historical sign-off and original fee snapshot survived pending recovery. The
+owner's database was outside the test environment.
+[Final regression evidence](../testing/TEST_RESULTS.md#wf-06wf-07-phase-1-security-remediation-and-final-regression-8-december-2026)
+
+## FIN-01 and FIN-02 collection settings and obligation settlement — 8 December 2026
+
+`finance.0003_collection_settings_settlement` is additive. It was applied on every disposable
+MySQL 8.4.13 run. It has **not** been applied to `ctug_workspace`; that remains a separately
+authorized operation. The cash payment ledger and receipts belong to FIN-03 and a later migration.
+
+| Migration | Effect | Direct dependency |
+| --- | --- | --- |
+| `finance.0003_collection_settings_settlement` | Adds `finance_fee_obligations.paid_amount` DECIMAL(9,2) default `0.00` and nullable `settled_at`, and extends `status` to `Unpaid`, `Partial` and `Paid`. Marks existing approved ₱0.00 obligations `Paid` with `settled_at` set to their creation time, then adds CHECK `finance_obligation_paid_within_amount` and `finance_obligation_settlement_consistent`. Creates `finance_collection_settings`: one row per semester (unique `semester_id`), nullable `collection_start_date`, `version`, PROTECT references to the updating account and role, and timestamps. | `finance.0002`, `academic.0010`, `access_control.0005`, configured account model |
+
+Existing obligations keep their participation, student, semester, revision, amount, currency and
+creation time. The populated rehearsal compared those columns before and after the upgrade and found
+them identical. A zero-fee obligation became `Paid` with no transaction; a positive obligation
+stayed `Unpaid` with `0.00` paid. Without recorded decisions, reversal restored the `0002` shape.
+
+The first reverse step refuses before any DDL once a collection setting exists or a positive
+obligation carries settlement. The refused rehearsal left the table, columns and rows unchanged.
+MySQL DDL is non-transactional: during an authorized migration window, stop writers and verify a
+restorable backup first. After applying, verify the migration ledger, both CHECK constraints and the
+zero-fee reconciliation count before enabling `WORKSPACE_FINANCIAL_OVERVIEW_ENABLED` or
+`WORKSPACE_FINANCE_ENROLLED_STUDENTS_ENABLED`. The generated Full Schema finance tables and
+references match the documented [schema](full_schema.dbml), and `makemigrations --check --dry-run`
+reported no drift.
+[FIN-01 and FIN-02 evidence](../testing/TEST_RESULTS.md#wf-07-fin-01-and-fin-02-8-december-2026)
+
+## FIN-03 cash payments and receipts — 8 December 2026
+
+`finance.0004_cash_payments_receipts` is additive. It was applied on disposable MySQL 8.4.13
+databases only. It has **not** been applied to `ctug_workspace`; that remains a separately authorized
+operation. FIN-03 implementation is complete and its verification is pending: the complete migration
+rehearsal belongs to the consolidated Phase 2 regression after FIN-07.
+
+| Migration | Effect | Direct dependency |
+| --- | --- | --- |
+| `finance.0004_cash_payments_receipts` | Creates `finance_fee_payments`, the append-only cash ledger. Each row records the obligation, student and semester (PROTECT), a per-obligation `sequence` (unique with the obligation), a unique internal `reference` (`FP-YYYYMMDD-XXXXXXXX`), a unique `idempotency_key`, PHP `currency`, `amount`, `balance_before` and `balance_after` (DECIMAL(9,2)), `method` `Cash`, the processing account and acting role, and `recorded_at`. CHECK constraints keep currency PHP and the method Cash, require a positive sequence and 0 < amount ≤ 100000.00, and enforce `balance_after = balance_before − amount ≥ 0`. It adds indexes `finance_payment_period_idx` and `finance_payment_processor_idx`. Creates `finance_fee_receipts`: one per payment, with the entered `receipt_number`, unique upper-case `receipt_number_key`, issuer, `issued_at`, JSON `content` snapshot and `content_sha256`. Nullable `signature_id` (PROTECT) and `signature_sha256` are set together, as CHECK `finance_receipt_signature_consistent` requires. | `finance.0003`, `academic.0010`, `access_control.0005`, `signatures.0001`, configured account model |
+
+Existing obligations, settings and fee revisions are not changed by the upgrade; FIN-03 updates an
+obligation's `paid_amount`, `status` and `settled_at` only when a payment is posted. The application
+refuses updates and deletes of posted payments and receipts. The reverse step refuses before any DDL
+once a payment exists ("finance.0004 rollback refused: cash payments exist"); an empty rollback
+removes both tables cleanly. Both behaviours are covered by `FinanceMigration0004Tests` (fresh and
+populated upgrade, refused rollback), which passed in isolation. MySQL DDL is non-transactional:
+during an authorized migration window, stop writers and verify a restorable backup first. After
+applying, verify the migration ledger, both tables' unique keys and CHECK constraints, and run the
+`fin_cash_payments` readiness check before enabling `WORKSPACE_FINANCE_PAYMENTS_ENABLED`. The generated
+schema for both tables matches the documented [schema](full_schema.dbml), and
+`makemigrations --check --dry-run` reported no drift.
+[FIN-03 checks](../testing/TEST_RESULTS.md#wf-07-fin-03-implementation-checks-and-testing-schedule-8-december-2026)
+
+## FIN-04 expenses and private evidence — 8 December 2026
+
+`finance.0005_expenses_evidence` is additive. It was applied on disposable MySQL 8.4.13 databases
+only. It has **not** been applied to `ctug_workspace`; that remains a separately authorized
+operation. FIN-04 implementation is complete and its verification is pending: the complete migration
+rehearsal belongs to the consolidated Phase 2 regression after FIN-07.
+
+| Migration | Effect | Direct dependency |
+| --- | --- | --- |
+| `finance.0005_expenses_evidence` | Creates `finance_evidence_files`: private supporting-evidence bytes in the database row (`content` LONGBLOB, never public media storage), `file_type` (`png`, `jpeg`, `pdf`), `byte_size`, `sha256`, nullable `width` and `height`, the uploading account and acting role (PROTECT) and `uploaded_at`. CHECK `finance_evidence_size_range` keeps 1 ≤ `byte_size` ≤ 2 097 152; CHECK `finance_evidence_dimensions_consistent` requires no dimensions for a PDF and positive dimensions for an image. Creates `finance_expenses`, the append-only expense ledger: semester (PROTECT), unique internal `reference` (`EX-YYYYMMDD-XXXXXXXX`), unique `idempotency_key`, `category` (`supplies`, `events`, `transportation`, `printing`, `other`), `description` (300), PHP `currency`, `amount` DECIMAL(9,2), `expense_date`, a nullable unique `evidence_id` (one file per transaction, PROTECT), the recording account and acting role (PROTECT) and `recorded_at`. CHECK constraints keep currency PHP and 0 < amount ≤ 1 000 000.00. Indexes `finance_expense_period_idx` (semester, expense date) and `finance_expense_recorder_idx`. Neither table references a fee obligation, so settlement is unaffected. | `finance.0004`, `academic.0010`, `access_control.0005`, configured account model |
+
+No existing row or column changes. The application refuses updates and deletes of recorded expenses
+and evidence files; FIN-06 corrects an expense by an audited reversal. The reverse step refuses
+before any DDL once an expense or evidence file exists ("finance.0005 rollback refused"); an empty
+rollback drops both tables. `FinanceMigration0005Tests` covers the populated upgrade (existing
+obligations and payments unchanged) and the refused rollback. During an authorized migration
+window, stop writers and verify a restorable backup first (MySQL DDL is non-transactional). After
+applying, verify the migration ledger and both tables' keys and CHECK constraints, and run the
+`fin_expenses` readiness check before enabling `WORKSPACE_FINANCE_EXPENSES_ENABLED`.
+`makemigrations --check --dry-run` reported no drift.
+[FIN-04 checks](../testing/TEST_RESULTS.md#wf-07-fin-04-implementation-checks-8-december-2026)
+
+## FIN-05 other revenue — 8 December 2026
+
+`finance.0006_other_revenue` is additive. It was applied on disposable MySQL 8.4.13 databases only. It
+has **not** been applied to `ctug_workspace`; that remains a separately authorized operation. FIN-05
+implementation is complete and its verification is pending.
+
+| Migration | Effect | Direct dependency |
+| --- | --- | --- |
+| `finance.0006_other_revenue` | Creates `finance_other_revenue`, the append-only other-revenue ledger: semester (PROTECT), unique internal `reference` (`RV-YYYYMMDD-XXXXXXXX`), unique `idempotency_key`, `source` (120), `description` (300), PHP `currency`, `amount` DECIMAL(9,2), `revenue_date`, a nullable unique `evidence_id` into `finance_evidence_files` (PROTECT), the recording account and acting role (PROTECT) and `recorded_at`. CHECK constraints keep currency PHP and 0 < amount ≤ 1 000 000.00. Indexes `finance_revenue_period_idx` (semester, revenue date) and `finance_revenue_recorder_idx`. No student, obligation, payment or receipt column, so revenue cannot settle a fee or be counted as a collection. | `finance.0005`, `academic.0010`, `access_control.0005`, configured account model |
+
+No existing row or column changes. The reverse step refuses before any DDL once a revenue entry
+exists ("finance.0006 rollback refused"); an empty rollback drops the table. Rolling back past
+`finance.0005` therefore first drops an empty `finance_other_revenue`, then stops at the `finance.0005`
+guard if expenses or evidence exist. `FinanceMigration0006Tests` covers the populated upgrade
+(existing expenses and evidence unchanged) and the refused rollback. Run the `fin_revenue` readiness
+check before enabling `WORKSPACE_FINANCE_REVENUE_ENABLED`. `makemigrations --check --dry-run` reported
+no drift.
+[FIN-05 checks](../testing/TEST_RESULTS.md#wf-07-fin-05-implementation-checks-8-december-2026)
+
+## FIN-06 corrections and transaction history — 9 December 2026
+
+`finance.0007_corrections_reversals` is additive. It was applied on disposable MySQL 8.4.13 databases only.
+It has **not** been applied to `ctug_workspace`; that remains a separately authorized operation. FIN-06
+implementation is complete and its verification is pending.
+
+| Migration | Effect | Direct dependency |
+| --- | --- | --- |
+| `finance.0007_corrections_reversals` | Creates three append-only reversal tables. `finance_fee_payment_reversals` has a unique `payment_id`, the obligation and semester, and `paid_before` / `paid_after` with CHECK `paid_after = paid_before − amount ≥ 0`; 0 < amount ≤ 100 000.00. `finance_expense_reversals` has a unique `expense_id` and `finance_revenue_reversals` a unique `revenue_id`, each with the semester; 0 < amount ≤ 1 000 000.00. Every reversal has a unique `reference` (`RP-`, `RE-` or `RR-YYYYMMDD-XXXXXXXX`), a unique `idempotency_key`, `reason` (500), PHP `currency` (CHECK), `amount` DECIMAL(9,2), the reversing account and acting role (PROTECT) and `reversed_at`, plus an index on (semester, reversed_at). Adds a nullable, unique `corrects_reversal_id` (PROTECT) to `finance_fee_payments`, `finance_expenses` and `finance_other_revenue`. | `finance.0006`, `academic.0010`, `access_control.0005`, configured account model |
+
+No existing row changes; existing payments, expenses and revenue entries keep `corrects_reversal_id`
+NULL. The reverse step refuses before any DDL once any reversal exists ("finance.0007 rollback
+refused"), so correction history is never discarded by a rollback; an empty rollback drops the three
+tables and columns. `FinanceMigration0007Tests` covers the populated upgrade (payments, receipts, obligations,
+expenses and revenue unchanged across rollback and re-apply) and the refused rollback. Run the
+`fin_corrections` readiness check before enabling `WORKSPACE_FINANCE_CORRECTIONS_ENABLED`.
+`makemigrations --check --dry-run` reported no drift.
+[FIN-06 checks](../testing/TEST_RESULTS.md#wf-07-fin-06-implementation-checks-9-december-2026)
+
+## FIN-07 My organizational fee — 9 December 2026
+
+FIN-07 adds **no migration** and changes no table. It reads `finance_fee_obligations`, `finance_fee_payments`,
+`finance_fee_receipts` and `finance_fee_payment_reversals` (`finance.0007`). `makemigrations --check --dry-run`
+reported no drift. Run the `fin_student_fees` readiness check before enabling
+`WORKSPACE_FINANCE_STUDENT_FEES_ENABLED`.
+
+## CL-03 to CL-08 clearance operations — 9–10 December 2026
+
+Phase 3 adds two additive migrations. They were applied on disposable MySQL 8.4.13 databases only and have **not** been applied to `ctug_workspace`; that remains a separately authorized operation. CL-03 and CL-08 add no table of their own.
+
+| Migration | Effect | Direct dependency |
+| --- | --- | --- |
+| `signatures.0002_signing_consents` (CL-04) | Creates `signature_signing_consents`. It records explicit, purpose-specific consent to automatic clearance signing. See the column list below. | `signatures.0001`, `access_control.0005`, configured account model |
+| `clearance.0006_clearance_requests` (CL-04 to CL-07) | Creates `clearance_requests` (durable request and decision history) and adds nullable evidence columns to two existing tables. See the details below. | `clearance.0005`, `signatures.0002`, `access_control.0005`, configured account model |
+
+**`signature_signing_consents` columns and rules**
+
+- `purpose`: an ENUM, CHECK-limited to `clearance_student_signature` and `clearance_treasurer_signature`.
+- `statement_version` and `statement_sha256`: the exact statement agreed to.
+- The account, the role in which consent was given, and the signature version current at grant (all PROTECT).
+- `granted_at`; `revoked_at` and the revoking role.
+- `active_slot`: UNIQUE (`account_id`, `purpose`, `active_slot`) allows one active consent per purpose; revoked rows keep NULL.
+- An index on (`account_id`, `purpose`, `-consent_id`) supports the history query.
+
+**`clearance_requests`**
+
+- `attempt`: UNIQUE per requirement, and CHECK ≥ 1.
+- `origin`: `student` requires `submitted_by`; `automatic` (the Chairperson's final request) requires its absence (CHECK).
+- `status`: Pending, Approved or Rejected.
+- `current_slot`: UNIQUE (`requirement_id`, `current_slot`) allows one current request per requirement.
+- The resolved signatory, the submitting and deciding accounts and roles (PROTECT), `submitted_at`, `decided_at` and `remarks` (500). A CHECK keeps the decision fields consistent with the status.
+- Indexes on (clearance, status) and (decided_by, -decided_at).
+
+**Columns added to existing tables**
+
+- `clearance_requirement_signoffs`:
+  - `method`: manual or automatic, database default `manual`;
+  - `consent_id`, `purpose`, `request_id` (unique), `appointment_id` and `triggered_by_account_id`;
+  - the `signer_name` snapshot and structured `evidence` JSON;
+  - a CHECK: a manual sign-off has no consent or purpose, and an automatic one has both.
+- `clearance_semester_clearances`: `final_signoff_id`, unique, linking the Chairperson's approval that completed the clearance.
+
+**Upgrade and rollback**
+
+No existing row changes:
+
+- existing sign-offs become `manual` with NULL evidence;
+- clearances keep a NULL `final_signoff_id`;
+- one clearance per Student per semester remains enforced by the existing `clearance_one_per_student_semester` key.
+
+Each reverse step refuses before any DDL while evidence exists:
+
+- `signatures.0002`: any signing consent;
+- `clearance.0006`: any request, automatic or request-linked sign-off, sign-off evidence, or completion link.
+
+`Phase3MigrationTests` covers both cases:
+
+- a fresh install, with tables, keys and enforced constraints;
+- a populated upgrade of real Phase 1 and 2 records. That test runs the Phase 3 services, then checks that rollback is refused with evidence and that the records are preserved.
+
+`makemigrations --check --dry-run` reported no drift. Run the `cl_phase3_clearance` readiness check before enabling any `WORKSPACE_CLEARANCE_*` switch.
+
+## Phase 3 targeted remediation: `clearance.0007` — 10 December 2026
+
+`clearance.0007_adviser_reassignment_document_snapshots` is additive. It was tested only on disposable MySQL 8.4.13
+databases and is **not applied to `ctug_workspace`**. It depends on `academic.0010`, `access_control.0005`,
+`accounts.0008` and `clearance.0006`.
+
+**New tables**
+
+- `clearance_class_adviser_changes`: one row for each change of a class section's adviser that moved unfinished Class
+  Adviser work. It records the section, the previous adviser and the replacement (either may be NULL: assigned from
+  Not assigned, or cleared), the actor, the role context and the time. Every foreign key is `PROTECT`. A CHECK
+  (`cl_adviser_change_differs`) requires the two advisers to differ and at least one to be set; its NULL branches are
+  explicit because MySQL accepts a CHECK that evaluates to NULL. Index on (section, -change_id).
+- `clearance_document_snapshots`: one row per completed clearance (primary key `clearance_id`, `PROTECT`). It holds
+  `source` (`completion` or `upgrade`, CHECK `cl_snapshot_source_valid`), `captured_at`, the printed `student_name`,
+  `ctug_id` and `course_year_section`, and `printed_names` JSON. The JSON holds only lines whose approval stores no
+  signer name.
+
+**Columns added to `clearance_requirement_assignment_changes`**
+
+- `adviser_change_id` (nullable FK): the adviser change that caused a transfer.
+- `request_id` (nullable FK to `clearance_requests`): the Pending request carried over with the requirement.
+- `new_appointment_id` becomes nullable. Every existing row keeps its appointment.
+- `UNIQUE(requirement_id, adviser_change_id)` (`cl_transfer_one_per_adviser_change`).
+- CHECK `cl_transfer_cause_valid`: a transfer has exactly one cause. It is either an appointment, or an adviser
+  change with no previous appointment.
+
+**Upgrade and rollback**
+
+- No existing row changes. Each clearance already Cleared receives one `upgrade` snapshot of the values its document
+  rendered at the upgrade, including the current signer names of approvals without a stored name. The snapshot is
+  labelled as captured at the upgrade and is never presented as captured at completion.
+- The reverse step refuses before any DDL while any of these exist: an adviser change, an adviser or request-linked
+  transfer, or a `completion` snapshot. Without them, it drops the two tables (and any `upgrade` snapshots) and restores
+  `new_appointment_id` to NOT NULL.
+
+**Evidence (disposable databases).** The `AdviserSnapshotMigrationTests` (2/2) and `Phase3MigrationTests` (2/2) passed in
+the final full backend run, 2,896/2,896. They cover:
+- a fresh install, with every new key, foreign key, UNIQUE and CHECK constraint enforced by MySQL;
+- a populated upgrade: rollback and forward with no pre-existing row changed, and an upgrade snapshot that reproduces the
+  same document;
+- an adviser change on the 0006 schema, which succeeds and moves nothing (the transfer stays dormant until 0007's table
+  exists);
+- the rollback, refused before any DDL while evidence exists.
+
+`makemigrations --check --dry-run` reported no drift, and `manage.py check` no issues. The Phase 2 rehearsal
+(`finance.0002` → `0007`) still passes with 0007 present. `docs/database/full_schema.dbml` §8 is regenerated (42
+tables). [Results](../testing/TEST_RESULTS.md#wf-06-phase-3-targeted-remediation-10-december-2026)
+
+## INT-02 payment reversal reconciliation: `clearance.0008` — 10 December 2026
+
+`clearance.0008_payment_reversal_reconciliation` is additive. It was tested only on disposable MySQL 8.4.13 databases
+and is **not applied to `ctug_workspace`**. It depends on `access_control.0005`, `clearance.0007`,
+`finance.0007_corrections_reversals` and `accounts` (AUTH_USER_MODEL). Because the readiness checks require every
+`clearance` migration, the Phase 2 and Phase 3 switches that check readiness now also require 0008.
+
+**New tables**
+
+- `clearance_completions`: one row per completion of a clearance. Columns:
+  - `sequence` (UNIQUE with the clearance, `cl_completion_sequence_unique`; CHECK `cl_completion_sequence_positive`);
+  - `source` (`completion` or `upgrade`, CHECK `cl_completion_source_valid`);
+  - `final_signoff_id` (nullable, unique FK);
+  - `cleared_at`, `captured_at`, `signoffs` JSON (requirement → sign-off current at that completion);
+  - the printed `student_name`, `ctug_id`, `course_year_section` and `printed_names` JSON;
+  - `valid_slot` (1 or NULL; UNIQUE with the clearance, `cl_completion_one_valid`) and `invalidated_at`. CHECK
+    `cl_completion_validity`: valid with no `invalidated_at`, or invalidated with it.
+
+  Foreign keys are `PROTECT`.
+- `clearance_reconciliations`: one row per clearance and payment reversal (`cl_reconciliation_once`). Columns:
+  - `payment_reversal_id` → `finance_fee_payment_reversals`;
+  - `previous_status` (CHECK `cl_reconciliation_status_valid`);
+  - nullable unique FKs to the withdrawn Treasurer sign-off, final sign-off, final request and the invalidated
+    completion;
+  - `subsequent_participations` JSON (later finalized enrollments, for INT-03);
+  - `recorded_at`.
+
+  CHECK `cl_reconciliation_shape`: a Cleared → Uncleared reconciliation names its completion. An Uncleared one names
+  the Treasurer sign-off and no final approval or completion. Index on (clearance, -reconciliation_id).
+
+**Changed table `clearance_requests`**
+
+- New nullable `invalidated_at`.
+- CHECK `cl_request_state_valid` is replaced by `cl_request_state_v2`. It adds exactly one state: an Approved attempt
+  withdrawn by a reversal (no current slot, decision kept, `invalidated_at` set). Pending, current Approved and Rejected
+  attempts are unchanged and must have `invalidated_at` NULL.
+
+**Upgrade and rollback**
+
+- No existing row changes. Each clearance already Cleared receives completion 1, copied from the clearance and its
+  `clearance.0007` document snapshot (`source` and `captured_at` from the snapshot) with its current counted approvals.
+  A Cleared clearance without a snapshot stops the migration (`CompletionBackfillRefused`) rather than being skipped.
+- The reverse step refuses before any DDL (`ReconciliationRollbackRefused`) while any of these exist: a reconciliation,
+  an invalidated request, a second completion, or an invalidated completion. Without them, it drops the two tables
+  (completion 1 rows are copies of 0007 snapshots) and restores `cl_request_state_valid`.
+- Rolling `finance` back past `0007` now unapplies `clearance.0008` first, so the same refusal applies.
+
+**Evidence (disposable databases).** `ReconciliationMigrationTests` covers:
+- the fresh install, with every new key and constraint enforced by MySQL;
+- the populated upgrade: rollback and forward with no pre-existing row changed, a backfilled completion identical to
+  the one the service records, and the same rendered document;
+- the refused rollback after a reversal.
+
+The Phase 3 migration tests were updated for the changed `clearance_requests` schema: the expected column set and
+constraint name, and a snapshot projected on the columns that existed before 0007. Their assertions are otherwise
+unchanged. [Results](../testing/TEST_RESULTS.md#wf-06wf-07-int-02-and-int-03-implementation-checks-10-december-2026)
+
+## INT-05 controlled LOCAL migration — 11 December 2026
+
+**Applied and verified on `ctug_workspace`.** The owner authorized one shared-database maintenance invocation.
+The operator used the launcher Python environment with `config.settings` and TLS to MySQL 8.4.13 at
+`127.0.0.1:3306`. The previously recorded School Admin actor was revalidated for the separate provisioning step.
+Both launcher ports were reserved during maintenance, with no running application listeners or workers. MySQL
+reported zero other connections, open transactions or enabled events in the target schema during preflight.
+
+| Order | Applied migration |
+| ---: | --- |
+| 1 | `finance.0003_collection_settings_settlement` |
+| 2 | `finance.0004_cash_payments_receipts` |
+| 3 | `finance.0005_expenses_evidence` |
+| 4 | `finance.0006_other_revenue` |
+| 5 | `finance.0007_corrections_reversals` |
+| 6 | `signatures.0002_signing_consents` |
+| 7 | `clearance.0003_departmental_appointments` |
+| 8 | `clearance.0004_expand_clearance_requirements` |
+| 9 | `clearance.0005_reconcile_legacy_final_requirements` |
+| 10 | `clearance.0006_clearance_requests` |
+| 11 | `clearance.0007_adviser_reassignment_document_snapshots` |
+| 12 | `clearance.0008_payment_reversal_reconciliation` |
+
+The ledger grew from 46 to 58 migrations with zero pending and zero model drift. All 66 physical tables passed
+`CHECK TABLE QUICK`. The comparison of all prior columns across the original 49 tables preserved existing business
+records apart from the approved legacy requirement status updates. The two legacy final requirements remain as
+Superseded with Chairperson replacements. The reconciliation added ten requirements across the two clearances.
+Both participations, both clearances, both Unpaid obligation snapshots and both signatures were preserved.
+Neither the historical completion nor the zero-fee settlement backfill had eligible records. Django generated
+17 content types and 68 framework permissions for the 17 new models during its normal migration hooks.
+
+The owner requested no additional backup. The most recent verified recovery evidence located was from MT-05
+on 4 December and predated the current schema and data. The operator recorded this as a recovery exception and
+preserved the existing backup and restore evidence. The INT-05 record comparisons are verification evidence.
+
+The subsequent canonical provisioning added 1 service, 20 HDAC definitions and 27 role bindings with 48 audit
+receipts. Verification found zero pending additions. LOCAL and LAN both point to this database. LOCAL activation
+and the LAN exclusion were verified. [INT-05 activation record](../operations/INT05_Local_Activation_2026-12-11.md)

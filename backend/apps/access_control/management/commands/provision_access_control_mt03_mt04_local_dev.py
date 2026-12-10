@@ -21,6 +21,7 @@ from django.db import DEFAULT_DB_ALIAS, DatabaseError, transaction
 
 from apps.access_control.audit import record_access_audit_receipt
 from apps.access_control.catalogue import validation_v2_4 as v24
+from apps.access_control.catalogue.canonical import APPROVED_DEFAULT_BINDINGS
 from apps.access_control.management.commands import provision_academic_settings_phase1_local_dev as phase1
 from apps.access_control.models import AccessAuditLog, AccountPermission, AccountRole, Permission, Role, RolePermission, Service
 from apps.access_control.role_management import refuse_while_protected_writer_enabled
@@ -87,6 +88,10 @@ def _actor(account_id):
 
 
 def _verify(permissions, bindings, receipts, found, services, roles, actor):
+    # A canonical default binding the owner approved later (canonical_default_bindings.json, e.g. Student ->
+    # clearance.signatures.self.manage) is provisioned by bootstrap_workspace or the SQL seed, never by this command;
+    # it is neither required nor foreign here.
+    bindings = [b for b in bindings if (b.role.role_name, b.permission.permission_code) not in APPROVED_DEFAULT_BINDINGS]
     if set(permissions) != set(BINDINGS) or any(
             not phase1._matches_permission(p, found[code], services[found[code]["service_code"]])
             for code, p in permissions.items()):

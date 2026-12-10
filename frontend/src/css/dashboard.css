@@ -519,6 +519,55 @@
   }
 }
 
+/* WF-07 FIN-01 figures. Settlement is an ordered scale (Unpaid < Partial < Paid): one blue hue, stepped per mode and
+   validated with the dataviz palette validator (--ordinal) against the white and ivory light panels and the green and
+   navy dark panels. The meter track is a lighter (light) or darker (dark) step of the same ramp. Labels inside a fill
+   use white or near-black by the fill's luminance; every value is also in the legend and the table view. */
+.finance-viz {
+  --fin-unpaid: #6aabf1; --fin-partial: #2370cd; --fin-paid: #0f4a96;
+  --fin-on-unpaid: #0b0b0b; --fin-on-partial: #ffffff; --fin-on-paid: #ffffff;
+  --fin-meter-fill: #2370cd; --fin-meter-track: #cce3fd;
+}
+html.dark .finance-viz {
+  --fin-unpaid: #1b64be; --fin-partial: #338ced; --fin-paid: #9dc8f7;
+  --fin-on-unpaid: #ffffff; --fin-on-partial: #0b0b0b; --fin-on-paid: #0b0b0b;
+  --fin-meter-fill: #338ced; --fin-meter-track: #0e3d7e;
+}
+.finance-segments { display: flex; gap: 2px; block-size: 28px; }
+.finance-segment {
+  display: flex; align-items: center; min-inline-size: 0; padding-inline: .5rem; border-radius: 4px;
+  font-size: var(--type-technical); font-weight: var(--weight-semibold); white-space: nowrap;
+}
+.finance-segment[data-status="Paid"] { background: var(--fin-paid); color: var(--fin-on-paid); }
+.finance-segment[data-status="Partial"] { background: var(--fin-partial); color: var(--fin-on-partial); }
+.finance-segment[data-status="Unpaid"] { background: var(--fin-unpaid); color: var(--fin-on-unpaid); }
+.finance-swatch { display: inline-block; inline-size: .75rem; block-size: .75rem; border-radius: 3px; flex: none; }
+.finance-swatch[data-status="Paid"] { background: var(--fin-paid); }
+.finance-swatch[data-status="Partial"] { background: var(--fin-partial); }
+.finance-swatch[data-status="Unpaid"] { background: var(--fin-unpaid); }
+.finance-meter { block-size: .75rem; border-radius: 999px; background: var(--fin-meter-track); overflow: hidden; }
+.finance-meter > span { display: block; block-size: 100%; border-radius: 999px; background: var(--fin-meter-fill); }
+/* WF-07 FIN-03 daily collections: one series in the meter fill; the hovered or focused day takes the next ramp step. */
+.finance-chart svg { display: block; overflow: visible; }
+.finance-chart svg:focus-visible { outline: 2px solid var(--db-focus); outline-offset: 2px; border-radius: 4px; }
+.finance-chart-bar { fill: var(--fin-meter-fill); }
+.finance-chart-bar[data-active] { fill: var(--fin-paid); }
+.finance-chart-grid { stroke: var(--db-edge); stroke-width: 1; }
+.finance-chart-axis { fill: var(--db-muted); font-size: var(--type-caption); }
+.finance-chart-cursor { stroke: var(--db-muted); stroke-width: 1; stroke-dasharray: 2 2; }
+.finance-chart-tooltip {
+  position: absolute; z-index: 2; pointer-events: none; min-inline-size: 10rem; padding: .5rem .75rem; border-radius: .75rem;
+  border: 1px solid var(--db-edge); background: var(--appearance-dialog); color: var(--db-text);
+  box-shadow: var(--appearance-menu-shadow); font-size: var(--type-caption);
+}
+@media (forced-colors: active) {
+  .finance-segment, .finance-swatch, .finance-meter { border: 1px solid CanvasText; forced-color-adjust: none; }
+  .finance-segment, .finance-swatch, .finance-meter > span { background: Canvas; color: CanvasText; }
+  .finance-meter > span { background: Highlight; }
+  .finance-chart-bar { fill: CanvasText; }
+  .finance-chart-bar[data-active] { fill: Highlight; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dashboard-app :is(.dashboard-feature-tab, .dashboard-action, .dashboard-account-menu-item) { transition: none; }
   :is(.dashboard-account-menu, .dashboard-dialog[open], .dashboard-success, .dashboard-info) { animation: none; }

@@ -4,10 +4,12 @@ from django.db import IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase, override_settings
 
+from apps.clearance.test_support import use_legacy_requirements
+
 from . import dependencies
 from .models import Semester
 from .test_academic_configuration import CONFIG
-from .test_academic_migration_0005 import LATEST, applied, foreign_keys, migrate
+from .test_academic_migration_0005 import applied, foreign_keys, migrate, migrate_latest
 from .test_student_onboarding import (
     ONBOARD, OnboardingWorld, build_catalogue, finalize, open_semester, record, record_counts, regular_steps,
 )
@@ -40,14 +42,14 @@ class AcademicMigration0008Tests(TransactionTestCase):
         record(world, world.student, semester_id, catalogue, ["MATH 101", "IT 101"])
         self.assertEqual(finalize(world.student, regular_steps(world.student, catalogue))["outcome"], "completed")
 
-        self.addCleanup(migrate, LATEST)
+        self.addCleanup(migrate_latest)
+        use_legacy_requirements()
         migrate(BASELINE)
         self.assertEqual(status_column(), ("enum('Draft','Active','Closed','Archived')", "Draft"))
         self.assertNotIn("Deactivated", lifecycle_check())
         before_migrations, before_keys = applied(), foreign_keys()
         loader = MigrationExecutor(connection).loader
-        targets = [node for node in loader.graph.leaf_nodes() if node[0] != "academic"] + BASELINE
-        old_apps = loader.project_state(targets).apps
+        old_apps = loader.project_state(list(loader.applied_migrations)).apps
         models = [model for label in ("academic", "accounts", "access_control", "clearance", "finance")
                   for model in old_apps.get_app_config(label).get_models() if model._meta.managed]
 
@@ -66,7 +68,7 @@ class AcademicMigration0008Tests(TransactionTestCase):
         self.assertIn("Deactivated", lifecycle_check())
 
         # The upgraded database (now at the latest migration) supports the new transition and keeps every record.
-        migrate(LATEST)
+        migrate_latest()
         counts = record_counts()
         deactivate(world.admin, semester_id, source=dependencies.DEFAULT_BUNDLE)
         self.assertEqual(Semester.objects.get(pk=semester_id).status, "Deactivated")

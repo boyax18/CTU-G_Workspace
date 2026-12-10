@@ -1,2 +1,2 @@
 # WF-01.01 authenticated encryption; same pinned version as existing outbox/security.
-cryptography==46.0.4
+cryptography==51.0.1

@@ -187,8 +187,7 @@ def correct(*, actor, student_account_id, semester_id, expected_evidence_id, stu
                 clearance = create_semester_clearance(participation, rows)
                 obligation = create_fee_obligation(participation, revision)
             except (ClearanceCreationRefused, ObligationRefused) as exc:
-                raise HistoricalCorrectionRefused("instructor_unassigned" if exc.reason == "instructor_unassigned"
-                                                  else "correction_conflict") from exc
+                raise HistoricalCorrectionRefused("correction_conflict") from exc
             services.write_audit(auth, action=ACTION, school_year_id=semester.school_year_id, semester_id=semester.pk,
                                  new_value={"participation_id": participation.pk, "student_account_id": student.pk,
                                             "evidence_id": evidence.pk, "student_type": student_type,

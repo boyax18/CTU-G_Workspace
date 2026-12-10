@@ -249,7 +249,7 @@ class IntegratedEndToEndTests(TestCase):
         self.assertEqual(sorted(s["section"]["name"] for s in review["onboarding"]["subjects"]),
                          ["BSIT - 1A", "BSIT - 1B", "BSIT - 1B"])
         self.assertEqual(ok(self, confirm(other, review))["outcome"], "completed")
-        self.assertEqual(record_counts(), {"participations": 2, "subjects": 8, "clearances": 2, "requirements": 12,
+        self.assertEqual(record_counts(), {"participations": 2, "subjects": 8, "clearances": 2, "requirements": 20,
                                            "obligations": 2})
         # Instructor A: only their own offerings and the students enrolled in them.
         teacher = signed_in(w.instructor)

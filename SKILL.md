@@ -185,7 +185,8 @@ Access Control Management mini-features: Roles, Role assignments, Role permissio
 - A student uses one **Request clearance** action to distribute eligible requests. Avoid duplicate records and duplicate requests.
 - Subject Instructor requirements are based on the student's confirmed subject/class assignments, not an unrelated current roster.
 - The approved paper-form design includes subject Instructors, Organization Treasurer, Computer Lab In-charge, Organization Adviser, Class Adviser, Department Chairperson, and the student signature.
-- Technical Super Admin has specialized departmental signatory configuration for four positions: Organization Treasurer (default eligible Treasurer), Computer Lab In-charge, Organization Adviser, Class Adviser. Chairperson is a separate final signatory; do not invent a fifth position in that four-position configuration screen.
+- Technical Super Admin configures four departmental positions under the approved WF-06/WF-07 plan. The Default Organization Treasurer is an eligible Treasurer. The Computer Lab In-charge, Organization Adviser, and Department Chairperson are eligible Instructors. The configured Chairperson signs last.
+- Resolve the Class Adviser from the student's class section, each Subject Instructor from the actual enrolled class assignment, and the Student from finalized participation.
 - Configuration is per department and semester; campus-wide if the system has only one department. Support copying the previous period's configuration under current eligibility rules.
 - Keep authorization permission-based and scoped. A title, custom role, or uploaded signature alone does not confer authority to sign.
 - Individual approval/rejection and explicit, selected, eligible batch approval are supported. A rejection requires remarks; resubmit only the affected requirement.

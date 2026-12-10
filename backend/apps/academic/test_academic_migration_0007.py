@@ -4,9 +4,11 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase, override_settings
 
+from apps.clearance.test_support import use_legacy_requirements
+
 from .models import Section, Subject
 from .test_academic_configuration import CONFIG
-from .test_academic_migration_0005 import LATEST, applied, columns, foreign_keys, migrate
+from .test_academic_migration_0005 import LATEST, applied, columns, foreign_keys, migrate, migrate_latest
 from .test_student_onboarding import ONBOARD, OnboardingWorld, build_catalogue, finalize, open_semester, record, regular_steps
 
 BASELINE = [("academic", "0006_offering_mis_code_semester_unique")]
@@ -23,14 +25,14 @@ class AcademicMigration0007Tests(TransactionTestCase):
         self.assertEqual(finalize(world.student, regular_steps(world.student, catalogue))["outcome"], "completed")
 
         # Build representative history with the normal services, then capture it at the 0006 schema.
-        self.addCleanup(migrate, LATEST)
+        self.addCleanup(migrate_latest)
+        use_legacy_requirements()
         migrate(BASELINE)
         self.assertNotIn("mis_code", columns("academic_subjects"))
         self.assertNotIn("adviser_account_id", columns("academic_sections"))
         before_migrations, before_keys = applied(), foreign_keys()
         loader = MigrationExecutor(connection).loader
-        targets = [node for node in loader.graph.leaf_nodes() if node[0] != "academic"] + BASELINE
-        old_apps = loader.project_state(targets).apps
+        old_apps = loader.project_state(list(loader.applied_migrations)).apps
         # Use the 0006 academic models for both reads so every pre-existing column can be compared.
         models = [model for label in ("academic", "accounts", "access_control", "clearance", "finance")
                   for model in old_apps.get_app_config(label).get_models() if model._meta.managed]

@@ -1,0 +1,110 @@
+/* WF-06 CL-03 DEPARTMENTAL CLEARANCE document (WF-06.05). The paper follows the original School Clearance
+   download (DownloadPdf.cshtml / download-pdf.css, visual reference only): white Legal portrait paper 210 mm wide,
+   Times New Roman 8.5 pt, 4 mm padding, two identical stacked copies with a dashed STUDENT'S COPY divider and the
+   university rankings footer. The campus is Ginatilan; no Argao contact line is reproduced. The paper keeps fixed
+   colours in every Workspace appearance (like the FIN-03 receipt); only the surrounding viewer follows the theme.
+   Every row and signatory block grows with long names instead of clipping them. */
+.ctug-clearance {
+  box-sizing: border-box; inline-size: 210mm; background: #ffffff; color: #000000; padding: 4mm;
+  font-family: 'Times New Roman', Times, serif; font-size: 8.5pt; line-height: 1.2; text-align: start;
+  letter-spacing: normal; forced-color-adjust: none;
+}
+.ctug-clearance *, .ctug-clearance *::before, .ctug-clearance *::after { box-sizing: border-box; }
+/* The preview sits inside the dashboard, whose tables take the appearance's panel colour and whose cells take the
+   interface type scale. The paper keeps its own: transparent tables and inherited cell type, so the preview matches
+   the printable copy (outside the dashboard) in every appearance. */
+.ctug-clearance .cl-info, .ctug-clearance .cl-subjects { background: transparent; }
+.ctug-clearance table :is(th, td) {
+  font-size: inherit; font-weight: inherit; line-height: inherit; letter-spacing: inherit; text-transform: none;
+}
+.ctug-clearance .cl-copy { break-inside: auto; }
+.ctug-clearance .cl-hdr { display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 1px; break-inside: avoid; }
+.ctug-clearance .cl-hdr-logo { inline-size: 36px; block-size: 36px; object-fit: contain; flex-shrink: 0; }
+.ctug-clearance .cl-hdr-text { text-align: center; line-height: 1.15; }
+.ctug-clearance .cl-hdr-rep { font-size: 8pt; }
+.ctug-clearance .cl-hdr-uni { font-size: 9pt; font-weight: 600; letter-spacing: .3px; }
+.ctug-clearance .cl-hdr-camp { font-size: 7pt; font-weight: 700; }
+.ctug-clearance .cl-title { text-align: center; font-size: 8pt; font-weight: 800; letter-spacing: .5px; margin: 2px 0 0; }
+.ctug-clearance .cl-sem { text-align: center; font-size: 8pt; margin: 0 0 2px; }
+.ctug-clearance .cl-line {
+  display: inline-block; min-inline-size: 80px; border-bottom: 1px solid #000000; padding: 0 4px; font-weight: 700;
+  font-size: 8.5pt; overflow-wrap: anywhere;
+}
+.ctug-clearance .cl-info { inline-size: 100%; border-collapse: collapse; margin-bottom: 2px; table-layout: fixed; }
+.ctug-clearance .cl-info td { padding: 0 2px; text-align: center; inline-size: 33.33%; vertical-align: bottom; }
+.ctug-clearance .cl-info td .cl-line { display: block; min-inline-size: 100%; padding: 1px 4px; text-align: center; }
+.ctug-clearance .cl-info .cl-cap td { font-size: 6.5pt; font-style: italic; padding-top: 1px; line-height: 1.2; }
+.ctug-clearance .cl-subjects { inline-size: 100%; border-collapse: collapse; table-layout: fixed; font-size: 9pt; }
+.ctug-clearance .cl-subjects th, .ctug-clearance .cl-subjects td {
+  border: 1px solid #000000; padding: 0 2px; vertical-align: middle; overflow-wrap: anywhere;
+}
+.ctug-clearance .cl-subjects thead th { font-weight: 700; text-align: center; font-size: 10pt; padding: 1px 2px; }
+.ctug-clearance .cl-subjects tbody tr { break-inside: avoid; }
+.ctug-clearance .cl-subjects tbody td { block-size: 18px; }
+.ctug-clearance .cl-col-code { inline-size: 13%; }
+.ctug-clearance .cl-col-title { inline-size: 50%; }
+.ctug-clearance .cl-col-name { inline-size: 22%; }
+.ctug-clearance .cl-col-sig { inline-size: 15%; }
+.ctug-clearance .cl-sig-cell { text-align: center; padding: 1px 2px; }
+.ctug-clearance .cl-sig-img { display: block; margin: 0 auto; max-block-size: 16px; max-inline-size: 95%; object-fit: contain; }
+.ctug-clearance .cl-sigs { display: flex; margin-top: 2px; inline-size: 100%; break-inside: avoid; }
+.ctug-clearance .cl-sig-col { display: flex; flex-direction: column; gap: 2px; inline-size: 50%; min-inline-size: 0; }
+.ctug-clearance .cl-sig-col-left { padding-right: 12px; }
+.ctug-clearance .cl-sig-col-right { padding-left: 12px; }
+.ctug-clearance .cl-sig-block { display: flex; flex-direction: column; break-inside: avoid; }
+.ctug-clearance .cl-sig-line {
+  position: relative; border-bottom: 1px solid #000000; min-block-size: 22px; display: flex; align-items: flex-end;
+  justify-content: center; margin-bottom: 1px;
+}
+.ctug-clearance .cl-sig-person {
+  position: relative; z-index: 1; font-size: 8pt; font-weight: 700; text-align: center; padding-bottom: 1px; line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.ctug-clearance .cl-sig-blank { block-size: 13px; }
+.ctug-clearance .cl-sig-inline {
+  position: absolute; bottom: 1px; left: 50%; transform: translateX(-50%); max-block-size: 18px; max-inline-size: 80%;
+  object-fit: contain; z-index: 2;
+}
+.ctug-clearance .cl-sig-role { font-size: 8pt; font-weight: 800; text-align: center; letter-spacing: .2px; text-transform: uppercase; }
+.ctug-clearance .cl-divider {
+  text-align: center; font-size: 6.5pt; font-weight: 700; letter-spacing: .3px; margin: 2px 0; color: #000000;
+  border-top: 1px dashed #aaaaaa; border-bottom: 1px dashed #aaaaaa; padding: 1px 0; break-inside: avoid;
+}
+.ctug-clearance .cl-rankings { text-align: center; margin-top: 2px; break-inside: avoid; }
+.ctug-clearance .cl-rankings img { display: block; margin: 0 auto; max-inline-size: 100%; block-size: auto; max-block-size: 36px; }
+
+/* Viewer: the themed controls stay outside the printable document (shared receipt viewer frame). */
+.clearance-viewer-paper .ctug-clearance { box-shadow: 0 8px 40px rgba(0, 0, 0, .25); }
+
+/* Printable copy: attached to <body>, off-screen on screen, the only thing printed, on its own Legal page box.
+   A named page keeps the FIN-03 receipt's unnamed @page untouched. */
+.clearance-print-root { position: fixed; left: -10000px; top: 0; pointer-events: none; }
+@page clearance-legal { size: legal portrait; margin: 3mm; }
+@media print {
+  html:has(.clearance-print-root) body > *:not(.clearance-print-root) { display: none !important; }
+  dialog.clearance-viewer, dialog.clearance-viewer::backdrop { display: none !important; }
+  html:has(.clearance-print-root), html:has(.clearance-print-root) body {
+    background: #ffffff !important; color: #000000 !important; margin: 0 !important; padding: 0 !important;
+    display: block !important; overflow: visible !important; min-height: 0 !important; height: auto !important;
+  }
+  .clearance-print-root { position: static; left: auto; display: block; page: clearance-legal; }
+  /* The Legal page box leaves 209.9 mm between the 3 mm margins: the sheet takes the available width (at most
+     210 mm) so nothing is clipped at the right edge. */
+  .clearance-print-root .ctug-clearance { inline-size: auto; max-inline-size: 210mm; margin: 0 auto; box-shadow: none !important; }
+  .clearance-print-root, .clearance-print-root * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+}
+
+/* INT-02: an earlier completion's document, invalidated by a payment reversal. The mark sits over the scaled preview
+   only (never inside the approved document or its printable copy) and reuses the FIN-06 REVERSED mark's convention:
+   unrotated, opaque white with a red border and red text, so it stays legible in every appearance. */
+.clearance-viewer-paper { position: relative; }
+.clearance-invalid-overlay {
+  position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center;
+  justify-content: space-around; pointer-events: none;
+}
+.clearance-invalid-mark {
+  box-sizing: border-box; max-inline-size: 360px; padding: 6px 18px 8px; border: 3px solid #cc0000; background: #ffffff;
+  color: #cc0000; text-align: center; font-family: Arial, sans-serif; forced-color-adjust: none;
+}
+.clearance-invalid-title { font-size: 28px; font-weight: 700; letter-spacing: .3em; padding-inline-start: .3em; line-height: 1.15; }
+.clearance-invalid-detail { font-size: 13px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }

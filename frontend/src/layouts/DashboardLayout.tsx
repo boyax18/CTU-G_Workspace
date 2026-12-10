@@ -60,7 +60,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   }, []);
 
   const navigate = useCallback<DashboardContextValue['navigate']>((next, options) => {
-    if (state.status !== 'ready' || !canOpenDashboardView(next, state.session.permissions)) return;
+    if (state.status !== 'ready' || !canOpenDashboardView(next, state.session.permissions, state.session.can_configure_signatories, state.session.finance, state.session.clearance)) return;
     const nextUrl = getDashboardHref(next, options?.tab);
     // A routing redirect replaces the entry, so Back never returns to a view that redirects again.
     if (options?.replace) window.history.replaceState(null, '', nextUrl);
@@ -127,7 +127,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       setState({ status: 'ready', session: updated });
       const latestSearch = window.location.search;
       const current = getDashboardView(latestSearch);
-      if (!canOpenDashboardView(current, updated.permissions)) {
+      if (!canOpenDashboardView(current, updated.permissions, updated.can_configure_signatories, updated.finance, updated.clearance)) {
         window.history.replaceState(null, '', getDashboardHref('overview'));
         setView('overview');
       } else {
@@ -201,7 +201,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         session={session}
         view={view}
         search={search}
-        viewPermitted={canOpenDashboardView(view, session.permissions)}
+        viewPermitted={canOpenDashboardView(view, session.permissions, session.can_configure_signatories, session.finance, session.clearance)}
         subpage={subpage}
         openSubpage={openSubpage}
         navigate={navigate}

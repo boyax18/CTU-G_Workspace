@@ -103,26 +103,68 @@ Index only. Actor and status are documented here; detailed specifications are in
 
 #### WF-06  Clearance Management
 
+**6 December 2026 scope reconciliation.** The approved implementation plan assigns departmental configuration to Technical Super Admin and final signing to the appointed Department Chairperson. WF-06.01 covers both automatic record creation and the Student's later request for eligible signatures. The dated entries below retain the original School Admin final requirement as historical implementation evidence. See the [INT-01 workflow and task mapping](../wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#official-workflow-mapping).
+
+**7 December 2026 CL-01 checkpoint.** Campus-wide semester appointment configuration supports WF-06.02 and WF-06.03 behind default-off gates. The selected Technical Super Admin context and effective signatory permission govern reads and writes. Isolated verification covered appointments, eligibility, history, concurrent writes, and migration preservation. [CL-01 implementation and verification](../wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#cl-01--departmental-signatory-configuration)
+
+**7 December 2026 CL-02 checkpoint.** Finalization creates one semester clearance with six additional positions alongside the actual enrolled subjects. Reconciliation keeps original School Admin approval evidence and adds a new pending Chairperson requirement for eligible unsigned legacy records. Scoped Closed-semester recovery updates only eligible unsigned pending departmental requirements and preserves prior assignments. The Student request, decision queues, automated signatures and authorized document flows remain pending. [CL-02 implementation](../wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#cl-02--clearance-creation-and-requirements)
+
+**9–10 December 2026 Phase 3 checkpoint (CL-03 to CL-08).** Each part is behind its own default-off gate.
+- CL-03: the Student's My clearance view, and the two-copy DEPARTMENTAL CLEARANCE document with PDF and print once Cleared.
+- CL-04: automatic Student and Treasurer signatures under the owner's explicit, purpose-specific, revocable consent. The Treasurer is resolved from valid settlement, and nobody is substituted.
+- CL-05: one Request clearance action, rejection remarks, and resubmission of rejected requirements only.
+- CL-06: Subject, Departmental and Advisory queues with individual decisions and explicitly selected batch approval.
+- CL-07: the automatic final request and the Department Chairperson's atomic approval, which completes the clearance. School Admin approval is not used.
+- CL-08: read-only School Admin monitoring, with no signature images or signing authority.
+
+[Implementation plan](../wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#cl-03-implementation) · [API](../api/WF06_CLEARANCE_API.md)
+
+**10 December 2026 Phase 3 verification.** CL-03 to CL-08 passed the consolidated Phase 3 regression:
+- the full backend suite;
+- the frontend unit suite and two complete serial browser runs, in which every test passed at least once;
+- a real React, Django and MySQL check in ten phases, from consent and payment through the Chairperson's approval to the Student's PDF;
+- the Phase 3 migration tests.
+
+The regression also corrected the Phase 2 file routes, whose signature images and evidence files did not load in the browser. Everything remains uncommitted, default-off and not activated, and the owner's database is not migrated. [Results](../testing/TEST_RESULTS.md#wf-06-phase-3-consolidated-regression-10-december-2026)
+
+**10 December 2026 WF-06/WF-07 integration.** A payment reversal that leaves the fee unpaid withdraws the Treasurer approval and reopens the line. When it affects a completed clearance, the final approval and completion are invalidated, the clearance reopens, and the historical evidence remains viewable. Next-semester onboarding rechecks current previous-clearance status and preserves already-finalized enrollments. A new final approval follows the existing Chairperson workflow after recovery. [INT-02 and INT-03 integration rules](../wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#8-finance-and-clearance-integration)
+
 | Workflow ID | Proposed workflow | Actor | Status |
 | --- | --- | --- | --- |
-| WF-06.01 | Request clearance | System at onboarding finalization; Student owns view (legacy title retained) | Source-inspected reconciliation draft; minimum clearance creation at finalization implemented and tested in isolation (default-off, 26 Nov 2026); signing not implemented; workflow approval pending |
-| WF-06.02 | Verify clearance eligibility and requirements | Authorized service and assigned signatories | Source-inspected reconciliation draft; previous-clearance eligibility, verified gaps and requirement derivation implemented and tested in isolation (default-off, 26 Nov 2026); workflow approval pending |
-| WF-06.03 | Review and decide assigned clearance items | Not yet inspected | Draft |
-| WF-06.04 | Track clearance progress and decisions | Not yet inspected | Draft |
-| WF-06.05 | Generate an authorized clearance PDF | Not yet inspected | Draft |
+| WF-06.01 | Request clearance | System at onboarding finalization; Student owns view (legacy title retained) | Automatic creation and expanded requirements verified in isolation through CL-02. CL-05 adds the Student's single Request clearance action, distribution to the assigned signatories, rejection remarks and targeted resubmission (default-off, 9–10 Dec 2026; verified 10 Dec 2026). Workflow approval pending. |
+| WF-06.02 | Verify clearance eligibility and requirements | Authorized service and assigned signatories | Existing eligibility and verified gaps retained. CL-02 adds requirement derivation, historical reconciliation and audited pending reassignment. CL-04 adds consent-based automatic Student and Treasurer signing from valid settlement; CL-06 and CL-07 add assignment-checked decisions and the Chairperson's final approval (default-off, 9–10 Dec 2026; verified 10 Dec 2026). Workflow approval pending. |
+| WF-06.03 | Review and decide assigned clearance items | Assigned signatory | Draft. INT-01 verified the internal manual sign-off service. CL-06 adds the Subject, Departmental and Advisory queues, approve, reject with remarks and explicitly selected batch approval, each revalidated at decision time; CL-07 adds the Department Chairperson's atomic final approval (default-off, 9–10 Dec 2026; verified 10 Dec 2026). Workflow approval pending. |
+| WF-06.04 | Track clearance progress and decisions | Student for own records, School Admin for authorized monitoring | Draft. INT-01 verified own period summaries. CL-03 adds the Student's My clearance with progress, outstanding requirements and history; CL-08 adds read-only School Admin monitoring with filters and no signature images (default-off, 9–10 Dec 2026; verified 10 Dec 2026). Workflow approval pending. |
+| WF-06.05 | Generate an authorized clearance PDF | Student for own completed clearance, authorized document service | Draft. INT-01 verified the historical signature reader. The CL-03 follow-up verified the original form from source. CL-03 reproduces it as two identical copies from one record, with the downloadable Legal PDF and print offered only when Cleared; rendered output was checked with 5, 9 and 16 subjects (default-off, 9–10 Dec 2026; verified 10 Dec 2026). Workflow approval pending. |
 
 #### WF-07  SSG Financial Management
 
+**6 December 2026 scope reconciliation.** School Admin continues to govern the approved fee schedule. The approved plan adds Treasurer cash collection and separate expense and revenue recording, receipts, reversals, and direct authorized reporting. A zero-fee assessment settles without a payment, and closed-period balances remain payable under the approved rules. See the [INT-01 workflow and task mapping](../wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#official-workflow-mapping).
+
+**8 December 2026 FIN-01 and FIN-02 checkpoint.** Behind default-off gates, the Treasurer overview reports the current semester position and date-filtered activity. Sources that FIN-03 to FIN-05 will provide are reported as unavailable, not zero. Treasurers share an audited, versioned collection start date that never changes semester dates or fees. The SSG Advisor has read-only monitoring. The Treasurer's enrolled-student list uses finalized participation with Paid, Partial and Unpaid settlement. Zero fees settle without a transaction and missing obligations are reported. Cash payments, receipts and transaction history remain pending. [FIN-01](../wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#fin-01-implementation) · [FIN-02](../wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#fin-02-implementation)
+
+**8 December 2026 FIN-03 checkpoint (implementation complete, verification pending).** Behind a default-off gate, an eligible Treasurer records full or partial cash payments from Enrolled students and types the official receipt code or number. Each payment and its two-copy acknowledgement receipt post atomically. Retries are safe, overpayment and duplicate receipt numbers are refused, and the receipt downloads as PDF or prints. Payment history, Transactions → Organizational fees and the overview read the cash ledger. Closed semesters stay collectible and Archived semesters are protected. Comprehensive verification is deferred to the consolidated Phase 2 regression. [FIN-03](../wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#fin-03-implementation)
+
+**8–9 December 2026 FIN-04 to FIN-07 checkpoint (implementation complete, verification pending).** Each part is behind its own default-off gate.
+- FIN-04: an eligible Treasurer records expenses from a fixed category list, with optional private PDF or image evidence, under Transactions → Expenses.
+- FIN-05: other revenue, kept separate from organizational fees, under Transactions → Revenue. The overview reports both, and net cash inflow only when every source is available.
+- FIN-06: a Treasurer reverses a payment, expense or revenue entry with a required reason and may record one corrected entry that names the reversal. Originals and receipts stay unchanged, lists and totals count valid entries only, and the SSG Advisor sees redacted, read-only transaction summaries. A reversal is a bookkeeping correction only: it does not record that cash was refunded.
+- FIN-07: each Student sees their own fee, payments and receipts for every semester, read only.
+
+[FIN-04](../wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#fin-04-implementation) · [FIN-05](../wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#fin-05-implementation) · [FIN-06](../wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#fin-06-implementation) · [FIN-07](../wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#fin-07-implementation)
+
+**9 December 2026 Phase 2 verification.** FIN-01 to FIN-07 passed the consolidated Phase 2 regression: the full backend, frontend and browser suites, a real React, Django and MySQL check of FIN-03 to FIN-07, and a populated migration rehearsal. All parts remain uncommitted, default-off and not activated, and the owner's database is not migrated. [Results](../testing/TEST_RESULTS.md#wf-07-phase-2-consolidated-regression-9-december-2026)
+
 | Workflow ID | Proposed workflow | Actor | Status |
 | --- | --- | --- | --- |
-| WF-07.01 | Verify academic-period fee eligibility | Verified eligibility service; Treasurer read as permitted | Source-inspected reconciliation draft; assessment eligibility rules used by onboarding implemented and tested in isolation (default-off, 26 Nov 2026); workflow approval pending |
-| WF-07.02 | Assess organizational fee obligation | System at onboarding finalization; School Admin configures fee | Source-inspected reconciliation draft; semester fee rate source (Draft/approval, default-off, HDAC-gated) implemented and tested in isolation; obligation snapshot at onboarding finalization implemented and tested in isolation (default-off, 26 Nov 2026); no payment or receipt; workflow approval pending |
-| WF-07.03 | Record and validate payments | Not yet inspected | Draft |
-| WF-07.04 | Generate and view authorized receipts | Not yet inspected | Draft |
-| WF-07.05 | Record and categorize expenses | Not yet inspected | Draft |
-| WF-07.06 | View balances, payment status, and history | Not yet inspected | Draft |
-| WF-07.07 | Prepare authorized financial reports | Not yet inspected | Draft |
-| WF-07.08 | Process returning, transferee, and newcomer scenarios | School Admin verified gap; Student/Finance authorized scope | Source-inspected reconciliation draft; returning/newcomer/transferee onboarding rules implemented and tested in isolation (default-off, 26 Nov 2026); workflow approval pending |
+| WF-07.01 | Verify academic-period fee eligibility | Verified eligibility service; Treasurer read as permitted | Source-inspected reconciliation draft; assessment eligibility rules used by onboarding implemented and tested in isolation (default-off, 26 Nov 2026); FIN-01/02 Treasurer reads use only finalized participations and report missing obligations (default-off, 8 Dec 2026); workflow approval pending |
+| WF-07.02 | Assess organizational fee obligation | System at onboarding finalization; School Admin configures fee | Source-inspected reconciliation draft; semester fee rate source (Draft/approval, default-off, HDAC-gated) implemented and tested in isolation; obligation snapshot at onboarding finalization implemented and tested in isolation (default-off, 26 Nov 2026); FIN-02 adds Paid/Partial/Unpaid settlement and settles approved zero fees without a transaction (default-off, 8 Dec 2026); no payment or receipt. FIN-07 shows each Student their own assessed fee, amount paid, balance and settlement status for every semester, read only (default-off, 9 Dec 2026; verified 9 Dec 2026). CL-04 signs the clearance Treasurer line from the settlement evidence: the processing Treasurer for one valid full payment, the Default Treasurer for several valid payments or an approved zero fee (default-off, 9–10 Dec 2026; verified 10 Dec 2026); workflow approval pending |
+| WF-07.03 | Record and validate payments | Treasurer | Draft. INT-01 verified the assessment foundation. FIN-01 adds the shared Treasurer collection start date and collection availability by period status (default-off, 8 Dec 2026). FIN-03 adds atomic, retry-safe cash payments by multiple Treasurers with exact decimals, overpayment and duplicate-receipt refusal, and settlement (default-off, 8 Dec 2026; verified 9 Dec 2026). FIN-06 adds attributable payment reversals with a required reason, which resettle the balance and keep the original, and one corrected payment per reversal with a new, manually typed receipt number (default-off, 9 Dec 2026; verified 9 Dec 2026). A reversal does not record a cash refund. With the Treasurer's consent, CL-04 signs the clearance Treasurer line after a single valid full payment; a signing failure never undoes the payment (default-off, 9–10 Dec 2026; verified 10 Dec 2026). |
+| WF-07.04 | Generate and view authorized receipts | System on payment, authorized Treasurer and Student | Draft. INT-01 found no receipt issuance or download route. FIN-03 issues a receipt with every Treasurer payment: the original two-copy acknowledgement receipt with a Treasurer-entered receipt number, optional per-receipt signature, PDF download and print, viewed by authorized Treasurers (default-off, 8 Dec 2026; verified 9 Dec 2026). FIN-06 keeps a reversed payment's receipt exactly as issued and marks it reversed on screen. FIN-07 lets a Student view, download and print only their own receipts (default-off, 9 Dec 2026; verified 9 Dec 2026). |
+| WF-07.05 | Record and categorize expenses | Treasurer | Draft. INT-01 found no expense recording implementation on the inspected branch. FIN-04 adds retry-safe expense recording by an eligible Treasurer, with a fixed category list, optional private PDF or image evidence and Transactions → Expenses (default-off, 8 Dec 2026). FIN-06 adds attributable expense reversals and one corrected expense per reversal (default-off, 9 Dec 2026). Verified 9 Dec 2026. The category list, evidence requirements and amount bounds await owner confirmation. |
+| WF-07.06 | View balances, payment status, and history | Student for own records, Treasurer within scope, SSG Advisor for scoped monitoring | Draft. INT-01 verified own obligation summaries. FIN-01 adds the Treasurer semester position and SSG Advisor read-only monitoring. FIN-02 adds Treasurer balances, settlement status and the payment-history view, with the ledger unavailable until FIN-03 (default-off, 8 Dec 2026). FIN-03 fills payment history from the ledger and adds Transactions → Organizational fees (default-off, 8 Dec 2026; verified 9 Dec 2026). FIN-04 and FIN-05 add expense and other-revenue history and their overview totals. FIN-06 shows validity and correction history in every list and detail, counts valid entries only, and gives the SSG Advisor redacted transaction summaries. FIN-07 adds the Student's own fee, payment history and receipts for every semester (default-off, 8–9 Dec 2026; verified 9 Dec 2026). CL-08 adds the School Admin's clearance monitoring with each clearance's settlement (default-off, 9–10 Dec 2026; verified 10 Dec 2026). |
+| WF-07.07 | Prepare authorized financial reports | Treasurer for generation and export, SSG Advisor for scoped read-only access | FIN-08 implements Collection, Expense, Revenue and Transaction reports, Financial summary and Student payment history. Authorized preview, PDF and print use valid ledger entries and period-specific filters. The SSG Advisor receives the redacted monitoring view. Implementation is default-off. Workflow approval pending. |
+| WF-07.08 | Process returning, transferee, and newcomer scenarios | School Admin verified gap; Student/Finance authorized scope | Source-inspected reconciliation draft; returning/newcomer/transferee onboarding rules implemented and tested in isolation (default-off, 26 Nov 2026); FIN-02 lists every finalized participation, whatever its onboarding scenario, with its own obligation (default-off, 8 Dec 2026); workflow approval pending |
 
 #### WF-08  Group Rating
 
@@ -3357,39 +3399,42 @@ Next flow: WF-06.05. Do not start until Approved is ticked.
 
 | Field | Definition |
 | --- | --- |
-| Actor / required permission | Not yet inspected |
-| Trigger | Not yet inspected |
-| Preconditions | Not yet inspected |
-| Result | Not yet inspected |
-| Status | Not yet inspected |
+| Actor / required permission | Student in the selected Student context with `clearance.requests.self.read`, for their own record. |
+| Trigger | Student opens the document for a clearance period in My clearance. |
+| Preconditions | The clearance feature and read gates pass. PDF download and print require a currently valid completion. |
+| Result | Preview, two-copy PDF and print use the same recorded completion, printed identity and bound signature versions. |
+| Status | Implemented behind default-off gates. Workflow approval and activation are pending. |
 
 #### Main flow
 
-Not yet inspected.
+1. Authorize the Student context and verify record ownership on the server.
+2. Load the current Cleared record and its captured identity and signature evidence.
+3. Render both copies from that record and offer PDF download and print.
 
 #### Alternative flows
 
-Not yet inspected.
+- An Uncleared record shows its current progress. If a reversal invalidated an earlier completion, the Student can view that completion marked **NOT VALID**. Download and print are unavailable for that historical record.
 
 #### Errors
 
 | Step | Problem | What happens |
 | --- | --- | --- |
-| Not yet inspected | Not yet inspected | Not yet inspected |
+| 1 | Missing or foreign record | Return 404 for an unknown or foreign clearance or completion after checking access. |
+| 2–3 | Invalid completion or unavailable signature bytes | Restrict export to a currently valid completion and deny access to missing or mismatched evidence. |
 
 #### Links
 
-Depends on: Not yet inspected.
+Depends on WF-06.02 through WF-06.04. [Clearance document and historical completion API](../api/WF06_CLEARANCE_API.md#get-my-clearanceclearance_iddocument-cl-03)
 
-Feeds: Not yet inspected.
+Feeds Student access to the current valid document and its completion history.
 
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
-AI Agent Guidelines Checklist: ☐ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
+AI Agent Guidelines Checklist: ☑ Inspect   ☑ Reconcile   ☐ Approve   ☑ Implement   ☑ Test   ☐ Commit
 
-Blocked by: Unknown – needs confirmation
+Blocked by the activation and workflow approval gates.
 
-Evidence level: Unknown – needs confirmation
+Evidence level: Implementation, isolated test results and browser print emulation. [INT-04 evidence](../testing/TEST_RESULTS.md#wf-06wf-07-int-04-consolidated-verification)
 
 Human Approval: ☐ Approved by: ______  Date: ______
 
@@ -3699,45 +3744,50 @@ Next flow: WF-07.07.. Do not start until Approved is ticked.
 
 | Field | Definition |
 | --- | --- |
-| Actor / required permission | Not yet inspected |
-| Trigger | Not yet inspected |
-| Preconditions | Not yet inspected |
-| Result | Not yet inspected |
-| Status | Not yet inspected |
+| Actor / required permission | Treasurer with `reports.financial.generate` and the source permission for that report. SSG Advisor with `reports.monitoring.financial.read` and the relevant monitoring permission. |
+| Trigger | Select a report type and period from Reports → Financial reports. |
+| Preconditions | Active `reports` service, enabled FIN-08 and source features, a permitted selected role, valid filters and access to the selected records. |
+| Result | Treasurer preview, PDF and print for six report types. SSG Advisor gets a redacted read-only projection within the approved monitoring scope. |
+| Status | FIN-08 is implemented behind default-off gates. Workflow approval and activation are pending. |
 
 #### Main flow
 
-Not yet inspected.
+1. Authorize the selected role, report type, underlying source permissions and filters.
+2. Generate the Collection, Expense, Revenue, Transaction, Financial summary or Student payment history report. Aggregate valid activity and keep the current fee position separate from the date-filtered totals.
+3. Preview the report. Before Treasurer PDF download or print, fetch it again under the current authorization and verify the fingerprint. If it changed, require a new preview.
 
 #### Alternative flows
 
-Not yet inspected.
+- The SSG Advisor can preview redacted reports in their approved monitoring scope. Student payment history, Student lookup, export and ledger write actions are unavailable in this context.
 
 #### Errors
 
 | Step | Problem | What happens |
 | --- | --- | --- |
-| Not yet inspected | Not yet inspected | Not yet inspected |
+| 1 | Missing authorization or invalid filters | Refuse the report. |
+| 3 | Access revoked or report contents changed since preview | Block the export and require a current authorized report. |
 
 #### Links
 
-Depends on: Not yet inspected.
+Depends on WF-07.03 through WF-07.06 and the scoped catalogue permissions. [Financial reports API](../api/WF07_FINANCIAL_OPERATIONS_API.md#fin-08-financial-reports)
 
-Feeds: Not yet inspected.
+Feeds authorized Treasurer reporting and SSG Advisor financial monitoring.
 
 Guidelines: Inspect → Reconcile → Approve → Implement → Test → Commit
 
-AI Agent Guidelines Checklist: ☐ Inspect   ☐ Reconcile   ☐ Approve   ☐ Implement   ☐ Test   ☐ Commit
+AI Agent Guidelines Checklist: ☑ Inspect   ☑ Reconcile   ☐ Approve   ☑ Implement   ☑ Test   ☐ Commit
 
-Blocked by: Unknown – needs confirmation
+Blocked by the activation and workflow approval gates.
 
-Evidence level: Unknown – needs confirmation
+Evidence level: Implementation, isolated test results and browser print emulation. [INT-04 evidence](../testing/TEST_RESULTS.md#wf-06wf-07-int-04-consolidated-verification)
 
 Human Approval: ☐ Approved by: ______  Date: ______
 
 Next flow: WF-07.08. Do not start until Approved is ticked.
 
 #### WF-07.08 — Process returning, transferee, and newcomer scenarios
+
+**10 December 2026 INT-03 implementation.** Onboarding re-evaluates the previous clearance under a row lock at finalization. A reversal that invalidates a completion can make the previous clearance block a subsequent finalization. Existing first-time and verified-gap exceptions apply. A later participation already finalized before the reversal retains its subjects and fee snapshot. [INT-03 implementation](../wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#85-int-03-implementation)
 
 | Field | Definition |
 | --- | --- |

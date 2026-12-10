@@ -257,10 +257,10 @@ test('responsive 360–1440px in Light, System-dark and Dark with AA contrast on
       await page.evaluate((v) => localStorage.setItem('ctug-theme', v), preference);
       for (const width of [360, 768, 1024, 1440]) {
         await page.setViewportSize({ width, height: 900 });
-        for (const tab of ['roles', 'catalogue']) {
+        for (const [tab, row] of [['roles', /^Librarian$/], ['catalogue', /^Manage custom roles\b/]]) {
           await page.goto(`${new URL(page.url()).origin}${VIEW}&tab=${tab}`);
-          await page.getByRole('table').waitFor();
-          await page.waitForLoadState('networkidle');
+          await page.getByRole('table').getByRole('cell', { name: row }).waitFor();
+          await page.evaluate(() => document.fonts.ready.then(() => undefined));
           const layout = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: window.innerWidth }));
           assert.ok(layout.scroll <= layout.width, `${preference} ${width}px ${tab} overflow ${layout.scroll}`);
           for (const { text, ratio } of await contrastReport(page, `${DASHBOARD_TEXT}, main td, main th, [role="tab"]`)) {
@@ -270,5 +270,5 @@ test('responsive 360–1440px in Light, System-dark and Dark with AA contrast on
       }
     }
     assert.equal(fake.state.posts.length, 0);
-  }, VIEW);
+  }, VIEW, { reducedMotion: 'reduce' });
 });

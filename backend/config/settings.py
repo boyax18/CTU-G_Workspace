@@ -255,9 +255,44 @@ WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED = _flag("WORKSPACE_HISTORI
 # Instructor read-only class lists (own current offerings and enrolled students); default off.
 WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED = _flag("WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED")
 # MT-04 the account's own signature (clearance.signatures.self.manage); default off, local profile only. Needs
-# migrations signatures.0001 and clearance.0002. Clearance signing (WORKSPACE_CLEARANCE_SIGNING_ENABLED) has no
-# route before WF-06.03 and is deliberately not read from the environment here.
+# migrations signatures.0001 and clearance.0002. The MT-04 direct signing path (its own clearance-signing switch) still
+# has no route and is deliberately not read from the environment here; the CL-06/07 decision route has its own
+# default-off switch below.
 WORKSPACE_SIGNATURES_ENABLED = _flag("WORKSPACE_SIGNATURES_ENABLED")
+WORKSPACE_DEPARTMENTAL_APPOINTMENTS_ENABLED = _flag("WORKSPACE_DEPARTMENTAL_APPOINTMENTS_ENABLED")
+# WF-07 FIN-01 overview and collection settings and FIN-02 enrolled students; default off, local profile only,
+# pending separately authorized controlled activation (needs finance.0003).
+WORKSPACE_FINANCIAL_OVERVIEW_ENABLED = _flag("WORKSPACE_FINANCIAL_OVERVIEW_ENABLED")
+WORKSPACE_FINANCE_ENROLLED_STUDENTS_ENABLED = _flag("WORKSPACE_FINANCE_ENROLLED_STUDENTS_ENABLED")
+# WF-07 FIN-03 cash payments and receipts; default off, local profile only, pending separately authorized
+# controlled activation (needs finance.0004 and the FIN-01/02 switches).
+WORKSPACE_FINANCE_PAYMENTS_ENABLED = _flag("WORKSPACE_FINANCE_PAYMENTS_ENABLED")
+# WF-07 FIN-04 expenses and private evidence files; default off, local profile only, pending separately authorized
+# controlled activation (needs finance.0005 and the FIN-01 switch).
+WORKSPACE_FINANCE_EXPENSES_ENABLED = _flag("WORKSPACE_FINANCE_EXPENSES_ENABLED")
+# WF-07 FIN-05 other revenue; default off, local profile only, pending separately authorized controlled activation
+# (needs finance.0006 and the FIN-01 switch).
+WORKSPACE_FINANCE_REVENUE_ENABLED = _flag("WORKSPACE_FINANCE_REVENUE_ENABLED")
+# WF-07 FIN-06 corrections (reversals) and the SSG Advisor's redacted transaction summaries; default off, local profile
+# only, pending separately authorized controlled activation (needs finance.0007 and the FIN-01 switch; each reversal
+# kind also needs its ledger's switch).
+WORKSPACE_FINANCE_CORRECTIONS_ENABLED = _flag("WORKSPACE_FINANCE_CORRECTIONS_ENABLED")
+# WF-07 FIN-07 the Student's own organizational fee, payments and receipts (read only); default off, local profile
+# only, pending separately authorized controlled activation (needs the FIN-03 payments switches).
+WORKSPACE_FINANCE_STUDENT_FEES_ENABLED = _flag("WORKSPACE_FINANCE_STUDENT_FEES_ENABLED")
+# WF-07 FIN-08 financial reports and PDF exports (Reports module, read only); default off, local profile only, pending
+# separately authorized controlled activation (needs finance.0007 and every FIN-01 to FIN-06 switch).
+WORKSPACE_FINANCE_REPORTS_ENABLED = _flag("WORKSPACE_FINANCE_REPORTS_ENABLED")
+# WF-06 Phase 3 (CL-03 to CL-08); every switch default off, local profile only, pending separately authorized
+# controlled activation (needs signatures.0002 and clearance.0006). My clearance and the Student's combined request
+# (CL-03/05); automatic Student and Treasurer signatures under the signer's own consent (CL-04); clearance reviews
+# (CL-06/07: queues need the reviews switch; every approval or rejection also needs the separate decisions switch);
+# School Admin clearance monitoring (CL-08).
+WORKSPACE_CLEARANCE_STUDENT_ENABLED = _flag("WORKSPACE_CLEARANCE_STUDENT_ENABLED")
+WORKSPACE_CLEARANCE_AUTOMATIC_SIGNING_ENABLED = _flag("WORKSPACE_CLEARANCE_AUTOMATIC_SIGNING_ENABLED")
+WORKSPACE_CLEARANCE_REVIEWS_ENABLED = _flag("WORKSPACE_CLEARANCE_REVIEWS_ENABLED")
+WORKSPACE_CLEARANCE_DECISIONS_ENABLED = _flag("WORKSPACE_CLEARANCE_DECISIONS_ENABLED")
+WORKSPACE_CLEARANCE_MONITORING_ENABLED = _flag("WORKSPACE_CLEARANCE_MONITORING_ENABLED")
 if ((WORKSPACE_ACADEMIC_PERIODS_ENABLED or WORKSPACE_ACADEMIC_PERIOD_TRANSITIONS_ENABLED
         or WORKSPACE_ACADEMIC_PERIOD_CORRECTIONS_ENABLED or WORKSPACE_ACADEMIC_CONFIGURATION_ENABLED
         or WORKSPACE_ACADEMIC_CURRICULUM_WRITES_ENABLED or WORKSPACE_ACADEMIC_OFFERING_WRITES_ENABLED
@@ -265,7 +300,14 @@ if ((WORKSPACE_ACADEMIC_PERIODS_ENABLED or WORKSPACE_ACADEMIC_PERIOD_TRANSITIONS
         or WORKSPACE_SEMESTER_FEE_APPROVAL_ENABLED or WORKSPACE_ACADEMIC_CATALOGUE_ENABLED
         or WORKSPACE_STUDENT_ONBOARDING_ENABLED or WORKSPACE_STUDENT_ONBOARDING_FINALIZATION_ENABLED
         or WORKSPACE_ENROLLMENT_VERIFICATION_ENABLED or WORKSPACE_HISTORICAL_PARTICIPATION_CORRECTION_ENABLED
-        or WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED or WORKSPACE_SIGNATURES_ENABLED)
+        or WORKSPACE_INSTRUCTOR_CLASS_LISTS_ENABLED or WORKSPACE_SIGNATURES_ENABLED
+        or WORKSPACE_DEPARTMENTAL_APPOINTMENTS_ENABLED or WORKSPACE_FINANCIAL_OVERVIEW_ENABLED
+        or WORKSPACE_FINANCE_ENROLLED_STUDENTS_ENABLED or WORKSPACE_FINANCE_PAYMENTS_ENABLED
+        or WORKSPACE_FINANCE_EXPENSES_ENABLED or WORKSPACE_FINANCE_REVENUE_ENABLED
+        or WORKSPACE_FINANCE_CORRECTIONS_ENABLED or WORKSPACE_FINANCE_STUDENT_FEES_ENABLED
+        or WORKSPACE_FINANCE_REPORTS_ENABLED or WORKSPACE_CLEARANCE_STUDENT_ENABLED or WORKSPACE_CLEARANCE_AUTOMATIC_SIGNING_ENABLED
+        or WORKSPACE_CLEARANCE_REVIEWS_ENABLED or WORKSPACE_CLEARANCE_DECISIONS_ENABLED
+        or WORKSPACE_CLEARANCE_MONITORING_ENABLED)
         and WORKSPACE_DEPLOYMENT_PROFILE != "local"):  # noqa: F821
     raise ImproperlyConfigured("WF-11.01 academic-period management is not authorized for production.")
 EMAIL_BACKEND = (

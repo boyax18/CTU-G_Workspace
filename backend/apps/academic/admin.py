@@ -190,6 +190,13 @@ class SectionAdmin(AttributedAdmin):
     ordering = ("course__code", "year_level", "section_letter")
 
     def save_model(self, request, obj, form, change):
+        from apps.clearance.services import lock_for_adviser_change, transfer_class_adviser_requirements
+
+        adviser_changed = change and "adviser" in form.changed_data
+        previous_adviser_id = None
+        if adviser_changed:
+            lock_for_adviser_change()  # the same first lock as every clearance request and decision
+            previous_adviser_id = Section.objects.select_for_update().get(pk=obj.pk).adviser_id
         if change and {"course", "year_level", "section_letter"} & set(form.changed_data):
             current = Section.objects.select_for_update().get(pk=obj.pk)
             if any(configuration.section_references(current).values()):
@@ -200,6 +207,10 @@ class SectionAdmin(AttributedAdmin):
             except (services.AcademicPeriodNotFound, configuration.ConfigurationConflict) as exc:
                 raise forms.ValidationError("Choose an eligible Instructor for the section adviser.") from exc
         super().save_model(request, obj, form, change)
+        if adviser_changed:
+            # Business rule 19, as in Academic Configuration: audited transfer of the unfinished Class Adviser work.
+            transfer_class_adviser_requirements(section_id=obj.pk, previous_adviser_id=previous_adviser_id,
+                                                new_adviser_id=obj.adviser_id, changed_by_id=request.user.pk)
 
 
 @admin.register(CurriculumVersion)

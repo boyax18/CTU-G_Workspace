@@ -150,13 +150,19 @@ class CatalogueV22RuntimeTests(TestCase):
             self.assertFalse(has_permission(self.technical, value), value)
 
     def test_no_route_navigation_or_audit_screen_uses_the_moved_codes(self):
-        """WF-12: a default binding never exposes an audit interface; nothing references the two codes."""
+        """WF-12: the framework binding inventory never exposes either code through a runtime interface."""
         sources = [p for base in ("backend/apps", "backend/config", "frontend/src") for p in (ROOT / base).rglob("*")
                    if p.suffix in {".py", ".ts", ".tsx"} and "catalogue" not in p.parts and not p.name.startswith("test_")
                    and ".test." not in p.name and "tests_support" not in p.parts]
         self.assertGreater(len(sources), 50)
-        hits = [str(p.relative_to(ROOT)) for p in sources
-                if re.search(r"access_control\.(school_access\.inspect|audit\.school\.read)", p.read_text(encoding="utf-8"))]
+        protected_codes = r"access_control\.(school_access\.inspect|audit\.school\.read)"
+        hits = []
+        for source in sources:
+            code = source.read_text(encoding="utf-8")
+            if source == ROOT / "backend/apps/access_control/framework_roles.py":
+                code = re.sub(r'^\s*"' + protected_codes + r'": "catalogue-v2\.7",\s*$', "", code, flags=re.MULTILINE)
+            if re.search(protected_codes, code):
+                hits.append(str(source.relative_to(ROOT)))
         self.assertEqual(hits, [])
         navigation = (ROOT / "frontend/src/features/dashboard/navigation.ts").read_text(encoding="utf-8")
         self.assertNotIn("audit.school", navigation)

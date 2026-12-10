@@ -17,6 +17,13 @@ from apps.access_control.catalogue.validation_v2_7 import validate_catalogue
 from config.dev_features import mode_environment
 
 
+def student_signature_binding():
+    """The owner-approved canonical Student binding of the existing code (canonical_default_bindings.json)."""
+    return list(RolePermission.objects.filter(role__role_name="Student",
+                                              permission__permission_code="clearance.signatures.self.manage")
+                .values_list("role__role_name", "is_active", "granted_by_id"))
+
+
 class BootstrapWorkspaceTests(TransactionTestCase):
     reset_sequences = True
     operator_password = "Framework-Owner!1258"
@@ -39,7 +46,8 @@ class BootstrapWorkspaceTests(TransactionTestCase):
         self.assertTrue(Role.objects.filter(pk=custom.pk, role_name="Test Custom Role").exists())
         self.assertEqual(Service.objects.count(), 10)
         self.assertEqual(Permission.objects.count(), 99)
-        self.assertEqual(RolePermission.objects.filter(is_active=True).count(), 112)
+        self.assertEqual(RolePermission.objects.filter(is_active=True).count(), 113)
+        self.assertEqual(student_signature_binding(), [("Student", True, None)])
 
     def test_sql_seed_has_equivalent_canonical_totals(self):
         seed = Path(__file__).resolve().parents[3] / "scripts" / "sql" / "workspace_seed.sql"
@@ -68,7 +76,8 @@ class BootstrapWorkspaceTests(TransactionTestCase):
         ).count(), 6)
         self.assertEqual(Service.objects.count(), 10)
         self.assertEqual(Permission.objects.count(), 99)
-        self.assertEqual(RolePermission.objects.filter(is_active=True).count(), 112)
+        self.assertEqual(RolePermission.objects.filter(is_active=True).count(), 113)
+        self.assertEqual(student_signature_binding(), [("Student", True, None)])
 
     def test_sql_and_django_reconcile_identical_canonical_rows(self):
         seed = Path(__file__).resolve().parents[3] / "scripts" / "sql" / "workspace_seed.sql"
@@ -224,11 +233,12 @@ class BootstrapWorkspaceTests(TransactionTestCase):
         self.assertEqual(Role.objects.count(), 7)
         self.assertEqual(Service.objects.count(), 10)
         self.assertEqual(Permission.objects.count(), 99)
-        self.assertEqual(RolePermission.objects.filter(is_active=True).count(), 112)
+        self.assertEqual(RolePermission.objects.filter(is_active=True).count(), 113)
         self.assertTrue(Role.objects.filter(pk=custom.pk, role_name="OJT").exists())
         self.assertTrue(AccountRole.objects.filter(account_id=admin_id, role__role_name="Admin").exists())
 
         database_readiness = {
+            "cl02_clearance_requirements": activation_readiness.check_cl02_clearance_requirements(),
             "mt03_access_control": activation_readiness.check_mt03_access_control(),
             "mt04_signatures": activation_readiness.check_mt04_signatures(),
             "v25_clearance_delegation": activation_readiness.v25_provisioning_failures(),

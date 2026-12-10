@@ -150,11 +150,18 @@ class ProvisionedReadinessTests(TestCase):
             description=next(p for p in v24.validate_catalogue().data["permissions"]
                              if p["permission_code"] == SIGNATURE)["description"])
         self.assertEqual(readiness.check("mt04_signatures"), [])
+        # The Student binding is an owner-approved canonical default (canonical_default_bindings.json, 10 Dec 2026):
+        # allowed without an audited change, and not required by MT-04.
         student = RolePermission.objects.create(role=Role.objects.get(role_name="Student"),
                                                 permission=Permission.objects.get(permission_code=SIGNATURE))
-        self.assertEqual(readiness.check("mt04_signatures"),
-                         [f"{SIGNATURE} is bound to a role outside the catalogue defaults (Student)"])
+        self.assertEqual(readiness.check("mt04_signatures"), [])
         student.delete()
+        self.assertEqual(readiness.check("mt04_signatures"), [])
+        technical = RolePermission.objects.create(role=Role.objects.get(role_name="Technical Super Admin"),
+                                                  permission=Permission.objects.get(permission_code=SIGNATURE))
+        self.assertEqual(readiness.check("mt04_signatures"),
+                         [f"{SIGNATURE} is bound to a role outside the catalogue defaults (Technical Super Admin)"])
+        technical.delete()
         # A custom role may hold the signature code (only through the reviewed delegation), never a governance code.
         clerk = Role.objects.create(role_name="Library Clerk")
         RolePermission.objects.create(role=clerk, permission=Permission.objects.get(permission_code=SIGNATURE))

@@ -1,0 +1,80 @@
+/* WF-07 FIN-08 FINANCIAL REPORT paper. Fixed white 216 × 330 mm pages (the receipt's long bond size) with 12 mm
+   margins, Times New Roman 9 pt and the institutional header of the clearance form. Like the receipt and the
+   clearance, the paper keeps fixed colours in every Workspace appearance; only the surrounding viewer follows the
+   theme. Tables use fixed column widths so a row keeps its height on every page (see ReportDocument.tsx), and every
+   cell wraps long text instead of clipping it. */
+.ctug-report {
+  color: #000000; font-family: 'Times New Roman', Times, serif; font-size: 9pt; line-height: 1.25; text-align: start;
+  letter-spacing: normal; forced-color-adjust: none;
+}
+.ctug-report *, .ctug-report *::before, .ctug-report *::after { box-sizing: border-box; }
+.ctug-report .rpt-page {
+  display: flex; flex-direction: column; inline-size: 216mm; block-size: 330mm; padding: 12mm; overflow: hidden;
+  background: #ffffff; color: #000000;
+}
+.ctug-report .rpt-body { flex: 1 1 auto; min-block-size: 0; }
+/* The dashboard's table rules also match tables inside the paper: reset them (the COMPONENTS.md paper reset). */
+.ctug-report table { background: transparent; }
+.ctug-report table :is(th, td) {
+  font-size: inherit; font-weight: inherit; line-height: inherit; letter-spacing: inherit; text-transform: none; color: inherit;
+}
+.ctug-report :is(h4, h5) { margin: 0; font: inherit; color: inherit; }
+.ctug-report .rpt-header { margin-block-end: 3mm; }
+.ctug-report .rpt-brand { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.ctug-report .rpt-logo { inline-size: 40px; block-size: 40px; object-fit: contain; flex-shrink: 0; }
+.ctug-report .rpt-brand-text { text-align: center; line-height: 1.15; font-size: 8pt; }
+.ctug-report .rpt-uni { font-size: 10pt; font-weight: 600; letter-spacing: .3px; }
+.ctug-report .rpt-campus { font-size: 8pt; font-weight: 700; }
+.ctug-report .rpt-title { margin-block-start: 3mm; text-align: center; font-size: 11pt; font-weight: 800; letter-spacing: .5px; }
+.ctug-report .rpt-period { margin: 1mm 0 2mm; text-align: center; font-size: 9.5pt; font-weight: 700; }
+.ctug-report .rpt-running {
+  display: flex; justify-content: space-between; gap: 8px; margin-block-end: 3mm; padding-block-end: 1mm;
+  border-block-end: 1px solid #000000; font-size: 8pt; font-weight: 700;
+}
+.ctug-report .rpt-footer {
+  display: flex; justify-content: space-between; gap: 8px; margin-block-start: 2mm; padding-block-start: 1mm;
+  border-block-start: 1px solid #000000; font-size: 7.5pt;
+}
+.ctug-report .rpt-piece { margin: 0; padding-block-end: 3mm; }
+.ctug-report .rpt-h { margin-block-end: 1mm; font-size: 9.5pt; font-weight: 700; }
+.ctug-report .rpt-kv { inline-size: 100%; border-collapse: collapse; table-layout: fixed; }
+.ctug-report .rpt-kv :is(th, td) { padding: 1px 3px; border: 1px solid #000000; vertical-align: top; overflow-wrap: anywhere; }
+.ctug-report .rpt-kv th { inline-size: 38%; text-align: start; font-weight: 700; background: #eeeeee; }
+.ctug-report .rpt-meta { font-size: 8pt; }
+.ctug-report .rpt-meta th { inline-size: 16%; }
+.ctug-report .rpt-table { inline-size: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8pt; }
+.ctug-report .rpt-table :is(th, td) { padding: 1px 3px; border: 1px solid #000000; vertical-align: top; overflow-wrap: anywhere; }
+.ctug-report .rpt-table thead th { font-weight: 700; text-align: start; background: #eeeeee; }
+.ctug-report .rpt-table tfoot td { font-weight: 700; background: #eeeeee; }
+.ctug-report .rpt-table .num { text-align: end; font-variant-numeric: tabular-nums; }
+.ctug-report .rpt-table .rpt-empty { text-align: center; font-style: italic; }
+.ctug-report .rpt-note { font-size: 8pt; }
+.ctug-report .rpt-notes { margin: 0; padding-inline-start: 4mm; font-size: 8pt; list-style: disc; }
+.ctug-report strong { font-weight: 800; }
+
+/* Viewer (the shared receipt viewer frame): pages stacked with a gap, scaled to fit. */
+.report-viewer-pages { display: flex; flex-direction: column; gap: 16px; }
+.report-viewer-pages .rpt-page { box-shadow: 0 8px 40px rgba(0, 0, 0, .25); }
+
+/* Measurement copy (off-screen, never printed) at the printed width; the body width is the page's content box. */
+.report-measure-root { position: fixed; left: -10000px; top: 0; visibility: hidden; pointer-events: none; }
+.report-measure-root .rpt-measure-body { inline-size: 192mm; }
+
+/* Printable copy: attached to <body>, off-screen on screen, the only thing printed. Each page is one 216 × 330 mm
+   sheet with no printer margin (the page carries its own 12 mm margins). A named page keeps the receipt's unnamed
+   @page and the clearance's page untouched. */
+.report-print-root { position: fixed; left: -10000px; top: 0; pointer-events: none; }
+@page financial-report { size: 216mm 330mm; margin: 0; }
+@media print {
+  .report-measure-root { display: none !important; }
+  html:has(.report-print-root) body > *:not(.report-print-root) { display: none !important; }
+  dialog.report-viewer, dialog.report-viewer::backdrop { display: none !important; }
+  html:has(.report-print-root), html:has(.report-print-root) body {
+    background: #ffffff !important; color: #000000 !important; margin: 0 !important; padding: 0 !important;
+    display: block !important; overflow: visible !important; min-height: 0 !important; height: auto !important;
+  }
+  .report-print-root { position: static; left: auto; display: block; page: financial-report; }
+  .report-print-root .rpt-page { break-after: page; box-shadow: none !important; }
+  .report-print-root .rpt-page:last-child { break-after: auto; }
+  .report-print-root, .report-print-root * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+}

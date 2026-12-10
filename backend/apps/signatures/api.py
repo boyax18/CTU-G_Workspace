@@ -14,10 +14,10 @@ from rest_framework.parsers import BaseParser
 from rest_framework.response import Response
 
 from apps.academic.api import _AccountThrottle
-from apps.accounts.session_auth import WorkspaceSessionAPI, _workspace_account
+from apps.accounts.session_auth import FileResponseNegotiation, WorkspaceSessionAPI, _workspace_account
 from django.contrib.auth import get_user
 
-from . import services
+from . import consent, services
 from .services import SignatureConflict, SignatureDenied, SignatureInvalid, SignatureNotFound, SignatureUnavailable
 
 MAX_BODY = 512 * 1024
@@ -30,6 +30,16 @@ FIELD_MESSAGES = {
               "not_signature": "The image does not look like a signature. Use a signature on a plain background."},
     "source": {"invalid": "Choose Draw or Upload."},
     "expected_current_id": {"invalid": "Reload your signature and try again."},
+    "purpose": {"invalid": "Choose a signing consent from the list."},
+    "confirmed": {"required": "Confirm the consent statement to continue."},
+    "expected_consent_id": {"invalid": "Reload your signing consents and try again."},
+}
+CONSENT_MESSAGES = {
+    "signature_required": "Save your signature before you allow automatic signing.",
+    "consent_exists": "This automatic signing consent is already active.",
+    "no_consent": "This automatic signing consent is not active.",
+    "state_changed": "Your signing consents changed. Reload and try again.",
+    "statement_changed": "The consent statement changed. Reload and read it again.",
 }
 
 
@@ -94,6 +104,8 @@ class SignatureAPI(WorkspaceSessionAPI):
             return error("not_found", "The requested signature is unavailable.", 404)
         if isinstance(exc, SignatureConflict):
             return error("signature_conflict", "The signature changed. Reload and try again.", 409, reason=exc.reason)
+        if isinstance(exc, consent.ConsentConflict):
+            return error("consent_conflict", CONSENT_MESSAGES[exc.reason], 409, reason=exc.reason)
         if isinstance(exc, SignatureInvalid):
             fields = {name: [FIELD_MESSAGES[name][code]] for name, code in exc.fields.items()
                       if name in FIELD_MESSAGES and code in FIELD_MESSAGES[name]}
@@ -140,6 +152,7 @@ class MySignatureView(SignatureAPI):
 
 class MySignatureImageView(SignatureAPI):
     http_method_names = ["get", "head", "options"]
+    content_negotiation_class = FileResponseNegotiation
 
     def get(self, request, signature_id):
         if request.query_params:
@@ -160,3 +173,40 @@ class DeactivateSignatureView(SignatureAPI):
     def post(self, request):
         data = self.body(request, {"expected_current_id"})
         return Response(services.deactivate(actor=self.actor(request), expected_current_id=data["expected_current_id"]))
+
+
+class ConsentAPI(SignatureAPI):
+    """CL-04 own signing consents (also needs WORKSPACE_CLEARANCE_AUTOMATIC_SIGNING_ENABLED)."""
+
+    def initial(self, request, *args, **kwargs):
+        if not consent.enabled():
+            raise SignatureUnavailable()
+        super().initial(request, *args, **kwargs)
+
+
+class MyConsentsView(ConsentAPI):
+    http_method_names = ["get", "head", "options"]
+
+    def get(self, request):
+        if request.query_params:
+            raise exceptions.ValidationError("Unsupported query fields.")
+        return Response(consent.overview(actor=self.actor(request)))
+
+
+class GrantConsentView(ConsentAPI):
+    http_method_names = ["post", "options"]
+
+    def post(self, request):
+        data = self.body(request, {"purpose", "statement_version", "confirmed"})
+        return Response(consent.grant(actor=self.actor(request), purpose=data["purpose"],
+                                      statement_version=data["statement_version"], confirmed=data["confirmed"]),
+                        status=201)
+
+
+class RevokeConsentView(ConsentAPI):
+    http_method_names = ["post", "options"]
+
+    def post(self, request):
+        data = self.body(request, {"purpose", "expected_consent_id"})
+        return Response(consent.revoke(actor=self.actor(request), purpose=data["purpose"],
+                                       expected_consent_id=data["expected_consent_id"]))

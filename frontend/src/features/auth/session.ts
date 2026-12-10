@@ -1,5 +1,7 @@
 /** Browser-session client for CTU-G Workspace. No tokens or passwords are stored. */
 import { ApiError, postJSON } from '../../api/client.ts';
+import type { FinanceNavHints } from '../finance/financialOperationsConfig.ts';
+import type { ClearanceNavHints } from '../clearance/clearanceConfig.ts';
 
 export interface WorkspaceRoleOption { role_id: number; role_name: string }
 export interface WorkspaceRoleContext {
@@ -16,11 +18,52 @@ export interface AuthenticatedWorkspaceSession {
   };
   /** UI hints only. The backend must authorize every protected operation. */
   permissions: string[];
+  can_configure_signatories?: true;
+  /** WF-07 FIN-01/02 navigation hints for the selected role context (never authority). */
+  finance?: FinanceNavHints;
+  /** WF-06 Phase 3 navigation hints for the selected role context (never authority). */
+  clearance?: ClearanceNavHints;
   /** Optional: returned only by the isolated D-113 backend when enabled. */
   role_context?: WorkspaceRoleContext;
 }
 
 export type WorkspaceSession = AuthenticatedWorkspaceSession | { authenticated: false };
+
+function parseFinanceHints(value: unknown): FinanceNavHints | undefined {
+  if (value === undefined) return undefined;
+  const base = ['overview', 'collection_settings', 'enrolled_students'] as const;
+  // Optional groups, each present only while its server switch is on: all of a group's keys or none.
+  const groups = [['transactions', 'record_payment'], ['expenses', 'record_expense'], ['revenue', 'record_revenue'],
+    ['monitor_transactions'], ['my_fees', 'my_receipts'], ['reports']] as const;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new ApiError('The server returned an unexpected session response.', 0, 'invalid_session');
+  }
+  const row = value as Record<string, unknown>;
+  const keys: string[] = [...base];
+  for (const group of groups) if (Object.hasOwn(row, group[0])) keys.push(...group);
+  if (Object.keys(row).length !== keys.length || !keys.every((key) => typeof row[key] === 'boolean')) {
+    throw new ApiError('The server returned an unexpected session response.', 0, 'invalid_session');
+  }
+  const hints: FinanceNavHints = { overview: row.overview === true, collection_settings: row.collection_settings === true,
+    enrolled_students: row.enrolled_students === true };
+  for (const key of keys.slice(base.length)) (hints as unknown as Record<string, boolean>)[key] = row[key] === true;
+  return hints;
+}
+
+/** Each key appears only while its server switch is on; the object is absent when no hint is true. */
+function parseClearanceHints(value: unknown): ClearanceNavHints | undefined {
+  if (value === undefined) return undefined;
+  const allowed = ['my_clearance', 'reviews', 'monitoring'];
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new ApiError('The server returned an unexpected session response.', 0, 'invalid_session');
+  }
+  const row = value as Record<string, unknown>;
+  const keys = Object.keys(row);
+  if (!keys.length || !keys.every((key) => allowed.includes(key) && typeof row[key] === 'boolean')) {
+    throw new ApiError('The server returned an unexpected session response.', 0, 'invalid_session');
+  }
+  return Object.fromEntries(keys.map((key) => [key, row[key] === true])) as ClearanceNavHints;
+}
 
 function parseSession(value: unknown): WorkspaceSession {
   if (!value || typeof value !== 'object') {
@@ -60,11 +103,16 @@ function parseSession(value: unknown): WorkspaceSession {
     }
     roleContext = role as unknown as WorkspaceRoleContext;
   }
+  const finance = roleContext ? parseFinanceHints(body.finance) : undefined;
+  const clearance = roleContext ? parseClearanceHints(body.clearance) : undefined;
   return {
     authenticated: true,
     account: { school_id: account.school_id, roles: account.roles },
     permissions: body.permissions as string[],
     ...(roleContext ? { role_context: roleContext } : {}),
+    ...(roleContext && body.can_configure_signatories === true ? { can_configure_signatories: true as const } : {}),
+    ...(finance ? { finance } : {}),
+    ...(clearance ? { clearance } : {}),
   };
 }
 

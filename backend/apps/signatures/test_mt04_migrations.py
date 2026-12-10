@@ -19,6 +19,7 @@ from apps.academic.test_academic_migration_0005 import applied, columns, rows, s
 from apps.academic.test_academic_migration_0009 import constraints
 from apps.academic.test_student_onboarding import ONBOARD, finalize, open_semester, record_counts, regular_steps
 from apps.clearance.models import ClearanceRequirement, RequirementKind, RequirementSignoff
+from apps.clearance.test_support import LEGACY_REQUIREMENT_FIELDS, use_legacy_requirements
 
 from . import services, signing
 from .models import Signature
@@ -29,6 +30,15 @@ SIGNOFFS = ("clearance", "0002_requirement_signoffs")
 SIGNATURES_MIGRATION = importlib.import_module("apps.signatures.migrations.0001_signatures")
 SIGNOFFS_MIGRATION = importlib.import_module("apps.clearance.migrations.0002_requirement_signoffs")
 NEW_TABLES = {"signatures", "signature_audit_logs", "clearance_requirement_signoffs"}
+# Columns and keys the CL-04/CL-07 migration (clearance.0006) later adds to the MT-04 sign-off table.
+PHASE3_SIGNOFF_COLUMNS = {"method", "purpose", "consent_id", "request_id", "appointment_id", "signer_name",
+                          "triggered_by_account_id", "evidence"}
+PHASE3_SIGNOFF_REFERENCES = {
+    ("consent_id", "signature_signing_consents", "consent_id"), ("request_id", "clearance_requests", "request_id"),
+    ("appointment_id", "clearance_departmental_appointments", "appointment_id"),
+    ("triggered_by_account_id", "accounts", "account_id")}
+# The columns of a semester clearance that existed before MT-04 (clearance.0006 adds final_signoff_id).
+CLEARANCE_COLUMNS = "clearance_id, participation_id, student_account_id, semester_id, status, created_at, cleared_at"
 SETTINGS = dict(ONBOARD, **SIGN, WORKSPACE_CLEARANCE_SIGNING_ENABLED=True)
 
 
@@ -64,11 +74,16 @@ def unique_indexes(table):
 
 
 def snapshot():
-    """Every pre-existing record the new migrations must leave untouched (all columns)."""
-    return {table: rows(f"SELECT * FROM {table} ORDER BY 1") for table in (
+    """Compare every column supported before MT-04."""
+    existing = {table: rows(f"SELECT * FROM {table} ORDER BY 1") for table in (
         "accounts", "roles", "account_roles", "permissions", "role_permissions", "account_permissions",
-        "academic_semester_participations", "clearance_semester_clearances", "clearance_requirements",
-        "finance_fee_obligations")}
+        "academic_semester_participations", "finance_fee_obligations")}
+    existing["clearance_semester_clearances"] = rows(
+        f"SELECT {CLEARANCE_COLUMNS} FROM clearance_semester_clearances ORDER BY 1")
+    fields = {field.attname: field.column for field in ClearanceRequirement._meta.concrete_fields}
+    projection = ", ".join(fields[name] for name in LEGACY_REQUIREMENT_FIELDS)
+    existing["clearance_requirements"] = rows(f"SELECT {projection} FROM clearance_requirements ORDER BY 1")
+    return existing
 
 
 @override_settings(**SETTINGS)
@@ -84,7 +99,7 @@ class SignatureMigrationTests(TransactionTestCase):
             "source", "is_active", "active_slot", "created_at", "deactivated_at"})
         self.assertEqual(columns("clearance_requirement_signoffs"), {
             "signoff_id", "requirement_id", "signer_account_id", "acting_role_id", "decision", "signature_id",
-            "signature_sha256", "signed_at"})
+            "signature_sha256", "signed_at", "current_slot"} | PHASE3_SIGNOFF_COLUMNS)
         self.assertEqual(references("signatures"), {("account_id", "accounts", "account_id")})
         self.assertEqual(references("signature_audit_logs"), {
             ("actor_account_id", "accounts", "account_id"), ("account_id", "accounts", "account_id"),
@@ -92,11 +107,12 @@ class SignatureMigrationTests(TransactionTestCase):
         self.assertEqual(references("clearance_requirement_signoffs"), {
             ("requirement_id", "clearance_requirements", "requirement_id"),
             ("signer_account_id", "accounts", "account_id"), ("acting_role_id", "roles", "role_id"),
-            ("signature_id", "signatures", "signature_id")})
+            ("signature_id", "signatures", "signature_id")} | PHASE3_SIGNOFF_REFERENCES)
         uniques = unique_indexes("signatures")
         self.assertEqual(uniques["signatures_one_active_per_account"], ("account_id", "active_slot"))
         self.assertEqual(uniques["signatures_account_version_unique"], ("account_id", "version"))
-        self.assertEqual(unique_indexes("clearance_requirement_signoffs").get("requirement_id"), ("requirement_id",))
+        self.assertEqual(unique_indexes("clearance_requirement_signoffs").get("cl_signoff_one_current"),
+                         ("requirement_id", "current_slot"))
         self.assertLessEqual({  # plus MySQL's auto-named unsigned CHECKs of the positive integer columns
             "signatures_version_positive", "signatures_png_only", "signatures_size_range",
             "signatures_dimension_range", "signatures_active_state_consistent"}, set(constraints("signatures")))
@@ -138,6 +154,7 @@ class SignatureMigrationTests(TransactionTestCase):
         open_semester(s.w, s.cat)
         regular_steps(s.w.student, s.cat)
         self.assertEqual(finalize(s.w.student)["outcome"], "completed")
+        use_legacy_requirements()
         counts, before = record_counts(), snapshot()
         self.assertGreater(counts["requirements"], 0)
 
@@ -165,7 +182,8 @@ class SignatureMigrationTests(TransactionTestCase):
             migrate([("signatures", None)])
         self.assertLessEqual({SIGNATURES, SIGNOFFS}, applied())
         self.assertLessEqual(NEW_TABLES, tables())
-        self.assertEqual(RequirementSignoff.objects.get(pk=signoff_id).signature_sha256, signoff.signature_sha256)
+        self.assertEqual(RequirementSignoff.objects.values_list("signature_sha256", flat=True).get(pk=signoff_id),
+                         signoff.signature_sha256)
 
         # ... and, with the approval removed (disposable database only), while signature history exists.
         sql("DELETE FROM clearance_requirement_signoffs")

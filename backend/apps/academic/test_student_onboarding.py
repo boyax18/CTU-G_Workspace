@@ -65,30 +65,33 @@ class OnboardingWorld(FeeWorld):
 
 
 SUBJECT_CODES = ("MATH 101", "IT 101", "IT 102", "IT 201", "IT 202", "CS 101", "CS 102")
+EXTRA_FIRST_TERM_CODES = ("IT 103", "IT 104", "IT 105", "IT 106", "IT 107")
 SECTION_NAMES = ("1-A", "1-B", "2-A", "CS1-A")
 
 
 def class_code(start, term, section, subject):
     """MT-05: the MIS code of ONE class (School Year, semester, section, subject), as text with a leading zero
     (e.g. 2026 First, 1-A, IT 101 -> "026112"). Unique per semester, different in every section and year."""
-    return f"0{start % 100:02d}{term}{SECTION_NAMES.index(section) + 1}{SUBJECT_CODES.index(subject) + 1}"
+    subject_number = (SUBJECT_CODES + EXTRA_FIRST_TERM_CODES).index(subject) + 1
+    return f"0{start % 100:02d}{term}{SECTION_NAMES.index(section) + 1}{subject_number}"
 
 
-def build_catalogue(w):
+def build_catalogue(w, *, seven_first_term_subjects=False):
     """BSIT year 1: two First-semester subjects and one Second-semester subject; BSIT year 2 and BSCS
     year 1: one subject per semester (AC-R02: every plan has both semesters). Curricula are created
     directly from a section and reused by every section of the same course and year level (real services)."""
     course = cfg.create_course(actor=w.admin, code="BSIT", name="Bachelor of Science in Information Technology")
     other = cfg.create_course(actor=w.admin, code="BSCS", name="Bachelor of Science in Computer Science")
     # MT-05: a Subject has no MIS code; each class gets its own code when it is assigned (prepare_semester).
+    extra = EXTRA_FIRST_TERM_CODES if seven_first_term_subjects else ()
     subjects = {code: cfg.create_subject(actor=w.admin, code=code, title=f"{code} title", units=3)["subject_id"]
-                for code in SUBJECT_CODES}
+                for code in SUBJECT_CODES + extra}
     courses = {"BSIT": course["course_id"], "BSCS": other["course_id"]}
     section_course = {"1-A": ("BSIT", 1), "1-B": ("BSIT", 1), "2-A": ("BSIT", 2), "CS1-A": ("BSCS", 1)}
     sections = {name: cfg.create_section(actor=w.admin, course_id=courses[code], year_level=year,
                                          section_letter=name[-1])["section_id"]
                 for name, (code, year) in section_course.items()}
-    plans = {"1-A": (["MATH 101", "IT 101"], ["IT 102"]), "2-A": (["IT 201"], ["IT 202"]),
+    plans = {"1-A": (["MATH 101", "IT 101", *extra], ["IT 102"]), "2-A": (["IT 201"], ["IT 202"]),
              "CS1-A": (["CS 101"], ["CS 102"])}
     entries, curricula = {}, {}
     for section, (first, second) in plans.items():
@@ -280,7 +283,7 @@ class EligibilityTests(OnboardingBase):
         state = onboarding.status(actor=self.w.student)
         self.assertEqual(state["state"], "clearance_required")
         self.assertEqual(state["previous_clearance"]["clearance"]["status"], "Uncleared")
-        self.assertEqual(state["previous_clearance"]["clearance"]["pending_count"], 4)  # 2 subjects + Treasurer + final
+        self.assertEqual(state["previous_clearance"]["clearance"]["pending_count"], 8)  # 2 subjects + 6 positions
         self.assertEqual(state["previous_clearance"]["fee"]["status"], "Unpaid")
         self.conflict("eligibility_blocked", onboarding.save_student_type, actor=self.w.student, student_type="Regular")
         self.sign_all(self.w.student, first)
@@ -739,7 +742,7 @@ class FinalizationTests(OnboardingBase):
         version = regular_steps(self.w.student, self.cat)
         result = finalize(self.w.student, version)
         self.assertEqual((result["outcome"], result["state"], result["dashboard_route"]), ("completed", "completed", "dashboard"))
-        self.assertEqual(record_counts(), {"participations": 1, "subjects": 2, "clearances": 1, "requirements": 4,
+        self.assertEqual(record_counts(), {"participations": 1, "subjects": 2, "clearances": 1, "requirements": 8,
                                            "obligations": 1})
         participation = SemesterParticipation.objects.get()
         self.assertEqual((participation.verification_basis, participation.evidence_id, participation.section_id),
@@ -772,7 +775,7 @@ class FinalizationTests(OnboardingBase):
         version = regular_steps(self.w.student, self.cat)
         result = finalize(self.w.student, version)
         self.assertEqual((result["outcome"], result["dashboard_unlocked"]), ("completed", True))
-        self.assertEqual(record_counts(), {"participations": 1, "subjects": 2, "clearances": 1, "requirements": 4,
+        self.assertEqual(record_counts(), {"participations": 1, "subjects": 2, "clearances": 1, "requirements": 8,
                                            "obligations": 1})
         participation = SemesterParticipation.objects.get()
         self.assertEqual((participation.source, participation.student_type, participation.year_level,
@@ -784,8 +787,10 @@ class FinalizationTests(OnboardingBase):
         self.assertTrue(all(r.status == "Pending" and r.signed_at is None for r in requirements.values()))
         subject = requirements[f"subject:{self.cat['subjects']['MATH 101']}"]
         self.assertEqual(subject.signatory_id, self.w.instructor.pk)  # the REAL assigned instructor
-        self.assertEqual((requirements["treasurer_fee"].signatory_id, requirements["school_admin_final"].signatory_id),
+        self.assertEqual((requirements["treasurer_fee"].signatory_id, requirements["department_chairperson"].signatory_id),
                          (None, None))  # role requirements: no person invented
+        self.assertEqual(requirements["student_signature"].signatory_id, self.w.student.pk)
+        self.assertNotIn("school_admin_final", requirements)
         obligation = FeeObligation.objects.get()
         self.assertEqual((obligation.amount, obligation.currency, obligation.status), (Decimal("1500.00"), "PHP", "Unpaid"))
         onboarding_row = SemesterOnboarding.objects.get()
@@ -796,7 +801,7 @@ class FinalizationTests(OnboardingBase):
         self.assertEqual(FinanceAuditLog.objects.get(action="finance.fee_obligation.create").new_value["amount"], "1500.00")
         mine = onboarding.my_semester(actor=self.w.student)
         self.assertEqual((mine["result"]["clearance"]["status"], mine["result"]["fee"]["status"],
-                          mine["result"]["clearance"]["pending_count"]), ("Uncleared", "Unpaid", 4))
+                          mine["result"]["clearance"]["pending_count"]), ("Uncleared", "Unpaid", 8))
         self.assertEqual(onboarding.status(actor=self.w.student)["state"], "completed")
 
     def test_irregular_offerings_from_several_sections_finalize_with_their_own_instructors(self):
@@ -1001,16 +1006,17 @@ class FailureInjectionTests(OnboardingBase):
 
     def test_requirement_obligation_and_audit_write_failures_roll_back(self):
         before = self.snapshot()
-        calls = {"n": 0}
-        original = ClearanceRequirement.save
+        queryset_class = type(ClearanceRequirement.objects.all())
+        original = queryset_class.bulk_create
 
-        def second_requirement_fails(instance, *args, **kwargs):
-            calls["n"] += 1
-            if calls["n"] == 2:
-                raise IntegrityError("injected requirement failure")
-            return original(instance, *args, **kwargs)
+        def requirement_write_fails(queryset, *args, **kwargs):
+            result = original(queryset, *args, **kwargs)
+            if queryset.model is ClearanceRequirement:
+                raise IntegrityError("injected requirement write failure")
+            return result
+
         cases = (
-            patch.object(ClearanceRequirement, "save", second_requirement_fails),
+            patch.object(queryset_class, "bulk_create", requirement_write_fails),
             patch.object(FeeObligation, "save", side_effect=IntegrityError("injected obligation failure")),
             patch.object(services, "write_audit", side_effect=RuntimeError("injected audit failure")),
             patch("apps.finance.fees._audit", side_effect=RuntimeError("injected finance audit failure")),

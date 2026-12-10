@@ -193,6 +193,8 @@ def save(*, actor, image, source, expected_current_id):
                                           width=width, height=height, source=source, role_id=acting_role_id(account))
     except IntegrityError as exc:  # UNIQUE(account, version|active_slot): a concurrent save won
         raise SignatureConflict("state_changed") from exc
+    from apps.clearance.automatic import after_signature_save
+    after_signature_save(account)  # CL-04 recovery for consented purposes; separate transactions, never undoes the save
     return _meta(Signature.objects.using(DB).defer("image").get(pk=row.pk))
 
 

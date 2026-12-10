@@ -7,7 +7,9 @@ from apps.academic.models import Semester
 from config.admin_models import AttributedAdmin, EvidenceAdmin, WorkspaceModelAdmin
 
 from . import fees
-from .models import FeeObligation, FinanceAuditLog, RevisionStatus, SemesterFeeRevision, SemesterFeeSchedule
+from .models import (CollectionSetting, FeeObligation, FeePayment, FeePaymentReversal, FeeReceipt, FinanceAuditLog,
+                     FinanceEvidence, FinanceExpense, FinanceExpenseReversal, FinanceRevenue, FinanceRevenueReversal,
+                     RevisionStatus, SemesterFeeRevision, SemesterFeeSchedule)
 
 
 @admin.register(SemesterFeeSchedule)
@@ -134,11 +136,73 @@ class SemesterFeeRevisionAdmin(WorkspaceModelAdmin):
 
 @admin.register(FeeObligation)
 class FeeObligationAdmin(EvidenceAdmin):
-    list_display = ("student", "semester", "fee_revision", "amount", "currency", "status")
+    list_display = ("student", "semester", "fee_revision", "amount", "currency", "status", "paid_amount")
     list_filter = ("semester", "status")
     search_fields = ("student__school_id",)
-    fields = readonly_fields = (*list_display, "participation", "created_at")
+    fields = readonly_fields = (*list_display, "settled_at", "participation", "created_at")
     ordering = ("-created_at",)
+
+
+@admin.register(CollectionSetting)
+class CollectionSettingAdmin(EvidenceAdmin):
+    """FIN-01: view only. Treasurers change the collection start through the audited, versioned service."""
+    list_display = ("semester", "collection_start_date", "version", "updated_by", "updated_at")
+    search_fields = ("=semester__school_year__start_year", "updated_by__school_id")
+    fields = readonly_fields = (*list_display, "updated_role", "created_at")
+    ordering = ("-updated_at",)
+
+
+@admin.register(FeePayment)
+class FeePaymentAdmin(EvidenceAdmin):
+    """FIN-03: view only. Cash payments are posted by Treasurers through the atomic payment service."""
+    list_display = ("reference", "student", "semester", "amount", "balance_after", "method", "processed_by", "recorded_at")
+    list_filter = ("semester", "method")
+    search_fields = ("=reference", "student__school_id", "processed_by__school_id")
+    fields = readonly_fields = (*list_display, "obligation", "sequence", "balance_before", "currency", "acting_role",
+                                "corrects")
+    ordering = ("-recorded_at",)
+
+
+@admin.register(FeeReceipt)
+class FeeReceiptAdmin(EvidenceAdmin):
+    """FIN-03: view only. The printed snapshot and signature reference never change after issue."""
+    list_display = ("receipt_number", "payment", "issued_by", "issued_at", "signature")
+    search_fields = ("receipt_number", "=payment__reference", "issued_by__school_id")
+    fields = readonly_fields = (*list_display, "content", "content_sha256", "signature_sha256")
+    ordering = ("-issued_at",)
+
+
+@admin.register(FinanceExpense)
+class FinanceExpenseAdmin(EvidenceAdmin):
+    """FIN-04: view only. Treasurers record expenses through the atomic ledger service."""
+    list_display = ("reference", "semester", "category", "amount", "expense_date", "recorded_by", "recorded_at")
+    list_filter = ("semester", "category")
+    search_fields = ("=reference", "description", "recorded_by__school_id")
+    fields = readonly_fields = (*list_display, "description", "currency", "evidence", "acting_role", "corrects")
+    ordering = ("-recorded_at",)
+
+
+@admin.register(FinanceRevenue)
+class FinanceRevenueAdmin(EvidenceAdmin):
+    """FIN-05: view only. Treasurers record other revenue through the atomic ledger service."""
+    list_display = ("reference", "semester", "source", "amount", "revenue_date", "recorded_by", "recorded_at")
+    list_filter = ("semester",)
+    search_fields = ("=reference", "source", "description", "recorded_by__school_id")
+    fields = readonly_fields = (*list_display, "description", "currency", "evidence", "acting_role", "corrects")
+    ordering = ("-recorded_at",)
+
+
+@admin.register(FinanceEvidence)
+class FinanceEvidenceAdmin(EvidenceAdmin):
+    """FIN-04/05: metadata only; the private bytes are never shown or editable here."""
+    list_display = ("evidence_id", "file_type", "byte_size", "uploaded_by", "uploaded_at")
+    list_filter = ("file_type",)
+    search_fields = ("=sha256", "uploaded_by__school_id")
+    fields = readonly_fields = (*list_display, "sha256", "width", "height", "acting_role")
+    ordering = ("-uploaded_at",)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).defer("content")
 
 
 @admin.register(FinanceAuditLog)
@@ -148,3 +212,34 @@ class FinanceAuditAdmin(EvidenceAdmin):
     search_fields = ("action", "actor_account__school_id", "=entity_id", "=semester_id")
     fields = readonly_fields = (*list_display, "semester_id", "reason", "old_value", "new_value")
     ordering = ("-created_at",)
+
+
+@admin.register(FeePaymentReversal)
+class FeePaymentReversalAdmin(EvidenceAdmin):
+    """FIN-06: view only. Treasurers reverse payments through the atomic correction service."""
+    list_display = ("reference", "payment", "semester", "amount", "paid_before", "paid_after", "reversed_by",
+                    "reversed_at")
+    list_filter = ("semester",)
+    search_fields = ("=reference", "=payment__reference", "reversed_by__school_id")
+    fields = readonly_fields = (*list_display, "obligation", "reason", "currency", "acting_role")
+    ordering = ("-reversed_at",)
+
+
+@admin.register(FinanceExpenseReversal)
+class FinanceExpenseReversalAdmin(EvidenceAdmin):
+    """FIN-06: view only."""
+    list_display = ("reference", "expense", "semester", "amount", "reversed_by", "reversed_at")
+    list_filter = ("semester",)
+    search_fields = ("=reference", "=expense__reference", "reversed_by__school_id")
+    fields = readonly_fields = (*list_display, "reason", "currency", "acting_role")
+    ordering = ("-reversed_at",)
+
+
+@admin.register(FinanceRevenueReversal)
+class FinanceRevenueReversalAdmin(EvidenceAdmin):
+    """FIN-06: view only."""
+    list_display = ("reference", "revenue", "semester", "amount", "reversed_by", "reversed_at")
+    list_filter = ("semester",)
+    search_fields = ("=reference", "=revenue__reference", "reversed_by__school_id")
+    fields = readonly_fields = (*list_display, "reason", "currency", "acting_role")
+    ordering = ("-reversed_at",)

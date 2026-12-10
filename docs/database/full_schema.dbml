@@ -701,7 +701,7 @@ Ref: registration_bulk_job_items.decision_audit_log_id > access_audit_logs.acces
 
 // ===== 8. IMPLEMENTED ACADEMIC, CLEARANCE, FINANCE AND SIGNATURE SCHEMA =====
 // IMPLEMENTED. Generated from the migrated disposable MySQL 8.4 schema (academic 0001-0010,
-// clearance 0001-0002, finance 0001-0002, signatures 0001) by apps.academic.test_schema_reconciliation
+// clearance 0001-0008, finance 0001-0007, signatures 0001-0002; regenerated 10 Dec 2026) by apps.academic.test_schema_reconciliation
 // (CTUG_SCHEMA_DBML_OUT), which also asserts parity with the Django models. Do not edit by hand:
 // regenerate. CHECK names ending in _chk_N are MySQL's automatic non-negative checks of unsigned columns.
 // academic_offerings_semester_mis_unique (academic.0006) is a PROPOSED MIS-code policy, not yet
@@ -723,6 +723,25 @@ Ref: registration_bulk_job_items.decision_audit_log_id > access_audit_logs.acces
 // MT-04 (signatures.0001, clearance.0002): signatures keeps every version of an account's signature (at most one
 // active: UNIQUE account_id/active_slot); clearance_requirement_signoffs binds one approved decision to the exact
 // signature version and its SHA-256. Both migrations were applied to ctug_workspace on 3 Dec 2026 (local development).
+
+// WF-06 Phase 3 (signatures.0002, clearance.0006; disposable databases only, not applied to ctug_workspace):
+// signature_signing_consents keeps each explicit, purpose-specific consent (one active per account and purpose:
+// UNIQUE account_id/purpose/active_slot); clearance_requests keeps every request attempt and decision (one current
+// per requirement); clearance_requirement_signoffs gains the method, consent, purpose, request, appointment,
+// signer-name and evidence columns; clearance_semester_clearances.final_signoff_id links the completing approval.
+// Phase 3 targeted remediation (clearance.0007, 10 Dec 2026; disposable databases only, not applied to ctug_workspace):
+// clearance_class_adviser_changes records each section adviser change that moved unfinished Class Adviser work
+// (previous adviser, replacement, actor, role, time); clearance_requirement_assignment_changes gains adviser_change_id
+// and the carried-over request_id, new_appointment_id becomes nullable, and cl_transfer_cause_valid requires exactly
+// one cause. clearance_document_snapshots freezes the printed identity of each completed clearance (source completion,
+// or upgrade for a clearance completed before 0007).
+// INT-02 payment reversal reconciliation (clearance.0008, 10 Dec 2026; disposable databases only, not applied to
+// ctug_workspace): clearance_completions records every completion of a clearance (sequence, the approvals current at
+// that moment, the captured identity; at most one valid: UNIQUE clearance_id/valid_slot, invalidated_at when a reversal
+// withdrew it). clearance_reconciliations records each payment reversal that withdrew the Treasurer approval, and for a
+// completed clearance the final approval, final request and completion (UNIQUE clearance_id/payment_reversal_id),
+// with later finalized enrollments as evidence. clearance_requests gains invalidated_at, and cl_request_state_v2
+// replaces cl_request_state_valid (an Approved attempt withdrawn by a reversal keeps its decision, without a slot).
 
 Table school_years {
   school_year_id int [pk, increment, not null]
@@ -1031,6 +1050,26 @@ Table academic_participation_subjects {
   }
 }
 
+Table clearance_departmental_appointments {
+  appointment_id int [pk, increment, not null]
+  position varchar(24) [not null]
+  appointed_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  active_slot "smallint unsigned"
+  ended_at timestamp
+  account_id int [not null]
+  appointed_by_id int [not null]
+  appointed_role_id int [not null]
+  copied_from_id int
+  ended_by_id int
+  ended_role_id int
+  semester_id int [not null]
+
+  indexes {
+    (semester_id, position, active_slot) [unique, name: 'cl_appointment_one_current']
+  }
+  Note: 'CHECK constraints: cl_appointment_position_valid, cl_appointment_state_valid, clearance_departmental_appointments_chk_1'
+}
+
 Table clearance_semester_clearances {
   clearance_id int [pk, increment, not null]
   status enum('Uncleared','Cleared') [not null, default: 'Uncleared']
@@ -1039,9 +1078,11 @@ Table clearance_semester_clearances {
   participation_id int [not null]
   semester_id int [not null]
   student_account_id int [not null]
+  final_signoff_id int
 
   indexes {
     (student_account_id, semester_id) [unique, name: 'clearance_one_per_student_semester']
+    final_signoff_id [unique, name: 'final_signoff_id']
     participation_id [unique, name: 'participation_id']
   }
   Note: 'CHECK constraints: clearance_status_consistent'
@@ -1050,18 +1091,50 @@ Table clearance_semester_clearances {
 Table clearance_requirements {
   requirement_id int [pk, increment, not null]
   requirement_key varchar(40) [not null]
-  kind enum('subject_instructor','treasurer_fee','school_admin_final') [not null]
-  status enum('Pending','Signed') [not null, default: 'Pending']
+  kind enum('subject_instructor','treasurer_fee','school_admin_final','computer_lab','organization_adviser','class_adviser','department_chairperson','student_signature') [not null]
+  status enum('Pending','Signed','Superseded') [not null, default: 'Pending']
   signed_at timestamp
   offering_id int
   signatory_account_id int
   subject_id int
   clearance_id int [not null]
+  appointment_id int
+  superseded_at timestamp
+  superseded_by_id int
 
   indexes {
     (clearance_id, requirement_key) [unique, name: 'clearance_requirement_unique']
+    superseded_by_id [unique, name: 'superseded_by_id']
   }
-  Note: 'CHECK constraints: clearance_requirement_shape, clearance_requirement_status_consistent'
+  Note: 'CHECK constraints: clearance_requirement_shape_v2, clearance_requirement_state_v2'
+}
+
+Table clearance_class_adviser_changes {
+  change_id int [pk, increment, not null]
+  changed_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  changed_by_account_id int [not null]
+  changed_role_id int
+  new_adviser_account_id int
+  previous_adviser_account_id int
+  section_id int [not null]
+  Note: 'CHECK constraints: cl_adviser_change_differs'
+}
+
+Table clearance_requirement_assignment_changes {
+  id bigint [pk, increment, not null]
+  new_appointment_id int
+  new_signatory_id int
+  previous_appointment_id int
+  previous_signatory_id int
+  requirement_id int [not null]
+  request_id int
+  adviser_change_id int
+
+  indexes {
+    (requirement_id, adviser_change_id) [unique, name: 'cl_transfer_one_per_adviser_change']
+    (requirement_id, new_appointment_id) [unique, name: 'cl_transfer_one_per_appointment']
+  }
+  Note: 'CHECK constraints: cl_transfer_cause_valid'
 }
 
 Table clearance_requirement_signoffs {
@@ -1073,11 +1146,103 @@ Table clearance_requirement_signoffs {
   requirement_id int [not null]
   signature_id int [not null]
   signer_account_id int [not null]
+  current_slot "smallint unsigned" [default: '1']
+  appointment_id int
+  consent_id int
+  evidence json
+  method enum('manual','automatic') [not null, default: 'manual']
+  purpose varchar(32)
+  signer_name varchar(200)
+  triggered_by_account_id int
+  request_id int
 
   indexes {
-    requirement_id [unique, name: 'requirement_id']
+    (requirement_id, current_slot) [unique, name: 'cl_signoff_one_current']
+    request_id [unique, name: 'request_id']
   }
-  Note: 'CHECK constraints: clearance_signoff_decision_valid'
+  Note: 'CHECK constraints: cl_signoff_method_valid, cl_signoff_slot_valid, clearance_requirement_signoffs_chk_1, clearance_signoff_decision_valid'
+}
+
+Table clearance_document_snapshots {
+  clearance_id int [pk, not null]
+  source enum('completion','upgrade') [not null]
+  captured_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  student_name varchar(200) [not null]
+  ctug_id varchar(50) [not null]
+  course_year_section varchar(60) [not null]
+  printed_names json [not null]
+  Note: 'CHECK constraints: cl_snapshot_source_valid'
+}
+
+Table clearance_requests {
+  request_id int [pk, increment, not null]
+  attempt "smallint unsigned" [not null]
+  origin enum('student','automatic') [not null]
+  status enum('Pending','Approved','Rejected') [not null, default: 'Pending']
+  current_slot "smallint unsigned"
+  submitted_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  decided_at timestamp
+  remarks varchar(500)
+  clearance_id int [not null]
+  decided_by_account_id int
+  decided_role_id int
+  requirement_id int [not null]
+  signatory_account_id int
+  submitted_by_account_id int
+  submitted_role_id int
+  invalidated_at timestamp
+
+  indexes {
+    (requirement_id, attempt) [unique, name: 'cl_request_attempt_unique']
+    (requirement_id, current_slot) [unique, name: 'cl_request_one_current']
+  }
+  Note: 'CHECK constraints: cl_request_attempt_positive, cl_request_origin_valid, cl_request_state_v2, clearance_requests_chk_1, clearance_requests_chk_2'
+}
+
+Table clearance_completions {
+  completion_id int [pk, increment, not null]
+  sequence "smallint unsigned" [not null]
+  source enum('completion','upgrade') [not null]
+  cleared_at timestamp [not null]
+  signoffs json [not null]
+  captured_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  student_name varchar(200) [not null]
+  ctug_id varchar(50) [not null]
+  course_year_section varchar(60) [not null]
+  printed_names json [not null]
+  valid_slot "smallint unsigned"
+  invalidated_at timestamp
+  clearance_id int [not null]
+  final_signoff_id int
+
+  indexes {
+    (clearance_id, valid_slot) [unique, name: 'cl_completion_one_valid']
+    (clearance_id, sequence) [unique, name: 'cl_completion_sequence_unique']
+    final_signoff_id [unique, name: 'final_signoff_id']
+  }
+  Note: 'CHECK constraints: cl_completion_sequence_positive, cl_completion_source_valid, cl_completion_validity, clearance_completions_chk_1, clearance_completions_chk_2'
+}
+
+Table clearance_reconciliations {
+  reconciliation_id int [pk, increment, not null]
+  previous_status enum('Uncleared','Cleared') [not null]
+  subsequent_participations json [not null]
+  recorded_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  clearance_id int [not null]
+  completion_id int
+  final_request_id int
+  final_signoff_id int
+  payment_reversal_id int [not null]
+  treasurer_signoff_id int
+
+  indexes {
+    (clearance_id, payment_reversal_id) [unique, name: 'cl_reconciliation_once']
+    completion_id [unique, name: 'completion_id']
+    final_request_id [unique, name: 'final_request_id']
+    final_signoff_id [unique, name: 'final_signoff_id']
+    treasurer_signoff_id [unique, name: 'treasurer_signoff_id']
+  }
+  Note: 'CHECK constraints: cl_reconciliation_shape, cl_reconciliation_status_valid'
 }
 
 Table finance_semester_fee_schedules {
@@ -1142,18 +1307,212 @@ Table finance_fee_obligations {
   obligation_id int [pk, increment, not null]
   currency varchar(3) [not null, default: 'PHP']
   amount decimal(9,2) [not null]
-  status enum('Unpaid') [not null, default: 'Unpaid']
+  status enum('Unpaid','Partial','Paid') [not null, default: 'Unpaid']
   created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
   fee_revision_id int [not null]
   participation_id int [not null]
   semester_id int [not null]
   student_account_id int [not null]
+  paid_amount decimal(9,2) [not null, default: '0.00']
+  settled_at timestamp
 
   indexes {
     (student_account_id, semester_id) [unique, name: 'finance_obligation_one_per_student_semester']
     participation_id [unique, name: 'participation_id']
   }
-  Note: 'CHECK constraints: finance_obligation_amount_range, finance_obligation_currency_php'
+  Note: 'CHECK constraints: finance_obligation_amount_range, finance_obligation_currency_php, finance_obligation_paid_within_amount, finance_obligation_settlement_consistent'
+}
+
+Table finance_collection_settings {
+  setting_id int [pk, increment, not null]
+  collection_start_date date
+  version "int unsigned" [not null, default: '1']
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  semester_id int [not null]
+  updated_by int [not null]
+  updated_role_id int
+
+  indexes {
+    semester_id [unique, name: 'semester_id']
+  }
+  Note: 'CHECK constraints: finance_collection_settings_chk_1'
+}
+
+Table finance_fee_payments {
+  payment_id int [pk, increment, not null]
+  sequence "smallint unsigned" [not null]
+  reference varchar(24) [not null]
+  idempotency_key varchar(36) [not null]
+  currency varchar(3) [not null, default: 'PHP']
+  amount decimal(9,2) [not null]
+  balance_before decimal(9,2) [not null]
+  balance_after decimal(9,2) [not null]
+  method enum('Cash') [not null, default: 'Cash']
+  recorded_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  acting_role_id int
+  obligation_id int [not null]
+  processed_by int [not null]
+  semester_id int [not null]
+  student_account_id int [not null]
+  corrects_reversal_id int
+
+  indexes {
+    corrects_reversal_id [unique, name: 'corrects_reversal_id']
+    (obligation_id, sequence) [unique, name: 'finance_payment_sequence_unique']
+    idempotency_key [unique, name: 'idempotency_key']
+    reference [unique, name: 'reference']
+  }
+  Note: 'CHECK constraints: finance_fee_payments_chk_1, finance_payment_amount_positive, finance_payment_balance_consistent, finance_payment_cash_only, finance_payment_currency_php, finance_payment_sequence_positive'
+}
+
+Table finance_fee_receipts {
+  receipt_id int [pk, increment, not null]
+  receipt_number varchar(50) [not null]
+  receipt_number_key varchar(50) [not null]
+  issued_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  content json [not null]
+  content_sha256 varchar(64) [not null]
+  signature_sha256 varchar(64)
+  issued_by int [not null]
+  payment_id int [not null]
+  signature_id int
+
+  indexes {
+    payment_id [unique, name: 'payment_id']
+    receipt_number_key [unique, name: 'receipt_number_key']
+  }
+  Note: 'CHECK constraints: finance_receipt_signature_consistent'
+}
+
+Table finance_evidence_files {
+  evidence_id int [pk, increment, not null]
+  content longblob [not null]
+  file_type enum('png','jpeg','pdf') [not null]
+  byte_size "int unsigned" [not null]
+  sha256 varchar(64) [not null]
+  width "int unsigned"
+  height "int unsigned"
+  uploaded_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  acting_role_id int
+  uploaded_by int [not null]
+  Note: 'CHECK constraints: finance_evidence_dimensions_consistent, finance_evidence_files_chk_1, finance_evidence_files_chk_2, finance_evidence_files_chk_3, finance_evidence_size_range'
+}
+
+Table finance_expenses {
+  expense_id int [pk, increment, not null]
+  reference varchar(24) [not null]
+  idempotency_key varchar(36) [not null]
+  category enum('supplies','events','transportation','printing','other') [not null]
+  description varchar(300) [not null]
+  currency varchar(3) [not null, default: 'PHP']
+  amount decimal(9,2) [not null]
+  expense_date date [not null]
+  recorded_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  acting_role_id int
+  evidence_id int
+  recorded_by int [not null]
+  semester_id int [not null]
+  corrects_reversal_id int
+
+  indexes {
+    corrects_reversal_id [unique, name: 'corrects_reversal_id']
+    evidence_id [unique, name: 'evidence_id']
+    idempotency_key [unique, name: 'idempotency_key']
+    reference [unique, name: 'reference']
+  }
+  Note: 'CHECK constraints: finance_expense_amount_positive, finance_expense_currency_php'
+}
+
+Table finance_other_revenue {
+  revenue_id int [pk, increment, not null]
+  reference varchar(24) [not null]
+  idempotency_key varchar(36) [not null]
+  source varchar(120) [not null]
+  description varchar(300) [not null]
+  currency varchar(3) [not null, default: 'PHP']
+  amount decimal(9,2) [not null]
+  revenue_date date [not null]
+  recorded_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  acting_role_id int
+  evidence_id int
+  recorded_by int [not null]
+  semester_id int [not null]
+  corrects_reversal_id int
+
+  indexes {
+    corrects_reversal_id [unique, name: 'corrects_reversal_id']
+    evidence_id [unique, name: 'evidence_id']
+    idempotency_key [unique, name: 'idempotency_key']
+    reference [unique, name: 'reference']
+  }
+  Note: 'CHECK constraints: finance_revenue_amount_positive, finance_revenue_currency_php'
+}
+
+Table finance_fee_payment_reversals {
+  reversal_id int [pk, increment, not null]
+  reference varchar(24) [not null]
+  idempotency_key varchar(36) [not null]
+  reason varchar(500) [not null]
+  currency varchar(3) [not null, default: 'PHP']
+  amount decimal(9,2) [not null]
+  paid_before decimal(9,2) [not null]
+  paid_after decimal(9,2) [not null]
+  reversed_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  acting_role_id int
+  obligation_id int [not null]
+  payment_id int [not null]
+  reversed_by int [not null]
+  semester_id int [not null]
+
+  indexes {
+    idempotency_key [unique, name: 'idempotency_key']
+    payment_id [unique, name: 'payment_id']
+    reference [unique, name: 'reference']
+  }
+  Note: 'CHECK constraints: finance_payrev_amount_positive, finance_payrev_currency_php, finance_payrev_paid_consistent'
+}
+
+Table finance_expense_reversals {
+  reversal_id int [pk, increment, not null]
+  reference varchar(24) [not null]
+  idempotency_key varchar(36) [not null]
+  reason varchar(500) [not null]
+  currency varchar(3) [not null, default: 'PHP']
+  amount decimal(9,2) [not null]
+  reversed_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  acting_role_id int
+  expense_id int [not null]
+  reversed_by int [not null]
+  semester_id int [not null]
+
+  indexes {
+    expense_id [unique, name: 'expense_id']
+    idempotency_key [unique, name: 'idempotency_key']
+    reference [unique, name: 'reference']
+  }
+  Note: 'CHECK constraints: finance_exprev_amount_positive, finance_exprev_currency_php'
+}
+
+Table finance_revenue_reversals {
+  reversal_id int [pk, increment, not null]
+  reference varchar(24) [not null]
+  idempotency_key varchar(36) [not null]
+  reason varchar(500) [not null]
+  currency varchar(3) [not null, default: 'PHP']
+  amount decimal(9,2) [not null]
+  reversed_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  acting_role_id int
+  revenue_id int [not null]
+  reversed_by int [not null]
+  semester_id int [not null]
+
+  indexes {
+    idempotency_key [unique, name: 'idempotency_key']
+    reference [unique, name: 'reference']
+    revenue_id [unique, name: 'revenue_id']
+  }
+  Note: 'CHECK constraints: finance_revrev_amount_positive, finance_revrev_currency_php'
 }
 
 Table signatures {
@@ -1191,6 +1550,25 @@ Table signature_audit_logs {
   previous_signature_id int
   signature_id int [not null]
   Note: 'CHECK constraints: signature_audit_logs_chk_1, signature_audit_logs_chk_2'
+}
+
+Table signature_signing_consents {
+  consent_id int [pk, increment, not null]
+  purpose enum('clearance_student_signature','clearance_treasurer_signature') [not null]
+  statement_version varchar(16) [not null]
+  statement_sha256 varchar(64) [not null]
+  granted_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  active_slot "smallint unsigned"
+  revoked_at timestamp
+  account_id int [not null]
+  granted_role_id int
+  granted_signature_id int [not null]
+  revoked_role_id int
+
+  indexes {
+    (account_id, purpose, active_slot) [unique, name: 'sig_consent_one_active']
+  }
+  Note: 'CHECK constraints: sig_consent_purpose_valid, sig_consent_state_valid, signature_signing_consents_chk_1'
 }
 
 Ref: school_years.created_by > accounts.account_id
@@ -1244,17 +1622,59 @@ Ref: academic_participation_subjects.instructor_account_id > accounts.account_id
 Ref: academic_participation_subjects.offering_id > academic_subject_offerings.offering_id
 Ref: academic_participation_subjects.participation_id > academic_semester_participations.participation_id
 Ref: academic_participation_subjects.subject_id > academic_subjects.subject_id
+Ref: clearance_departmental_appointments.account_id > accounts.account_id
+Ref: clearance_departmental_appointments.appointed_by_id > accounts.account_id
+Ref: clearance_departmental_appointments.appointed_role_id > roles.role_id
+Ref: clearance_departmental_appointments.copied_from_id > clearance_departmental_appointments.appointment_id
+Ref: clearance_departmental_appointments.ended_by_id > accounts.account_id
+Ref: clearance_departmental_appointments.ended_role_id > roles.role_id
+Ref: clearance_departmental_appointments.semester_id > semesters.semester_id
+Ref: clearance_semester_clearances.final_signoff_id > clearance_requirement_signoffs.signoff_id
 Ref: clearance_semester_clearances.participation_id > academic_semester_participations.participation_id
 Ref: clearance_semester_clearances.semester_id > semesters.semester_id
 Ref: clearance_semester_clearances.student_account_id > accounts.account_id
+Ref: clearance_requirements.appointment_id > clearance_departmental_appointments.appointment_id
 Ref: clearance_requirements.clearance_id > clearance_semester_clearances.clearance_id
 Ref: clearance_requirements.offering_id > academic_subject_offerings.offering_id
 Ref: clearance_requirements.signatory_account_id > accounts.account_id
 Ref: clearance_requirements.subject_id > academic_subjects.subject_id
+Ref: clearance_requirements.superseded_by_id > clearance_requirements.requirement_id
+Ref: clearance_class_adviser_changes.changed_by_account_id > accounts.account_id
+Ref: clearance_class_adviser_changes.changed_role_id > roles.role_id
+Ref: clearance_class_adviser_changes.new_adviser_account_id > accounts.account_id
+Ref: clearance_class_adviser_changes.previous_adviser_account_id > accounts.account_id
+Ref: clearance_class_adviser_changes.section_id > academic_sections.section_id
+Ref: clearance_requirement_assignment_changes.adviser_change_id > clearance_class_adviser_changes.change_id
+Ref: clearance_requirement_assignment_changes.new_appointment_id > clearance_departmental_appointments.appointment_id
+Ref: clearance_requirement_assignment_changes.new_signatory_id > accounts.account_id
+Ref: clearance_requirement_assignment_changes.previous_appointment_id > clearance_departmental_appointments.appointment_id
+Ref: clearance_requirement_assignment_changes.previous_signatory_id > accounts.account_id
+Ref: clearance_requirement_assignment_changes.request_id > clearance_requests.request_id
+Ref: clearance_requirement_assignment_changes.requirement_id > clearance_requirements.requirement_id
 Ref: clearance_requirement_signoffs.acting_role_id > roles.role_id
+Ref: clearance_requirement_signoffs.appointment_id > clearance_departmental_appointments.appointment_id
+Ref: clearance_requirement_signoffs.consent_id > signature_signing_consents.consent_id
+Ref: clearance_requirement_signoffs.request_id > clearance_requests.request_id
 Ref: clearance_requirement_signoffs.requirement_id > clearance_requirements.requirement_id
 Ref: clearance_requirement_signoffs.signature_id > signatures.signature_id
 Ref: clearance_requirement_signoffs.signer_account_id > accounts.account_id
+Ref: clearance_requirement_signoffs.triggered_by_account_id > accounts.account_id
+Ref: clearance_document_snapshots.clearance_id > clearance_semester_clearances.clearance_id
+Ref: clearance_requests.clearance_id > clearance_semester_clearances.clearance_id
+Ref: clearance_requests.decided_by_account_id > accounts.account_id
+Ref: clearance_requests.decided_role_id > roles.role_id
+Ref: clearance_requests.requirement_id > clearance_requirements.requirement_id
+Ref: clearance_requests.signatory_account_id > accounts.account_id
+Ref: clearance_requests.submitted_by_account_id > accounts.account_id
+Ref: clearance_requests.submitted_role_id > roles.role_id
+Ref: clearance_completions.clearance_id > clearance_semester_clearances.clearance_id
+Ref: clearance_completions.final_signoff_id > clearance_requirement_signoffs.signoff_id
+Ref: clearance_reconciliations.clearance_id > clearance_semester_clearances.clearance_id
+Ref: clearance_reconciliations.completion_id > clearance_completions.completion_id
+Ref: clearance_reconciliations.final_request_id > clearance_requests.request_id
+Ref: clearance_reconciliations.final_signoff_id > clearance_requirement_signoffs.signoff_id
+Ref: clearance_reconciliations.payment_reversal_id > finance_fee_payment_reversals.reversal_id
+Ref: clearance_reconciliations.treasurer_signoff_id > clearance_requirement_signoffs.signoff_id
 Ref: finance_semester_fee_schedules.created_by > accounts.account_id
 Ref: finance_semester_fee_schedules.current_approved_revision_id > finance_semester_fee_revisions.revision_id
 Ref: finance_semester_fee_schedules.semester_id > semesters.semester_id
@@ -1266,8 +1686,49 @@ Ref: finance_fee_obligations.fee_revision_id > finance_semester_fee_revisions.re
 Ref: finance_fee_obligations.participation_id > academic_semester_participations.participation_id
 Ref: finance_fee_obligations.semester_id > semesters.semester_id
 Ref: finance_fee_obligations.student_account_id > accounts.account_id
+Ref: finance_collection_settings.semester_id > semesters.semester_id
+Ref: finance_collection_settings.updated_by > accounts.account_id
+Ref: finance_collection_settings.updated_role_id > roles.role_id
+Ref: finance_fee_payments.acting_role_id > roles.role_id
+Ref: finance_fee_payments.corrects_reversal_id > finance_fee_payment_reversals.reversal_id
+Ref: finance_fee_payments.obligation_id > finance_fee_obligations.obligation_id
+Ref: finance_fee_payments.processed_by > accounts.account_id
+Ref: finance_fee_payments.semester_id > semesters.semester_id
+Ref: finance_fee_payments.student_account_id > accounts.account_id
+Ref: finance_fee_receipts.issued_by > accounts.account_id
+Ref: finance_fee_receipts.payment_id > finance_fee_payments.payment_id
+Ref: finance_fee_receipts.signature_id > signatures.signature_id
+Ref: finance_evidence_files.acting_role_id > roles.role_id
+Ref: finance_evidence_files.uploaded_by > accounts.account_id
+Ref: finance_expenses.acting_role_id > roles.role_id
+Ref: finance_expenses.corrects_reversal_id > finance_expense_reversals.reversal_id
+Ref: finance_expenses.evidence_id > finance_evidence_files.evidence_id
+Ref: finance_expenses.recorded_by > accounts.account_id
+Ref: finance_expenses.semester_id > semesters.semester_id
+Ref: finance_other_revenue.acting_role_id > roles.role_id
+Ref: finance_other_revenue.corrects_reversal_id > finance_revenue_reversals.reversal_id
+Ref: finance_other_revenue.evidence_id > finance_evidence_files.evidence_id
+Ref: finance_other_revenue.recorded_by > accounts.account_id
+Ref: finance_other_revenue.semester_id > semesters.semester_id
+Ref: finance_fee_payment_reversals.acting_role_id > roles.role_id
+Ref: finance_fee_payment_reversals.obligation_id > finance_fee_obligations.obligation_id
+Ref: finance_fee_payment_reversals.payment_id > finance_fee_payments.payment_id
+Ref: finance_fee_payment_reversals.reversed_by > accounts.account_id
+Ref: finance_fee_payment_reversals.semester_id > semesters.semester_id
+Ref: finance_expense_reversals.acting_role_id > roles.role_id
+Ref: finance_expense_reversals.expense_id > finance_expenses.expense_id
+Ref: finance_expense_reversals.reversed_by > accounts.account_id
+Ref: finance_expense_reversals.semester_id > semesters.semester_id
+Ref: finance_revenue_reversals.acting_role_id > roles.role_id
+Ref: finance_revenue_reversals.revenue_id > finance_other_revenue.revenue_id
+Ref: finance_revenue_reversals.reversed_by > accounts.account_id
+Ref: finance_revenue_reversals.semester_id > semesters.semester_id
 Ref: signatures.account_id > accounts.account_id
 Ref: signature_audit_logs.account_id > accounts.account_id
 Ref: signature_audit_logs.actor_account_id > accounts.account_id
 Ref: signature_audit_logs.previous_signature_id > signatures.signature_id
 Ref: signature_audit_logs.signature_id > signatures.signature_id
+Ref: signature_signing_consents.account_id > accounts.account_id
+Ref: signature_signing_consents.granted_role_id > roles.role_id
+Ref: signature_signing_consents.granted_signature_id > signatures.signature_id
+Ref: signature_signing_consents.revoked_role_id > roles.role_id

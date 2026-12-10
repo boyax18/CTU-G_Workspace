@@ -82,7 +82,7 @@ test('role switch waits for confirmed session and leaves protected pages', () =>
   assert.match(layout, /setState\(\{ status: 'ready', session: updated \}\)/);
   assert.match(layout, /getDashboardHref\('overview'\)/);
   assert.match(layout, /setSubpage\(null\)/);
-  assert.match(page, /if \(!canOpenDashboardView\(view, permissions\)\) return <AccessDenied/);
+  assert.match(page, /if \(!canOpenDashboardView\(view, permissions, session\.can_configure_signatories, session\.finance, session\.clearance\)\) return <AccessDenied/);
   const session = src('features/auth/session.ts');
   assert.match(session, /active_role_id !== roleId/);
   assert.match(src('components/dashboard/RoleContextSwitcher.tsx'), /\(switching && !error \? requestedRole : null\) \?\? context\.active_role_id/);

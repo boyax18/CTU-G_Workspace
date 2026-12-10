@@ -451,14 +451,15 @@ class ReadinessAndProvisioningV26Tests(TestCase):
                                         reason="access_review")
         self.assertEqual(readiness.check("mt04_signatures"), [])
         student = Role.objects.get(role_name="Student")
-        RolePermission.objects.create(role=student, permission=binding.permission)  # unaudited: refused
-        self.assertEqual(readiness.check("mt04_signatures"),
-                         [f"{SIGNATURE} is bound to a role outside the catalogue defaults (Student)"])
+        # The Student binding is the owner-approved canonical default (canonical_default_bindings.json, 10 Dec
+        # 2026): accepted without an audited change, and an audited grant of it changes nothing.
+        RolePermission.objects.create(role=student, permission=binding.permission)
+        self.assertEqual(readiness.check("mt04_signatures"), [])
         with transaction.atomic():
             record_access_audit_receipt(actor=self.w.technical_holder, action="role_permission.grant",
                                         permission=binding.permission, role=student,
                                         old_value=None, new_value={"is_active": True}, reason="permission_change")
-        self.assertEqual(readiness.check("mt04_signatures"), [])  # an audited delegated Student grant
+        self.assertEqual(readiness.check("mt04_signatures"), [])
         RolePermission.objects.create(role=Role.objects.get_or_create(role_name="SSG Advisor")[0],
                                       permission=binding.permission)  # never delegable: always refused
         self.assertEqual(readiness.check("mt04_signatures"),

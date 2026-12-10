@@ -1,7 +1,205 @@
 ﻿# CTU-G Workspace — Development Status
 
 **As of:** November 25, 2026
-**Basis:** Current WF-02 source inspection and isolated verification below. Older phase records are historical evidence, not a continuous live database audit.
+**Basis:** The date above applies to the WF-02 checkpoint below. The dated WF-06/WF-07 checkpoint records a separate source inspection. Historical records retain the scope of their original checks.
+
+## 11 December 2026 — INT-05 controlled LOCAL activation
+
+**PASS · 21/22 tasks complete (95.45%).** The LOCAL launcher is running at `http://127.0.0.1:5173`.
+Financial Management, Clearance Management, Financial Reports and consent-based automatic signatures are available
+under the existing role and readiness checks. Payment reversal reconciliation and next-semester eligibility use
+their existing integrations.
+
+Python 3.13.7 now runs `cryptography 51.0.1` and `pip 26.3`. Python and npm consistency checks passed, and the
+fresh Python and npm audits reported zero findings. The frontend build passed. One invocation applied 12 migrations
+to the shared `ctug_workspace` database. All 66 tables passed MySQL checks. Narrow provisioning created the
+Financial Reports service, 20 permission definitions and 27 bindings with 48 attributable receipts. Repeat
+verification found zero additions. The owner requested no additional backup, and the absence of a verified current
+backup was recorded as a recovery exception.
+
+Focused checks confirmed Student ownership and next-semester eligibility, Treasurer Finance and Reports access,
+and the existing Admin and Technical Super Admin boundaries. The Wi-Fi interface has no application listener.
+LAN shares the migrated database, with the INT-05 switches off in that mode. INT-06 remains pending.
+[Activation record](operations/INT05_Local_Activation_2026-12-11.md)
+
+## 11 December 2026 — WF-06/WF-07 stale-document remediation
+
+ISSUE-01 through ISSUE-04 are implemented: clearance and receipt viewers revalidate authorization and document
+validity from the server before PDF or print, refresh changed previews and block export on revalidation failure;
+monitoring details use a responsive summary grid; and receipt/clearance previews provide zoom/reset controls with
+bounded pan/scroll behavior. ISSUE-05 passed in a dedicated connected Phase 4 real-stack scenario using isolated MySQL
+and independent authenticated Student, Treasurer, and Chairperson browser contexts. INT-04 passed and brought progress to
+**20/22 (90.91%)**. The previously completed backend, frontend, serial browser, Phase 2/3 real-stack, migration,
+restoration, and provisioning evidence remains valid because this final test-only step did not change production code.
+See the [final ISSUE-05 results and retained evidence](testing/TEST_RESULTS.md#11-december-2026--final-issue-05-connected-phase-4-acceptance).
+
+## WF-06 and WF-07 inspection — 6 December 2026
+
+On `ronald` at `b69d99f72ebcd67131416cae4cb7bd5784497f72`, Enrollment Verification already creates a semester clearance and fee obligation atomically. Versioned signature evidence, an internal manual signing service, and own-record summaries are available as foundations. The operational clearance workflow and financial ledger still need implementation. The focused backend tests passed 140/140 on isolated MySQL and the focused frontend tests passed 36/36.
+
+INT-01 closed at Phase 1 progress of 1/3 and overall progress of 1/22 (4.55%). The CL-03 source-retrieval prerequisite is satisfied by static verification of the owner-supplied `School_Clearance.zip`. Rendered PDF and print verification remains part of CL-03 acceptance. The [INT-01 reconciliation](wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#15-int-01-inspection-evidence) preserves the search findings and maps the 25 approved rules and 22 tasks to source and official workflow IDs.
+
+## CL-01 departmental signatory configuration — 7 December 2026
+
+CL-01 is complete in the `ronald` worktree at `b69d99f`. Each semester can hold four campus-wide appointments, using the owner-confirmed single-department scope. Only an authorized account in the selected Technical Super Admin context can manage them. Replacement and copy retain attributed history. The gates default to off and the migration was verified on a disposable MySQL database.
+
+At the CL-01 checkpoint, Phase 1 reached 2/3 (66.67%) and overall progress reached 2/22 (9.09%). The final tests passed 74/74 on isolated MySQL, 332/332 frontend, and 13/13 browser, with successful lint and build. [CL-01 verification](wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#cl-01-verification)
+
+## CL-02 clearance requirements and historical reconciliation — 7 December 2026
+
+CL-02 is complete in the `ronald` worktree at `b69d99f`. Finalized enrollment creates one clearance with one requirement per enrolled subject and six additional positions. The populated upgrade preserved signed legacy approvals and completed and Archived records. Eligible unsigned legacy finals now link to a pending Chairperson requirement. Pending departmental work can be reassigned with history under the existing Technical Super Admin authority, including the scoped Closed-semester action.
+
+Phase 1 is **3/3 (100%)** and overall progress is **3/22 (13.64%)**. The next task is **FIN-01 — Overview and collection settings**. The isolated backend suite passed 231/232 and its one corrected bootstrap failure passed in the 19/19 rerun. Focused backend checks passed 20/20, fresh schema 2/2, frontend 333/333 and browser 28/28. Lint and build passed. Owner database migration and controlled activation remain separate. [CL-02 verification](wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#cl-02-verification-commands)
+
+## Phase 1 full regression checkpoint — 8 December 2026
+
+**Acceptance: FAIL.** All 2,737 backend tests, 333 frontend unit tests, 263 browser tests with synthetic API responses and five real React, Django, and MySQL browser phases passed. Unresolved Critical and High dependency advisories prevent acceptance. Phase 1 implementation remains **3/3** and overall progress remains **3/22 (13.64%)**. FIN-01 awaits owner review. [Phase 1 evidence and acceptance](testing/TEST_RESULTS.md#wf-06wf-07-phase-1-regression-checkpoint-78-december-2026)
+
+## Phase 1 security remediation and final regression — 8 December 2026
+
+**Acceptance: PASS in isolation.** Updated the dependency pins and confirmed zero advisories in both npm audits and the Python audit. The final runs passed 2,738 backend tests, 333 frontend unit tests, 264 browser cases and five real-stack modes, including 32 appearance and viewport checks. Fresh and populated migration, provisioning parity, lint and build checks passed. The owner database stayed outside the test environment. Phase 1 implementation remains **3/3 (100%)** and overall progress remains **3/22 (13.64%)**. FIN-01 is the next task and awaits owner review. [Remediation evidence and open hardening items](testing/TEST_RESULTS.md#wf-06wf-07-phase-1-security-remediation-and-final-regression-8-december-2026)
+
+## FIN-01 overview and collection settings — 8 December 2026
+
+FIN-01 is complete in the `ronald` worktree at `b69d99f`. It is uncommitted and default-off. An eligible Treasurer sees the current semester position: obligations, collected and outstanding amounts, settlement counts and collection progress. A separate date filter scopes activity. Collected fees, other revenue, expenses and net cash inflow are reported as not available until FIN-03 to FIN-05 provide their sources. Treasurers share one collection start date per semester and can adjust it without further approval. Each change is versioned and audited, and semester dates, fees and obligations stay unchanged. The SSG Advisor context gets read-only monitoring. Admin contexts are refused, and the School Admin keeps fee setting. [FIN-01 implementation](wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#fin-01-implementation)
+
+## FIN-02 enrolled students and fee obligations — 8 December 2026
+
+FIN-02 is complete in the same worktree and is default-off. The Treasurer's list comes from finalized semester participation and its fee obligations. It supports server-side search, class section and status filters and pages. Obligations now carry Paid, Partial and Unpaid settlement, and an approved ₱0.00 fee is settled without a transaction. A missing obligation is reported as an inconsistency. Payment history shows the assessed snapshot and reports the cash ledger as unavailable. Record payment is disabled until FIN-03. [FIN-02 implementation](wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#fin-02-implementation)
+
+Phase 2 is **2/7 (28.57%)** and overall progress is **5/22 (22.73%)**. FIN-03 has not started, as instructed by the owner. The finance and admin suites passed 69/69, and the full isolated backend ran 2,770 tests. Its one failure was a missing admin registration for the new model; after the fix, the affected group passed 313/313. Frontend unit tests passed 343/343, and the finance browser test passed 11/11 across six appearances and four widths. The full serial browser suite passed 275/275. The real React, Django and MySQL check passed five modes, and passed again after a class-section search correction. Lint, build, migration drift, system check and both dependency audits were clean. The owner database was not used; migration and activation remain separate. [FIN-01 and FIN-02 evidence](testing/TEST_RESULTS.md#wf-07-fin-01-and-fin-02-8-december-2026)
+
+## FIN-03 cash payments and automatic receipts — 8 December 2026
+
+**Implementation complete — verification pending.** FIN-03 is in the same worktree, uncommitted and default-off. An eligible Treasurer records full or partial cash payments from Enrolled students and types the official receipt code or number, which is never generated or prefilled. Each payment posts atomically with its receipt and is retry-safe. Payments use exact decimals, refuse overpayment, stale balances and duplicate receipt numbers, and are serialized against concurrent Treasurers. The receipt reuses the original SSG Treasurer receipt: two copies with a cut line, a downloadable 216 × 330 mm PDF and print output. Payment history, Transactions → Organizational fees and the Overview's collections and daily chart read the ledger. CL-04 settlement evidence names the processing or default Treasurer; nothing signs a clearance. [FIN-03 implementation](wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#fin-03-implementation)
+
+Under the owner's testing-schedule amendment, only essential checks ran: FIN-03 backend 28/28, focused backend 73/73, migration drift and system check clean, affected frontend unit files 57/57, focused browser checks 6/6 with real PDF and print output, and lint, type check and build. The full regressions, real-stack, appearance sweep, complete migration rehearsal, security verification and audits are deferred to one consolidated Phase 2 regression after FIN-07. Progress counts verified tasks only: Phase 2 **2/7 (28.57%)** and overall **5/22 (22.73%)**; with FIN-03 implemented, 6/22 (27.27%) tasks are implemented. FIN-04 has not started. [FIN-03 checks](testing/TEST_RESULTS.md#wf-07-fin-03-implementation-checks-and-testing-schedule-8-december-2026)
+
+## FIN-04 expenses — 8 December 2026
+
+**Implementation complete — verification pending.** FIN-04 is in the same worktree, uncommitted and default-off (`WORKSPACE_FINANCE_EXPENSES_ENABLED`, needs the FIN-01 switch). `finance.0005` adds the append-only expense ledger and private evidence files. An eligible Treasurer records an expense directly, with no routine approval: category, description, exact amount, expense date, academic period and optional PNG, JPEG or PDF evidence of at most 2 MB. Evidence is validated by content, PDFs with active content are refused, and files are served only to authorized Treasurer ledger readers. The server sets the reference, recording Treasurer, acting role and time. Recording is retry-safe and refused for Draft and Archived periods. Expenses never affect fee obligations or settlement. Transactions → Expenses offers search, category and date filters, totals and details with evidence; the Overview reports expense totals. Permissions reuse `finance.expenses.record`, `finance.expense_images.attach` and `finance.ledger.read` with no catalogue change. [FIN-04 implementation](wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#fin-04-implementation)
+
+Essential checks only, as amended. Progress: Phase 2 **2/7 verified (28.57%)**, 4/7 implemented; overall **5/22 verified (22.73%)**, 7/22 implemented (31.82%). FIN-05 is next.
+
+## FIN-05 other revenue — 8 December 2026
+
+**Implementation complete — verification pending.** FIN-05 is uncommitted and default-off (`WORKSPACE_FINANCE_REVENUE_ENABLED`, needs the FIN-01 switch). `finance.0006` adds a separate append-only ledger for other revenue such as fundraising, donations and event proceeds. An eligible Treasurer records it directly with `finance.funds.record`: source, description, exact amount, date received, academic period and optional private evidence. A revenue entry has no student, fee or receipt link, so it never settles a fee and is never counted as a fee collection. Transactions → Revenue offers search, date filters, totals and details. The Overview now reports other revenue and, once payments, expenses and revenue are all on, net cash inflow (collections + other revenue − expenses; no opening balance, not cash on hand). [FIN-05 implementation](wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#fin-05-implementation)
+
+Essential checks only. Progress: Phase 2 **2/7 verified (28.57%)**, 5/7 implemented; overall **5/22 verified (22.73%)**, 8/22 implemented (36.36%). FIN-06 is next.
+
+## FIN-06 corrections and transaction history — 9 December 2026
+
+**Implementation complete — verification pending.** FIN-06 is uncommitted and default-off (`WORKSPACE_FINANCE_CORRECTIONS_ENABLED`, needs the FIN-01 switch; each kind also needs its own switch). `finance.0007` adds append-only reversal tables for payments, expenses and other revenue, and a correction link on each ledger. An eligible Treasurer reverses a posted entry once, with a required reason, using the kind's existing recording code and no approval step. Nothing is edited or deleted. A reversed payment's obligation returns to Partial or Unpaid, and its receipt is kept and marked reversed. The corrected entry is recorded normally and names the reversal it replaces. Every list, detail, payment history and receipt view shows validity, the reversal and the correction links. Totals, settlement and the Overview count valid entries only, and the Overview reports reversals. A reversal is bookkeeping only and does not record a cash refund. An SSG Advisor with `finance.monitoring.transactions.read` gets read-only, redacted transaction summaries. [FIN-06 implementation](wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#fin-06-implementation)
+
+Essential checks only. Progress: Phase 2 **2/7 verified (28.57%)**, 6/7 implemented; overall **5/22 verified (22.73%)**, 9/22 implemented (40.91%). FIN-07 is next.
+
+## FIN-07 My organizational fee — 9 December 2026
+
+**Implementation complete — verification pending.** FIN-07 is uncommitted and default-off (`WORKSPACE_FINANCE_STUDENT_FEES_ENABLED`, needs the FIN-03 switches). The existing Student navigation item *My organizational fee* becomes live. A Student sees only their own fee for every semester, including earlier School Years: fee, amount paid, balance, status, the full payment history and their receipts to view, download as PDF or print. A reversed payment stays listed as reversed and no longer counts. Access uses the existing `finance.payments.self.read` and `finance.receipts.self.read` Student bindings. The routes are read only, ownership-checked and available during onboarding. No migration and no catalogue change. *Open My clearance* appears on settled semesters once Phase 3 makes My clearance live. [FIN-07 implementation](wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#fin-07-implementation)
+
+Essential checks only. Progress: Phase 2 **2/7 verified (28.57%)**, 7/7 implemented; overall **5/22 verified (22.73%)**, 10/22 implemented (45.45%). The consolidated Phase 2 regression is next.
+
+## Phase 2 consolidated regression — 9 December 2026
+
+**PASS.** FIN-01 to FIN-07 and the existing Phase 1 functionality passed, on disposable MySQL only:
+- backend 2,856/2,856 (eight isolated groups);
+- frontend unit 388/388, lint clean and build passed;
+- serial browser suite 288/288, including the new FIN-04 to FIN-07 cases and six appearances × four widths;
+- the Phase 2 real-stack check (Treasurer, SSG Advisor, Student and the FIN-07 switch off);
+- the `finance.0002` → `0007` rehearsal on a populated database;
+- provisioning parity, and npm and Python audits with zero advisories.
+
+No application defect was found; test-timing and test-script corrections are recorded with the [results](testing/TEST_RESULTS.md#wf-07-phase-2-consolidated-regression-9-december-2026).
+
+Progress: Phase 2 **7/7 verified (100%)**; overall **10/22 verified (45.45%)**. Everything is uncommitted and default-off. The owner's database is not migrated and no feature is activated. Work stops here: FIN-08, CL-03 and later tasks await the owner's instruction.
+
+## FIN-06 reversed receipt indicator and Phase 2 acceptance — 9 December 2026
+
+A reversed payment's receipt now carries a REVERSED mark on both copies. The mark shows the reversal reference, its date and time, and "Not valid for the current settlement". It appears in the preview, the print and the downloaded PDF, beside the signature block, so the layout and page size are unchanged. Valid receipts and every stored receipt are unchanged.
+
+Checks passed:
+- finance backend 142/142;
+- frontend unit 388/388;
+- finance browser files 40/40;
+- the real-stack check, with receipt pixel and database preservation checks.
+
+[Results](testing/TEST_RESULTS.md#wf-07-fin-06-reversed-receipt-indicator-9-december-2026)
+
+The owner accepted the correction and its wording, and accepted Phase 2 at **7/7**. Overall progress is **10/22 (45.45%)**. Physical printer verification is an INT-06 manual acceptance item. Phase 3 (CL-03 to CL-08) awaits the owner's implementation prompt. Nothing is committed, pushed or merged; no feature is activated; the owner's database is untouched.
+
+## WF-06 Phase 3 clearance operations (CL-03 to CL-08) — 10 December 2026
+
+CL-03 to CL-08 are implemented in the `ronald` worktree (base `b69d99f`), uncommitted and default-off:
+
+- My clearance and the two-copy DEPARTMENTAL CLEARANCE with PDF and print when Cleared;
+- consent-based automatic Student and Treasurer signatures;
+- one Request clearance action with targeted resubmission;
+- Subject, Departmental and Advisory reviews with explicit batch approval;
+- the Department Chairperson's atomic final approval;
+- read-only School Admin monitoring.
+
+The two migrations, `signatures.0002_signing_consents` and `clearance.0006_clearance_requests`, are additive. Phase 3 adds no permission code: it reuses the canonical v2.7 codes.
+
+They passed the consolidated Phase 3 regression, which covered:
+- the full backend suite (2,881/2,881);
+- the frontend unit suite (398/398), lint and build;
+- the serial browser suite (299 tests in two complete runs, 298/299 and 296/299. The four timeouts were in unchanged tests, did not overlap and passed on rerun), including the 11 Phase 3 cases with rendered PDF and print checks for 5, 9 and 16 subjects and six appearances × four widths;
+- the Phase 3 real-stack check (ten phases);
+- the Phase 2 real-stack check and migration rehearsal;
+- the Phase 3 fresh and populated migration tests, concurrency and provisioning parity;
+- npm and Python audits with zero advisories.
+
+Defects corrected during the regression:
+- **File routes refused the browser (Phase 2, latent).** Receipt signature images, clearance document signatures and ledger evidence files answered `406` to the browser's `Accept` header, so they never displayed. The five file views now ignore `Accept`, and tests send the browser's header.
+- **Dark mode leaked into the clearance paper.** The dashboard's dark table styling reached the paper's tables; the paper now resets it.
+- **New models missing from administration.** The two new models were not in Django Superuser administration; both are now registered read-only.
+
+[Results](testing/TEST_RESULTS.md#wf-06-phase-3-consolidated-regression-10-december-2026) · [API](api/WF06_CLEARANCE_API.md) · [Migration log](database/MIGRATION_LOG.md#cl-03-to-cl-08-clearance-operations--910-december-2026)
+
+Progress: Phase 3 **6/6 verified**; overall **16/22 verified (72.73%)**. Everything is uncommitted and default-off. The owner's database is not migrated and no feature is activated. Work stops here, as instructed. Phase 4 (FIN-08, INT-02, INT-03) awaits the owner's instruction, as do the Student binding of `clearance.signatures.self.manage`, migrating `ctug_workspace` and activation.
+
+## WF-06 Phase 3 targeted remediation — 10 December 2026
+
+The owner directed three corrections before Phase 4. All are implemented and verified in the `ronald` worktree at `b69d99f`, uncommitted and default-off.
+
+- **Student signature permission.** Students hold the existing `clearance.signatures.self.manage` by default, through a pinned, owner-approved canonical amendment on the unchanged v2.7 catalogue. Canonical provisioning is 99 permissions and 113 bindings, identical in `bootstrap_workspace` and the SQL seed. Students manage their own signature and automatic-signing consent with their default permissions. Explicit Deny, the selected role context and ownership still apply.
+- **Class Adviser reassignment.** Changing a section's adviser moves its unfinished Class Adviser requirements, and their Pending requests, to the replacement, with an audit of the previous adviser, replacement, actor, role and time. The previous adviser can no longer approve them, completed approvals are unchanged, Closed semesters move and Archived semesters do not. The transfer stays dormant on a database without `clearance.0007`, so the owner's running Academic Configuration keeps working.
+- **Historical clearance integrity.** A completed clearance's printed identity is captured with its final approval. Its document, both copies, the PDF and the print stay unchanged after later changes to names, CTU-G IDs, course codes, signatory assignments or signatures.
+
+Migration `clearance.0007` was tested on disposable MySQL only. Verification:
+- full backend 2,896/2,896 on the final code;
+- frontend unit 398/398, with lint and build clean;
+- Phase 3 browser cases 11/11;
+- the full serial browser suite 299/299 in one complete run, with the earlier timeouts not reproduced under controlled conditions;
+- real stack: Phase 3 in eleven phases, including a byte-level PDF and print comparison after the changes, and Phase 2 in four phases;
+- the migration rehearsals;
+- zero npm and Python advisories.
+
+[Results](testing/TEST_RESULTS.md#wf-06-phase-3-targeted-remediation-10-december-2026) · [Access-control record](security/ACCESS_CONTROL_GATES.md) · [Migration log](database/MIGRATION_LOG.md#phase-3-targeted-remediation-clearance0007--10-december-2026)
+
+Progress remains **16/22 verified (72.73%)**. Phase 4 has not started. These steps await the owner: migrating `ctug_workspace` (including provisioning the Student binding there), activation, commit, push, merge and deployment.
+
+## WF-06/WF-07 Phase 4: FIN-08, INT-02 and INT-03 — 10 December 2026
+
+All three are implemented in the `ronald` worktree (base `b69d99f`), uncommitted and default-off. Only the essential checks were run, as the testing schedule requires. Consolidated verification is INT-04.
+
+- **FIN-08 Financial reports.** Reports → Financial reports adds the Collection, Expense, Revenue and Transaction reports, the Financial summary and Student payment history. Each has a preview, a multi-page PDF and printing.
+  - Totals come from the ledgers, valid entries only, with exact decimals.
+  - The fee position is kept apart from date-filtered activity. Net cash inflow is labelled not cash on hand.
+  - The SSG Advisor gets a redacted read-only projection.
+  - No migration and no new permission (`WORKSPACE_FINANCE_REPORTS_ENABLED`).
+- **INT-02 Payment reversal reconciliation.** A reversal that leaves the fee unpaid withdraws the Treasurer approval. For a completed clearance it also withdraws the final approval and the completion, so the clearance is no longer presented as valid.
+  - Student and academic approvals, receipts and all evidence are kept.
+  - Each completion is recorded, and an earlier one can be viewed with a NOT VALID mark, without PDF or print.
+  - Recovery follows the approved Treasurer rules with no substitution and needs a new Chairperson approval.
+  - Migration `clearance.0008` is additive.
+- **INT-03 Next-semester eligibility.** Only the previous clearance's current status counts, and finalization re-checks it under a row lock. A finalized enrollment is never changed by a later reversal; it is recorded as evidence and the clearance is flagged for correction.
+
+[FIN-08 results](testing/TEST_RESULTS.md#wf-07-fin-08-implementation-checks-10-december-2026) · [INT-02/INT-03 results](testing/TEST_RESULTS.md#wf-06wf-07-int-02-and-int-03-implementation-checks-10-december-2026) · [Plan §8.4–8.5](wf-6,wf-7_clearance%26finance/CTU-G_Workspace_WF-06_WF-07_Implementation_Plan.md#84-int-02-implementation) · [Migration log](database/MIGRATION_LOG.md#int-02-payment-reversal-reconciliation-clearance0008--10-december-2026)
+
+At the 10 December Phase 4 implementation checkpoint, progress was 19/22. INT-04 brought progress to 20/22 on
+11 December, followed by INT-05 at **21/22 (95.45%)**. The live baseline already contained the Student signature
+binding, which the INT-05 provisioning preserved. [Activation record](operations/INT05_Local_Activation_2026-12-11.md)
 
 ## 0. WF-02 dashboard integration — current checkpoint
 

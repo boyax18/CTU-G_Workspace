@@ -67,8 +67,10 @@ function studentServer({ state = 'onboarding', previousClearance = null, complet
       subjects: list.map((o) => ({ subject_id: o.subject.subject_id, code: o.subject.code, title: o.subject.title, mis_code: o.mis_code,
         units: o.subject.units, section: o.section.name, instructor: o.instructor })),
       subject_count: list.length, units: units(list),
-      clearance: { clearance_id: 3, status: 'Uncleared', pending_count: list.length + 2, requirements: [...list.map(pending),
-        { kind: 'treasurer_fee', status: 'Pending', subject: null, signatory: null }, { kind: 'school_admin_final', status: 'Pending', subject: null, signatory: null }] },
+      clearance: { clearance_id: 3, status: 'Uncleared', pending_count: list.length + 6, requirements: [...list.map(pending),
+        ...['treasurer_fee', 'computer_lab', 'organization_adviser', 'class_adviser', 'department_chairperson', 'student_signature']
+          .map((kind) => ({ kind, status: 'Pending', subject: null,
+            signatory: kind === 'student_signature' ? 'Juan Dela Cruz' : null, unresolved: kind !== 'student_signature' }))] },
       fee: { obligation_id: 1, amount: '1500.00', currency: 'PHP', status: 'Unpaid' } };
   };
   const student = { ctug_id: 'STU-0001', full_name: 'Juan Dela Cruz' };
@@ -218,7 +220,8 @@ test('Regular: four steps, automatic prescribed subjects, bound submission and t
     await page.getByRole('button', { name: 'Open my semester' }).click();
     await page.getByRole('table', { name: 'Enrolled subject offerings' }).waitFor();
     const mine = await page.locator('main').innerText();
-    for (const expected of ['010024', 'Maria Santos', 'SSG Treasurer · organizational fee', 'School Admin · final approval', '6 requirements still pending.',
+    for (const expected of ['010024', 'Maria Santos', 'SSG Treasurer · organizational fee', 'Department Chairperson · final approval',
+      '10 requirements still pending.', 'Awaiting Treasurer assignment after settlement', 'Awaiting signatory assignment', 'Student signature',
       'Confirmed by you']) assert.ok(mine.includes(expected), expected);
     await evidence(page, '06-my-semester');
   }, '/dashboard');

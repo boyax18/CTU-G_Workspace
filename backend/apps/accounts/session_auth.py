@@ -11,6 +11,7 @@ from django.core.exceptions import RequestDataTooBig
 from django.utils.cache import patch_cache_control
 from rest_framework import exceptions, serializers, status
 from rest_framework.authentication import CSRFCheck
+from rest_framework.negotiation import BaseContentNegotiation
 from rest_framework.permissions import AllowAny
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
@@ -70,6 +71,22 @@ def _enforce_login_identity_budget(school_id):
 class LoginSerializer(serializers.Serializer):
     school_id = serializers.CharField(max_length=50, trim_whitespace=True)
     password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
+
+
+class FileResponseNegotiation(BaseContentNegotiation):
+    """Content negotiation for views whose success body is a private file (PNG, JPEG, PDF).
+
+    Such a view returns the file as a plain HttpResponse; renderers only ever format its JSON
+    error envelope.  DRF's default negotiation would refuse a client that asks for the file's own
+    type (``Accept: image/png``) with 406 before the view runs, so here the client's Accept header
+    selects nothing: the view's first renderer (JSON) is used for errors and the file is the file.
+    """
+
+    def select_parser(self, request, parsers):
+        return parsers[0]
+
+    def select_renderer(self, request, renderers, format_suffix=None):
+        return renderers[0], renderers[0].media_type
 
 
 class WorkspaceSessionAPI(APIView):
@@ -164,10 +181,19 @@ def _account_payload(account, *, active_role_id=None):
                        if choice["role_id"] == active_role_id), None)
         with bind_role_scope(account.pk, chosen["role_id"] if chosen else None):
             codes = sorted(get_effective_permissions(account))
+            from apps.clearance.appointments import MANAGE_CODE, can_configure, gate_open
+            signatory_configuration = gate_open() and MANAGE_CODE in codes and can_configure(account)
+            from apps.finance.access import capabilities as finance_capabilities
+            finance = finance_capabilities(account)
+            from apps.clearance.access import capabilities as clearance_capabilities
+            clearance = clearance_capabilities(account)
         return {
             "account": {"school_id": account.school_id,
                         "roles": [choice["role_name"] for choice in choices]},
             "permissions": codes,
+            **({"can_configure_signatories": True} if signatory_configuration else {}),
+            **({"finance": finance} if finance else {}),
+            **({"clearance": clearance} if clearance else {}),
             "role_context": {"enabled": True,
                              "active_role_id": chosen["role_id"] if chosen else None,
                              "choices": choices},

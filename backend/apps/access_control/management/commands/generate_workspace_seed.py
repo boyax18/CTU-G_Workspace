@@ -25,7 +25,8 @@ class Command(BaseCommand):
         canonical = canonical_configuration()
         lines = [
             "-- CTU-G Workspace development bootstrap seed",
-            "-- Generated from the validated catalogue v2.7 canonical definitions.",
+            "-- Generated from the validated catalogue v2.7 canonical definitions and the owner-approved",
+            "-- canonical default bindings (apps/access_control/catalogue/canonical_default_bindings.json).",
             "-- MySQL 8.4 compatible. Run only after Django migrations.",
             "-- Repeatable: metadata is reconciled; existing inactive roles, services and grants stay inactive.",
             "-- Existing custom roles, account overrides and unrelated rows are preserved.",

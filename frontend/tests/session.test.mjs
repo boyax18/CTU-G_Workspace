@@ -90,3 +90,95 @@ test('unconfirmed logout fails closed rather than claiming success', async () =>
   await withFetch(async (path) => path.endsWith('/csrf/') ? json({ csrfToken: 'csrf' }) : json({ authenticated: true }),
     async () => assert.rejects(logoutWorkspace, ApiError));
 });
+
+test('finance hints: FIN-03 adds transactions and record_payment together, or neither', async () => {
+  const roleContext = { enabled: true, active_role_id: 3, choices: [{ role_id: 3, role_name: 'Treasurer' }] };
+  const base = { overview: true, collection_settings: true, enrolled_students: true };
+  const session = (finance) => json({ ...signedIn, role_context: roleContext, finance });
+  await withFetch(async () => session(base), async () => {
+    assert.deepEqual((await getWorkspaceSession()).finance, base);
+  });
+  await withFetch(async () => session({ ...base, transactions: true, record_payment: false }), async () => {
+    assert.deepEqual((await getWorkspaceSession()).finance, { ...base, transactions: true, record_payment: false });
+  });
+  for (const finance of [{ ...base, transactions: true }, { ...base, record_payment: true }, { ...base, transactions: 'yes', record_payment: true },
+    { ...base, transactions: true, record_payment: true, expenses: true }]) {
+    await withFetch(async () => session(finance), async () => assert.rejects(() => getWorkspaceSession(), ApiError));
+  }
+});
+
+test('finance hints: FIN-04 adds expenses and record_expense together, or neither', async () => {
+  const roleContext = { enabled: true, active_role_id: 3, choices: [{ role_id: 3, role_name: 'Treasurer' }] };
+  const base = { overview: true, collection_settings: true, enrolled_students: false };
+  const session = (finance) => json({ ...signedIn, role_context: roleContext, finance });
+  for (const finance of [{ ...base, expenses: true, record_expense: false },
+    { ...base, transactions: false, record_payment: false, expenses: true, record_expense: true }]) {
+    await withFetch(async () => session(finance), async () => {
+      assert.deepEqual((await getWorkspaceSession()).finance, finance);
+    });
+  }
+  for (const finance of [{ ...base, expenses: true }, { ...base, record_expense: true }, { ...base, expenses: 1, record_expense: true },
+    { ...base, expenses: true, record_expense: true, revenue: true }]) {
+    await withFetch(async () => session(finance), async () => assert.rejects(() => getWorkspaceSession(), ApiError));
+  }
+});
+
+test('finance hints: FIN-05 adds revenue and record_revenue together, or neither', async () => {
+  const roleContext = { enabled: true, active_role_id: 3, choices: [{ role_id: 3, role_name: 'Treasurer' }] };
+  const base = { overview: true, collection_settings: true, enrolled_students: false };
+  const session = (finance) => json({ ...signedIn, role_context: roleContext, finance });
+  for (const finance of [{ ...base, revenue: true, record_revenue: false },
+    { ...base, transactions: true, record_payment: true, expenses: true, record_expense: true, revenue: true, record_revenue: true }]) {
+    await withFetch(async () => session(finance), async () => {
+      assert.deepEqual((await getWorkspaceSession()).finance, finance);
+    });
+  }
+  for (const finance of [{ ...base, revenue: true }, { ...base, record_revenue: true }, { ...base, revenue: 'yes', record_revenue: true },
+    { ...base, revenue: true, record_revenue: true, other: true }]) {
+    await withFetch(async () => session(finance), async () => assert.rejects(() => getWorkspaceSession(), ApiError));
+  }
+});
+
+test('finance hints: FIN-06 adds monitor_transactions on its own', async () => {
+  const roleContext = { enabled: true, active_role_id: 4, choices: [{ role_id: 4, role_name: 'SSG Advisor' }] };
+  const base = { overview: true, collection_settings: false, enrolled_students: false };
+  const session = (finance) => json({ ...signedIn, role_context: roleContext, finance });
+  for (const finance of [{ ...base, monitor_transactions: true },
+    { ...base, transactions: false, record_payment: false, monitor_transactions: false }]) {
+    await withFetch(async () => session(finance), async () => {
+      assert.deepEqual((await getWorkspaceSession()).finance, finance);
+    });
+  }
+  for (const finance of [{ ...base, monitor_transactions: 'yes' }, { ...base, monitor_transactions: true, monitor: true }]) {
+    await withFetch(async () => session(finance), async () => assert.rejects(() => getWorkspaceSession(), ApiError));
+  }
+});
+
+test('finance hints: FIN-07 adds my_fees and my_receipts together, or neither', async () => {
+  const roleContext = { enabled: true, active_role_id: 2, choices: [{ role_id: 2, role_name: 'Student' }] };
+  const base = { overview: false, collection_settings: false, enrolled_students: false };
+  const session = (finance) => json({ ...signedIn, role_context: roleContext, finance });
+  for (const finance of [{ ...base, transactions: false, record_payment: false, my_fees: true, my_receipts: true },
+    { ...base, my_fees: true, my_receipts: false }]) {
+    await withFetch(async () => session(finance), async () => {
+      assert.deepEqual((await getWorkspaceSession()).finance, finance);
+    });
+  }
+  for (const finance of [{ ...base, my_fees: true }, { ...base, my_receipts: true }, { ...base, my_fees: 1, my_receipts: true }]) {
+    await withFetch(async () => session(finance), async () => assert.rejects(() => getWorkspaceSession(), ApiError));
+  }
+});
+
+test('finance hints: FIN-08 adds reports on its own; anything else with it is refused', async () => {
+  const roleContext = { enabled: true, active_role_id: 3, choices: [{ role_id: 3, role_name: 'Treasurer' }] };
+  const base = { overview: true, collection_settings: false, enrolled_students: false };
+  const session = (finance) => json({ ...signedIn, role_context: roleContext, finance });
+  for (const finance of [{ ...base, reports: true }, { ...base, monitor_transactions: true, reports: false }]) {
+    await withFetch(async () => session(finance), async () => {
+      assert.deepEqual((await getWorkspaceSession()).finance, finance);
+    });
+  }
+  for (const finance of [{ ...base, reports: 'yes' }, { ...base, reports: true, report_types: true }]) {
+    await withFetch(async () => session(finance), async () => assert.rejects(() => getWorkspaceSession(), ApiError));
+  }
+});

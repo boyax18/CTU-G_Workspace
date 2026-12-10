@@ -20,9 +20,23 @@ import { EFFECTIVE_ACCESS_INSPECT_ENABLED } from '../access-control/effectiveAcc
 import { ACCESS_AUDIT_ENABLED } from '../access-control/accessAuditConfig.ts';
 import { CUSTOM_ROLES_ENABLED, PERMISSION_CATALOGUE_ENABLED } from '../access-control/accessControlManagementConfig.ts';
 import { SIGNATURES_ENABLED } from '../signatures/signatureConfig.ts';
+import { DEPARTMENTAL_APPOINTMENTS_ENABLED, SIGNATORY_MANAGE_PERMISSION } from '../clearance/appointmentConfig.ts';
+import {
+  CLEARANCE_ASSIGNED_READ, CLEARANCE_MONITORING_ENABLED, CLEARANCE_PROGRESS_READ, CLEARANCE_REVIEWS_ENABLED,
+  CLEARANCE_SELF_READ, CLEARANCE_STUDENT_ENABLED,
+} from '../clearance/clearanceConfig.ts';
+import type { ClearanceNavHints } from '../clearance/clearanceConfig.ts';
 import { ACADEMIC_PERIODS_ENABLED } from '../academic/academicPeriodsConfig.ts';
 import { ACADEMIC_CONFIGURATION_ENABLED, AREA_CODES } from '../academic/academicConfigurationConfig.ts';
 import { SEMESTER_FEE_CONFIGURATION_ENABLED } from '../finance/semesterFeesConfig.ts';
+import {
+  FINANCE_CORRECTIONS_ENABLED, FINANCE_ENROLLED_STUDENTS_ENABLED, FINANCE_EXPENSES_ENABLED, FINANCE_LEDGER_PERMISSION,
+  FINANCE_MONITOR_PERMISSION, FINANCE_MONITOR_TRANSACTIONS_PERMISSION, FINANCE_PAYMENTS_ENABLED, FINANCE_READ_PERMISSION,
+  FINANCE_REVENUE_ENABLED, FINANCE_SELF_PAYMENTS_PERMISSION, FINANCE_SELF_RECEIPTS_PERMISSION, FINANCE_STUDENT_FEES_ENABLED,
+  FINANCE_SUMMARY_PERMISSION, FINANCIAL_OVERVIEW_ENABLED, FINANCE_REPORTS_ENABLED, REPORTS_GENERATE_PERMISSION,
+  REPORTS_MONITOR_PERMISSION,
+} from '../finance/financialOperationsConfig.ts';
+import type { FinanceNavHints } from '../finance/financialOperationsConfig.ts';
 import { ENROLLMENT_VERIFICATION_ENABLED, INSTRUCTOR_CLASS_LISTS_ENABLED, STUDENT_ONBOARDING_ENABLED } from '../onboarding/onboardingConfig.ts';
 
 export type DashboardView =
@@ -45,12 +59,10 @@ export type DashboardView =
   | 'student-lists'
   | 'clearance-reviews'
   | 'group-rating'
-  // Financial management
-  | 'fee-obligations'
-  | 'student-fee-records'
-  | 'payments'
-  | 'receipts'
-  | 'expenses'
+  // Financial management (WF-07)
+  | 'finance-overview'
+  | 'enrolled-students'
+  | 'finance-transactions'
   | 'financial-reports'
   // School configuration and oversight
   | 'school-periods'
@@ -58,6 +70,7 @@ export type DashboardView =
   | 'academic-references'
   | 'student-verification'
   | 'clearance-monitoring'
+  | 'signatory-configuration'
   // Campus
   | 'announcements'
   | 'notifications'
@@ -172,6 +185,11 @@ export const DASHBOARD_NAV_GROUPS: readonly DashboardNavGroup[] = [
 ];
 
 const planned = 'planned' as const;
+/** WF-07 Transactions is live when any of its tabs is (FIN-03 Organizational fees, FIN-04 Expenses). */
+const TRANSACTIONS_LIVE = FINANCE_PAYMENTS_ENABLED || FINANCE_EXPENSES_ENABLED || FINANCE_REVENUE_ENABLED;
+const LEDGERS_LIVE = FINANCE_EXPENSES_ENABLED || FINANCE_REVENUE_ENABLED;
+/** FIN-06: the SSG Advisor's read-only redacted summaries live under Transactions while any ledger is live. */
+const MONITOR_TRANSACTIONS_LIVE = FINANCE_CORRECTIONS_ENABLED && TRANSACTIONS_LIVE;
 
 /** MT-03: the five Access Control Management mini-features behind the single 'access-control' item. */
 export type AccessControlTab = 'roles' | 'assignments' | 'permissions' | 'overrides' | 'catalogue';
@@ -227,13 +245,18 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
   { id: 'my-subjects', label: 'My semester', icon: 'book', group: 'academic', module: 'academic-services',
     requiredAny: ['academic.profile.self.read'], integration: STUDENT_ONBOARDING_ENABLED ? 'shell' : planned,
     description: 'Your confirmed subjects, clearance requirements and organizational fee for the active semester.' },
+  // WF-06 CL-03/05: the Student's own clearance for every semester with a finalized Enrollment Verification; live
+  // only with its switch and the session hint for the selected Student context. Django checks the codes and ownership.
   { id: 'my-clearance', label: 'My clearance', icon: 'clipboard', group: 'academic', module: 'clearance',
-    requiredAny: ['clearance.requests.self.read'], integration: planned,
-    description: 'Your clearance requests and their progress.' },
+    requiredAny: [CLEARANCE_SELF_READ], integration: CLEARANCE_STUDENT_ENABLED ? 'shell' : planned,
+    description: 'Your clearance for each semester: settlement, signatures, outstanding requirements and the completed document.' },
 
-  { id: 'my-payments', label: 'Payments & receipts', icon: 'wallet', group: 'finance', module: 'financial-management',
-    requiredAny: ['finance.payments.self.read', 'finance.receipts.self.read'], integration: planned,
-    description: 'Your organizational-fee payments and receipts.' },
+  // WF-07 FIN-07: the Student's own fee, payments and receipts for every semester (read only); live only with its
+  // switch and the session hint for the selected Student context. Django checks the codes and ownership.
+  { id: 'my-payments', label: 'My organizational fee', icon: 'wallet', group: 'finance', module: 'financial-management',
+    requiredAny: [FINANCE_SELF_PAYMENTS_PERMISSION, FINANCE_SELF_RECEIPTS_PERMISSION],
+    integration: FINANCE_STUDENT_FEES_ENABLED ? 'shell' : planned,
+    description: 'Your organizational fee, payments and receipts for every semester.' },
 
   // Instructor read-only class lists: own current offerings and enrolled students (default-off switch).
   { id: 'my-classes', label: 'My classes', icon: 'book', group: 'teaching', module: 'academic-services',
@@ -243,33 +266,44 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
     requiredAny: ['academic.advisees.read'], integration: planned,
     description: 'Students assigned to you.' },
 
+  // WF-06 CL-06/07: requests for the caller's CURRENT assignments (Subject, Departmental and Advisory signatories,
+  // including the Department Chairperson's final approval); live only with its switch and the session hint.
   { id: 'clearance-reviews', label: 'Clearance reviews', icon: 'clipboard', group: 'clearance',
-    requiredAny: ['clearance.requests.assigned.read'], integration: planned,
-    description: 'Clearance requests assigned to you for review.' },
+    requiredAny: [CLEARANCE_ASSIGNED_READ], integration: CLEARANCE_REVIEWS_ENABLED ? 'shell' : planned,
+    description: 'Clearance requests assigned to you as a Subject, Departmental or Advisory signatory.' },
 
   { id: 'group-rating', label: 'Group rating', icon: 'star', group: 'academic-services', module: 'group-rating',
     requiredAny: ['group_rating.sheets.assigned.read'], integration: planned,
     description: 'Rating sheets for your assigned classes.' },
 
-  { id: 'fee-obligations', label: 'Fee obligations', icon: 'calendar', group: 'financial-management',
-    requiredAny: ['finance.fee_schedule.manage'], integration: planned,
-    description: 'Organizational-fee schedules for each academic period.' },
-  { id: 'student-fee-records', label: 'Student fee records', icon: 'list', group: 'financial-management',
-    requiredAny: ['finance.ledger.read'], integration: planned,
-    description: 'The working ledger of student fee records.' },
-  { id: 'payments', label: 'Payments', icon: 'wallet', group: 'financial-management',
-    requiredAny: ['finance.payments.read'], integration: planned,
-    description: 'Recorded organizational-fee payments.' },
-  { id: 'receipts', label: 'Receipts', icon: 'receipt', group: 'financial-management',
-    requiredAny: ['finance.receipts.issue'], integration: planned,
-    description: 'Payment receipts issued to students.' },
-  { id: 'expenses', label: 'Expenses', icon: 'receipt', group: 'financial-management',
-    requiredAny: ['finance.expenses.record'], integration: planned,
-    description: 'Recorded organization expenses.' },
+  // WF-07 Financial management: Overview (FIN-01), Enrolled students (FIN-02) and Transactions (FIN-03 Organizational
+  // fees and FIN-04 Expenses, each a tab; FIN-05 Revenue is not yet available). When a build switch is on, the item follows the
+  // session's finance hints for the SELECTED role context (an eligible Treasurer, or an SSG Advisor for read-only
+  // monitoring), so an Admin context holding finance.summary.read never sees Treasurer operations. Live, the Overview
+  // also accepts finance.summary.read (what Django requires of a Treasurer) and follows the hint alone, so an Explicit
+  // Deny of finance.payments.read hides only Enrolled students. Django still authorizes every request.
+  { id: 'finance-overview', label: 'Overview', icon: 'chart', group: 'financial-management',
+    requiredAny: [FINANCE_READ_PERMISSION, FINANCE_MONITOR_PERMISSION, ...(FINANCIAL_OVERVIEW_ENABLED ? [FINANCE_SUMMARY_PERMISSION] : [])],
+    integration: FINANCIAL_OVERVIEW_ENABLED ? 'shell' : planned,
+    description: 'Semester fee position, collection progress and collection settings.' },
+  { id: 'enrolled-students', label: 'Enrolled students', icon: 'users', group: 'financial-management',
+    requiredAny: [FINANCE_READ_PERMISSION], integration: FINANCE_ENROLLED_STUDENTS_ENABLED ? 'shell' : planned,
+    description: 'Finalized semester enrollment with each student’s assessed fee, amount paid and balance.' },
+  { id: 'finance-transactions', label: 'Transactions', icon: 'receipt', group: 'financial-management',
+    requiredAny: [FINANCE_READ_PERMISSION, ...(LEDGERS_LIVE ? [FINANCE_LEDGER_PERMISSION] : []),
+      ...(MONITOR_TRANSACTIONS_LIVE ? [FINANCE_MONITOR_TRANSACTIONS_PERMISSION] : [])],
+    integration: TRANSACTIONS_LIVE ? 'shell' : planned,
+    description: 'Organizational fee payments, expenses and other revenue.' },
 
+  // WF-07 FIN-08: reports generated on request (never drafted or finalized); live only with its switch and the session
+  // hint for the selected context (an eligible Treasurer, or an SSG Advisor for aggregate and redacted reports).
   { id: 'financial-reports', label: 'Financial reports', icon: 'chart', group: 'reports',
-    requiredAny: ['reports.financial.drafts.read', 'reports.financial.final.read'], integration: planned,
-    description: 'Draft and finalized financial reports.' },
+    requiredAny: FINANCE_REPORTS_ENABLED ? [REPORTS_GENERATE_PERMISSION, REPORTS_MONITOR_PERMISSION]
+      : ['reports.financial.drafts.read', 'reports.financial.final.read'],
+    integration: FINANCE_REPORTS_ENABLED ? 'shell' : planned,
+    description: FINANCE_REPORTS_ENABLED
+      ? 'Collection, expense, revenue, transaction and summary reports with PDF download.'
+      : 'Draft and finalized financial reports.' },
 
   // WF-11.01 (restricted local development): Draft management only; live only when its switch is on.
   // Django still decides access (academic.periods.manage, Admin role context, Deny precedence).
@@ -291,9 +325,13 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
     requiredAny: ['academic.enrollment_verifications.record'], integration: ENROLLMENT_VERIFICATION_ENABLED ? 'shell' : planned,
     description: 'Record in-person CTU enrollment verification and verified non-enrollment for a student.' },
 
+  // WF-06 CL-08: School Admin read-only progress (no signing authority, no signature images).
   { id: 'clearance-monitoring', label: 'Clearance monitoring', icon: 'activity', group: 'clearance-oversight', module: 'clearance',
-    requiredAny: ['clearance.progress.read'], integration: planned,
-    description: 'School-wide clearance progress.' },
+    requiredAny: [CLEARANCE_PROGRESS_READ], integration: CLEARANCE_MONITORING_ENABLED ? 'shell' : planned,
+    description: 'Campus-wide clearance progress by semester, course, class section and status.' },
+  { id: 'signatory-configuration', label: 'Signatory configuration', icon: 'settings', group: 'clearance-oversight', module: 'clearance',
+    requiredAny: [SIGNATORY_MANAGE_PERMISSION], integration: DEPARTMENTAL_APPOINTMENTS_ENABLED ? 'shell' : planned,
+    description: 'Campus-wide departmental signatories and appointment history by semester.' },
 
   { id: 'announcements', label: 'Announcements', icon: 'bell', group: 'campus',
     requiredAny: ['announcements.read'], integration: planned,
@@ -337,10 +375,35 @@ export const DASHBOARD_NAV_ITEMS: readonly DashboardNavItem[] = [
     description: 'Update your personal details.' },
 ];
 
-export function getVisibleDashboardItems(permissions: readonly string[]): DashboardNavItem[] {
+/** A live finance item follows the server's hint for the selected context; a planned one only its codes. */
+function financeHintAllows(item: DashboardNavItem, finance?: FinanceNavHints): boolean {
+  if (item.id === 'finance-overview' && FINANCIAL_OVERVIEW_ENABLED) return finance?.overview === true;
+  if (item.id === 'enrolled-students' && FINANCE_ENROLLED_STUDENTS_ENABLED) return finance?.enrolled_students === true;
+  if (item.id === 'my-payments' && FINANCE_STUDENT_FEES_ENABLED) return finance?.my_fees === true;
+  if (item.id === 'financial-reports' && FINANCE_REPORTS_ENABLED) return finance?.reports === true;
+  if (item.id === 'finance-transactions' && TRANSACTIONS_LIVE) {
+    return (FINANCE_PAYMENTS_ENABLED && finance?.transactions === true) || (FINANCE_EXPENSES_ENABLED && finance?.expenses === true)
+      || (FINANCE_REVENUE_ENABLED && finance?.revenue === true)
+      || (MONITOR_TRANSACTIONS_LIVE && finance?.monitor_transactions === true);
+  }
+  return true;
+}
+
+/** A live clearance item follows the server's hint for the selected context; a planned one only its codes. */
+function clearanceHintAllows(item: DashboardNavItem, clearance?: ClearanceNavHints): boolean {
+  if (item.id === 'my-clearance' && CLEARANCE_STUDENT_ENABLED) return clearance?.my_clearance === true;
+  if (item.id === 'clearance-reviews' && CLEARANCE_REVIEWS_ENABLED) return clearance?.reviews === true;
+  if (item.id === 'clearance-monitoring' && CLEARANCE_MONITORING_ENABLED) return clearance?.monitoring === true;
+  return true;
+}
+
+export function getVisibleDashboardItems(permissions: readonly string[], canConfigureSignatories = false,
+  finance?: FinanceNavHints, clearance?: ClearanceNavHints): DashboardNavItem[] {
   const grants = new Set(permissions);
   return DASHBOARD_NAV_ITEMS.filter(
-    (item) => !item.requiredAny || item.requiredAny.some((code) => grants.has(code)),
+    (item) => (item.id !== 'signatory-configuration' || (DEPARTMENTAL_APPOINTMENTS_ENABLED && canConfigureSignatories)) &&
+      financeHintAllows(item, finance) && clearanceHintAllows(item, clearance) &&
+      (!item.requiredAny || item.requiredAny.some((code) => grants.has(code))),
   );
 }
 
@@ -375,8 +438,9 @@ export function getAcademicTab(search: string, permissions: readonly string[]) {
   return visible.find((tab) => tab.id === requested) ?? visible[0];
 }
 
-export function getVisibleDashboardModules(permissions: readonly string[]): VisibleDashboardModule[] {
-  const items = getVisibleDashboardItems(permissions);
+export function getVisibleDashboardModules(permissions: readonly string[], canConfigureSignatories = false,
+  finance?: FinanceNavHints, clearance?: ClearanceNavHints): VisibleDashboardModule[] {
+  const items = getVisibleDashboardItems(permissions, canConfigureSignatories, finance, clearance);
   return DASHBOARD_MODULES.map((module) => ({
     ...module,
     features: items.filter((item) => (item.module ?? item.group) === module.id).flatMap<DashboardFeature>((item) => {
@@ -399,8 +463,9 @@ export function getModuleEntry(module: VisibleDashboardModule): DashboardFeature
   return module.features.find((feature) => feature.integration === 'shell') ?? module.features[0];
 }
 
-export function canOpenDashboardView(view: DashboardView, permissions: readonly string[]): boolean {
-  return getVisibleDashboardItems(permissions).some((item) => item.id === view);
+export function canOpenDashboardView(view: DashboardView, permissions: readonly string[], canConfigureSignatories = false,
+  finance?: FinanceNavHints, clearance?: ClearanceNavHints): boolean {
+  return getVisibleDashboardItems(permissions, canConfigureSignatories, finance, clearance).some((item) => item.id === view);
 }
 
 export function getDashboardView(search: string): DashboardView {

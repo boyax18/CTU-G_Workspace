@@ -17,6 +17,8 @@ import { useDashboardContext } from '../../hooks/useDashboardContext';
 import { deactivateSignature, getMySignature, saveSignature, signatureImageUrl } from './signatureApi.ts';
 import type { SignatureOverview, SignatureSource, SignatureVersion } from './signatureApi.ts';
 import { SIGNATURE_MANAGE_CODE } from './signatureConfig.ts';
+import { CLEARANCE_AUTOMATIC_SIGNING_ENABLED } from '../clearance/clearanceConfig.ts';
+import SigningConsentSection from '../clearance/SigningConsentSection.tsx';
 import { SignaturePrepareError, prepareDrawing, prepareProblemText, prepareUpload } from './signatureImage.ts';
 
 const IMAGE_REASONS: Record<string, string> = {
@@ -206,7 +208,9 @@ export default function MySignaturePanel() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 id={`${ids}-current`} className="dashboard-heading text-lg font-semibold">Current signature</h2>
-            <p className="dashboard-muted mt-1 text-sm">Used only when you explicitly sign a clearance requirement assigned to you.</p>
+            <p className="dashboard-muted mt-1 text-sm">{CLEARANCE_AUTOMATIC_SIGNING_ENABLED
+              ? 'Used when you sign a clearance requirement assigned to you, and automatically only where you have given consent below.'
+              : 'Used only when you explicitly sign a clearance requirement assigned to you.'}</p>
           </div>
           {current ? <StatusBadge status="Active" /> : <span className="dashboard-muted text-sm">No active signature</span>}
         </div>
@@ -253,6 +257,9 @@ export default function MySignaturePanel() {
             <button type="button" className={`${compactButton} ml-2`} onClick={() => setVersion((v) => v + 1)}>Reload</button></p>}
         </div>
       </section>
+
+      {/* WF-06 CL-04: explicit, purpose-specific consent to automatic signing (default-off switch). */}
+      {CLEARANCE_AUTOMATIC_SIGNING_ENABLED && <SigningConsentSection signatureId={current?.signature_id ?? null} />}
 
       <section className="dashboard-panel rounded-2xl border p-5 sm:p-6" aria-labelledby={`${ids}-history`}>
         <h2 id={`${ids}-history`} className="dashboard-heading text-lg font-semibold">History</h2>

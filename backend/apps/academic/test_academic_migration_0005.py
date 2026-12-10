@@ -37,6 +37,11 @@ def migrate(targets):
     executor.migrate(targets)
 
 
+def migrate_latest():
+    executor = MigrationExecutor(connection)
+    executor.migrate(executor.loader.graph.leaf_nodes())
+
+
 def columns(table):
     with connection.cursor() as cursor:
         cursor.execute("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() "
@@ -78,13 +83,13 @@ class AcademicMigration0005Tests(TransactionTestCase):
     def tearDown(self):
         """Always leave the disposable database at the latest state, even after a failed assertion."""
         try:
-            migrate(LATEST)
+            migrate_latest()
         except legacy.LegacyConflict:
             sql("UPDATE academic_subjects SET lab_units = NULL WHERE lecture_units IS NOT NULL")
             if legacy.preflight(connection)["blocking"]:
                 # The invalid-name test only creates unreferenced sections.
                 sql("DELETE FROM academic_sections")
-            migrate(LATEST)
+            migrate_latest()
 
     # ---- representative 0004 data (raw SQL against the 0004 schema) ---------------------------
 

@@ -1,5 +1,6 @@
 -- CTU-G Workspace development bootstrap seed
--- Generated from the validated catalogue v2.7 canonical definitions.
+-- Generated from the validated catalogue v2.7 canonical definitions and the owner-approved
+-- canonical default bindings (apps/access_control/catalogue/canonical_default_bindings.json).
 -- MySQL 8.4 compatible. Run only after Django migrations.
 -- Repeatable: metadata is reconciled; existing inactive roles, services and grants stay inactive.
 -- Existing custom roles, account overrides and unrelated rows are preserved.
@@ -234,6 +235,7 @@ INSERT INTO role_permissions (role_id, permission_id, is_active) SELECT r.role_i
 INSERT INTO role_permissions (role_id, permission_id, is_active) SELECT r.role_id, p.permission_id, TRUE FROM roles r CROSS JOIN permissions p WHERE r.role_name = 'Technical Super Admin' AND r.is_active = TRUE AND p.permission_code = 'access_control.roles.custom.manage' ON DUPLICATE KEY UPDATE role_id = VALUES(role_id);
 INSERT INTO role_permissions (role_id, permission_id, is_active) SELECT r.role_id, p.permission_id, TRUE FROM roles r CROSS JOIN permissions p WHERE r.role_name = 'Technical Super Admin' AND r.is_active = TRUE AND p.permission_code = 'access_control.delegate.clearance' ON DUPLICATE KEY UPDATE role_id = VALUES(role_id);
 INSERT INTO role_permissions (role_id, permission_id, is_active) SELECT r.role_id, p.permission_id, TRUE FROM roles r CROSS JOIN permissions p WHERE r.role_name = 'Technical Super Admin' AND r.is_active = TRUE AND p.permission_code = 'access_control.delegate.academic' ON DUPLICATE KEY UPDATE role_id = VALUES(role_id);
+INSERT INTO role_permissions (role_id, permission_id, is_active) SELECT r.role_id, p.permission_id, TRUE FROM roles r CROSS JOIN permissions p WHERE r.role_name = 'Student' AND r.is_active = TRUE AND p.permission_code = 'clearance.signatures.self.manage' ON DUPLICATE KEY UPDATE role_id = VALUES(role_id);
 COMMIT;
 
 -- Technical Super Admin elevation:
